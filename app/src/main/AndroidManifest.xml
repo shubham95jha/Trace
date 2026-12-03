@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The app's ID card for Android: name, icon, screens, permissions.
+  At build time this is merged with the manifests inside every library.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+      No network access, ever (docs/DECISIONS.md #4).
+      We never ask for INTERNET, and this line also strips it out if any
+      library's manifest tries to add it during the merge.
+    -->
+    <uses-permission
+        android:name="android.permission.INTERNET"
+        tools:node="remove" />
+
+    <!--
+      allowBackup="false": no Google Drive backup.
+      dataExtractionRules: on Android 12+ allowBackup alone does NOT stop
+      phone-to-phone transfer; these rules exclude every file from both.
+    -->
+    <application
+        android:name=".TraceApplication"
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:theme="@style/Theme.Trace"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:supportsRtl="true">
+
+        <!--
+          The one screen. exported="true" + the LAUNCHER filter = it gets an
+          icon in the app drawer. adjustResize lets the screen shrink when the
+          keyboard opens, so the text box stays visible.
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

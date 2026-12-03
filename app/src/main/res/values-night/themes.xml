@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Same as values/themes.xml, used automatically when the phone is in dark mode. -->
+    <style name="Theme.Trace" parent="android:Theme.Material.NoActionBar" />
+</resources>

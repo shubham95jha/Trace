@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Name under the icon and in Settings. Can change any time (unlike the applicationId). -->
+    <string name="app_name">Trace</string>
+</resources>

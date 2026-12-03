@@ -1,0 +1,43 @@
+# ---------------------------------------------------------------
+# Personal data: never commit
+# ---------------------------------------------------------------
+# Your own recordings
+test-audio/
+
+# Speech-model test: big downloads, generated output, and transcripts
+# of personal recordings
+speech-test/.venv/
+speech-test/models/
+speech-test/android-tools/
+speech-test/samples/
+speech-test/results/
+speech-test/phone-test/bin/
+speech-test/phone-test/lib/
+speech-test/phone-test/audio/
+
+# ---------------------------------------------------------------
+# Android / Gradle build output
+# ---------------------------------------------------------------
+# Gradle's per-project cache and every module's build/ folder
+.gradle/
+build/
+# Kotlin compiler's per-project cache (Kotlin 2.x)
+.kotlin/
+# Machine-specific: path to the Android SDK on this PC
+local.properties
+# Native build caches (for when sherpa-onnx / LiteRT native code arrives)
+.cxx/
+.externalNativeBuild/
+
+# Signing keys: a leaked release key lets anyone ship "updates" as you
+*.jks
+*.keystore
+
+# IDE files (Android Studio / IntelliJ), in case one gets installed later
+.idea/
+*.iml
+captures/
+
+# OS clutter
+Thumbs.db
+desktop.ini

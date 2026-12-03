@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Adaptive icon: the launcher stacks background + foreground and cuts them to
+  the phone's icon shape. "monochrome" is used when Themed icons is on
+  (Pixel: Wallpaper & style > Themed icons). Vector drawings, so one file
+  serves every screen density ("anydpi").
+-->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>
