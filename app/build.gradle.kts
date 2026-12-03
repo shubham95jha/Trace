@@ -35,6 +35,40 @@ android {
         versionName = "0.1.0"  // human-readable version shown in Settings
     }
 
+    signingConfigs {
+        // Trace's own release key. The key file and its password live outside the
+        // repo, in %USERPROFILE%\.gradle\gradle.properties (written once by
+        // scripts/create-release-key.ps1). If they're missing, release builds are
+        // simply left unsigned and debug builds are unaffected.
+        val storePath = providers.gradleProperty("trace.release.storeFile").orNull
+        val password = providers.gradleProperty("trace.release.storePassword").orNull
+        if (storePath != null && password != null) {
+            create("release") {
+                storeFile = file(storePath)
+                storePassword = password
+                keyAlias = "trace"
+                keyPassword = password // PKCS12 key stores use one password for both
+            }
+        }
+    }
+
+    buildTypes {
+        // Development builds become a separate app, "Trace dev"
+        // (app.trace.android.debug), with its own database. Experiments never
+        // touch the notes in the real app. Signed with the automatic debug key.
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-dev"
+        }
+        // The app you use daily: shrunk and optimised by R8, signed with your key.
+        release {
+            isMinifyEnabled = true   // R8: removes unused code, shortens names
+            isShrinkResources = true // then removes resources nothing refers to
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = signingConfigs.findByName("release") // null = unsigned
+        }
+    }
+
     buildFeatures {
         compose = true
     }

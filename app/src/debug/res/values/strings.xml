@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Files under src/debug/ replace same-named resources from src/main/ in debug
+  builds only. The dev app gets its own name so it's never confused with the
+  real one in the launcher.
+-->
+<resources>
+    <string name="app_name">Trace dev</string>
+</resources>

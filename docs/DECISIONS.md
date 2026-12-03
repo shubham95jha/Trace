@@ -153,3 +153,27 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Why:** neutral and unlikely to collide. If the app is renamed, the ID simply stays, the way
   X still uses `com.twitter.android`; nobody sees it.
 - **Revisit if:** never. Changing it makes a new app; notes would move only via export/import.
+
+## 17. Two apps on the phone: "Trace" for real notes, "Trace dev" for development
+- **Chose:** debug builds get the app ID `app.trace.android.debug` ("Trace dev", orange icon) and their
+  own database; release builds are the "Trace" you use daily.
+- **Over:** one app ID for both, with development builds installed over the real app.
+- **Why:** development builds will have bugs, and a broken migration can wipe a database. With a separate
+  app, experiments (including several sessions installing builds in parallel) only ever touch test data.
+  Your real notes change only when a release build is installed on purpose.
+- **Revisit if:** never.
+
+## 18. Release signing: Trace's own key, kept outside the repo
+- **Chose:** an RSA 4096 key at `%USERPROFILE%\.android\trace-release.jks` (alias `trace`, owner just
+  "CN=Trace", valid ~27 years), made once by `scripts/create-release-key.ps1` with a password you choose.
+  Its location and password live in `%USERPROFILE%\.gradle\gradle.properties`. Release builds are shrunk
+  by R8: 2.2 MB instead of 33.7 MB.
+- **Over:** the automatic debug key (if this PC's copy is lost, updating means uninstalling, which deletes
+  every note); key or password in the repo (anyone with the repo could sign "updates"); typing the
+  password at every release build (safer at rest, but tedious enough to invite workarounds).
+- **Why:** Android installs an update only if it's signed with the same key as the installed app, so the
+  key matters as much as the notes. The password sits next to the key file in your user folder; anyone
+  who can read one can read the other, so storing it there adds little risk. No personal name goes into
+  the certificate, which anyone with the APK can read.
+- **Must do:** back up the .jks file and the password together, somewhere other than this PC.
+- **Revisit if:** the app goes on Play (then this key becomes the upload key for Play App Signing).
