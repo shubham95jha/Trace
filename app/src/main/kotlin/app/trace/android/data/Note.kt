@@ -31,4 +31,8 @@ data class Note(
     // is turned into "4 Dec 2026, 10:15" only when shown on screen.
     val createdAt: Long,
     val type: NoteType,
+    // When the text was last changed; null = never edited.
+    // Added in database version 2 (see TraceDatabase). The default value
+    // means existing code that builds a Note without it still compiles.
+    val editedAt: Long? = null,
 )

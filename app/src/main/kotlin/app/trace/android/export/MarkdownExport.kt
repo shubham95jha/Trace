@@ -1,0 +1,81 @@
+package app.trace.android.export
+
+import app.trace.android.data.Note
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+
+/**
+ * Turns notes into one Markdown document. Pure function: no files, no
+ * database, no Android. The notes screen writes the result to the file the
+ * user picked.
+ *
+ * `object` = a class with exactly one instance, created on first use.
+ * Called as MarkdownExport.render(...), like a Java class with static methods.
+ *
+ * Output, oldest note first:
+ *
+ *     # Trace notes
+ *
+ *     Exported 2026-12-04 10:15 (UTC+05:30) · 3 notes, oldest first.
+ *
+ *     ---
+ *
+ *     ## 2026-12-01 09:12
+ *
+ *     First line of a note
+ *     second line
+ *
+ *     ---
+ *
+ *     ## 2026-12-04 10:15 · edited 2026-12-04 11:02
+ *     ...
+ */
+object MarkdownExport {
+
+    // Year-first numeric dates: unambiguous in every country and they sort correctly.
+    private val dateTime = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+    private val utcOffset = DateTimeFormatter.ofPattern("xxx") // "+05:30"
+
+    fun render(notes: List<Note>, exportedAt: ZonedDateTime): String = buildString {
+        // buildString { } hands us a StringBuilder (as `this`) and returns its
+        // text at the end, so appendLine(...) here means this.appendLine(...).
+        val count = if (notes.size == 1) "1 note" else "${notes.size} notes"
+        appendLine("# Trace notes")
+        appendLine()
+        appendLine("Exported ${exportedAt.format(dateTime)} (UTC${exportedAt.format(utcOffset)}) · $count, oldest first.")
+
+        for (note in notes) {
+            // Blank line before "---" matters: directly under a line of text,
+            // Markdown would read "---" as "make the line above a heading".
+            appendLine()
+            appendLine("---")
+            appendLine()
+            append("## ").append(format(note.createdAt, exportedAt.zone))
+            // `?.let { }` runs the block only if editedAt is not null;
+            // inside, `it` is the (non-null) value.
+            note.editedAt?.let { append(" · edited ").append(format(it, exportedAt.zone)) }
+            appendLine()
+            appendLine()
+            appendLine(keepLineBreaks(note.text))
+        }
+    }
+
+    private fun format(epochMillis: Long, zone: ZoneId): String =
+        Instant.ofEpochMilli(epochMillis).atZone(zone).format(dateTime)
+
+    /**
+     * In Markdown, lines that follow each other directly are joined into one
+     * paragraph: a shopping list typed line by line would show up as
+     * "milk eggs atta". Two spaces at the end of a line keep the line break.
+     * They're invisible in a text editor and change nothing else.
+     */
+    private fun keepLineBreaks(text: String): String {
+        val lines = text.lines() // also turns Windows "\r\n" line ends into plain lines
+        return lines.mapIndexed { index, line ->
+            val next = lines.getOrNull(index + 1)
+            if (line.isNotBlank() && next != null && next.isNotBlank()) "$line  " else line
+        }.joinToString("\n")
+    }
+}

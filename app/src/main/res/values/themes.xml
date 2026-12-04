@@ -6,4 +6,16 @@
       Built-in platform theme, so no extra library is needed.
     -->
     <style name="Theme.Trace" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!--
+      The "Save to Trace" popup's window: fully see-through, no dimming, so the
+      app you were in stays visible around the card.
+      The name "Theme.Trace.Capture" makes it inherit "Theme.Trace" (the part
+      before the last dot), including its night version from values-night.
+    -->
+    <style name="Theme.Trace.Capture">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
 </resources>

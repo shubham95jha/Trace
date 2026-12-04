@@ -2,4 +2,6 @@
 <resources>
     <!-- Name under the icon and in Settings. Can change any time (unlike the applicationId). -->
     <string name="app_name">Trace</string>
+    <!-- Entry in other apps' text-selection menu and share sheet (CaptureActivity's label). -->
+    <string name="save_to_trace">Save to Trace</string>
 </resources>
