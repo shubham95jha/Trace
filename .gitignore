@@ -25,6 +25,9 @@ build/
 .kotlin/
 # Machine-specific: path to the Android SDK on this PC
 local.properties
+# sherpa-onnx's native library (25 MB): fetched and checksum-verified by
+# scripts/get-sherpa-onnx.sh instead of being stored in git
+speech/src/main/jniLibs/
 # Native build caches (for when sherpa-onnx / LiteRT native code arrives)
 .cxx/
 .externalNativeBuild/

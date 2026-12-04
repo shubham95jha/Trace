@@ -1,0 +1,10 @@
+# sherpa-onnx 2.0.3, the speech engine (https://github.com/k2-fsa/sherpa-onnx, Apache-2.0).
+# Same version the PC speech test used, so its results carry over.
+# Format: the one `sha256sum -c` reads ("<hash>  <file>"). Lines starting with # are ignored.
+#
+# 1. The release archive, as published on GitHub (hash matches GitHub's own digest):
+#    https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-android-static-link-onnxruntime.tar.bz2
+fe4ccf7b36a0cb479724df2f1ba0b8fcf896c12118151ee7a25569565e2fbebb  sherpa-onnx-v2.0.3-android-static-link-onnxruntime.tar.bz2
+# 2. The one file we take out of it (64-bit ARM phones only; onnxruntime is linked in).
+#    scripts/get-sherpa-onnx.sh checks it after extracting; the build checks it every time.
+ef745a6a58fb5c4825aa636ce1f976166da09f85026ccddefedc5423186fa1b5  src/main/jniLibs/arm64-v8a/libsherpa-onnx-jni.so

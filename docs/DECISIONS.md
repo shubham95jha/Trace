@@ -179,3 +179,87 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   The key's certificate SHA-256 is `3c7a788cb3e91cff5039b09aecbf060ee7487b5328c2394aabad910621103765`
   (public, safe to share); use it to check that a backup copy is the right key.
 - **Revisit if:** the app goes on Play (then this key becomes the upload key for Play App Signing).
+
+## 26. Speech engine: sherpa-onnx 2.0.3 in its own `:speech` module, native library checksum-pinned
+- **Chose:** a Gradle library module `:speech` holding (a) sherpa-onnx's native library for 64-bit ARM only
+  (`libsherpa-onnx-jni.so`, 25 MB, onnxruntime linked in) taken from the official
+  `sherpa-onnx-v2.0.3-android-static-link-onnxruntime.tar.bz2` release archive, kept out of git and installed by
+  `scripts/get-sherpa-onnx.sh`; (b) the 7 Kotlin API files it needs, copied unchanged from tag v2.0.3 (commit
+  `38016c6`, Apache-2.0); (c) Trace's own small API on top (`Transcriber`). SHA-256 of the archive and the library
+  are in `speech/sherpa-onnx.sha256`; the script checks both and every build re-checks the library.
+- **Over:** the official AAR (40 MB, compiled code you can't read, 4 CPU types; and Android's build tools refuse a
+  local `.aar` inside a library module's own build, so it needs a workaround); the shared-onnxruntime archive
+  (two `.so` files instead of one); committing the `.so` to git (25 MB more in the history with every upgrade);
+  third-party repackagings on JitPack/Maven (one more party to trust); building from source (needs the NDK, CMake
+  and an hour of setup).
+- **Why:** same version as the PC test, so its results carry over. Every phone that can run Trace's on-device LLM is
+  64-bit, so one CPU type is enough. The library needs only Android's own system libraries and is 16 KB-page
+  aligned (required on newer Android phones). Reading the Kotlin files shows exactly what the native code receives. A separate
+  module means the app reaches speech only through `Transcriber`, and release builds stay 25 MB smaller until
+  voice notes ship (only debug builds depend on `:speech` for now).
+- **Revisit if:** sherpa-onnx is published on Maven Central (then a normal dependency with Gradle's checksum
+  verification); at an upgrade (copy the 7 files, update the checksum file); if we ever need an emulator build.
+
+## 27. Trying speech on the phone: a debug-only "Speech lab" screen
+- **Chose:** `SpeechLabActivity` in `app/src/debug/`, so only "Trace dev" has it, with its own launcher icon. It lists
+  WAV clips in the dev app's storage, transcribes them and shows the timings. It can also be started from the PC
+  (`am start ... --ez autorun true --ei threads 4 --ei passes 3 --es clip <name>`), and it logs every result under the
+  tag `SpeechLab`. While it works it keeps the screen on, and in autorun mode it shows over the lock screen.
+  It never unlocks the phone. PC-side JUnit tests cover the pure-Kotlin part (the WAV reader).
+- **Over:** instrumented tests (`connectedAndroidTest`). A library module's tests run in a separate test app with its
+  own storage, which Gradle uninstalls after each run, so the 160 MB model would have to be pushed every time, and
+  they install a package other than Trace dev. A button on the notes screen: another session is rebuilding that
+  screen, and release builds would carry it.
+- **Why:** it runs in the real app process, reads models from the exact folder voice notes will use, and gets the
+  same CPU scheduling as the real app. That last point turned out to matter a lot (#29).
+- **Revisit if:** we want automated regression checks: an instrumented test in `:app` reading the already-pushed model.
+
+## 28. Models are imported into app storage, not bundled in the APK
+- **Chose:** model files live in app-private storage, `files/models/<model>/`. The `:speech` module only takes file
+  paths and doesn't care how they got there. For development: `scripts/push-speech-models.sh` (adb push to
+  `/data/local/tmp/trace-speech-dev`, then `run-as` copies into Trace dev's storage; SHA-256 checked at each hop,
+  staging folder deleted). For you as a user (designed, not built yet), see below.
+- **Over:** bundling the models in the APK (~160 MB now, ~360 MB with IndicConformer).
+- **Why:** the LLM (Gemma 4 E2B, well over 1 GB) can't go in an APK anyway, so an import path has to exist; one
+  mechanism then serves every model. Bundling would put 160–360 MB into every update and every USB install while
+  developing, and keep the model inside the APK in addition to any extracted copy. Models could also no longer be
+  swapped without a rebuild. The cost: a one-time setup step, and the app must handle "model missing" gracefully.
+- **User-facing import (design):** Settings → Speech models shows each model as missing/ready with its size.
+  You copy the model folder (same layout as `speech-test/models`, e.g. `hinglish-swift/`) to the phone over USB,
+  e.g. into Download. "Import" opens Android's folder picker (`ACTION_OPEN_DOCUMENT_TREE`). No storage permission is
+  needed: the picker grants access to that folder only. The app copies each file into a hidden temporary folder,
+  computing SHA-256 while copying, and compares it with the hashes built into the app for that model version.
+  Then it renames the folder into place in one step, so a half-copied or tampered model is never used.
+  A wrong file is refused by name. Afterwards you can delete the copy in Download.
+  Chose a folder over a single `.zip` (one file to move, but 160 MB to unpack on the phone and a packing step on the PC).
+- **Revisit if:** Trace goes on Play: Play Asset Delivery can deliver model packs through the Play Store itself, still
+  with no INTERNET permission in Trace.
+
+## 29. Speech runs with 4 threads, and only while Trace is on screen or in a foreground service
+- **Measured (2026-12-04, Pixel 9, inside the app via the Speech lab, Hinglish Swift, 4 threads, screen on):**
+
+  | Clip | Audio | Transcription time | Faster than real time |
+  |---|---|---|---|
+  | English.wav (your recording, same file the CLI timed in #7) | 49.4 s | 11.4-11.6 s | 4.3x |
+  | combined-5-voices.wav (public, 5 speakers) | 43.4 s | 10.3-11.4 s | 3.8-4.2x |
+  | common_voice_hi_23796065.wav (public, one sentence) | 4.7 s | 0.8-0.9 s | ~5.5x |
+
+  Loading the model takes ~2 s (5.7 s the very first time after copying it in). While loaded it uses ~540 MB of
+  memory, about 3x the file size, so `close()` it when not needed. The phone started cool (SoC 43 °C, no CPU caps)
+  and reached its 47 °C throttle point after ~35 s of work. The best run seen, on a cool phone, was 7.4 s for
+  English.wav (6.7x).
+- **Versus the CLI in #7** (~3x, 4 threads, phone at 41 °C): the app is at least as fast, so going through Kotlin and
+  JNI costs nothing measurable. Text is the same model output: on the identical public clip, 7 of 9 pieces match the
+  PC word for word and the other two differ by one word, where the model is unsure either way.
+- **Chose:** 4 threads, and speech work only while Trace is visible or inside a foreground service.
+- **Over:** plain background work. With the screen off, or the app not in front, Android confines the app to the four
+  slow cores (cpuset "background": cores 0-3, 1.95 GHz max). The same English.wav then took 21-48 s (1.0-2.3x).
+  A foreground service gets cores 0-6 (everything except the fastest X4 core). Also over 6 threads (3.5x) and
+  8 threads (1.6-2.4x): the extra threads land on slow cores and every step waits for the slowest one.
+- **Why:** measured. Speed swings about 2x with temperature, so any future number needs the thermal state next to it.
+- **Consequence for voice notes:** transcribing only after you stop recording means a 1-minute note waits ~14 s.
+  Better: transcribe each piece as soon as the voice detector hears a pause, while you're still talking. Then only
+  the last piece is left when you stop (~1-2 s), however long the note.
+- **Revisit if:** heat or battery becomes a problem. 2 threads ran within ~10% of 4 (12.0-12.5 s), so it may be the
+  better trade, but measure energy first. Also try Android's performance hints (ADPF), which can ask the system to
+  keep the fast cores up for a job.

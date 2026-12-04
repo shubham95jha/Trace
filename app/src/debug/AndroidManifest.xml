@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Merged into src/main/AndroidManifest.xml in debug builds only ("Trace dev").
+  The release app "Trace" never contains anything declared here.
+
+  Adds the Speech lab: a test bench for the speech module, with its own icon
+  in the launcher. It's kept apart from the notes screen on purpose.
+  exported="true" lets the launcher open it, and lets the PC start it over USB:
+    adb shell am start -n app.trace.android.debug/app.trace.android.speechlab.SpeechLabActivity
+  taskAffinity="" gives it its own entry in Recents instead of stacking on top of the notes screen.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="app.trace.android.speechlab.SpeechLabActivity"
+            android:exported="true"
+            android:label="Speech lab"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
