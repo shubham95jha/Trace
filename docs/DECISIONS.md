@@ -176,4 +176,6 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   who can read one can read the other, so storing it there adds little risk. No personal name goes into
   the certificate, which anyone with the APK can read.
 - **Must do:** back up the .jks file and the password together, somewhere other than this PC.
+  The key's certificate SHA-256 is `3c7a788cb3e91cff5039b09aecbf060ee7487b5328c2394aabad910621103765`
+  (public, safe to share); use it to check that a backup copy is the right key.
 - **Revisit if:** the app goes on Play (then this key becomes the upload key for Play App Signing).
