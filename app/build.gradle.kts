@@ -95,4 +95,8 @@ dependencies {
     // Room: SQLite database with compile-time-checked queries
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)  // generates the DAO/database implementation at build time
+
+    // Speech-to-text module. Debug builds only for now: only the Speech lab
+    // (src/debug/) uses it. Becomes `implementation` when voice notes arrive.
+    debugImplementation(project(":speech"))
 }

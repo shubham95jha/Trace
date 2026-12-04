@@ -1,6 +1,10 @@
 # Line endings, fixed per file type so a fresh clone works on any OS.
 # gradlew is a shell script: Windows line endings (CRLF) break it in Git Bash/macOS/Linux.
 gradlew text eol=lf
+*.sh    text eol=lf
+# Vendored sherpa-onnx files stay byte-identical to upstream (LF), so their
+# SHA-256 sums in that folder's README.md can be checked on any checkout.
+speech/src/main/kotlin/com/k2fsa/** text eol=lf
 # Windows batch files expect CRLF.
 *.bat   text eol=crlf
 # Never touch binary files.

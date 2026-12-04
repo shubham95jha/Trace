@@ -32,6 +32,11 @@ dependencyResolutionManagement {
 
 rootProject.name = "Trace"
 
-// The project has one module, "app". Later modules (e.g. a speech engine wrapper)
-// would be added here.
+// The modules that make up the project:
+// - app:    the Android app itself (screens, database).
+// - speech: speech-to-text engine (sherpa-onnx + Hinglish Swift), no UI.
+//           A separate module so the app can only reach it through its small
+//           public API, and so its 25 MB native library stays out of builds
+//           that don't use it.
 include(":app")
+include(":speech")
