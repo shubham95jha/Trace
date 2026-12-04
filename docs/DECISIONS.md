@@ -180,6 +180,98 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   (public, safe to share); use it to check that a backup copy is the right key.
 - **Revisit if:** the app goes on Play (then this key becomes the upload key for Play App Signing).
 
+## 19. Deleting a note: instant, with Undo
+- **Chose:** delete happens at once and the list shows "Note deleted · Undo" for 10 seconds. Undo puts
+  the identical note back (same id, same dates). Delete lives in the note's own screen (bin icon), and
+  emptying a note's text deletes it the same way.
+- **Over:** an "Are you sure?" dialog; swipe-to-delete in the list; a Trash folder (soft delete).
+- **Why:** people learn to tap through confirmation dialogs without reading them, so a dialog adds a tap
+  to every delete and still doesn't catch the mistake. Undo fixes the mistake itself. Swipe is the easiest
+  gesture to trigger by accident while scrolling. A Trash needs a "deleted" column on every query, a
+  screen to browse it and a clean-up job: too much for text notes today.
+- **Revisit if:** notes get files (voice audio, screenshots). Undo would then have to restore files too,
+  so switch to a Trash that removes them for good after ~30 days. Also if you ever wish you could get
+  back a note deleted more than 10 seconds ago.
+
+## 20. Editing: the note's own screen, saved when you leave it
+- **Chose:** tap a note to open it full screen; it's directly editable; ← or the back gesture saves.
+  The keyboard opens only when you tap the text, since opening a note is often just to read it. The two
+  screens (list, editor) are switched by one remembered variable, no navigation library.
+- **Over:** a dialog with a text box (cramped for long notes); editing inside the list (fiddly with the
+  keyboard); an explicit Save button with "discard changes?" (a tap more, and easy to lose an edit);
+  Jetpack Navigation (a library and concepts for two screens).
+- **Why:** this is how Google Keep and most phone note apps behave, so nothing has to be learned, and
+  leaving the screen never loses typing.
+- **Revisit if:** we reach three or more screens (search, settings, recordings): then Navigation Compose
+  starts to pay for itself.
+
+## 21. `editedAt` column: database version 2, Room auto-migration
+- **Chose:** a nullable `editedAt` timestamp (null = never edited), shown as "· edited" on cards and in
+  exports. Room generates the upgrade SQL from `app/schemas/1.json` → `2.json`
+  (`ALTER TABLE notes ADD COLUMN editedAt INTEGER DEFAULT NULL`). Edits use a targeted
+  `UPDATE notes SET text, editedAt WHERE id`, not Room's `@Update`.
+- **Over:** no edit time at all; a hand-written migration; `@Update` (writes back every column).
+- **Why:** knowing a note changed is useful now (the card, the export) and later (search must re-index
+  edited notes). Room's generated migration can't have a typo, and Room checks the upgraded table
+  matches the new schema exactly. `@Update` with an old copy of a note in an open editor would quietly
+  undo anything else that changed meanwhile, such as a future search-index column.
+- **Tested:** installed the version-1 app on the phone, saved three notes, installed version 2 over it:
+  notes intact, database `user_version` 2, `editedAt` empty for the old notes.
+- **Revisit if:** a migration needs more than adding columns (renames, splitting a table): write it by
+  hand and add Room's migration tests (`room-testing`, a test-only library) first.
+
+## 22. "Save to Trace": save first, then offer Undo and Edit
+- **Chose:** one small see-through screen handles both the text-selection menu (`PROCESS_TEXT`) and the
+  share sheet (`SEND`, plain text). The text is saved the moment you pick "Save to Trace"; a card at the
+  bottom of the app you're in says "Saved to Trace" with **Undo** and **Edit**, and closes by itself after
+  5 seconds (longer if Android's accessibility "time to take action" asks for it) or when you tap anywhere
+  else. Edit turns the card into a text box; Done, back or a tap outside saves the edit. Shared page
+  titles are kept above the link. In development builds the entry reads "Save to Trace dev".
+- **Over:** a silent toast "Saved" (no way to undo a mis-tap or add a thought); opening an editor first and
+  saving on a Save button (a second tap for every capture, and the one you skip is the one you lose);
+  opening the full Trace app (pulls you out of what you were reading).
+- **Why:** capture should cost one tap, and a mistake should cost one more. Undo covers mis-taps; Edit
+  covers "save this, and here's why". You never leave the app you were in.
+- **Known trade-off:** any app in the foreground can hand Trace text this way, like any share target. It is
+  never silent (the card appears, with Undo), but it means future features must treat note text as
+  untrusted input (e.g. when the local model reads notes).
+- **Not handled yet:** text shared as a file (`.txt` attachments) rather than as text.
+- **Revisit if:** you find yourself undoing often (then ask before saving), or wanting to pick a type/tag
+  while saving.
+
+## 23. Writes run in an app-wide scope, through a `NoteRepository`
+- **Chose:** `NoteRepository` holds the note rules (trim, empty = delete, edit timestamp) and runs every
+  write in a coroutine scope owned by `TraceApplication`. Screens call the repository, not the DAO.
+- **Over:** writing from each screen's own scope (`viewModelScope`); wrapping writes in `NonCancellable`.
+- **Why:** the "Save to Trace" popup closes right after Undo or Done; its own scope is cancelled with it
+  and could cut a write short. The app scope lives as long as the process. Google's guidance is exactly
+  this ("work that should outlive the screen goes in an application scope"); `NonCancellable` is meant
+  for clean-up code. With two screens writing notes, the rules also belong in one place.
+- **Revisit if:** together with #15 (dependency injection), when more parts of the app need shared objects.
+
+## 24. Markdown export: one file, picked with Android's "Save to…" screen
+- **Chose:** ⋮ → "Export as Markdown" opens Android's own file picker (Storage Access Framework); you choose
+  the folder and name (suggested "Trace notes YYYY-MM-DD.md"). One UTF-8 file, oldest note first, each
+  note under a `## 2026-12-04 10:15` heading (plus "· edited …" when edited), separated by `---`.
+  Note text is copied as is, except two spaces are added at the end of a line that continues on the next
+  line, so line breaks survive Markdown.
+- **Over:** a storage permission and a fixed folder (permission not needed with the picker, and Trace
+  can't see any other file); one file per note in a folder (Obsidian style; more files, a folder picker,
+  and name clashes to handle); newest first (reads backwards as a document); local date style like
+  "4 Dec 2026" (ambiguous across countries, doesn't sort).
+- **Why:** this is the "Markdown export any time" from #5: a readable copy you own that opens anywhere.
+  It is not the backup: it carries no ids and isn't meant to be imported back as-is.
+- **Revisit if:** you start using Obsidian or similar (then one file per note), or once the encrypted
+  backup exists and an import from Markdown is wanted.
+
+## 25. Icons: four copied vector files, no icon library
+- **Chose:** the back, bin, ⋮ and tick icons as small XML vector files in `res/drawable`, with path data
+  from Google's Material Icons (Apache 2.0 licence).
+- **Over:** `material-icons-core` (Material 3 1.5 no longer brings it along, so it would be a new
+  dependency); `material-icons-extended` (thousands of icons, a large library for four).
+- **Why:** no new library, no download, and each icon is a dozen lines you can read.
+- **Revisit if:** the app needs dozens of icons.
+
 ## 26. Speech engine: sherpa-onnx 2.0.3 in its own `:speech` module, native library checksum-pinned
 - **Chose:** a Gradle library module `:speech` holding (a) sherpa-onnx's native library for 64-bit ARM only
   (`libsherpa-onnx-jni.so`, 25 MB, onnxruntime linked in) taken from the official

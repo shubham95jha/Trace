@@ -6,4 +6,6 @@
 -->
 <resources>
     <string name="app_name">Trace dev</string>
+    <!-- With both apps installed, the selection menu shows both entries; keep them apart. -->
+    <string name="save_to_trace">Save to Trace dev</string>
 </resources>

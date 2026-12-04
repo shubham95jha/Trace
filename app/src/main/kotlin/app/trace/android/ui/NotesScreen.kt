@@ -1,7 +1,11 @@
 package app.trace.android.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -11,36 +15,49 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.trace.android.R
 import app.trace.android.data.Note
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
+import java.time.LocalDate
 
 /**
- * Connects the screen to its ViewModel. Kept separate from NotesScreen so
- * the screen itself only takes plain data and callbacks.
+ * Connects the notes screens to their ViewModel and decides which one shows:
+ * the list, or the editor for one note. Kept separate from the screens so
+ * they only take plain data and callbacks.
  *
  * A @Composable function describes UI. It returns nothing; Compose calls it
  * again ("recomposes") whenever state it reads changes.
@@ -48,28 +65,89 @@ import java.time.format.FormatStyle
 @Composable
 fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Factory)) {
     // `by` = property delegation: `notes` reads the StateFlow's current value,
-    // and Compose redraws this screen whenever that value changes.
-    // "WithLifecycle" = stops collecting while the app is in the background.
+    // and Compose redraws whenever that value changes.
     val notes by viewModel.notes.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
 
-    // viewModel::addNote is a function reference (like Java's this::method).
-    NotesScreen(notes = notes, onAddNote = viewModel::addNote)
+    // Which note is open in the editor; null = show the list. This is the
+    // whole "navigation": two screens don't need a navigation library.
+    // rememberSaveable keeps it through rotation, and even if Android kills
+    // the app in the background and restores it later.
+    var openNoteId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val openNote = openNoteId?.let { id -> notes?.find { it.id == id } }
+
+    // Android's "Save to…" file picker (Storage Access Framework). The user
+    // chooses a folder and name; we get back a link (Uri) that lets us write
+    // that one file. No storage permission needed, and we can't see anything else.
+    val appName = stringResource(R.string.app_name)
+    val exportPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/markdown"),
+    ) { uri ->
+        if (uri != null) viewModel.exportMarkdown(uri) // null = the user backed out
+    }
+
+    if (openNote != null) {
+        NoteEditorScreen(
+            note = openNote,
+            onClose = { text ->
+                viewModel.saveEdit(openNote, text)
+                openNoteId = null
+            },
+            onDelete = {
+                viewModel.delete(openNote)
+                openNoteId = null
+            },
+        )
+    } else {
+        NotesScreen(
+            title = appName,
+            notes = notes,
+            message = message,
+            onAddNote = viewModel::addNote, // function reference, like Java's this::method
+            onOpenNote = { note -> openNoteId = note.id },
+            // Suggested file name, e.g. "Trace notes 2026-12-04.md"; the user can change it.
+            onExport = { exportPicker.launch("$appName notes ${LocalDate.now()}.md") },
+            onUndoDelete = viewModel::undoDelete,
+            onMessageShown = viewModel::messageShown,
+        )
+    }
 }
 
 /**
- * The screen: list of notes on top, text box + Save button pinned to the
- * bottom (it rides up above the keyboard).
+ * The list: title bar with a ⋮ menu on top, notes in the middle, text box +
+ * Save button pinned to the bottom (it rides up above the keyboard).
  *
  * `onAddNote: (String) -> Unit` is a function type: "a function that takes
  * a String and returns nothing" (Unit = Java's void).
  */
 @Composable
-fun NotesScreen(notes: List<Note>?, onAddNote: (String) -> Unit) {
+fun NotesScreen(
+    title: String,
+    notes: List<Note>?,
+    message: UserMessage?,
+    onAddNote: (String) -> Unit,
+    onOpenNote: (Note) -> Unit,
+    onExport: () -> Unit,
+    onUndoDelete: (Note) -> Unit,
+    onMessageShown: (UserMessage) -> Unit,
+) {
     // What's typed in the box. `remember` keeps it across redraws;
     // `Saveable` also keeps it across rotation. `var` = reassignable.
     var draft by rememberSaveable { mutableStateOf("") }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    // Show each message once, as a snackbar. LaunchedEffect runs its block in
+    // a coroutine whenever `message` changes; a newer message cancels the
+    // older one's snackbar. showSnackbar suspends until the snackbar is gone.
+    LaunchedEffect(message) {
+        if (message != null) {
+            snackbarHostState.show(message, onUndoDelete)
+            onMessageShown(message)
+        }
+    }
 
     Scaffold(
+        topBar = { NotesTopBar(title = title, canExport = !notes.isNullOrEmpty(), onExport = onExport) },
         bottomBar = {
             // A lambda as the last argument can go outside the parentheses
             // ("trailing lambda"). That's why Compose code nests like HTML.
@@ -82,21 +160,19 @@ fun NotesScreen(notes: List<Note>?, onAddNote: (String) -> Unit) {
                 },
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         // LazyColumn only builds the rows that are on screen, like a
         // RecyclerView, so thousands of notes stay smooth.
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-            contentPadding = innerPadding, // keeps rows clear of the status bar and the input bar
+            // Keep rows clear of the title bar and the input bar, plus a little air.
+            contentPadding = PaddingValues(
+                top = innerPadding.calculateTopPadding() + 8.dp,
+                bottom = innerPadding.calculateBottomPadding() + 8.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item {
-                Text(
-                    text = "Trace",
-                    style = MaterialTheme.typography.headlineMedium,
-                    modifier = Modifier.padding(vertical = 16.dp),
-                )
-            }
             // `when` = a more powerful switch. After the `notes == null` branch,
             // the compiler knows notes is not null in the later branches
             // ("smart cast"), so notes.isEmpty() needs no extra check.
@@ -108,22 +184,93 @@ fun NotesScreen(notes: List<Note>?, onAddNote: (String) -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                // key = id lets Compose track each row, so a new note slides in
-                // at the top without rebuilding every other row.
-                else -> items(notes, key = { it.id }) { note -> NoteCard(note) }
+                // key = id lets Compose track each row, so a new or restored note
+                // slides into place without rebuilding every other row.
+                else -> items(notes, key = { it.id }) { note ->
+                    NoteCard(note = note, onClick = { onOpenNote(note) })
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Shows one message and waits until it's gone.
+ *
+ * `SnackbarHostState.show(...)` is an extension function: it's written here,
+ * outside the SnackbarHostState class, but called as if it were one of its
+ * methods (snackbarHostState.show(...)). Inside, `this` is the
+ * SnackbarHostState, so showSnackbar(...) means this.showSnackbar(...).
+ */
+private suspend fun SnackbarHostState.show(message: UserMessage, onUndoDelete: (Note) -> Unit) {
+    // `is` = Java's instanceof, plus a smart cast: inside the branch,
+    // `message` is known to be a Deleted, so message.note compiles.
+    when (message) {
+        is UserMessage.Deleted -> {
+            // Long = 10 seconds; Undo needs time to notice and reach.
+            val result = showSnackbar("Note deleted", actionLabel = "Undo", duration = SnackbarDuration.Long)
+            if (result == SnackbarResult.ActionPerformed) onUndoDelete(message.note)
+        }
+        is UserMessage.Exported ->
+            showSnackbar(if (message.count == 1) "Exported 1 note" else "Exported ${message.count} notes")
+        UserMessage.ExportFailed ->
+            showSnackbar("Export failed: the file couldn't be written")
+    }
+}
+
+@Composable
+private fun NotesTopBar(title: String, canExport: Boolean, onExport: () -> Unit) {
+    // Surface gives the bar a background, so notes scrolling underneath don't
+    // show through the title.
+    Surface {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.statusBars) // stay below the clock and battery
+                .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // "Trace", or "Trace dev" in development builds (from strings.xml).
+            Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+
+            // The ⋮ button and its drop-down menu. The Box anchors the menu
+            // to the button's position.
+            Box {
+                var menuOpen by remember { mutableStateOf(false) }
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More options")
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Export as Markdown") },
+                        onClick = {
+                            menuOpen = false
+                            onExport()
+                        },
+                        enabled = canExport, // greyed out when there's nothing to export
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun NoteCard(note: Note) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+private fun NoteCard(note: Note, onClick: () -> Unit) {
+    // Card(onClick = ...) makes the whole card tappable, with the ripple effect.
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(text = note.text, style = MaterialTheme.typography.bodyLarge)
-            Spacer(modifier = Modifier.height(8.dp))
+            // Long notes are cut after 8 lines with "…"; tap to read them in full.
             Text(
-                text = formatCreatedAt(note.createdAt),
+                text = note.text,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 8,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            val created = formatDateTime(note.createdAt)
+            Text(
+                text = if (note.editedAt != null) "$created · edited" else created,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -156,9 +303,3 @@ private fun NoteInput(text: String, onTextChange: (String) -> Unit, onSave: () -
         }
     }
 }
-
-// Date + time in the phone's language and region style, e.g. "4 Dec 2026, 10:15 am".
-private val createdAtFormatter = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-
-private fun formatCreatedAt(epochMillis: Long): String =
-    Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(createdAtFormatter)

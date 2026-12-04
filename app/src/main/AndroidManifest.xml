@@ -43,5 +43,35 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+          "Save to Trace": a small see-through popup that saves text from other apps.
+          label            = the words shown in the selection menu and the share sheet.
+          taskAffinity=""  = never joins Trace's own task. Without it, sharing could pull
+                             the notes list up behind the popup instead of the app you
+                             were in.
+          excludeFromRecents = never appears as a card in the Recents screen.
+        -->
+        <activity
+            android:name=".capture.CaptureActivity"
+            android:exported="true"
+            android:label="@string/save_to_trace"
+            android:theme="@style/Theme.Trace.Capture"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:windowSoftInputMode="adjustResize">
+            <!-- Text selection menu: select text in any app, then "Save to Trace". -->
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <!-- Share sheet: Share > Save to Trace, for any app sharing plain text or a link. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

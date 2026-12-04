@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.Flow
  * We only write the interface; Room generates the implementation at build
  * time and checks the SQL against the Note table. A typo in a column name
  * fails the build, not the app.
+ *
+ * The app doesn't call this directly any more: NoteRepository does, and adds
+ * the rules (trimming, timestamps, empty = delete).
  */
 @Dao
 interface NoteDao {
@@ -24,11 +27,32 @@ interface NoteDao {
     @Query("SELECT * FROM notes ORDER BY createdAt DESC, id DESC")
     fun observeAll(): Flow<List<Note>>
 
+    /** One-off read of every note, oldest first (for the Markdown export). */
+    @Query("SELECT * FROM notes ORDER BY createdAt ASC, id ASC")
+    suspend fun getAllOldestFirst(): List<Note>
+
     /**
      * `suspend` marks a function that can pause without blocking the thread
      * it was called from. Room runs the insert on a background thread and
      * resumes the caller when it's done. Returns the new row's id.
+     *
+     * If the note already has an id (undo puts a deleted note back), that id
+     * is reused, so the note returns exactly as it was.
      */
     @Insert
     suspend fun insert(note: Note): Long
+
+    /**
+     * Changes only the text and the edit time. `:text` etc. are filled from
+     * the parameters with the same names (Room checks they match).
+     *
+     * Deliberately not Room's @Update, which writes back EVERY column from a
+     * Note object: an editor holding an old copy of a note would then undo
+     * anything else that changed meanwhile (e.g. a future search index column).
+     */
+    @Query("UPDATE notes SET text = :text, editedAt = :editedAt WHERE id = :id")
+    suspend fun updateText(id: Long, text: String, editedAt: Long)
+
+    @Query("DELETE FROM notes WHERE id = :id")
+    suspend fun deleteById(id: Long)
 }
