@@ -33,6 +33,9 @@ android {
 
         versionCode = 1        // integer Android uses to tell which build is newer
         versionName = "0.1.0"  // human-readable version shown in Settings
+
+        // Runs the tests in src/androidTest/ on a phone (`./gradlew connectedDebugAndroidTest`).
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -99,4 +102,10 @@ dependencies {
     // Speech-to-text module. Debug builds only for now: only the Speech lab
     // (src/debug/) uses it. Becomes `implementation` when voice notes arrive.
     debugImplementation(project(":speech"))
+
+    // Unit tests that run on the PC's JVM, without a phone (src/test/).
+    testImplementation(libs.junit)
+    // Tests that run on the phone (src/androidTest/); never part of the app itself.
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
 }

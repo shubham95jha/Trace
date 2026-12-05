@@ -355,3 +355,68 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** heat or battery becomes a problem. 2 threads ran within ~10% of 4 (12.0-12.5 s), so it may be the
   better trade, but measure energy first. Also try Android's performance hints (ADPF), which can ask the system to
   keep the fast cores up for a job.
+
+## 50. Keyword search: one `LIKE` per word, no index, no schema change (decided while you were away; review)
+- **Chose:** the search box's text is split into words at spaces; a note is shown only if it contains every word,
+  in any order, anywhere (also inside a longer word: "kitab" finds "kitaben", "किताब" finds "किताबें"). Each word
+  becomes `text LIKE '%word%' ESCAPE '\'`, joined with `AND`, newest note first. `%`, `_` and `\` you type are
+  escaped, so "50%" looks for a literal "50%". The words go to SQLite as parameters, never pasted into the SQL.
+  The query is Unicode-normalised (NFC) first, so a Hindi letter typed as one code point or as two finds the same
+  thing. Duplicate words are dropped; more than 32 words are cut to 32 (can only show more notes, never fewer).
+  The SQL is built at run time (`@RawQuery`), because a fixed `@Query` can't have a varying number of conditions.
+- **Over:** a fixed query with N slots padded with `%` (a hard word limit, and empty slots still cost a scan);
+  `json_each` over a list of patterns (Room's build-time checker has JSON support, but not every phone's SQLite is
+  guaranteed to, and the phone wasn't here to check); filtering in Kotlin after loading every note (loads every
+  note into memory at every keystroke); an FTS full-text table (#52).
+- **Why:** no schema change (only the voice-notes session may change the schema right now), works for Devanagari
+  and Latin alike, and substring matching suits Hinglish, where the same word gets spelled and suffixed many ways.
+  Cost: every search reads every note (a "full scan"). SQLite scans a few thousand short notes in milliseconds.
+- **Known limits:** case-insensitive for A-Z only. SQLite's built-in `LIKE` doesn't fold other letters (É/é);
+  Devanagari has no case, so it's unaffected. Hindi typed in Latin letters doesn't find Devanagari text and the
+  other way round ("doodh" ≠ "दूध"): that's for semantic search (session D's design). Notes whose stored text uses
+  a different Unicode spelling than NFC may be missed (rare: text pasted from some websites).
+  Losing build-time SQL checking: `KeywordSearchTest` checks the SQL text, `NoteSearchTest` runs it on the phone.
+- **Revisit if:** searches feel slow (then #52), or transliteration matching is wanted.
+
+## 51. Search screen: magnifier in the title bar, live results, matches highlighted (decided while you were away; review)
+- **Chose:** a magnifier button next to ⋮ swaps the title for a search box with the keyboard up. The list filters
+  as you type, starting once you pause for 250 ms; clearing the box (✕) shows every note at once. ← or back closes
+  the search. While searching, the "Write a note" box is hidden. Matching words get a coloured background in the
+  results. The search text lives in the ViewModel (survives rotation; not app restarts).
+- **Over:** a search box always shown above the list (takes room on every visit for a rarely used feature);
+  a separate search screen (an extra screen and navigation for the same list); Material 3's `SearchBar` component
+  (built for a suggestions dropdown we don't have, and its API has changed between releases); searching at every
+  keystroke (wasted queries while typing a word); keeping the note input visible (two text boxes, and with the
+  keyboard open it eats half the space the results need).
+- **Why:** the Android-standard pattern (Gmail, Keep, Settings), and the whole feature stays in two new files
+  (`ui/SearchBar.kt`, `ui/SearchHighlight.kt`) with small edits to the notes screen.
+- **Known limits:** list cards show 8 lines, so a match further down a long note isn't visible in the list
+  (the note still appears; tap to read it). Highlighting ignores case for every alphabet, a little wider than the
+  database; it only ever marks extra letters in notes that already matched.
+- **Revisit if:** long notes are common (then show a snippet around the first match).
+
+## 52. Full-text search (FTS): not now; when and how (decided while you were away; review)
+- **Chose:** no FTS table yet. Written down for later:
+- **When it becomes worth it:** search takes noticeably long (more than ~100 ms, likely somewhere past 10-20k
+  notes, or long transcripts from voice notes), or you want results ranked by relevance instead of by date.
+- **How it would be added:** a Room `@Fts4(contentEntity = Note::class)` entity over `text` (an "external content"
+  table: Room keeps it in sync with triggers, and the text isn't stored twice). This changes the schema, so it
+  needs a new database version with a migration (an auto-migration if Room generates the FTS table and triggers,
+  otherwise a hand-written one that creates them and fills the index with `INSERT INTO notes_fts(notes_fts)
+  VALUES('rebuild')`), plus a migration test. Only the session owning the schema may add it.
+- **Catch for Trace's notes:** FTS matches whole words and word *prefixes* (`kitab*`), not text in the middle of a
+  word, so "eetin" would stop finding "meeting"; and its default tokenizer has no Hindi rules. The better fit would be
+  SQLite's FTS5 with the `trigram` tokenizer (any substring of 3+ letters, with an index), but Android's built-in
+  SQLite doesn't promise FTS5. That would mean shipping SQLite inside the app (`androidx.sqlite:sqlite-bundled`,
+  about 1 MB per CPU type), which is a bigger change than the index itself. Measure before choosing.
+- **Revisit if:** the "When" above happens.
+
+## 53. Test libraries: JUnit in the app module, AndroidX Test for tests on the phone (decided while you were away; review)
+- **Chose:** `junit:junit` 4.13.2 for the app's PC-side unit tests (`app/src/test`, already used by `:speech`), and
+  `androidx.test:runner` 1.7.0 + `androidx.test.ext:junit` 1.3.0 (Google Maven) for tests that run on the phone
+  (`app/src/androidTest`, started with `./gradlew connectedDebugAndroidTest`). Neither is ever part of the app.
+- **Over:** Robolectric (runs Android code on the PC, but uses its own SQLite build, so it wouldn't prove the
+  phone's SQLite behaves; and it's a large download); no phone test at all (the search SQL is built at run time,
+  so nothing else runs it against the real SQLite before you use it).
+- **Why:** the standard pair, small, from Google's own repository.
+- **Revisit if:** more phone tests appear (then perhaps Room's `room-testing` for migration tests, already a follow-up).

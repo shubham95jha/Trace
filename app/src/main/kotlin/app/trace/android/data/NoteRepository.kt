@@ -1,5 +1,7 @@
 package app.trace.android.data
 
+import androidx.room.RoomRawQuery
+import app.trace.android.search.KeywordSearch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +25,19 @@ class NoteRepository(
 
     /** Every note, newest first; emits again after every change. */
     fun observeAll(): Flow<List<Note>> = dao.observeAll()
+
+    /**
+     * Notes containing every one of [words] (from KeywordSearch.words),
+     * newest first; emits again after every change. No words = every note.
+     */
+    fun search(words: List<String>): Flow<List<Note>> {
+        if (words.isEmpty()) return observeAll()
+        val (sql, args) = KeywordSearch.sql(words) // "destructuring": a data class split into its parts
+        // The lambda binds each `?` in the SQL to its value; positions start at 1, as in JDBC.
+        return dao.search(RoomRawQuery(sql) { statement ->
+            args.forEachIndexed { index, arg -> statement.bindText(index + 1, arg) }
+        })
+    }
 
     suspend fun allOldestFirst(): List<Note> = dao.getAllOldestFirst()
 
