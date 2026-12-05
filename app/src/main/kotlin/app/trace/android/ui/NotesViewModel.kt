@@ -13,13 +13,20 @@ import app.trace.android.TraceApplication
 import app.trace.android.data.Note
 import app.trace.android.data.NoteRepository
 import app.trace.android.export.MarkdownExport
+import app.trace.android.search.KeywordSearch
 import java.io.IOException
 import java.time.ZonedDateTime
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -57,20 +64,58 @@ class NotesViewModel(
 ) : ViewModel() {
 
     /**
-     * The notes to show, newest first. null = still loading, which is
-     * different from an empty list ("you have no notes").
-     *
-     * stateIn turns the database Flow into a StateFlow: it always holds the
-     * latest value. WhileSubscribed(5_000) stops listening to the database 5 s
-     * after the screen goes away, but keeps listening through a rotation.
+     * The search box: null = closed, "" = open but empty (shows every note).
+     * Changed by the screen through [setSearchQuery].
      */
-    val notes: StateFlow<List<Note>?> = repository.observeAll()
+    private val _searchQuery = MutableStateFlow<String?>(null)
+    val searchQuery: StateFlow<String?> = _searchQuery.asStateFlow()
+
+    /**
+     * The words actually being searched for (see KeywordSearch.words), also
+     * used to highlight them. Empty = no search, show every note.
+     *
+     * Debounced: while you type, a new search starts only once you've paused
+     * for SEARCH_DELAY_MS, instead of hitting the database at every keystroke.
+     * Clearing the box (no words) applies at once. distinctUntilChanged skips
+     * changes that don't change the words, like typing a trailing space.
+     *
+     * @OptIn: debounce with a per-value delay is marked "preview" API by the
+     * coroutines library (it may still change in a future version); the
+     * annotation says we accept that. The build fails without it.
+     */
+    @OptIn(FlowPreview::class)
+    val searchWords: StateFlow<List<String>> = _searchQuery
+        .map { KeywordSearch.words(it.orEmpty()) } // orEmpty(): null becomes ""
+        .distinctUntilChanged()
+        .debounce { words -> if (words.isEmpty()) 0L else SEARCH_DELAY_MS }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialValue = emptyList())
+
+    /**
+     * The notes to show, newest first: every note, or only the ones matching
+     * the search. null = still loading, which is different from an empty list
+     * ("you have no notes").
+     *
+     * flatMapLatest: for each new list of words, switch to that search's
+     * database Flow and stop listening to the previous one.
+     * stateIn turns the database Flow into a StateFlow: it always holds the
+     * latest value (so the old results stay on screen until the new ones
+     * arrive, no flicker). WhileSubscribed(5_000) stops listening to the
+     * database 5 s after the screen goes away, but keeps listening through a rotation.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val notes: StateFlow<List<Note>?> = searchWords
+        .flatMapLatest { words -> repository.search(words) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialValue = null)
 
     // The usual pair: a private MutableStateFlow only this class can change,
     // exposed as a read-only StateFlow (like a private field + public getter).
     private val _message = MutableStateFlow<UserMessage?>(null)
     val message: StateFlow<UserMessage?> = _message.asStateFlow()
+
+    /** Opens ("" ), changes, or closes (null) the search. */
+    fun setSearchQuery(query: String?) {
+        _searchQuery.value = query
+    }
 
     fun addNote(text: String) {
         // launch starts a coroutine: a lightweight task that can pause (while
@@ -137,6 +182,9 @@ class NotesViewModel(
 
     companion object {
         private const val TAG = "Trace"
+
+        /** Pause in typing before a search runs. ~250 ms feels instant yet skips most keystrokes. */
+        private const val SEARCH_DELAY_MS = 250L
 
         /**
          * Tells Android how to build this ViewModel: it needs the repository,
