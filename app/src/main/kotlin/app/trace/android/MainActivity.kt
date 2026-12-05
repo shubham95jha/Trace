@@ -38,5 +38,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         lifecycleScope.launch { (application as TraceApplication).conversations.kickIfPending() }
+        // Auto-import (if on): pick up screenshots taken since Trace was last open.
+        (application as TraceApplication).screenshots.onAppVisible()
     }
 }

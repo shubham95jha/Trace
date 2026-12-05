@@ -94,7 +94,7 @@ class BackupViewModel(
                     val result = backups.backUpTo(uri)
                     BackupDialog.Message(
                         "Backup saved",
-                        "${plural(result.notes, "note")} and ${plural(result.recordings, "recording")}, ${size(result.bytes)}. Checked: the file reads back correctly.\n\n" +
+                        "${plural(result.notes, "note")}, ${plural(result.recordings, "recording")} and ${plural(result.images, "image")}, ${size(result.bytes)}. Checked: the file reads back correctly.\n\n" +
                             "Copy it somewhere other than this phone, e.g. your PC. " +
                             "To restore it you'll need your backup password.",
                     )
@@ -218,7 +218,7 @@ class BackupViewModel(
                     }
                     BackupDialog.Message(
                         "Restore finished",
-                        "Added ${plural(r.added, "note")} (${plural(r.recordingsAdded, "recording")}). " +
+                        "Added ${plural(r.added, "note")} (${plural(r.recordingsAdded, "recording")}, ${plural(r.imagesAdded, "image")}). " +
                             "${plural(r.alreadyPresent, "note")} from the backup " +
                             "were already in Trace and were skipped.$adopted",
                     )

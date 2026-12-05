@@ -40,7 +40,7 @@ class SchemaHistoryTest {
     fun noteTypeNamesNeverChange() {
         // Room stores the enum's NAME. Renaming one would make old rows unreadable;
         // only adding new names at the end is safe.
-        assertEquals(listOf("TEXT", "VOICE", "CONVERSATION"), NoteType.entries.map { it.name })
+        assertEquals(listOf("TEXT", "VOICE", "CONVERSATION", "SCREENSHOT"), NoteType.entries.map { it.name })
     }
 
     @Test
@@ -49,5 +49,39 @@ class SchemaHistoryTest {
         val note = Note(text = "x", createdAt = 1, type = NoteType.TEXT)
         assertEquals(null, note.audioFile)
         assertEquals(false, note.transcriptPending)
+        assertEquals(null, note.imageFile)
+        assertEquals(null, note.imageHash)
+        assertEquals(null, note.sourceApp)
+    }
+
+    @Test
+    fun version5OnlyAddsThreeNullableTextColumnsAndAnIndexToNotes() {
+        val v4 = entities(4).getValue("notes")
+        val v5 = entities(5).getValue("notes")
+        val f4 = v4.getJSONArray("fields").let { a -> (0 until a.length()).map { a.getJSONObject(it).toString() } }
+        val f5 = v5.getJSONArray("fields").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+        // The old columns are exactly as before, in the same order...
+        assertEquals(f4, f5.take(f4.size).map { it.toString() })
+        // ...and the new ones are TEXT, nullable (no "notNull"), with no default.
+        val added = f5.drop(f4.size)
+        assertEquals(listOf("imageFile", "imageHash", "sourceApp"), added.map { it.getString("columnName") })
+        added.forEach {
+            assertEquals("TEXT", it.getString("affinity"))
+            assertTrue(it.toString(), !it.optBoolean("notNull", false) && !it.has("defaultValue"))
+        }
+        assertTrue(v5.getJSONArray("indices").toString().contains("index_notes_imageHash"))
+        assertTrue(!v5.getJSONArray("indices").toString().contains("\"unique\":true"))
+    }
+
+    @Test
+    fun version5LeavesTheSegmentsTableAlone() {
+        assertEquals(entities(4).getValue("conversation_segments").toString(), entities(5).getValue("conversation_segments").toString())
+    }
+
+    @Test
+    fun theHandWrittenMigrationAddsExactlyWhatSchema5Expects() {
+        val sql = TraceDatabase.MIGRATION_4_5_SQL
+        assertEquals(3, sql.count { it.startsWith("ALTER TABLE `notes` ADD COLUMN") })
+        assertTrue(sql.none { "DROP" in it.uppercase() || "INSERT" in it.uppercase() })
     }
 }

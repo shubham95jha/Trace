@@ -115,11 +115,23 @@ object RestorePlanner {
         staged: Set<String>,
         nameTaken: (String) -> Boolean,
         sameFile: (String) -> Boolean,
+    ): AudioPlan = placeFiles(rows, Backups.AUDIO_FILE, staged, nameTaken, sameFile)
+
+    /**
+     * The same rules as [placeAudio], for the file named in any [column]:
+     * screenshot images (`imageFile`, files/screenshots/) use them too.
+     */
+    fun placeFiles(
+        rows: List<Row>,
+        column: String,
+        staged: Set<String>,
+        nameTaken: (String) -> Boolean,
+        sameFile: (String) -> Boolean,
     ): AudioPlan {
         val moves = mutableListOf<FileMove>()
         val placed = hashMapOf<String, String>() // staged name → name in files/voice/
         val out = rows.map { row ->
-            val name = row[Backups.AUDIO_FILE] as? String
+            val name = row[column] as? String
             if (name == null || name !in staged) return@map row // `return@map` = "this row's result is"
             // getOrPut: the earlier answer if this recording was placed already, else work it out now.
             val target = placed.getOrPut(name) {
@@ -133,7 +145,7 @@ object RestorePlanner {
                 }
             }
             // `row + pair` = a copy of the map with that one value set.
-            if (target == name) row else row + (Backups.AUDIO_FILE to target)
+            if (target == name) row else row + (column to target)
         }
         return AudioPlan(out, moves)
     }
