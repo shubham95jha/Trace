@@ -27,7 +27,7 @@ class VoiceNotes(
     /** A new file to record into. The name holds the start time, which becomes the note's date. */
     fun newRecordingFile(startedAt: Long): File {
         voiceDir.mkdirs()
-        return File(voiceDir, "$PREFIX$startedAt$PART")
+        return File(voiceDir, recordingName(startedAt))
     }
 
     fun audioFileOf(note: Note): File? = note.audioFile?.let { File(voiceDir, it) }
@@ -80,6 +80,18 @@ class VoiceNotes(
         const val PART = ".part"
         const val MIN_DURATION_MS = 500L
 
+        /** "voice-<ms>.wav.part". DECISIONS.md #91: builds before 6 Dec 2026 left out ".wav". */
+        fun recordingName(startedAt: Long): String = "$PREFIX$startedAt.wav$PART"
+
+        /**
+         * A finished recording: any ".wav", or a voice note recorded by a build
+         * before 6 Dec 2026, which named them "voice-<ms>" with no extension
+         * (DECISIONS.md #91). Those keep their names: notes refer to them.
+         */
+        fun isFinishedAudio(name: String): Boolean = name.endsWith(".wav") || LEGACY_NAME.matches(name)
+
+        private val LEGACY_NAME = Regex("""voice-\d+(-restored-\d+)?""")
+
         /** "voice-1733393712000.wav" -> 1733393712000; null if the name isn't ours. */
         fun startTimeOf(name: String): Long? =
             name.removePrefix(PREFIX).substringBefore('.').toLongOrNull()?.takeIf { name.startsWith(PREFIX) }
@@ -90,7 +102,7 @@ class VoiceNotes(
          */
         fun unusedAudio(files: List<File>, referenced: Set<String>, nowMillis: Long): List<File> =
             files.filter {
-                it.isFile && it.name.endsWith(".wav") && it.name !in referenced &&
+                it.isFile && isFinishedAudio(it.name) && it.name !in referenced &&
                     nowMillis - it.lastModified() > 10 * 60 * 1000
             }
     }

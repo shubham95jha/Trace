@@ -1001,3 +1001,19 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   Verified on the Pixel: back-swipe with the menu open just closes the menu, on both screens.
 - **Over:** turning off predictive back (not possible when targeting Android 16+), or replacing DropdownMenu.
 - **Revisit if:** activity/Compose themselves depend on 1.2.0 or later; then the two lines can go.
+
+## 91. Voice-note recordings get their ".wav" back; old extension-less ones are still cleaned up (found on the Pixel; decided while you were away; review)
+- **Problem:** voice notes were recorded into `voice-<ms>.part` and renamed to `voice-<ms>`, with no ".wav" (the code
+  comment and the checklist said `voice-<ms>.wav`). Playback, transcription and backups don't care (they use the
+  stored name), but the start-up clean-up only deletes unreferenced `*.wav` files, so the audio of every deleted voice
+  note stayed on the phone forever (~1.9 MB a minute).
+- **Chose:** record into `voice-<ms>.wav.part` (like conversations' `conv-<ms>.wav.part`). Existing recordings keep
+  their names (notes and backups refer to them); the clean-up also recognises the old pattern `voice-<digits>` and
+  `voice-<digits>-restored-<n>`. JVM-tested; on the Pixel a new note's file is `voice-….wav`.
+- **Over:** renaming old files (needs a database update for each note; no gain).
+
+## 92. A new note scrolls into view (found on the Pixel; decided while you were away; review)
+- **Problem:** with the list at the top, a newly saved note (typed, voice, or Save to Trace) went in above the first
+  visible row and stayed hidden: Compose's list keeps the row you were looking at in place.
+- **Chose:** when the newest note changes and you were at the top (first or second row visible), the list scrolls up
+  to show it. If you had scrolled down, it stays where you are.
