@@ -1,0 +1,213 @@
+package app.trace.speech
+
+import kotlin.math.sqrt
+
+/**
+ * The pure-Kotlin half of speaker labelling: no models, no Android, so every
+ * rule here is unit-tested on the PC (SpeakerLabelsTest). The model half is in
+ * [ConversationTranscriber].
+ *
+ * How a conversation gets its labels (DECISIONS.md #63):
+ *  1. The recording is handled in windows of 10 minutes. In each window,
+ *     sherpa-onnx's speaker diarization says "speaker 0 talks 0:03-0:09,
+ *     speaker 1 talks 0:09-0:15, ...". Those numbers only mean something inside
+ *     that window: speaker 0 of window 2 may be speaker 1 of window 1.
+ *  2. Each window's speaker gets one voiceprint (embedding) from up to 30 s of
+ *     their audio. [link] groups voiceprints that point the same way (cosine
+ *     similarity), so the same person gets the same label across windows.
+ *  3. The group closest to your enrolled voiceprint, if close enough, is "Me".
+ *     The others are numbered 1, 2, 3 in the order they are first heard.
+ */
+object SpeakerLabels {
+
+    /** Speaker number of your own voice (shown as "Me"). */
+    const val ME = 0
+
+    /** No speaker could be worked out for this piece (shown as "?"). */
+    const val UNKNOWN = -1
+
+    /**
+     * Two window-speakers (from different windows) whose voiceprints are at
+     * least this similar are the same person. Measured on the PC with the real
+     * models on a public 5-voice clip: one voice's 3 s vs its own 9 s scored
+     * 0.85; different voices scored 0.10-0.33, except one pair of similar voices
+     * at 0.69. Hence 0.6, plus the rule that speakers diarization separated
+     * inside one window are never joined. Tune on the phone if people merge or split.
+     */
+    const val LINK_THRESHOLD = 0.6f
+
+    /** A group at least this similar to your enrolled voiceprint is "Me". */
+    const val ME_THRESHOLD = 0.5f
+
+    /** Label for the screen and the transcript: "Me", "Speaker 2", "?". */
+    fun name(speaker: Int): String = when {
+        speaker == ME -> "Me"
+        speaker == UNKNOWN -> "?"
+        else -> "Speaker $speaker"
+    }
+
+    /** Cosine similarity: 1 = same direction, 0 = unrelated, -1 = opposite. */
+    fun cosine(a: FloatArray, b: FloatArray): Float {
+        require(a.size == b.size) { "Voiceprints of different sizes: ${a.size} and ${b.size}" }
+        var dot = 0.0
+        var na = 0.0
+        var nb = 0.0
+        for (i in a.indices) {
+            dot += a[i] * b[i]
+            na += a[i] * a[i]
+            nb += b[i] * b[i]
+        }
+        if (na == 0.0 || nb == 0.0) return 0f
+        return (dot / (sqrt(na) * sqrt(nb))).toFloat()
+    }
+
+    /** The element-wise average of length-1 copies of [vectors]: a group's "typical" voiceprint. */
+    fun centroid(vectors: List<FloatArray>): FloatArray {
+        val out = FloatArray(vectors.first().size)
+        for (v in vectors) {
+            var norm = 0.0
+            for (x in v) norm += x * x
+            val scale = if (norm == 0.0) 0f else (1 / sqrt(norm)).toFloat()
+            for (i in v.indices) out[i] += v[i] * scale
+        }
+        for (i in out.indices) out[i] /= vectors.size
+        return out
+    }
+
+    /**
+     * Groups voiceprints by agglomerative clustering with average linkage: start
+     * with every voiceprint alone; repeatedly join the two groups whose members
+     * are most similar on average, until no two groups reach [threshold].
+     * Returns a group number (0, 1, ...) for each input, in input order.
+     *
+     * Average linkage, over "single" (joins if ANY pair is close: one noisy
+     * voiceprint chains different people together) and "complete" (joins only
+     * if EVERY pair is close: one noisy voiceprint splits a person in two).
+     * The inputs are window-speakers, a few per 10 minutes, so the simple
+     * O(n³) loop is instant.
+     */
+    fun cluster(
+        embeddings: List<FloatArray>,
+        threshold: Float,
+        cannotLink: (Int, Int) -> Boolean = { _, _ -> false },
+    ): IntArray {
+        val n = embeddings.size
+        val sim = Array(n) { i -> FloatArray(n) { j -> cosine(embeddings[i], embeddings[j]) } }
+        val groups = MutableList(n) { mutableListOf(it) }
+        while (groups.size > 1) {
+            var best = -2f
+            var bi = -1
+            var bj = -1
+            for (i in groups.indices) for (j in i + 1 until groups.size) {
+                // [cannotLink]: two inputs known to be different people (e.g. two
+                // speakers diarization told apart in the same window) never share a group.
+                if (groups[i].any { a -> groups[j].any { b -> cannotLink(a, b) } }) continue
+                var sum = 0f
+                for (a in groups[i]) for (b in groups[j]) sum += sim[a][b]
+                val avg = sum / (groups[i].size * groups[j].size)
+                if (avg > best) {
+                    best = avg
+                    bi = i
+                    bj = j
+                }
+            }
+            if (best < threshold) break
+            groups[bi].addAll(groups[bj])
+            groups.removeAt(bj)
+        }
+        val out = IntArray(n)
+        groups.forEachIndexed { g, members -> members.forEach { out[it] = g } }
+        return out
+    }
+
+    /**
+     * Gives every window-speaker its final label: [ME], or 1, 2, ... in the order
+     * they are first heard ([firstHeard], seconds from the start).
+     *
+     * @param voiceprints one voiceprint per window-speaker that had enough audio
+     * @param me your enrolled voiceprint, or null if you haven't enrolled (then nobody is "Me")
+     * @param knownDifferent true for two window-speakers that must stay different people
+     */
+    fun <K> link(
+        voiceprints: Map<K, FloatArray>,
+        firstHeard: Map<K, Double>,
+        me: FloatArray?,
+        linkThreshold: Float = LINK_THRESHOLD,
+        meThreshold: Float = ME_THRESHOLD,
+        knownDifferent: (K, K) -> Boolean = { _, _ -> false },
+    ): Map<K, Int> {
+        if (voiceprints.isEmpty()) return emptyMap()
+        val keys = voiceprints.keys.toList()
+        val groupOf = cluster(keys.map { voiceprints.getValue(it) }, linkThreshold) { a, b ->
+            knownDifferent(keys[a], keys[b])
+        }
+        val groups = keys.indices.groupBy { groupOf[it] } // group number -> indices of its members
+
+        // "Me" = the single group most like the enrolled voice, if it's close enough.
+        val meGroup = me?.let { mine ->
+            groups.mapValues { (_, members) -> cosine(centroid(members.map { voiceprints.getValue(keys[it]) }), mine) }
+                .filterValues { it >= meThreshold }
+                .maxByOrNull { it.value }?.key
+        }
+
+        // Everyone else: numbered by when they first speak.
+        val others = groups.keys.filter { it != meGroup }
+            .sortedBy { g -> groups.getValue(g).minOf { firstHeard[keys[it]] ?: Double.MAX_VALUE } }
+        val number = others.withIndex().associate { (i, g) -> g to i + 1 }
+
+        return keys.indices.associate { i ->
+            val g = groupOf[i]
+            keys[i] to (if (g == meGroup) ME else number.getValue(g))
+        }
+    }
+
+    /**
+     * Which diarization speaker talks most during [start]..[end] (seconds).
+     * Null if no turn overlaps it at all. Same rule as the PC test (run_test.py).
+     */
+    fun <K> mostOverlap(start: Double, end: Double, turns: List<Turn<K>>): K? {
+        val talk = HashMap<K, Double>()
+        for (turn in turns) {
+            val overlap = minOf(end, turn.end) - maxOf(start, turn.start)
+            if (overlap > 0) talk[turn.speaker] = (talk[turn.speaker] ?: 0.0) + overlap
+        }
+        return talk.maxByOrNull { it.value }?.key
+    }
+
+    /** The speaker of the turn closest in time to [start]..[end], if within [maxGap] seconds. */
+    fun <K> nearest(start: Double, end: Double, turns: List<Turn<K>>, maxGap: Double = 2.0): K? =
+        turns.map { turn ->
+            val gap = maxOf(turn.start - end, start - turn.end, 0.0)
+            turn to gap
+        }.filter { it.second <= maxGap }.minByOrNull { it.second }?.first?.speaker
+
+    /**
+     * Joins neighbouring pieces of the same speaker into one block, so the
+     * conversation reads in turns, not in 2-second scraps. Pieces with no text
+     * (the model heard nothing it could write) are dropped first. A block ends
+     * when the speaker changes, the pause is longer than [maxGap] seconds, or it
+     * would grow past [maxLength] seconds (so tapping a block to play it never
+     * starts minutes before the line you wanted).
+     */
+    fun merge(segments: List<LabelledSegment>, maxGap: Double = 1.5, maxLength: Double = 60.0): List<LabelledSegment> {
+        val out = mutableListOf<LabelledSegment>()
+        for (s in segments.filter { it.text.isNotBlank() }.sortedBy { it.start }) {
+            val last = out.lastOrNull()
+            if (last != null && last.speaker == s.speaker && s.start - last.end <= maxGap && s.end - last.start <= maxLength) {
+                out[out.lastIndex] = last.copy(end = maxOf(last.end, s.end), text = last.text + " " + s.text.trim())
+            } else {
+                out += s.copy(text = s.text.trim())
+            }
+        }
+        return out
+    }
+}
+
+/** "Speaker [speaker] talks from [start] to [end] seconds" (one diarization result). */
+data class Turn<K>(val start: Double, val end: Double, val speaker: K)
+
+/** A window-speaker: speaker [id] as the diarization of window number [window] saw them. */
+data class WindowSpeaker(val window: Int, val id: Int)
+
+/** One stretch of a conversation: who, when (seconds from the start) and what. */
+data class LabelledSegment(val start: Double, val end: Double, val speaker: Int, val text: String)

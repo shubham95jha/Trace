@@ -695,3 +695,134 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   screen; the `:ai` module never keeps speech, the LLM and a re-index loaded together.
 - **Why:** background work only gets slow cores (#29); 12 GB is plenty for one model, wasteful for three.
 - **Measure:** battery and temperature over 20 back-to-back questions, GPU vs CPU energy.
+
+## 60. Conversation mode: its own screen, a foreground service, up to 3 hours (decided while you were away; review)
+- **Chose:** ⋮ → "Conversation mode" opens its own screen (Start recording, Import an audio file, Your voice).
+  Recording runs in `ConversationService`, a foreground service of type `microphone`, so it carries on with the
+  screen off or in other apps. Its notification shows a running clock and a **Stop** button; while it runs, a line
+  above the note input on the notes screen says "● Recording conversation 12:34 · tap to stop". Audio goes to
+  `files/voice/conv-<start ms>.wav(.part)` (16 kHz mono WAV, ~1.9 MB/min, ~230 MB for 2 hours), with the same
+  `.part` crash recovery as voice notes (#33). At 3 hours it stops and saves by itself. A partial wake lock keeps the
+  CPU running with the screen off. Android asks for notification permission the first time (optional: without it
+  the recording works, the Stop button just isn't in the shade).
+- **Over:** long-press on the mic (invisible, so nobody finds it, and a bigger change to the shared notes screen);
+  a Note/Conversation switch in the input bar (more edits to `NotesScreen.kt`, which the plan keeps small); live text
+  while recording (#7: both models together are too slow for live, and the CPU fight could drop audio).
+- **Why:** Android only lets an app record in the background through a microphone foreground service started while
+  the app is on screen; the notification is the price, and an honest one. Same WAV format as voice notes: no
+  conversion, and the backup and clean-up code already handle the files.
+- **Revisit if:** 230 MB per 2 hours matters (compress to Opus after transcription), or you want to start recording
+  from a quick-settings tile.
+
+## 61. Database version 4: a `conversation_segments` table, auto-migrated (decided while you were away; review)
+- **Chose:** `NoteType.CONVERSATION` (a new value in the existing TEXT column: no SQL) and a new table
+  `conversation_segments(id, noteId → notes.id ON DELETE CASCADE, startMs, endMs, speaker, text)` with an index on
+  noteId. Room's AutoMigration(3, 4) creates the table; `app/schemas/.../4.json` is committed. The note's `text`
+  holds the whole transcript in Roman letters, one line per turn ("[0:05] Me: kal meeting hai"), so keyword search,
+  the list card and the Markdown export work unchanged. `audioFile`, `audioDurationMs` and `transcriptPending` are
+  reused from voice notes.
+- **Over:** a hand-written migration (Room's generated `CREATE TABLE` is exactly what's needed, and Room checks the
+  result against 4.json at first open); segments as JSON in a notes column (no index, every change rewrites it all);
+  no foreign key (orphan segments after deletes).
+- **Migration safety without a phone:** `SchemaHistoryTest` reads the committed schema files and checks that the
+  `notes` table in 4.json is exactly the one in 3.json (so 3→4 can't touch notes), that the new table has the cascade
+  and the index, and that `NoteType` names never change. The voice-notes queue now only picks `type = 'VOICE'`, so
+  it never grabs a conversation.
+- **Known limit:** CASCADE means a deleted conversation can't use the 10-second Undo (#19): its segments are gone. So
+  deleting a conversation asks first ("can't be undone"). Conversations never open the note editor, the only place
+  with Undo-delete.
+- **Revisit if:** we want Undo for conversations (then soft delete, the Trash from #19).
+
+## 62. Hindi transcript with IndicConformer only, in 10-minute windows (decided while you were away; review)
+- **Chose:** `ConversationTranscriber` in `:speech`: IndicConformer Hindi (NeMo CTC, loaded exactly like the PC
+  test's `from_nemo_ctc`), Silero VAD cutting each window at pauses into pieces of at most 20 s. The WAV is read
+  10 minutes at a time (`WavReader.locate/readRange`), so memory is the same for 5 minutes or 3 hours (38 MB of
+  samples per window; a whole 2-hour file as floats would be 460 MB). Transcription runs in the same foreground
+  service, type `mediaProcessing` (Android 15+; `dataSync` on 13-14), after recording stops, one conversation at a
+  time, oldest first; the database is the queue (as in #32). Models are loaded once per run and closed at the end.
+  Opening Trace, importing models or restoring a backup starts waiting ones.
+- **Over:** #7's plan of also running Hinglish Swift and picking per piece: double the time and memory (~1.1 GB), and
+  it needs a better Hindi/English detector than the PC test's word list. IndicConformer alone is the most accurate on
+  Hindi (#7); English sentences come out badly.
+- **Text:** stored exactly as the model writes it (Devanagari) in `conversation_segments.text`; the note's text is the
+  Roman version (`Romanizer`, a Kotlin copy of the PC test's rules, checked against the PC's output in
+  RomanizerTest), because you search with an English keyboard. The conversation screen shows either (#67).
+- **Known limits:** Android lets mediaProcessing services run 6 hours a day (`onTimeout` stops; the rest waits).
+  Speed on the phone with diarization isn't measured (#7 measured IndicConformer alone at ~8x real time). If Android
+  refuses to switch the service from "microphone" to "mediaProcessing" right after Stop while Trace is in the
+  background, the conversation waits until Trace is next opened (phone checklist item).
+- **Revisit if:** English-heavy conversations come out badly (add Swift per piece with a language detector).
+
+## 63. Speaker labels: sherpa-onnx diarization per window, linked across windows by voiceprints (decided while you were away; review)
+- **Chose:** in each 10-minute window, sherpa-onnx's offline speaker diarization (pyannote segmentation 3.0 + CAM++,
+  the same models and settings as the PC test: clustering threshold 0.5, min on 0.3 s, min off 0.5 s) says who speaks
+  when. Each VAD piece gets the speaker who talks most during it (the PC test's rule). Each window-speaker gets one
+  voiceprint from up to 30 s of their speech. `SpeakerLabels.link` (pure Kotlin, unit-tested) joins window-speakers
+  across windows by average-linkage clustering of voiceprints (cosine ≥ 0.6), and never joins two speakers that
+  diarization separated in the same window. Pieces diarization missed get a voiceprint of their own and join
+  whoever matches. Labels: "Me" (#65), then "Speaker 1, 2, …" in the order they first speak.
+- **Over:** diarization over the whole recording at once (the whole file in memory: 460 MB for 2 hours, plus a native
+  copy); the fallback of only embedding each VAD piece and clustering. Tested on the PC: worse. On the public 5-voice
+  clip two different voices scored 0.69 against each other, so per-piece clustering mixes them up, while diarization,
+  which also uses who-talks-when, kept all 5 apart.
+- **Measured on the PC** (public `combined-5-voices.wav`, real models): same voice 3 s vs 9 s = 0.85; different
+  voices 0.10-0.33, one similar pair 0.69. Hence 0.6, plus the "same window = different people" rule.
+- **Revisit if:** the phone shows people merged (raise 0.6) or one person split (lower it), or a window boundary
+  splits a sentence badly (overlapping windows).
+
+## 64. Four more vendored sherpa-onnx Kotlin files (decided while you were away; review)
+- **Chose:** `OfflineSpeakerDiarization.kt`, `Speaker.kt`, `SpeakerEmbeddingExtractorConfig.kt` and `OnlineStream.kt`
+  (Speaker.kt needs it), copied unchanged from the same tag v2.0.3 (commit 38016c6), SHA-256 added to that folder's
+  README. Their native functions were checked to exist in the pinned `libsherpa-onnx-jni.so`. No new library or
+  native code; the existing R8 keep rule covers them.
+- **Why:** the rules of #26: byte-identical, so the JNI field names match the `.so`.
+
+## 65. "Enroll my voice": 12 seconds once, only a voiceprint kept (decided while you were away; review)
+- **Chose:** Conversation mode → Your voice → "Enroll my voice" records 12 s on screen, cuts out silences with the
+  VAD, needs at least 6 s of speech, and saves only the CAM++ voiceprint (512 numbers, 2 KB) to
+  `files/speaker/me.voiceprint`; the audio is deleted. In each conversation, the speaker group whose average
+  voiceprint is closest to yours, if cosine ≥ 0.5, is "Me" (PC: 0.85 for the same voice, at most 0.19 for the other
+  four). "Enroll again" replaces it, "Forget my voice" deletes it. Older conversations keep their labels until you
+  use "Transcribe again".
+- **Over:** "Me" = whoever talks most (wrong whenever someone else talks more); keeping the enrollment audio (not
+  needed, and it's your voice).
+- **Not in backups:** re-enrolling takes 15 seconds, and a voiceprint only fits the model version that made it. It
+  can't be turned back into audio, but it is biometric-ish, so it stays in private storage only.
+- **Revisit if:** "Me" is missed in noisy places (enroll where you usually record, or lower 0.5).
+
+## 66. Importing an audio file: Android's picker and decoders, our own resampler (decided while you were away; review)
+- **Chose:** "Import an audio file" opens the system picker (`ACTION_OPEN_DOCUMENT`, `audio/*` and mp4; no storage
+  permission, access to that one file). The service decodes it with `MediaExtractor` + `MediaCodec` (m4a/aac, mp3,
+  ogg/opus, flac, amr, wav, mp4 audio: whatever the phone's decoders handle), mixes to mono and converts to 16 kHz with
+  `Resampler` (63-tap windowed-sinc low-pass at 0.45 × the new rate, then linear interpolation; pure Kotlin, tested:
+  length, 1 kHz kept, 12 kHz removed, chunked = whole). Streamed, constant memory. The result is a normal conversation
+  (WAV in `files/voice/`, dated at import time).
+- **Over:** a decoding library (FFmpeg: large native code); Android's internal resampler (not open to apps).
+- **Revisit if:** you want the recording's own date (file metadata is unreliable across apps).
+
+## 67. Conversation screen: turns with speaker and time, tap to play from there (decided while you were away; review)
+- **Chose:** tapping a conversation in the list opens its own screen (an Activity, like Speech models): title line
+  "date · length · Me and 2 others", the turns (speaker name in a colour, start time, text), a player bar at the
+  bottom. Tap a turn to play from its start (exact seek; WAV seeks cheaply); while playing, the current turn is
+  highlighted. "Roman"/"देवनागरी" switches the script. ⋮ → "Transcribe again" (after enrolling or a model update)
+  and "Delete" (asks first, #61). While a conversation waits, the screen shows the queue status and an Import button
+  if models are missing.
+- **Neighbouring turns** of the same speaker with at most 1.5 s pause are merged (capped at 60 s, so a tap never
+  starts minutes early); pieces with no words are dropped (`SpeakerLabels.merge`, tested).
+- **Over:** opening conversations in the note editor (it can't show speakers or play from a turn, and editing the
+  joined text would drift from the segments).
+- **Revisit if:** you want to rename speakers ("Speaker 1" → "Mom"): a small speaker → name table per conversation.
+
+## 68. English summary: a hook, not built (decided while you were away; review)
+- **Chose:** `ConversationSummarizer` (one method: segments → English summary or null), called after each
+  transcription; the only implementation, `NoSummary`, returns null. When the on-device LLM (#53) exists: implement it
+  in `:ai`, pass it to `Conversations`, and add a `summary` column (a schema change: the next free version).
+- **Why:** #6 says search leans on an English summary, and that needs an LLM Trace doesn't have yet.
+
+## 69. Model catalog: three more packs (decided while you were away; review)
+- **Chose:** IndicConformer Hindi (`indicconformer-hi/`: model.int8.onnx 197,595,593 bytes + tokens.txt 67,605),
+  speaker segmentation (`speaker-segmentation/model.onnx`, 5,992,913) and speaker voiceprints
+  (`speaker-embedding/campplus_en_voxceleb.onnx`, 29,596,979), with the SHA-256 of the files in `speech-test/models`.
+  Folder names match `speech-test/models`, so "Choose folder" on a copy of it imports everything (~395 MB together
+  with Note mode's models). The two `tokens.txt` files are told apart by size (the importer matches name + size, #34).
+- **Revisit if:** model versions change (new numbers; ModelCatalogTest checks catalog and engine agree).

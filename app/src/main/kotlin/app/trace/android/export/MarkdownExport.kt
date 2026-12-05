@@ -61,6 +61,7 @@ object MarkdownExport {
             // Voice notes: say so, with the length. The audio itself isn't exported
             // (a Markdown file can't hold it); the encrypted backup will carry it.
             if (note.type == NoteType.VOICE) append(" · voice note ").append(formatDuration(note.audioDurationMs ?: 0))
+            if (note.type == NoteType.CONVERSATION) append(" · conversation ").append(formatDuration(note.audioDurationMs ?: 0))
             appendLine()
             appendLine()
             appendLine(if (note.transcriptPending) "_(transcript not ready yet)_" else keepLineBreaks(note.text))

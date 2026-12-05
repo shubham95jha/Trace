@@ -1,6 +1,9 @@
 package app.trace.android
 
 import android.app.Application
+import app.trace.android.conversation.Conversations
+import app.trace.android.conversation.VoiceprintStore
+import app.trace.android.conversation.speakerDir
 import app.trace.android.data.NoteRepository
 import app.trace.android.data.TraceDatabase
 import app.trace.android.voice.TranscriptionQueue
@@ -56,12 +59,21 @@ class TraceApplication : Application() {
     /** Recording files and their life cycle (see VoiceNotes). */
     val voiceNotes: VoiceNotes by lazy { VoiceNotes(voiceDir, notes, transcription) }
 
+    /** Conversation mode: recording, import, transcription queue, your voiceprint (conversation/). */
+    val conversations: Conversations by lazy {
+        Conversations(this, voiceDir, database.conversationDao(), speechModels, VoiceprintStore(speakerDir(filesDir)))
+    }
+
     override fun onCreate() {
         super.onCreate()
-        // At every start: save recordings cut off by a crash, delete audio of
-        // deleted notes, then transcribe whatever is waiting (now and later).
-        // In the background, so the first screen isn't held up.
+        // At every start: save recordings cut off by a crash (voice notes and
+        // conversations), delete audio of deleted notes, then transcribe whatever
+        // is waiting (now and later). In the background, so the first screen isn't
+        // held up. Conversations recover first: the clean-up must see their notes.
+        // (Waiting conversations are started from MainActivity: their foreground
+        // service may only be started while Trace is on screen.)
         appScope.launch {
+            conversations.recover()
             voiceNotes.recoverAndClean()
             transcription.start()
         }

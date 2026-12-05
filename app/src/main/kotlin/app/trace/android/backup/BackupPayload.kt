@@ -59,7 +59,8 @@ data class BackupContents(
  *
  *     manifest.json          BackupManifest
  *     tables/notes.jsonl     one JSON object per line, one line per note, every column
- *     files/voice/<name>     each voice note's recording, byte for byte
+ *     tables/conversation_segments.jsonl   who said what (database version 4 and later)
+ *     files/voice/<name>     each voice note's and conversation's recording, byte for byte
  *
  * Why a zip: it's a standard container Java and Android read and write
  * themselves, it can hold the audio files that are coming, and text compresses

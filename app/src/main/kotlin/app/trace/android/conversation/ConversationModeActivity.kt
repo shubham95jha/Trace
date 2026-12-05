@@ -1,0 +1,260 @@
+package app.trace.android.conversation
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.trace.android.R
+import app.trace.android.models.openSpeechModels
+import app.trace.android.ui.theme.TraceTheme
+import app.trace.android.voice.formatDuration
+
+/** Opens the Conversation mode screen (⋮ menu, the notes screen's status line, the notification). */
+fun openConversationMode(context: Context) {
+    context.startActivity(Intent(context, ConversationModeActivity::class.java))
+}
+
+/**
+ * "Conversation mode": record a conversation (with the screen off if you like),
+ * import an audio file as one, and teach Trace your voice. DECISIONS.md #60.
+ * Its own Activity, like the Speech models screen, so the shared notes screen
+ * only gets a menu item and a status line.
+ */
+class ConversationModeActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { TraceTheme { ConversationModeRoute(onBack = ::finish) } }
+    }
+}
+
+@Composable
+private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationModeViewModel = viewModel(factory = ConversationModeViewModel.Factory)) {
+    val context = LocalContext.current
+    val recording by viewModel.recording.collectAsStateWithLifecycle()
+    val work by viewModel.work.collectAsStateWithLifecycle()
+    val pending by viewModel.pending.collectAsStateWithLifecycle()
+    val enrolled by viewModel.enrolled.collectAsStateWithLifecycle()
+    val enrollment by viewModel.enrollment.collectAsStateWithLifecycle()
+
+    fun hasMic() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    // What to do once the permission dialogs are answered.
+    // remember: survives recomposition (the dialog's answer arrives after a redraw).
+    var afterPermission by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        // Notifications are optional (the recording still works, its Stop button
+        // just isn't in the shade); the microphone isn't.
+        if (result[Manifest.permission.RECORD_AUDIO] == true || hasMic()) afterPermission?.invoke()
+    }
+    fun withMic(action: () -> Unit) {
+        val needed = buildList {
+            if (!hasMic()) add(Manifest.permission.RECORD_AUDIO)
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        if (needed.isEmpty()) action() else {
+            afterPermission = action
+            permissions.launch(needed.toTypedArray())
+        }
+    }
+
+    // Android's file picker: any audio file; no storage permission, access to that one file only.
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.importAudio(uri)
+    }
+
+    Scaffold(
+        topBar = {
+            Surface {
+                Row(
+                    modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
+                    Text("Conversation mode", style = MaterialTheme.typography.titleLarge)
+                }
+            }
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (viewModel.modelsMissing()) {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Speech models needed", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "You can record now; transcripts appear once IndicConformer Hindi, speaker segmentation, " +
+                                "speaker voiceprints and Silero VAD are imported.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        TextButton(onClick = { openSpeechModels(context) }) { Text("Import models") }
+                    }
+                }
+            }
+
+            // ---- Record ----
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when (val r = recording) {
+                        is ConversationRecording.Active -> {
+                            Text("Recording ${formatDuration(r.elapsedMs)}", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.error)
+                            LinearProgressIndicator(progress = { r.level }, modifier = Modifier.fillMaxWidth())
+                            Text(
+                                "You can turn the screen off or use other apps; Stop is also in the notification.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Button(
+                                onClick = viewModel::stopRecording,
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                            ) { Text("Stop and save") }
+                        }
+                        ConversationRecording.Idle -> {
+                            Text("Record a conversation", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Hindi with people. Up to 3 hours; keeps going with the screen off. " +
+                                    "Afterwards Trace writes who said what, entirely on the phone.",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Button(
+                                onClick = { withMic(viewModel::startRecording) },
+                                enabled = enrollment !is Enrollment.Recording,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Start recording") }
+                            OutlinedButton(
+                                onClick = { picker.launch(arrayOf("audio/*", "video/mp4")) },
+                                enabled = work.phase != ConversationWork.Phase.IMPORTING,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Import an audio file") }
+                        }
+                    }
+                }
+            }
+
+            // ---- Background work ----
+            WorkStatus(work, pending, onImportModels = { openSpeechModels(context) })
+
+            // ---- Enroll ----
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Your voice", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (enrolled) "Enrolled: your turns are labelled \"Me\"."
+                        else "Not enrolled: everyone is \"Speaker 1, 2…\". Talk for 12 seconds so Trace can label you \"Me\".",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    when (val e = enrollment) {
+                        is Enrollment.Recording -> {
+                            Text(
+                                "Keep talking, in Hindi or English, as you normally would… ${formatDuration(ConversationModeViewModel.ENROLL_MS - e.elapsedMs)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            LinearProgressIndicator(progress = { e.level }, modifier = Modifier.fillMaxWidth())
+                            TextButton(onClick = viewModel::cancelEnrollment) { Text("Cancel") }
+                        }
+                        Enrollment.Working -> Text("Making your voiceprint…", style = MaterialTheme.typography.bodyMedium)
+                        is Enrollment.Done -> {
+                            Text(
+                                e.message,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (e.success) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            )
+                            TextButton(onClick = viewModel::dismissEnrollmentMessage) { Text("OK") }
+                        }
+                        Enrollment.Idle -> {
+                            if (viewModel.enrollmentModelMissing()) {
+                                Text("Needs the speaker voiceprint model.", style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { openSpeechModels(context) }) { Text("Import models") }
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { withMic { @Suppress("MissingPermission") viewModel.enroll() } },
+                                        enabled = recording is ConversationRecording.Idle,
+                                    ) { Text(if (enrolled) "Enroll again" else "Enroll my voice") }
+                                    if (enrolled) TextButton(onClick = viewModel::forgetVoice) { Text("Forget my voice") }
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        "Only a voiceprint (512 numbers) is kept, in Trace's private storage; the 12 seconds of audio are deleted.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WorkStatus(work: ConversationWork, pending: Int, onImportModels: () -> Unit) {
+    val text = when (work.phase) {
+        ConversationWork.Phase.IMPORTING -> "Importing audio… ${percent(work.progress)}"
+        ConversationWork.Phase.LOADING_MODELS -> "Loading the speech models…"
+        ConversationWork.Phase.TRANSCRIBING -> "Transcribing conversation… ${percent(work.progress)}" +
+            if (pending > 1) " (${pending - 1} more waiting)" else ""
+        ConversationWork.Phase.MODELS_MISSING -> if (pending > 0) "${conversationsWord(pending)} waiting for the speech models" else null
+        ConversationWork.Phase.MODEL_FAILED -> "The conversation models didn't load. Import them again?"
+        ConversationWork.Phase.IDLE -> if (pending > 0) "${conversationsWord(pending)} waiting to be transcribed" else null
+    } ?: return
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+            work.progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) }
+            if (work.phase == ConversationWork.Phase.MODELS_MISSING || work.phase == ConversationWork.Phase.MODEL_FAILED) {
+                TextButton(onClick = onImportModels) { Text("Import models") }
+            }
+        }
+    }
+}
+
+private fun percent(p: Float?) = p?.let { "${(it * 100).toInt()}%" } ?: ""
+
+internal fun conversationsWord(n: Int) = if (n == 1) "1 conversation" else "$n conversations"

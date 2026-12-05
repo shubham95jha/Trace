@@ -1,0 +1,245 @@
+package app.trace.speech
+
+import android.util.Log
+import com.k2fsa.sherpa.onnx.FastClusteringConfig
+import com.k2fsa.sherpa.onnx.FeatureConfig
+import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineNemoEncDecCtcModelConfig
+import com.k2fsa.sherpa.onnx.OfflineRecognizer
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OfflineSpeakerDiarization
+import com.k2fsa.sherpa.onnx.OfflineSpeakerDiarizationConfig
+import com.k2fsa.sherpa.onnx.OfflineSpeakerSegmentationModelConfig
+import com.k2fsa.sherpa.onnx.OfflineSpeakerSegmentationPyannoteModelConfig
+import com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig
+import com.k2fsa.sherpa.onnx.VadModelConfig
+import java.io.Closeable
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/**
+ * Turns a recorded conversation (a 16 kHz mono WAV, up to hours long) into
+ * Hindi text with speaker labels, entirely on the phone. DECISIONS.md #62-#63.
+ *
+ * The recording is handled in windows of [WINDOW_SECONDS], so memory stays the
+ * same for a 5-minute chat and a 2-hour meeting (one window = 38 MB of
+ * samples). In each window:
+ *  1. Speaker diarization (pyannote segmentation + CAM++ voiceprints, sherpa-onnx)
+ *     says who speaks when, with speaker numbers local to that window.
+ *  2. The voice detector cuts the window at pauses into pieces of at most 20 s.
+ *  3. IndicConformer Hindi writes each piece's text (Devanagari).
+ *  4. Each piece gets the window-speaker who talks most during it.
+ *  5. Each window-speaker gets one voiceprint from up to 30 s of their speech.
+ * Then [SpeakerLabels.link] joins window-speakers that are the same person,
+ * marks you as "Me" (if enrolled), and numbers everyone else.
+ *
+ * Load once, use, close() (it holds several hundred MB while loaded).
+ */
+class ConversationTranscriber private constructor(
+    private val recognizer: OfflineRecognizer,
+    private val diarizer: OfflineSpeakerDiarization,
+    private val voiceprints: Voiceprints,
+    private val vadConfig: VadModelConfig,
+) : Closeable {
+
+    private val mutex = Mutex()
+
+    @Volatile
+    private var closed = false
+
+    /**
+     * Transcribes [wav]. [me] = your enrolled voiceprint (null: nobody is "Me").
+     * [onProgress] gets 0..1 after each window. Cancelling the coroutine stops
+     * after the current piece (the work is then simply done again later).
+     */
+    suspend fun transcribe(
+        wav: File,
+        me: FloatArray?,
+        onProgress: (Float) -> Unit = {},
+    ): ConversationTranscript = mutex.withLock {
+        check(!closed) { "ConversationTranscriber is closed" }
+        withContext(Dispatchers.Default) {
+            val startNanos = System.nanoTime()
+            val data = WavReader.locate(wav)
+            val windowSamples = WINDOW_SECONDS * SR
+            val windows = ((data.count + windowSamples - 1) / windowSamples).toInt()
+
+            val pieces = mutableListOf<Piece>()
+            val prints = linkedMapOf<WindowSpeaker, FloatArray>()
+            val firstHeard = hashMapOf<WindowSpeaker, Double>()
+
+            for (w in 0 until windows) {
+                ensureActive()
+                val samples = WavReader.readRange(wav, data, w.toLong() * windowSamples, windowSamples)
+                val offset = w.toDouble() * WINDOW_SECONDS
+                val turns = diarize(samples).map { Turn(offset + it.start, offset + it.end, WindowSpeaker(w, it.speaker)) }
+
+                // Voiceprint per window-speaker, from their longest turns (up to 30 s).
+                for ((speaker, theirs) in turns.groupBy { it.speaker }) {
+                    val audio = concat(
+                        takeUpTo(theirs.sortedByDescending { it.end - it.start }, VOICEPRINT_SECONDS)
+                            .map { slice(samples, it.start - offset, it.end - offset) },
+                    )
+                    if (audio.size >= SR) voiceprints.compute(audio)?.let { prints[speaker] = it }
+                    firstHeard[speaker] = theirs.minOf { it.start }
+                }
+
+                splitAtPauses(samples, vadConfig).forEachIndexed { index, segment ->
+                    ensureActive()
+                    val start = offset + segment.start.toDouble() / SR
+                    val end = start + segment.samples.size.toDouble() / SR
+                    val text = recognize(segment.samples)
+                    if (text.isEmpty()) return@forEachIndexed
+                    var speaker = SpeakerLabels.mostOverlap(start, end, turns)
+                    if (speaker == null && end - start >= 1.0) {
+                        // Diarization missed it but it's long enough for a voiceprint
+                        // of its own: let the linking step decide who it is.
+                        val own = WindowSpeaker(w, OWN_PIECE_BASE + index)
+                        voiceprints.compute(segment.samples)?.let {
+                            prints[own] = it
+                            firstHeard[own] = start
+                            speaker = own
+                        }
+                    }
+                    pieces += Piece(start, end, speaker ?: SpeakerLabels.nearest(start, end, turns), text)
+                }
+                onProgress((w + 1).toFloat() / windows)
+            }
+
+            val labels = SpeakerLabels.link(prints, firstHeard, me, knownDifferent = ::separatedByDiarization)
+            val segments = SpeakerLabels.merge(
+                pieces.map { LabelledSegment(it.start, it.end, it.speaker?.let(labels::get) ?: SpeakerLabels.UNKNOWN, it.text) },
+            )
+            ConversationTranscript(
+                segments = segments,
+                speakers = segments.map { it.speaker }.filter { it != SpeakerLabels.UNKNOWN }.distinct().size,
+                audioSeconds = data.seconds,
+                processingMillis = (System.nanoTime() - startNanos) / 1_000_000,
+            )
+        }
+    }
+
+    private class Piece(val start: Double, val end: Double, val speaker: WindowSpeaker?, val text: String)
+
+    private fun diarize(samples: FloatArray) = try {
+        // Under a second there's nobody to tell apart (and the model needs some audio).
+        if (samples.size < SR) emptyList() else diarizer.process(samples).toList()
+    } catch (e: Exception) {
+        Log.w("Trace", "Speaker diarization failed for a window; its pieces get voiceprints of their own", e)
+        emptyList()
+    }
+
+    private fun recognize(piece: FloatArray): String {
+        val stream = recognizer.createStream()
+        try {
+            stream.acceptWaveform(piece, SR)
+            recognizer.decode(stream)
+            return recognizer.getResult(stream).text.trim()
+        } finally {
+            stream.release()
+        }
+    }
+
+    override fun close() {
+        if (closed) return
+        closed = true
+        CoroutineScope(Dispatchers.Default).launch {
+            mutex.withLock {
+                recognizer.release()
+                diarizer.release()
+                voiceprints.close()
+            }
+        }
+    }
+
+    companion object {
+        private const val SR = Transcriber.SAMPLE_RATE
+
+        /** Window length. 10 min: long enough for diarization to see each voice many times, 38 MB of samples. */
+        const val WINDOW_SECONDS = 600
+
+        /** Speech used for one window-speaker's voiceprint. More adds time, not accuracy. */
+        const val VOICEPRINT_SECONDS = 30.0
+
+        /** Window-speaker ids from here on are single pieces diarization didn't cover. */
+        private const val OWN_PIECE_BASE = 100_000
+
+        /**
+         * Two speakers diarization told apart inside the same window are different
+         * people, even if their voiceprints look alike (it had more to go on: who
+         * talks when, overlaps). Single pieces it missed may join anyone.
+         */
+        internal fun separatedByDiarization(a: WindowSpeaker, b: WindowSpeaker): Boolean =
+            a.window == b.window && a.id < OWN_PIECE_BASE && b.id < OWN_PIECE_BASE
+
+        /** Turns until about [seconds] of audio is collected. */
+        internal fun <K> takeUpTo(turns: List<Turn<K>>, seconds: Double): List<Turn<K>> {
+            var total = 0.0
+            return turns.takeWhile { turn ->
+                val keep = total < seconds
+                total += turn.end - turn.start
+                keep
+            }
+        }
+
+        /** Samples between [start] and [end] seconds of [samples], clamped to its ends. */
+        internal fun slice(samples: FloatArray, start: Double, end: Double): FloatArray {
+            val from = (start * SR).toInt().coerceIn(0, samples.size)
+            val to = (end * SR).toInt().coerceIn(from, samples.size)
+            return samples.copyOfRange(from, to)
+        }
+
+        /** Loads every Conversation-mode model. Takes a few seconds; check [SpeechModels.missingForConversationMode] first. */
+        suspend fun load(models: SpeechModels, threads: Int = 4): ConversationTranscriber = withContext(Dispatchers.IO) {
+            val missing = models.missingForConversationMode()
+            require(missing.isEmpty()) { "Missing model files: ${missing.joinToString()}" }
+
+            val recognizer = OfflineRecognizer(
+                assetManager = null,
+                config = OfflineRecognizerConfig(
+                    featConfig = FeatureConfig(sampleRate = SR, featureDim = 80),
+                    modelConfig = OfflineModelConfig(
+                        // Same loader as the PC test's from_nemo_ctc (run_test.py).
+                        nemo = OfflineNemoEncDecCtcModelConfig(model = models.indicConformer.model.path),
+                        tokens = models.indicConformer.tokens.path,
+                        numThreads = threads,
+                    ),
+                    decodingMethod = "greedy_search",
+                ),
+            )
+            val diarizer = OfflineSpeakerDiarization(
+                assetManager = null,
+                config = OfflineSpeakerDiarizationConfig(
+                    segmentation = OfflineSpeakerSegmentationModelConfig(
+                        pyannote = OfflineSpeakerSegmentationPyannoteModelConfig(model = models.speakerSegmentation.path),
+                        numThreads = threads,
+                    ),
+                    embedding = SpeakerEmbeddingExtractorConfig(model = models.speakerEmbedding.path, numThreads = threads),
+                    // Same settings as the PC test, which found the right 5 speakers
+                    // in the public 5-voice clip. Unknown speaker count: the threshold decides.
+                    clustering = FastClusteringConfig(numClusters = -1, threshold = 0.5f),
+                    minDurationOn = 0.3f,
+                    minDurationOff = 0.5f,
+                ),
+            )
+            val voiceprints = Voiceprints.load(models.speakerEmbedding, vadModel = null, threads = 2)
+            ConversationTranscriber(recognizer, diarizer, voiceprints, vadConfig(models.sileroVad, maxSpeechSeconds = 20f))
+        }
+    }
+}
+
+/** What [ConversationTranscriber.transcribe] returns. */
+data class ConversationTranscript(
+    /** Merged turns, in time order, text in Devanagari as the model wrote it. */
+    val segments: List<LabelledSegment>,
+    /** How many different speakers were labelled (Me included). */
+    val speakers: Int,
+    val audioSeconds: Double,
+    val processingMillis: Long,
+)

@@ -1,6 +1,7 @@
 package app.trace.speech
 
 import java.io.File
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -67,6 +68,62 @@ object WavReader {
                 "$bitsPerSample-bit, encoding $encoding. " +
                 "Convert it with: ffmpeg -i <input> -ar 16000 -ac 1 -c:a pcm_s16le <output>.wav"
         }
+    }
+
+    /** Where a WAV file's samples are: byte position of the first one, and how many there are. */
+    data class Samples(val offset: Long, val count: Long) {
+        val seconds: Double get() = count.toDouble() / Transcriber.SAMPLE_RATE
+    }
+
+    /**
+     * Finds the samples of a (possibly hour-long) WAV file without reading them:
+     * only the chunk headers are read. Pair it with [readRange] to work through
+     * a long recording piece by piece, in constant memory. A 2-hour conversation
+     * is 230 MB on disk and would be 460 MB as floats: too much to hold at once.
+     */
+    fun locate(file: File): Samples = RandomAccessFile(file, "r").use { raf ->
+        val head = ByteArray(12)
+        raf.readFully(head)
+        val buffer = ByteBuffer.wrap(head).order(ByteOrder.LITTLE_ENDIAN)
+        require(tag(buffer, 0) == "RIFF" && tag(buffer, 8) == "WAVE") { "Not a WAV file" }
+        var format: Format? = null
+        var position = 12L
+        val chunkHeader = ByteArray(8)
+        while (position + 8 <= raf.length()) {
+            raf.seek(position)
+            raf.readFully(chunkHeader)
+            val header = ByteBuffer.wrap(chunkHeader).order(ByteOrder.LITTLE_ENDIAN)
+            val id = tag(header, 0)
+            val length = header.getInt(4).toLong() and 0xFFFFFFFFL
+            val start = position + 8
+            when (id) {
+                "fmt " -> {
+                    val fmt = ByteArray(16)
+                    raf.readFully(fmt)
+                    format = readFormat(ByteBuffer.wrap(fmt).order(ByteOrder.LITTLE_ENDIAN), 0)
+                }
+                "data" -> {
+                    checkNotNull(format) { "WAV file has its samples before its format" }.requireSpeechFormat()
+                    val end = minOf(start + length, raf.length())
+                    return Samples(start, (end - start) / 2)
+                }
+            }
+            position = start + length + (length % 2)
+        }
+        throw IllegalArgumentException("WAV file has no samples ('data' chunk)")
+    }
+
+    /** Reads [count] samples starting at sample number [from] (fewer at the end of the file). */
+    fun readRange(file: File, samples: Samples, from: Long, count: Int): FloatArray {
+        val available = (samples.count - from).coerceIn(0, count.toLong()).toInt()
+        if (available == 0) return FloatArray(0)
+        val bytes = ByteArray(available * 2)
+        RandomAccessFile(file, "r").use { raf ->
+            raf.seek(samples.offset + from * 2)
+            raf.readFully(bytes)
+        }
+        val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        return toFloats(buffer, 0, bytes.size)
     }
 
     private const val PCM = 1 // WAV encoding code for plain integer samples
