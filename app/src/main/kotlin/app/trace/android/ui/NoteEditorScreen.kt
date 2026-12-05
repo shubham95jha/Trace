@@ -27,10 +27,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import app.trace.android.R
 import app.trace.android.data.Note
+import app.trace.android.voice.VoicePlayer
+import java.io.File
 
 /**
  * One note, full screen, editable in place.
@@ -45,8 +48,11 @@ import app.trace.android.data.Note
 @Composable
 fun NoteEditorScreen(note: Note, onClose: (String) -> Unit, onDelete: () -> Unit) {
     // The text being edited. Survives rotation; keyed on note.id so a
-    // different note never inherits another one's draft.
-    var draft by rememberSaveable(note.id) { mutableStateOf(note.text) }
+    // different note never inherits another one's draft. Also keyed on
+    // transcriptPending: when a voice note's transcript arrives while it's
+    // open, the draft starts over from the transcript. (Otherwise the empty
+    // draft from before would be saved over it on back, deleting the note.)
+    var draft by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf(note.text) }
 
     // While this screen is shown, the system back gesture saves and closes
     // (instead of leaving the app).
@@ -71,6 +77,18 @@ fun NoteEditorScreen(note: Note, onClose: (String) -> Unit, onDelete: () -> Unit
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 12.dp),
             )
+            // Voice notes: the recording, playable, above its transcript.
+            note.audioFile?.let { name ->
+                val voiceDir = File(LocalContext.current.filesDir, "voice")
+                VoicePlayer(File(voiceDir, name), note.audioDurationMs ?: 0, Modifier.padding(bottom = 12.dp))
+            }
+            if (note.transcriptPending) {
+                Text(
+                    "The transcript appears here when it's ready.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             // BasicTextField: a text field with no box or underline, so the
             // note reads like a page. It scrolls by itself when the text is long.
             BasicTextField(
@@ -82,6 +100,9 @@ fun NoteEditorScreen(note: Note, onClose: (String) -> Unit, onDelete: () -> Unit
                 // copy() on a style = same style with one value changed.
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                // While the transcript is pending there's nothing to edit yet, and
+                // typing would race with the transcript arriving.
+                readOnly = note.transcriptPending,
             )
         }
     }

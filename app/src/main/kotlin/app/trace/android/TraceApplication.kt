@@ -3,9 +3,14 @@ package app.trace.android
 import android.app.Application
 import app.trace.android.data.NoteRepository
 import app.trace.android.data.TraceDatabase
+import app.trace.android.voice.TranscriptionQueue
+import app.trace.android.voice.VoiceNotes
+import app.trace.speech.SpeechModels
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Created by Android once, when the app's process starts, before any screen.
@@ -38,4 +43,27 @@ class TraceApplication : Application() {
 
     /** What screens use to read and write notes. */
     val notes: NoteRepository by lazy { NoteRepository(database.noteDao(), appScope) }
+
+    /** Where the speech models live: files/models/ (imported via the Speech models screen). */
+    val speechModels: SpeechModels by lazy { SpeechModels(File(filesDir, "models")) }
+
+    // Voice notes' audio files: files/voice/ (app-private).
+    private val voiceDir: File by lazy { File(filesDir, "voice") }
+
+    /** Background transcription of voice notes, one at a time. */
+    val transcription: TranscriptionQueue by lazy { TranscriptionQueue(appScope, notes, speechModels, voiceDir) }
+
+    /** Recording files and their life cycle (see VoiceNotes). */
+    val voiceNotes: VoiceNotes by lazy { VoiceNotes(voiceDir, notes, transcription) }
+
+    override fun onCreate() {
+        super.onCreate()
+        // At every start: save recordings cut off by a crash, delete audio of
+        // deleted notes, then transcribe whatever is waiting (now and later).
+        // In the background, so the first screen isn't held up.
+        appScope.launch {
+            voiceNotes.recoverAndClean()
+            transcription.start()
+        }
+    }
 }

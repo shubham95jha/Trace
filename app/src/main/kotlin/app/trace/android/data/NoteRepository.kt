@@ -41,6 +41,34 @@ class NoteRepository(
     }
 
     /**
+     * Saves a new voice note whose audio is already in `files/voice/[audioFile]`.
+     * Its text stays empty until [setTranscript] fills it in. Returns the note.
+     */
+    suspend fun addVoice(audioFile: String, durationMs: Long, createdAt: Long): Note {
+        val note = Note(
+            text = "",
+            createdAt = createdAt,
+            type = NoteType.VOICE,
+            audioFile = audioFile,
+            audioDurationMs = durationMs,
+            transcriptPending = true,
+        )
+        val id = write { dao.insert(note) }
+        return note.copy(id = id)
+    }
+
+    /** The next voice note to transcribe (oldest first), or null. */
+    suspend fun nextPendingTranscript(): Note? = dao.oldestPendingTranscript()
+
+    fun observePendingTranscripts(): Flow<Int> = dao.observePendingTranscripts()
+
+    suspend fun setTranscript(id: Long, text: String) {
+        write { dao.setTranscript(id, text.trim()) }
+    }
+
+    suspend fun allAudioFiles(): Set<String> = dao.allAudioFiles().toSet()
+
+    /**
      * Saves an edit of [note]. Emptying a note's text deletes the note
      * (the caller offers Undo, which puts the original back).
      */
@@ -48,6 +76,9 @@ class NoteRepository(
         val trimmed = newText.trim()
         // `when` without a subject = an if / else-if chain that returns a value.
         return when {
+            // A voice note without its transcript yet can't be edited (the editor
+            // is read-only then); this is a second safety net.
+            note.transcriptPending -> EditResult.UNCHANGED
             trimmed == note.text -> EditResult.UNCHANGED
             trimmed.isEmpty() -> {
                 delete(note)

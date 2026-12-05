@@ -55,4 +55,23 @@ interface NoteDao {
 
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    /** The oldest voice note still waiting for its transcript, or null if none. */
+    @Query("SELECT * FROM notes WHERE transcriptPending = 1 ORDER BY createdAt ASC, id ASC LIMIT 1")
+    suspend fun oldestPendingTranscript(): Note?
+
+    /**
+     * Stores a finished transcript. `AND transcriptPending = 1`: only if the note
+     * is still waiting (it may have been deleted meanwhile; then nothing happens).
+     */
+    @Query("UPDATE notes SET text = :text, transcriptPending = 0 WHERE id = :id AND transcriptPending = 1")
+    suspend fun setTranscript(id: Long, text: String)
+
+    /** How many voice notes are waiting for a transcript; emits again on every change. */
+    @Query("SELECT COUNT(*) FROM notes WHERE transcriptPending = 1")
+    fun observePendingTranscripts(): Flow<Int>
+
+    /** Every audio file name that a note refers to (for cleaning up unused files). */
+    @Query("SELECT audioFile FROM notes WHERE audioFile IS NOT NULL")
+    suspend fun allAudioFiles(): List<String>
 }

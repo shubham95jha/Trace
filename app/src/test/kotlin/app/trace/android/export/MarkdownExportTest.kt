@@ -1,0 +1,33 @@
+package app.trace.android.export
+
+import app.trace.android.data.Note
+import app.trace.android.data.NoteType
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MarkdownExportTest {
+    private val exportedAt = ZonedDateTime.of(2026, 12, 5, 10, 0, 0, 0, ZoneOffset.ofHoursMinutes(5, 30))
+    private val at = exportedAt.toInstant().toEpochMilli()
+
+    @Test
+    fun voiceNotesAreMarkedWithTheirLength() {
+        val note = Note(id = 1, text = "kal meeting hai", createdAt = at, type = NoteType.VOICE, audioFile = "voice-1.wav", audioDurationMs = 42_000)
+        val md = MarkdownExport.render(listOf(note), exportedAt)
+        assertTrue(md, md.contains("## 2026-12-05 10:00 · voice note 0:42\n\nkal meeting hai\n"))
+    }
+
+    @Test
+    fun pendingTranscriptsSaySo() {
+        val note = Note(id = 1, text = "", createdAt = at, type = NoteType.VOICE, audioDurationMs = 5_000, transcriptPending = true)
+        val md = MarkdownExport.render(listOf(note), exportedAt)
+        assertTrue(md, md.contains("_(transcript not ready yet)_"))
+    }
+
+    @Test
+    fun textNotesAreUnchanged() {
+        val md = MarkdownExport.render(listOf(Note(id = 1, text = "milk\neggs", createdAt = at, type = NoteType.TEXT)), exportedAt)
+        assertTrue(md, md.contains("## 2026-12-05 10:00\n\nmilk  \neggs\n"))
+    }
+}

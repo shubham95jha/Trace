@@ -44,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +53,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.trace.android.R
 import app.trace.android.data.Note
+import app.trace.android.models.openSpeechModels
+import app.trace.android.voice.VoiceCapture
 import java.time.LocalDate
 
 /**
@@ -151,14 +154,18 @@ fun NotesScreen(
         bottomBar = {
             // A lambda as the last argument can go outside the parentheses
             // ("trailing lambda"). That's why Compose code nests like HTML.
-            NoteInput(
-                text = draft,
-                onTextChange = { draft = it }, // `it` = the lambda's single parameter
-                onSave = {
-                    onAddNote(draft)
-                    draft = ""
-                },
-            )
+            // VoiceCapture swaps the input for the recording bar while recording.
+            VoiceCapture(snackbarHostState) { micButton ->
+                NoteInput(
+                    text = draft,
+                    onTextChange = { draft = it }, // `it` = the lambda's single parameter
+                    onSave = {
+                        onAddNote(draft)
+                        draft = ""
+                    },
+                    micButton = micButton,
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
@@ -249,6 +256,14 @@ private fun NotesTopBar(title: String, canExport: Boolean, onExport: () -> Unit)
                         },
                         enabled = canExport, // greyed out when there's nothing to export
                     )
+                    val context = LocalContext.current
+                    DropdownMenuItem(
+                        text = { Text("Speech models") },
+                        onClick = {
+                            menuOpen = false
+                            openSpeechModels(context)
+                        },
+                    )
                 }
             }
         }
@@ -262,15 +277,14 @@ private fun NoteCard(note: Note, onClick: () -> Unit) {
         Column(modifier = Modifier.padding(16.dp)) {
             // Long notes are cut after 8 lines with "…"; tap to read them in full.
             Text(
-                text = note.text,
+                text = cardText(note), // a voice note's transcript, or "Transcript pending…"
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 8,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(modifier = Modifier.height(8.dp))
-            val created = formatDateTime(note.createdAt)
             Text(
-                text = if (note.editedAt != null) "$created · edited" else created,
+                text = cardDetails(note),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -279,7 +293,7 @@ private fun NoteCard(note: Note, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NoteInput(text: String, onTextChange: (String) -> Unit, onSave: () -> Unit) {
+private fun NoteInput(text: String, onTextChange: (String) -> Unit, onSave: () -> Unit, micButton: @Composable () -> Unit) {
     Surface(tonalElevation = 3.dp) {
         Row(
             modifier = Modifier
@@ -297,6 +311,7 @@ private fun NoteInput(text: String, onTextChange: (String) -> Unit, onSave: () -
                 placeholder = { Text("Write a note") },
                 maxLines = 5,
             )
+            micButton()
             Button(onClick = onSave, enabled = text.isNotBlank()) {
                 Text("Save")
             }

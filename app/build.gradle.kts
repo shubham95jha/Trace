@@ -96,7 +96,10 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)  // generates the DAO/database implementation at build time
 
-    // Speech-to-text module. Debug builds only for now: only the Speech lab
-    // (src/debug/) uses it. Becomes `implementation` when voice notes arrive.
-    debugImplementation(project(":speech"))
+    // Speech-to-text module: voice notes (and, in debug builds, the Speech lab).
+    // Adds its 25 MB native library to every build, release included.
+    implementation(project(":speech"))
+
+    // Unit tests that run on the PC's JVM, no phone needed (src/test/).
+    testImplementation(libs.junit)
 }
