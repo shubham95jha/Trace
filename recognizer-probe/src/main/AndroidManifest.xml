@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Trace probe: a debug-only test app. Like Trace, it has NO INTERNET permission,
+  so anything it measures is what happens on the phone itself. (Google's
+  recognizer runs in its own app, which has its own permissions; see
+  docs/design/android-recognizer.md for how we checked it stays offline.)
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- The recognition service checks that its caller may record audio, even
+         when we hand it a file instead of the microphone. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- A 42-minute file takes a while: run it in a foreground service with a
+         notification, so it keeps going while another app is on screen. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+    <!-- Measured: Google's recognizer refuses a caller that isn't allowed to use
+         the microphone *right now* ("insufficient permissions"), even for a file.
+         A background app only has that while running a microphone-type
+         foreground service. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Android 11+ hides other apps' services unless you declare what you look
+         for. We only look for speech recognition services. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
+    <application
+        android:label="Trace probe"
+        android:largeHeap="false"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        tools:ignore="MissingApplicationIcon">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- exported so `adb shell am start-foreground-service` can drive it
+             without opening the screen (debug-only app, nothing private inside). -->
+        <service
+            android:name=".ProbeService"
+            android:exported="true"
+            android:foregroundServiceType="mediaProcessing|microphone"
+            tools:ignore="ExportedService"
+            tools:targetApi="35" />
+    </application>
+</manifest>
