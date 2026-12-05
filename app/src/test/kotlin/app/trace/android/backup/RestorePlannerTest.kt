@@ -1,0 +1,90 @@
+package app.trace.android.backup
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class RestorePlannerTest {
+
+    private fun note(id: Long, text: String, createdAt: Long, editedAt: Long? = null): Row =
+        mapOf("id" to id, "text" to text, "createdAt" to createdAt, "type" to "TEXT", "editedAt" to editedAt)
+
+    private val columns = setOf("id", "text", "createdAt", "type", "editedAt")
+
+    @Test
+    fun addsOnlyMissingNotes_withoutTheirOldIds() {
+        val backup = listOf(note(1, "a", 100), note(2, "b", 200), note(3, "c", 300))
+        // The phone already has "b" (under another id, as on a new phone).
+        val existing = setOf(RestorePlanner.identityKey(note(7, "b", 200)))
+        val plan = RestorePlanner.plan(backup, existing, columns, primaryKey = "id")
+        assertEquals(1, plan.alreadyPresent)
+        assertEquals(listOf("a", "c"), plan.toInsert.map { it["text"] })
+        assertEquals(setOf("text", "createdAt", "type", "editedAt"), plan.toInsert.first().keys)
+    }
+
+    @Test
+    fun restoringTwice_addsNothing() {
+        val backup = listOf(note(1, "a", 100), note(2, "b", 200))
+        val first = RestorePlanner.plan(backup, emptySet(), columns, "id")
+        val afterFirst = first.toInsert.map(RestorePlanner::identityKey).toSet()
+        val second = RestorePlanner.plan(backup, afterFirst, columns, "id")
+        assertEquals(0, second.toInsert.size)
+        assertEquals(2, second.alreadyPresent)
+    }
+
+    @Test
+    fun editedSinceBackup_keepsBothVersions() {
+        val backup = listOf(note(1, "old text", 100))
+        val existing = setOf(RestorePlanner.identityKey(note(1, "new text", 100, editedAt = 150)))
+        val plan = RestorePlanner.plan(backup, existing, columns, "id")
+        assertEquals(1, plan.toInsert.size) // nothing is overwritten; the old version comes back beside it
+    }
+
+    @Test
+    fun olderBackup_missingColumnsAreLeftToDefaults_unknownColumnsReported() {
+        val oldRow = mapOf("id" to 1L, "text" to "v1 note", "createdAt" to 1L, "type" to "TEXT") // no editedAt
+        val newerRow = oldRow + mapOf("createdAt" to 2L, "mystery" to "x")
+        val plan = RestorePlanner.plan(listOf(oldRow, newerRow), emptySet(), columns, "id")
+        assertEquals(setOf("text", "createdAt", "type"), plan.toInsert[0].keys)
+        assertEquals(setOf("mystery"), plan.droppedColumns)
+    }
+
+    @Test
+    fun duplicateInsideTheBackup_isAddedOnce() {
+        val plan = RestorePlanner.plan(listOf(note(1, "a", 100), note(2, "a", 100)), emptySet(), columns, "id")
+        assertEquals(1, plan.toInsert.size)
+        assertEquals(1, plan.alreadyPresent)
+    }
+
+    private fun voice(createdAt: Long, file: String?): Row =
+        mapOf("text" to "", "createdAt" to createdAt, "type" to "VOICE", "audioFile" to file, "transcriptPending" to 1L)
+
+    @Test
+    fun audio_freeNamesAreKept_takenNamesRenamed_identicalReused_missingLeftAlone() {
+        val rows = listOf(
+            voice(1, "voice-1.wav"), // name free → moved as is
+            voice(2, "voice-2.wav"), // a different file has this name → renamed
+            voice(3, "voice-3.wav"), // identical file already there → reused, nothing moved
+            voice(4, "voice-4.wav"), // not in the backup → row unchanged, nothing moved
+            note(5, "text note", 5),
+        )
+        val onPhone = setOf("voice-2.wav", "voice-2-restored-1.wav", "voice-3.wav")
+        val plan = RestorePlanner.placeAudio(
+            rows = rows,
+            staged = setOf("voice-1.wav", "voice-2.wav", "voice-3.wav"),
+            nameTaken = { it in onPhone },
+            sameFile = { it == "voice-3.wav" },
+        )
+        assertEquals(
+            listOf(
+                RestorePlanner.FileMove("voice-1.wav", "voice-1.wav"),
+                RestorePlanner.FileMove("voice-2.wav", "voice-2-restored-2.wav"),
+            ),
+            plan.moves,
+        )
+        assertEquals(
+            listOf("voice-1.wav", "voice-2-restored-2.wav", "voice-3.wav", "voice-4.wav", null),
+            plan.rows.map { it["audioFile"] },
+        )
+        assertEquals(rows[4], plan.rows[4])
+    }
+}

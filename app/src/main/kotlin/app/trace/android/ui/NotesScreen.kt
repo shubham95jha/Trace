@@ -52,6 +52,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.trace.android.R
+import app.trace.android.backup.ui.BackupHost
+import app.trace.android.backup.ui.BackupMenuItems
+import app.trace.android.backup.ui.backupViewModel
 import app.trace.android.data.Note
 import app.trace.android.models.openSpeechModels
 import app.trace.android.voice.VoiceCapture
@@ -91,6 +94,11 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
         if (uri != null) viewModel.exportMarkdown(uri) // null = the user backed out
     }
 
+    // Encrypted backup and restore: its own ViewModel, pickers and dialogs
+    // (backup/ui/BackupUi.kt). Only its three menu entries live on this screen.
+    val backup = backupViewModel()
+    BackupHost(backup)
+
     if (openNote != null) {
         NoteEditorScreen(
             note = openNote,
@@ -117,6 +125,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
             onExport = { exportPicker.launch("$appName notes ${LocalDate.now()}.md") },
             onUndoDelete = viewModel::undoDelete,
             onMessageShown = viewModel::messageShown,
+            extraMenuItems = { closeMenu -> BackupMenuItems(backup, closeMenu) },
         )
     }
 }
@@ -143,6 +152,9 @@ fun NotesScreen(
     onExport: () -> Unit,
     onUndoDelete: (Note) -> Unit,
     onMessageShown: (UserMessage) -> Unit,
+    // More ⋮ menu entries from other features (a "slot": a piece of UI passed
+    // in as a parameter). It gets a function that closes the menu.
+    extraMenuItems: @Composable (closeMenu: () -> Unit) -> Unit = {},
 ) {
     // What's typed in the box. `remember` keeps it across redraws;
     // `Saveable` also keeps it across rotation. `var` = reassignable.
@@ -173,6 +185,7 @@ fun NotesScreen(
                     canExport = !notes.isNullOrEmpty(),
                     onSearch = { onSearchQueryChange("") },
                     onExport = onExport,
+                    extraMenuItems = extraMenuItems,
                 )
             }
         },
@@ -261,7 +274,13 @@ private suspend fun SnackbarHostState.show(message: UserMessage, onUndoDelete: (
 }
 
 @Composable
-private fun NotesTopBar(title: String, canExport: Boolean, onSearch: () -> Unit, onExport: () -> Unit) {
+private fun NotesTopBar(
+    title: String,
+    canExport: Boolean,
+    onSearch: () -> Unit,
+    onExport: () -> Unit,
+    extraMenuItems: @Composable (closeMenu: () -> Unit) -> Unit,
+) {
     // Surface gives the bar a background, so notes scrolling underneath don't
     // show through the title.
     Surface {
@@ -303,6 +322,7 @@ private fun NotesTopBar(title: String, canExport: Boolean, onSearch: () -> Unit,
                             openSpeechModels(context)
                         },
                     )
+                    extraMenuItems { menuOpen = false }
                 }
             }
         }

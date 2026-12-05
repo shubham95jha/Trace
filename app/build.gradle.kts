@@ -108,4 +108,10 @@ dependencies {
     // Tests that run on the phone (src/androidTest/); never part of the app itself.
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
+
+    // WorkManager: runs the nightly encrypted backup, even after a restart (docs/DECISIONS.md #42)
+    implementation(libs.androidx.work.runtime)
+    // Android has org.json built in, but the PC test runner only sees empty
+    // stand-ins for Android's classes, so the backup tests get the real library.
+    testImplementation(libs.org.json)
 }
