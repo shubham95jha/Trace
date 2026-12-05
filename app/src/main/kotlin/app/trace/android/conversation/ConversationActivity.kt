@@ -7,7 +7,7 @@ import android.media.MediaPlayer
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
+import app.trace.android.lock.setLockedContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -61,7 +61,6 @@ import app.trace.android.data.ConversationSegment
 import app.trace.android.data.Note
 import app.trace.android.models.openSpeechModels
 import app.trace.android.ui.formatDateTime
-import app.trace.android.ui.theme.TraceTheme
 import app.trace.android.voice.formatDuration
 import app.trace.speech.Romanizer
 import app.trace.speech.SpeakerLabels
@@ -88,7 +87,7 @@ class ConversationActivity : ComponentActivity() {
         enableEdgeToEdge()
         val noteId = intent.getLongExtra(EXTRA_NOTE_ID, -1)
         val conversations = (application as TraceApplication).conversations
-        setContent { TraceTheme { ConversationRoute(conversations, noteId, onBack = ::finish) } }
+        setLockedContent { ConversationRoute(conversations, noteId, onBack = ::finish) }
     }
 }
 

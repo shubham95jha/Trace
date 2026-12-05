@@ -6,6 +6,7 @@ import app.trace.android.conversation.VoiceprintStore
 import app.trace.android.conversation.speakerDir
 import app.trace.android.data.NoteRepository
 import app.trace.android.data.TraceDatabase
+import app.trace.android.lock.AppLock
 import app.trace.android.voice.TranscriptionQueue
 import app.trace.android.voice.VoiceNotes
 import app.trace.speech.SpeechModels
@@ -64,8 +65,18 @@ class TraceApplication : Application() {
         Conversations(this, voiceDir, database.conversationDao(), speechModels, VoiceprintStore(speakerDir(filesDir)))
     }
 
+    /**
+     * The app lock (lock/AppLock.kt). Lazy because a Context isn't usable yet
+     * while this object is being constructed; it's created in onCreate below.
+     */
+    val appLock: AppLock by lazy { AppLock(this) }
+
     override fun onCreate() {
         super.onCreate()
+        // Before any screen exists: from now on Android tells the lock about
+        // every Trace activity (DECISIONS.md #70). Background work doesn't
+        // pass through it, so backups and transcription run while locked.
+        registerActivityLifecycleCallbacks(appLock)
         // At every start: save recordings cut off by a crash (voice notes and
         // conversations), delete audio of deleted notes, then transcribe whatever
         // is waiting (now and later). In the background, so the first screen isn't

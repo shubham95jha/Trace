@@ -7,7 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
+import app.trace.android.lock.setLockedContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +48,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.trace.android.R
 import app.trace.android.models.openSpeechModels
-import app.trace.android.ui.theme.TraceTheme
 import app.trace.android.voice.formatDuration
 
 /** Opens the Conversation mode screen (⋮ menu, the notes screen's status line, the notification). */
@@ -66,7 +65,7 @@ class ConversationModeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { TraceTheme { ConversationModeRoute(onBack = ::finish) } }
+        setLockedContent { ConversationModeRoute(onBack = ::finish) }
     }
 }
 

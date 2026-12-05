@@ -60,6 +60,7 @@ import app.trace.android.conversation.ConversationStatusLine
 import app.trace.android.conversation.openConversation
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
+import app.trace.android.lock.LockMenuItem
 import app.trace.android.models.openSpeechModels
 import app.trace.android.voice.VoiceCapture
 import java.time.LocalDate
@@ -136,6 +137,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
             extraMenuItems = { closeMenu ->
                 ConversationMenuItem(closeMenu)
                 BackupMenuItems(backup, closeMenu)
+                LockMenuItem(closeMenu)
             },
         )
     }

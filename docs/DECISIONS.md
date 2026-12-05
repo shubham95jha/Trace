@@ -826,3 +826,76 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   Folder names match `speech-test/models`, so "Choose folder" on a copy of it imports everything (~395 MB together
   with Note mode's models). The two `tokens.txt` files are told apart by size (the importer matches name + size, #34).
 - **Revisit if:** model versions change (new numbers; ModelCatalogTest checks catalog and engine agree).
+
+## 70. App lock: Android's own BiometricPrompt, one `AppLock` watching every screen (decided while you were away; review)
+- **Chose:** Android's built-in `android.hardware.biometrics.BiometricPrompt` with "strong fingerprint/face OR the
+  phone's PIN/pattern/password" (`BIOMETRIC_STRONG | DEVICE_CREDENTIAL`). Trace never sees the finger or the PIN,
+  only Android's "yes". One `AppLock` object (in `TraceApplication`) is told by Android about every Trace activity
+  (`ActivityLifecycleCallbacks`), so it knows when you leave and come back without each screen doing anything.
+  Each screen draws through `setLockedContent { }` instead of `setContent { }`: while locked, its content is not
+  composed at all (no notes read for the screen, nothing laid out behind the lock screen); after unlocking, its
+  remembered state (open note, half-typed text) comes back. A debug build crashes on purpose when a Trace screen
+  forgets `setLockedContent` and isn't marked `LockExempt`, so new screens (conversation mode) can't slip through.
+  New: `lock/` package, the `USE_BIOMETRIC` permission (normal, granted at install). No new library.
+- **Over:** the `androidx.biometric` library (it mainly back-ports the prompt to Android 9-10 and works around old
+  phones' bugs; with minSdk 33 that's dead weight, and it requires every screen to be a `FragmentActivity`, which
+  would pull in the Fragment library and change every activity); a separate lock Activity started on top (the notes
+  screen would still be composed underneath, and it's easy to get back-button and Recents bugs); a check inside each
+  activity (every future screen would have to remember it); a Trace-only PIN (one more secret to forget, weaker
+  than the phone's own lock, and nothing to reset it with).
+- **Why:** smallest code, nothing to forget for new screens, and the fingerprint sheet is the phone's own.
+- **Revisit if:** the prompt misbehaves on the Pixel (then try androidx.biometric, which has workarounds), or you
+  want the database itself encrypted with a key that needs the fingerprint (a much bigger change: background
+  backup and transcription could no longer read notes while locked).
+
+## 71. When Trace locks: at start, and after 1 minute away (decided while you were away; review)
+- **Chose:** locked whenever the app process starts, and again when you come back after being away (no Trace screen
+  visible) for at least the timeout. Choices: Immediately, 30 s, **1 minute (default)**, 5 min, 15 min, 1 hour.
+  Time is measured with `elapsedRealtime` (time since boot), so changing the phone's clock can't skip it. Rotating
+  the phone isn't "leaving". Short trips don't add up: each return restarts the count. The lock screen opens the
+  fingerprint sheet by itself once per arrival; if you cancel, it waits for you to tap Unlock.
+  **No screen lock on the phone = no app lock** (a notice in App lock settings explains it and opens the phone's
+  security settings). Re-checked at every return, so setting a PIN later turns it on by itself.
+- **Over:** locking every time you leave ("Immediately" is offered, but as a default it re-asks after every file
+  picker: export, backup and model import all open another app's screen); a long default like 5-15 min (a phone
+  handed to someone a minute later would show your notes); locking when the screen turns off (the phone's own lock
+  screen already covers that).
+- **Why:** one minute survives a file pick, a share or a quick look at another app, and is short enough to matter.
+- **Revisit if:** it asks too often or not often enough in daily use.
+
+## 72. "Save to Trace" works while locked; so does the Speech lab (decided while you were away; review)
+- **Chose:** the capture popup is `LockExempt`: sharing text into Trace saves it without a fingerprint. The popup only
+  ever shows the text you just shared (already visible in the app you shared from), and its Undo/Edit touch only
+  that new note; it can't list, open or search other notes, and it doesn't count as "Trace on screen" for the
+  timeout. The debug-only Speech lab is exempt too (test audio only, and PC-started speed tests have nobody to unlock).
+- **Over:** asking for the fingerprint on every save (the popup exists to be instant; a prompt on every share would
+  make it pointless); asking only for Edit (Edit shows nothing new).
+- **Cost:** someone holding your unlocked phone could add notes, or remove the one they just added. They can't read
+  anything. Notes are already treated as untrusted text (#22).
+- **Revisit if:** the popup ever shows existing notes (e.g. "add to an existing note"): then that part must unlock.
+
+## 73. Lock settings: a small "App lock" screen, stored in SharedPreferences (decided while you were away; review)
+- **Chose:** ⋮ → App lock: "Lock Trace" (on by default), the timeout, "Block screenshots" (on by default). Saved in
+  `shared_prefs/lock.xml` (app-private; not in Trace backups, which hold notes and recordings only). The settings screen is itself
+  locked, so turning the lock off needs an unlock first.
+- **Over:** Jetpack DataStore (a new library; it only answers asynchronously, but the first frame must already know
+  "locked or not" to avoid flashing notes or waiting); a menu with toggles (a timeout list doesn't fit a menu).
+- **Why:** built into Android, three values, read once at start.
+
+## 74. Screenshots blocked by default (a setting); Recents never shows notes while the lock is on (decided while you were away; review)
+- **Chose:** `FLAG_SECURE` on every locked Trace screen (notes list, editor, Speech models, App lock), on by default,
+  switchable under "Block screenshots". It blocks screenshots, screen recording and casting. Separately, whenever
+  the lock is on, Recents shows the app icon instead of a picture of the last screen
+  (`setRecentsScreenshotEnabled(false)`, Android 13+), even with screenshots allowed. The capture popup gets neither
+  (it shows only your shared text, and it sits over another app).
+- **Over:** always on with no setting (sometimes you'll want to screenshot a note to send it); off by default (the
+  Recents picture and Google's screen-reading features would see notes); FLAG_SECURE only on the notes list (the
+  editor shows a whole note).
+- **Why:** private by default, one switch when you need a screenshot.
+
+## 75. Background work runs while locked (decided while you were away; review)
+- **Chose:** the lock guards screens only. The nightly backup (WorkManager), voice-note transcription and the
+  conversation recording service use the database directly and never wait for an unlock. The lock is a privacy
+  screen, not encryption: the data on disk is protected by Android's own file encryption and app sandbox, as before.
+- **Why:** backups at 02:00 and transcripts finishing in your pocket are the point; nobody is there to unlock.
+- **Revisit if:** you want notes unreadable without your fingerprint even to Trace itself (see #70's "Revisit").

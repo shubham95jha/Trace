@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.trace.android.R
-import app.trace.android.ui.theme.TraceTheme
+import app.trace.android.lock.setLockedContent
 
 /** Opens the Speech models screen (from the ⋮ menu, or the "Import" buttons). */
 fun openSpeechModels(context: Context) {
@@ -57,10 +56,8 @@ class ModelsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent {
-            TraceTheme {
-                ModelsRoute(onBack = ::finish)
-            }
+        setLockedContent {
+            ModelsRoute(onBack = ::finish)
         }
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import app.trace.android.R
 import app.trace.android.capture.CaptureViewModel.Notice
 import app.trace.android.capture.CaptureViewModel.State
+import app.trace.android.lock.LockExempt
 import app.trace.android.ui.theme.TraceTheme
 
 /**
@@ -22,8 +23,11 @@ import app.trace.android.ui.theme.TraceTheme
  * The window is see-through (Theme.Trace.Capture), so the app you were in
  * stays visible. We save the text immediately, then show a small card at the
  * bottom with Undo and Edit, which closes by itself after a few seconds.
+ *
+ * LockExempt: works while Trace is locked (DECISIONS.md #72). It only ever
+ * shows the text you just shared, never your other notes.
  */
-class CaptureActivity : ComponentActivity() {
+class CaptureActivity : ComponentActivity(), LockExempt {
 
     // `by viewModels { ... }` = "get this activity's ViewModel, creating it
     // with this factory the first time". Same object again after a rotation.

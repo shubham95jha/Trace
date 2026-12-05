@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.trace.android.lock.LockExempt
 import app.trace.android.ui.theme.TraceTheme
 import java.util.Locale
 
@@ -35,8 +36,11 @@ import java.util.Locale
  * Speech lab: a development-only screen (it lives in src/debug/, so release
  * builds don't contain it) for trying the speech module on the phone before
  * voice notes exist. It has its own launcher icon in "Trace dev".
+ *
+ * LockExempt: it shows test transcripts, never notes, and speed tests started
+ * from the PC must run without anyone at the phone to unlock it.
  */
-class SpeechLabActivity : ComponentActivity() {
+class SpeechLabActivity : ComponentActivity(), LockExempt {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
