@@ -40,3 +40,7 @@ rootProject.name = "Trace"
 //           that don't use it.
 include(":app")
 include(":speech")
+// - recognizer-probe: a separate debug-only test app ("Trace probe", app.trace.probe)
+//           that measures Android's own on-device speech recognizer. Not part of
+//           Trace; see docs/design/android-recognizer.md.
+include(":recognizer-probe")

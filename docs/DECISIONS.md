@@ -899,3 +899,50 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   screen, not encryption: the data on disk is protected by Android's own file encryption and app sandbox, as before.
 - **Why:** backups at 02:00 and transcripts finishing in your pocket are the point; nobody is there to unlock.
 - **Revisit if:** you want notes unreadable without your fingerprint even to Trace itself (see #70's "Revisit").
+
+## 80. Google's on-device recognizer is not Trace's transcription engine (proposed; decided while you were away; review)
+- **Chose:** keep IndicConformer (#62) for conversation transcripts. Don't route Trace's audio through Android's
+  `SpeechRecognizer` (Google's offline SODA engine in "Speech Services by Google", the engine family behind Pixel
+  Recorder). Measured with the probe app on the 42.6-min family recording: `docs/design/android-recognizer.md`.
+- **Over:** switching to it (best-reading text: punctuation, digits); running both and merging.
+- **Why:**
+  - It dropped the most speech of the three transcripts compared (about 5,100 words against Recorder's 6,000 and
+    ours' 7,900), including minute-long stretches.
+  - It has to be fed at live speed, so an hour of audio takes an hour.
+  - It only works while Trace may use the microphone (a microphone-type foreground service).
+  - It's on Pixels, but not reliably on other phones.
+  - Its "offline" is Google's app's behaviour, which Trace's no-INTERNET rule can't enforce.
+- **Revisit if:** Google exposes a file-transcription API that runs faster than real time, or Recorder-level
+  completeness becomes available to third-party apps.
+
+## 81. `:recognizer-probe`: a separate debug-only test app (proposed; decided while you were away; review)
+- **Chose:** keep the probe ("Trace probe", `app.trace.probe`, no INTERNET, no Trace code) in the repo as a
+  measuring tool. It's driven from the PC by `adb shell am start-foreground-service` (see `ProbeService.kt`), so it
+  runs while Trace is on screen. Never part of a Trace build.
+- **Over:** a screen in Trace dev's Speech lab: installing it would replace the Trace dev build another session may
+  be testing, and it would mix Google-engine code into Trace.
+- **Revisit if:** it goes unused for a few months; delete the module.
+
+## 82. If ever used: an opt-in live transcript while recording, on phones that have it (proposed; decided while you were away; review)
+- **Chose (not built):** the only way Google's engine fits Trace. While Conversation mode records, with the user's
+  opt-in ("Use Google's on-device recognizer for a live transcript"), Trace feeds the same audio to the engine and
+  shows the text live. It runs only if `checkRecognitionSupport` reports hi-IN *installed*; Trace never triggers a
+  download itself. IndicConformer still makes the stored transcript afterwards. The live text is a preview, or a
+  second version you can switch to.
+- **Why:** this is where the engine's limits cost nothing. Real time is the recording's own pace, and the microphone
+  service is already running.
+- **Revisit if:** you decide the live text is wanted at all; until then nothing is built.
+
+## 83. Joining Google's words to Trace's speakers: by word timestamp (proposed; decided while you were away; review)
+- **Chose (not built):** the recognizer gives no speaker labels but gives one timestamp per word
+  (`EXTRA_REQUEST_WORD_TIMING` → `RECOGNITION_PARTS`; in the test they matched our times within about a second).
+  Each word goes to the diarization turn (#63) that covers its timestamp, and a new line starts when the speaker
+  changes. Diarization runs independently, on the same audio.
+- **Over:** cutting audio per speaker turn and recognizing each piece (many short sessions, each one slow to start).
+
+## 84. Trace's offline promise does not extend to other apps (proposed; decided while you were away; review)
+- **Chose:** anything that hands audio to another app's service (#82) is off by default and labelled as Google's
+  engine, not Trace's. "No INTERNET permission" proves Trace can't send data; it says nothing about Speech Services,
+  which has network access. The test showed no network use during a 42-minute run, but that's an observation, not a
+  guarantee.
+- **Why:** the reason Trace exists is that you don't have to trust anyone else with your recordings (#2).
