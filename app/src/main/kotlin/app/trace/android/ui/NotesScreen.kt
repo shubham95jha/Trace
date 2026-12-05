@@ -56,6 +56,7 @@ import app.trace.android.backup.ui.BackupHost
 import app.trace.android.backup.ui.BackupMenuItems
 import app.trace.android.backup.ui.backupViewModel
 import app.trace.android.data.Note
+import app.trace.android.lock.LockMenuItem
 import app.trace.android.models.openSpeechModels
 import app.trace.android.voice.VoiceCapture
 import java.time.LocalDate
@@ -125,7 +126,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
             onExport = { exportPicker.launch("$appName notes ${LocalDate.now()}.md") },
             onUndoDelete = viewModel::undoDelete,
             onMessageShown = viewModel::messageShown,
-            extraMenuItems = { closeMenu -> BackupMenuItems(backup, closeMenu) },
+            extraMenuItems = { closeMenu -> BackupMenuItems(backup, closeMenu); LockMenuItem(closeMenu) },
         )
     }
 }

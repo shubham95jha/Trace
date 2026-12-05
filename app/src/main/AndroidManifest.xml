@@ -23,6 +23,13 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!--
+      App lock: lets Trace show Android's fingerprint / screen-lock sheet.
+      A "normal" permission: granted at install, no question asked. Trace never
+      sees the fingerprint or PIN, only Android's "yes" (docs/DECISIONS.md #70).
+    -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+    <!--
       allowBackup="false": no Google Drive backup.
       dataExtractionRules: on Android 12+ allowBackup alone does NOT stop
       phone-to-phone transfer; these rules exclude every file from both.
@@ -91,6 +98,11 @@
         -->
         <activity
             android:name=".models.ModelsActivity"
+            android:exported="false" />
+
+        <!-- App lock settings (lock on/off, timeout, screenshots). Only opened from inside Trace. -->
+        <activity
+            android:name=".lock.LockSettingsActivity"
             android:exported="false" />
     </application>
 </manifest>

@@ -2,10 +2,9 @@ package app.trace.android
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import app.trace.android.lock.setLockedContent
 import app.trace.android.ui.NotesRoute
-import app.trace.android.ui.theme.TraceTheme
 
 /**
  * The one screen Android launches from the app icon (see the LAUNCHER
@@ -23,10 +22,10 @@ class MainActivity : ComponentActivity() {
         // padding where needed. Android 15+ requires this for targetSdk 35+.
         enableEdgeToEdge()
 
-        setContent {
-            TraceTheme {
-                NotesRoute()
-            }
+        // Like setContent, plus the app lock: the notes are drawn only after
+        // unlocking (lock/LockGate.kt). The theme is included.
+        setLockedContent {
+            NotesRoute()
         }
     }
 }
