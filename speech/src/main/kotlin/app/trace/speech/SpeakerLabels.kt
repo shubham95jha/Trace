@@ -64,6 +64,9 @@ object SpeakerLabels {
      */
     const val FOLD_THRESHOLD = 0.4f
 
+    /** Between two VAD pieces inside one block: they ended at a pause (see [merge]). */
+    const val PIECE_BREAK = "\n"
+
     /** Label for the screen and the transcript: "Me", "Speaker 2", "?". */
     fun name(speaker: Int): String = when {
         speaker == ME -> "Me"
@@ -258,13 +261,17 @@ object SpeakerLabels {
      * when the speaker changes, the pause is longer than [maxGap] seconds, or it
      * would grow past [maxLength] seconds (so tapping a block to play it never
      * starts minutes before the line you wanted).
+     *
+     * Pieces are joined with [PIECE_BREAK] (a line break), not a space: each piece
+     * ends at a pause the VAD heard, which is where [HindiText.format] puts a
+     * sentence break. The stored text stays the model's exact words.
      */
     fun merge(segments: List<LabelledSegment>, maxGap: Double = 1.5, maxLength: Double = 60.0): List<LabelledSegment> {
         val out = mutableListOf<LabelledSegment>()
         for (s in segments.filter { it.text.isNotBlank() }.sortedBy { it.start }) {
             val last = out.lastOrNull()
             if (last != null && last.speaker == s.speaker && s.start - last.end <= maxGap && s.end - last.start <= maxLength) {
-                out[out.lastIndex] = last.copy(end = maxOf(last.end, s.end), text = last.text + " " + s.text.trim())
+                out[out.lastIndex] = last.copy(end = maxOf(last.end, s.end), text = last.text + PIECE_BREAK + s.text.trim())
             } else {
                 out += s.copy(text = s.text.trim())
             }

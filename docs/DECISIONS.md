@@ -989,3 +989,41 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   which has network access. The test showed no network use during a 42-minute run, but that's an observation, not a
   guarantee.
 - **Why:** the reason Trace exists is that you don't have to trust anyone else with your recordings (#2).
+
+## 78. Conversation transcripts tidied by rules: sentence breaks, "?", digits for times and money, stray marks (decided while you were away; review)
+- **Problem:** next to Google's on-device recognizer, IndicConformer's text is hard to read: no punctuation at all,
+  numbers as words ("साढ़े ग्यारह", "पाँच रूपए"), and now and then a stray vowel sign ("तोू", a lone "ूँ"). Its words are
+  otherwise the better ones (local-audio/recognizer-comparison.md), so no new model: rules.
+- **Chose:** `HindiText.format` (`:speech`, pure Kotlin, 24 unit tests):
+  - **Sentence breaks:** every VAD piece (the model's input, cut where the speaker paused) ends with "।". A turn now
+    stores its pieces separated by line breaks (`SpeakerLabels.PIECE_BREAK`), so the pause positions survive merging.
+  - **"?":** only when clear: the piece ends in "क्या", or a question word (कब, कहाँ, कौन, कैसे, क्यों, कितना, क्या…)
+    is in its last 4 words, or it is at most 6 words and starts with one. Never with "पता नहीं / मालूम नहीं" or a
+    relative word (जो, जब, जहाँ…). A piece can be several sentences long, and a wrong "?" reads worse than a missing one.
+  - **Times:** "दस बजे" → "10 बजे"; "साढ़े/सवा/पौने" + hour + बजे/पे/पर/तक → "11:30 / 4:15 / 6:45"; "डेढ़/ढाई बजे" →
+    "1:30 / 2:30"; "चार बजकर बीस मिनट" → "4:20". **Money:** any whole amount right before a rupee word → "₹5", "₹350",
+    "₹2500", "₹150000" (all 1-99 words, सौ/हज़ार/लाख/करोड़, डेढ़/ढाई/साढ़े/सवा/पौने, spelling variants).
+  - **Left as words:** every other number ("दो लोग", "साढ़े तीन किलो", "ढाई घंटे", "दो तीन सौ रुपये" = a range).
+    A wrong digit changes the meaning; a word only reads slower.
+  - **Stray marks:** a vowel sign or mark at the start of a word is dropped, and so is a second vowel sign right
+    after another. Neither is ever valid Hindi spelling.
+- **Over:** a punctuation model (a download, and none found for Hindi ASR output that runs in sherpa-onnx); switching
+  to Google's recognizer (#80-84 discuss it: drops more speech, real-time only).
+- **Not done:** commas, English words, the long-vowel slips. Conversations transcribed before this get a full stop
+  at the end of each turn only (their pauses weren't kept); "Transcribe again" gives the full treatment.
+- **Revisit if:** "?" turns up on statements (tighten the 4-word rule) or digits appear where words were meant.
+
+## 79. Exact model words kept in the segments; the tidied text is what you read and search (decided while you were away; review)
+- **Chose:** `conversation_segments.text` keeps exactly what the model wrote (pieces separated by line breaks). The
+  tidied form is made from it whenever needed: on the conversation screen, and in the note's Roman text, which is
+  what keyword search, the list card and the Markdown export read. The conversation screen's ⋮ menu has "Show exact
+  model text" to see the untouched words.
+- **Why:** no schema change (G owns v5); rule improvements apply to every conversation without transcribing again
+  (the screen at once, the note text at the next "Transcribe again"); and nothing the model heard is lost.
+- **Search:** finds the tidied form ("10", "11:30", "₹5", and every word the rules didn't change). It no longer finds a
+  converted number by its word ("gyarah" in "saadhe gyarah"). Searching digits is the more natural habit, and
+  storing both forms in the note text would double every number in the list card and the export.
+- **Voice notes unchanged:** they come from Whisper (Hinglish Swift), which already writes sentence punctuation and
+  digits in Roman letters; these rules are for IndicConformer's Devanagari only.
+- **Revisit if:** you miss finding numbers by their Hindi word (add the words as a hidden search-only field: a
+  schema change).
