@@ -487,8 +487,9 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Chose:** `.tracebackup` = marker "TRACEBAK", format version, header (key block, locked data key), then
   the payload encrypted with AES-256-GCM in 64 KB segments whose nonce includes the segment number and a
   "last" flag (Tink's "STREAM" design). The payload is a zip: `manifest.json` (when, app and database
-  version, row counts) and `tables/notes.jsonl` (one JSON object per note). Rows are read with `SELECT *`,
-  so every column of the Note entity is included, including columns added later.
+  version, row counts), `tables/notes.jsonl` (one JSON object per note) and `files/voice/<name>` (each voice
+  note's recording). Rows are read with `SELECT *`, so every column of the Note entity is included,
+  including columns added later.
 - **Over:** one GCM block for the whole file (must be held in memory whole to decrypt: fine for text, not
   for the coming audio); an encrypted zip (zip's AES encryption isn't in Java, and the classic one is weak);
   copying the SQLite file (opaque, and restoring it would mean opening a second Room database with every
@@ -516,6 +517,9 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Chose:** restore adds the backup's notes that aren't already in Trace (same creation time, type and
   text = same note), with new ids, in one transaction, after showing the counts and asking. Nothing is
   deleted or overwritten. A backup from a newer database version is refused.
+- **Recordings:** unpacked to a staging folder while decrypting, moved into `files/voice/` before their
+  notes are inserted (the transcription queue must find them), never overwriting a file: a clash gets a
+  "-restored-N" name. A failed restore puts them back.
 - **Over:** replace (wipe, then load the backup: loses everything written since the backup unless a safety
   backup is made first); matching by id (ids restart at 1 on a new phone, so id 5 there is another note);
   newest-wins merging of edited notes (needs an "edited" history we don't have).

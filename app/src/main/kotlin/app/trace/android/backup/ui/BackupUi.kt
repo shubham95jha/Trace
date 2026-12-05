@@ -175,7 +175,8 @@ private fun EnterPasswordDialog(d: BackupDialog.EnterPassword, viewModel: Backup
 private fun ConfirmRestoreDialog(d: BackupDialog.ConfirmRestore, viewModel: BackupViewModel) {
     val p = d.preview
     val made = "Backup made ${formatDateTime(p.manifest.createdAt)} by ${p.manifest.appId} ${p.manifest.appVersion}."
-    val counts = "It holds ${p.inBackup} notes: ${p.alreadyPresent} are already in Trace, ${p.toAdd} are not."
+    val counts = "It holds ${p.inBackup} notes and ${p.recordings} voice recordings. " +
+        "${p.alreadyPresent} notes are already in Trace, ${p.toAdd} are not."
     AlertDialog(
         onDismissRequest = viewModel::dismiss,
         title = { Text(if (p.toAdd == 0) "Nothing to restore" else "Add ${p.toAdd} notes?") },

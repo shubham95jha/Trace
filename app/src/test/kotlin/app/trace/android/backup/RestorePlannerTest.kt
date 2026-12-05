@@ -54,4 +54,37 @@ class RestorePlannerTest {
         assertEquals(1, plan.toInsert.size)
         assertEquals(1, plan.alreadyPresent)
     }
+
+    private fun voice(createdAt: Long, file: String?): Row =
+        mapOf("text" to "", "createdAt" to createdAt, "type" to "VOICE", "audioFile" to file, "transcriptPending" to 1L)
+
+    @Test
+    fun audio_freeNamesAreKept_takenNamesRenamed_identicalReused_missingLeftAlone() {
+        val rows = listOf(
+            voice(1, "voice-1.wav"), // name free → moved as is
+            voice(2, "voice-2.wav"), // a different file has this name → renamed
+            voice(3, "voice-3.wav"), // identical file already there → reused, nothing moved
+            voice(4, "voice-4.wav"), // not in the backup → row unchanged, nothing moved
+            note(5, "text note", 5),
+        )
+        val onPhone = setOf("voice-2.wav", "voice-2-restored-1.wav", "voice-3.wav")
+        val plan = RestorePlanner.placeAudio(
+            rows = rows,
+            staged = setOf("voice-1.wav", "voice-2.wav", "voice-3.wav"),
+            nameTaken = { it in onPhone },
+            sameFile = { it == "voice-3.wav" },
+        )
+        assertEquals(
+            listOf(
+                RestorePlanner.FileMove("voice-1.wav", "voice-1.wav"),
+                RestorePlanner.FileMove("voice-2.wav", "voice-2-restored-2.wav"),
+            ),
+            plan.moves,
+        )
+        assertEquals(
+            listOf("voice-1.wav", "voice-2-restored-2.wav", "voice-3.wav", "voice-4.wav", null),
+            plan.rows.map { it["audioFile"] },
+        )
+        assertEquals(rows[4], plan.rows[4])
+    }
 }

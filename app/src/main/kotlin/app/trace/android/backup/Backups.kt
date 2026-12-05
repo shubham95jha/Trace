@@ -11,6 +11,7 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.security.MessageDigest
 import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -22,15 +23,23 @@ import kotlinx.coroutines.withContext
  * a backup, reading one, and restoring from it. The screen (BackupViewModel)
  * and the nightly job (NightlyBackupWorker) both go through this class.
  *
+ * A backup holds every note (all columns) and every voice note's recording.
+ *
  * Obtained with Backups.get(context); there is one per app process.
- * TraceApplication isn't changed for it (other work is changing that file in
- * parallel); `get` reaches the database through it instead.
  */
 class Backups private constructor(
     private val context: Context,
     private val database: TraceDatabase,
+    /** Where voice notes' recordings live (files/voice/); notes.audioFile holds a name in it. */
+    private val voiceDir: File,
+    /** Called after a restore brought back recordings: transcribes any voice note still waiting. */
+    private val onRecordingsRestored: () -> Unit,
 ) {
     private val keyStore = BackupKeyStore(File(context.filesDir, "backup"))
+
+    // Recordings of the backup being restored wait here between "open" and
+    // "confirm". Same disk as files/voice/, so moving them in is a quick rename.
+    private val stagingDir = File(context.filesDir, "backup/restore-staging")
 
     // One backup or restore at a time: a nightly backup and a "Back up now"
     // tapped at 3 a.m. must not both write, and a restore must not run while
@@ -55,7 +64,7 @@ class Backups private constructor(
     // Backing up
     // -----------------------------------------------------------------------
 
-    data class BackupResult(val notes: Int, val bytes: Long)
+    data class BackupResult(val notes: Int, val recordings: Int, val bytes: Long)
 
     /**
      * Writes a complete backup into [uri] (a file the user picked, or one the
@@ -65,7 +74,9 @@ class Backups private constructor(
     suspend fun backUpTo(uri: Uri): BackupResult = busy.withLock {
         withContext(Dispatchers.IO) {
             val key = keyStore.load() ?: throw IllegalStateException("No backup password set")
-            val contents = snapshot()
+            val snapshot = snapshot()
+            val recordings = recordingsOf(snapshot)
+            val contents = snapshot.copy(manifest = snapshot.manifest.copy(fileCount = recordings.size))
             try {
                 // "wt" = write + truncate, so an existing file is replaced whole.
                 val counting = CountingOutputStream(
@@ -73,15 +84,16 @@ class Backups private constructor(
                 )
                 val encrypting = BackupFile.encrypt(counting, key)
                 val dataKey = encrypting.verificationKey()
-                BackupPayload.write(encrypting, contents) // closes the streams: the file is complete
+                // Closes the streams: the file is complete.
+                BackupPayload.write(encrypting, contents, recordings)
 
+                // Reading back decrypts and checks every segment, recordings included.
                 val readBack = context.contentResolver.openInputStream(uri)?.buffered()?.use { verify(it, dataKey) }
                     ?: throw IOException("Can't read back $uri")
-                val expected = contents.manifest.tableRows
-                if (readBack.manifest.tableRows != expected) {
-                    throw IOException("Backup read back with ${readBack.manifest.tableRows}, expected $expected")
+                if (readBack.manifest.tableRows != contents.manifest.tableRows || readBack.files.size != recordings.size) {
+                    throw IOException("Backup read back with ${readBack.manifest.tableRows} and ${readBack.files.size} files")
                 }
-                BackupResult(notes = contents.tables[NOTES].orEmpty().size, bytes = counting.count)
+                BackupResult(contents.tables[NOTES].orEmpty().size, recordings.size, counting.count)
             } catch (e: Exception) {
                 // Don't leave a half-written file that looks like a backup.
                 try {
@@ -114,8 +126,21 @@ class Backups private constructor(
         }
     }
 
+    /**
+     * The recording of every voice note in [contents], streamed into the backup
+     * as "voice/<name>" when it's written. A note whose file is already missing
+     * on this phone is backed up without audio.
+     */
+    private fun recordingsOf(contents: BackupContents): List<PayloadFile> =
+        contents.tables[NOTES].orEmpty()
+            .mapNotNull { it[AUDIO_FILE] as? String }
+            .distinct()
+            .filter { BackupPayload.isSafePath("$VOICE/$it") && File(voiceDir, it).isFile }
+            .map { name -> PayloadFile("$VOICE/$name") { File(voiceDir, name).inputStream() } }
+
     private fun verify(input: InputStream, dataKey: SecretKeySpec): BackupContents {
         val header = BackupFile.readHeader(input)
+        // The default file handler skips each file's bytes, which still decrypts and checks them.
         return BackupPayload.read(BackupFile.decryptingStream(input, header, dataKey))
     }
 
@@ -123,26 +148,65 @@ class Backups private constructor(
     // Restoring
     // -----------------------------------------------------------------------
 
-    /** A decrypted, checked backup, held in memory until you confirm the restore. */
-    class OpenedBackup internal constructor(val contents: BackupContents, val key: BackupKeyBlock)
+    /**
+     * A decrypted, checked backup: notes in memory, recordings unpacked in the
+     * staging folder, until you confirm the restore (or [discard] it).
+     */
+    class OpenedBackup internal constructor(
+        val contents: BackupContents,
+        val key: BackupKeyBlock,
+        /** Names of the recordings waiting in the staging folder. */
+        internal val stagedRecordings: Set<String>,
+    )
 
     /**
-     * Reads, decrypts and checks the backup in [uri].
+     * Reads, decrypts and checks the backup in [uri]. Recordings are unpacked
+     * into a staging folder on the way; nothing else is touched until restore().
      * @throws BackupException with the reason it can't be used.
      */
-    suspend fun open(uri: Uri, password: CharArray): OpenedBackup = withContext(Dispatchers.IO) {
+    suspend fun open(uri: Uri, password: CharArray): OpenedBackup = busy.withLock {
+        withContext(Dispatchers.IO) { openLocked(uri, password) }
+    }
+
+    private fun openLocked(uri: Uri, password: CharArray): OpenedBackup {
         val input = try {
             context.contentResolver.openInputStream(uri) ?: throw IOException("Can't read $uri")
         } catch (e: FileNotFoundException) {
             throw IOException("Can't read $uri", e)
         }
-        input.buffered().use { stream ->
-            val header = BackupFile.readHeader(stream)
-            val privateKey = header.key.unlock(password) // the slow, password step
-            val contents = BackupPayload.read(BackupFile.decryptingStream(stream, header, header.dataKey(privateKey)))
-            checkCompatible(contents)
-            OpenedBackup(contents, header.key)
+        clearStaging()
+        stagingDir.mkdirs()
+        val staged = linkedSetOf<String>()
+        try {
+            return input.buffered().use { stream ->
+                val header = BackupFile.readHeader(stream)
+                val privateKey = header.key.unlock(password) // the slow, password step
+                val payload = BackupFile.decryptingStream(stream, header, header.dataKey(privateKey))
+                val contents = BackupPayload.read(payload) { path, bytes ->
+                    // Only recordings ("voice/<name>"); BackupPayload already refused unsafe paths.
+                    if (path.substringBefore('/') == VOICE) {
+                        val name = path.substringAfter('/')
+                        File(stagingDir, name).outputStream().use { bytes.copyTo(it) }
+                        staged += name
+                    }
+                }
+                checkCompatible(contents)
+                OpenedBackup(contents, header.key, staged)
+            }
+        } catch (e: Exception) {
+            // Wrong password, damaged file...: the unpacked recordings go too.
+            clearStaging()
+            throw e
         }
+    }
+
+    /** Forgets an opened backup that won't be restored: deletes its unpacked recordings. */
+    suspend fun discard() {
+        busy.withLock { withContext(Dispatchers.IO) { clearStaging() } }
+    }
+
+    private fun clearStaging() {
+        stagingDir.deleteRecursively()
     }
 
     /**
@@ -162,36 +226,78 @@ class Backups private constructor(
         if (NOTES !in contents.tables) throw BackupException(Reason.DAMAGED, "Backup has no notes table")
     }
 
-    data class RestorePreview(val manifest: BackupManifest, val inBackup: Int, val alreadyPresent: Int, val toAdd: Int)
+    data class RestorePreview(
+        val manifest: BackupManifest,
+        val inBackup: Int,
+        val alreadyPresent: Int,
+        val toAdd: Int,
+        /** Recordings in the backup. */
+        val recordings: Int,
+    )
 
     /** What a restore would do right now, without doing it. */
     suspend fun preview(backup: OpenedBackup): RestorePreview = withContext(Dispatchers.IO) {
         val plan = plan(TableAccess(database.openHelper.readableDatabase), backup)
-        RestorePreview(backup.contents.manifest, backup.contents.tables[NOTES].orEmpty().size, plan.alreadyPresent, plan.toInsert.size)
+        RestorePreview(
+            manifest = backup.contents.manifest,
+            inBackup = backup.contents.tables[NOTES].orEmpty().size,
+            alreadyPresent = plan.alreadyPresent,
+            toAdd = plan.toInsert.size,
+            recordings = backup.stagedRecordings.size,
+        )
     }
 
-    data class RestoreResult(val added: Int, val alreadyPresent: Int, val keyAdopted: Boolean)
+    data class RestoreResult(val added: Int, val alreadyPresent: Int, val recordingsAdded: Int, val keyAdopted: Boolean)
 
     /**
      * Adds the backup's notes that Trace doesn't have yet (see RestorePlanner),
-     * all in one transaction: either every note is added or, if anything
-     * fails, none is.
+     * with their recordings, all in one transaction: either every note is added
+     * or, if anything fails, none is (and recordings moved in are removed).
      *
      * If this phone has no backup password yet (a new phone), it adopts the
      * backup's key, so future backups use the same password as the old phone.
      */
     suspend fun restore(backup: OpenedBackup): RestoreResult = busy.withLock {
         withContext(Dispatchers.IO) {
-            val db = database.openHelper.writableDatabase
-            val access = TableAccess(db)
-            // runInTransaction also tells Room the table changed, so the notes
-            // list on screen updates by itself.
-            val plan = database.runInTransaction<RestorePlanner.Plan> {
-                plan(access, backup).also { p -> p.toInsert.forEach { access.insert(NOTES, it) } }
+            val access = TableAccess(database.openHelper.writableDatabase)
+            val moved = mutableListOf<Pair<File, File>>() // (now in files/voice, came from staging)
+            try {
+                // runInTransaction also tells Room the table changed, so the notes
+                // list on screen updates by itself.
+                val result = database.runInTransaction<RestoreResult> {
+                    val plan = plan(access, backup)
+                    val audio = RestorePlanner.placeAudio(
+                        rows = plan.toInsert,
+                        staged = backup.stagedRecordings,
+                        nameTaken = { File(voiceDir, it).exists() },
+                        sameFile = { sameContent(File(stagingDir, it), File(voiceDir, it)) },
+                    )
+                    // Recordings go in BEFORE their notes: the moment a waiting voice
+                    // note exists, the transcription queue may look for its file.
+                    voiceDir.mkdirs()
+                    for (move in audio.moves) {
+                        val target = File(voiceDir, move.targetName)
+                        val staged = File(stagingDir, move.stagedName)
+                        if (!staged.renameTo(target)) throw IOException("Couldn't move recording ${move.stagedName}")
+                        moved += target to staged
+                        // A fresh date: the start-up clean-up spares files changed in
+                        // the last 10 minutes, so the note always arrives first.
+                        target.setLastModified(System.currentTimeMillis())
+                    }
+                    audio.rows.forEach { access.insert(NOTES, it) }
+                    RestoreResult(audio.rows.size, plan.alreadyPresent, audio.moves.size, keyAdopted = false)
+                }
+                moved.clear() // committed: the recordings stay
+                clearStaging()
+                val adopt = keyStore.load() == null
+                if (adopt) keyStore.save(backup.key)
+                if (result.recordingsAdded > 0) onRecordingsRestored()
+                result.copy(keyAdopted = adopt)
+            } finally {
+                // Only non-empty if the transaction failed: its notes were rolled
+                // back, so put the recordings it moved in back where they were.
+                moved.forEach { (target, staged) -> if (!target.renameTo(staged)) target.delete() }
             }
-            val adopt = keyStore.load() == null
-            if (adopt) keyStore.save(backup.key)
-            RestoreResult(plan.toInsert.size, plan.alreadyPresent, adopt)
         }
     }
 
@@ -204,6 +310,23 @@ class Backups private constructor(
             tableColumns = columns.map { it.name }.toSet(),
             primaryKey = primaryKey,
         )
+    }
+
+    /** True if both files hold exactly the same bytes (same size, same SHA-256). */
+    private fun sameContent(a: File, b: File): Boolean =
+        a.length() == b.length() && sha256Of(a).contentEquals(sha256Of(b))
+
+    private fun sha256Of(file: File): ByteArray {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        return digest.digest()
     }
 
     private fun appVersion(): String =
@@ -231,6 +354,12 @@ class Backups private constructor(
     companion object {
         const val NOTES = "notes"
 
+        /** The notes column holding a voice note's recording file name (database version 3). */
+        const val AUDIO_FILE = "audioFile"
+
+        /** Folder of recordings inside a backup ("voice/<name>"). */
+        private const val VOICE = "voice"
+
         @Volatile private var instance: Backups? = null
 
         /** The one Backups object, created on first use (double-checked locking, as in Java). */
@@ -238,7 +367,8 @@ class Backups private constructor(
             instance ?: synchronized(this) {
                 instance ?: run {
                     val app = context.applicationContext as TraceApplication
-                    Backups(app, app.database).also { instance = it }
+                    Backups(app, app.database, app.voiceNotes.voiceDir) { app.transcription.kick() }
+                        .also { instance = it }
                 }
             }
     }

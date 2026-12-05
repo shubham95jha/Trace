@@ -63,4 +63,62 @@ object RestorePlanner {
     }
 
     fun identityKey(row: Row): List<Any?> = IDENTITY_COLUMNS.map { row[it] }
+
+    /** Move the staged recording [stagedName] into files/voice/ as [targetName]. */
+    data class FileMove(val stagedName: String, val targetName: String)
+
+    data class AudioPlan(
+        /** The rows to insert, with audioFile changed where a recording got a new name. */
+        val rows: List<Row>,
+        val moves: List<FileMove>,
+    )
+
+    /**
+     * Decides where each restored voice note's recording goes.
+     *
+     *  - Its name is free in files/voice/: it keeps the name.
+     *  - A file of that name exists with the same bytes (e.g. restoring on the
+     *    phone that made the backup, after deleting the note): reuse it.
+     *  - A different file has that name: the recording gets a new name
+     *    ("voice-1733393712000-restored-1.wav") and the note points to it.
+     *    Nothing in files/voice/ is ever overwritten.
+     *  - The backup has no recording for it: the note is restored as it is,
+     *    and its player says the audio is missing.
+     *
+     * @param nameTaken whether files/voice/ already has a file of that name
+     * @param sameFile whether that existing file has the same bytes as the staged one
+     */
+    fun placeAudio(
+        rows: List<Row>,
+        staged: Set<String>,
+        nameTaken: (String) -> Boolean,
+        sameFile: (String) -> Boolean,
+    ): AudioPlan {
+        val moves = mutableListOf<FileMove>()
+        val placed = hashMapOf<String, String>() // staged name → name in files/voice/
+        val out = rows.map { row ->
+            val name = row[Backups.AUDIO_FILE] as? String
+            if (name == null || name !in staged) return@map row // `return@map` = "this row's result is"
+            // getOrPut: the earlier answer if this recording was placed already, else work it out now.
+            val target = placed.getOrPut(name) {
+                when {
+                    !nameTaken(name) -> name.also { moves += FileMove(name, it) }
+                    sameFile(name) -> name // identical file already there: nothing to move
+                    else -> generateSequence(1) { it + 1 }
+                        .map { renamed(name, it) }
+                        .first { !nameTaken(it) && it !in placed.values }
+                        .also { moves += FileMove(name, it) }
+                }
+            }
+            // `row + pair` = a copy of the map with that one value set.
+            if (target == name) row else row + (Backups.AUDIO_FILE to target)
+        }
+        return AudioPlan(out, moves)
+    }
+
+    /** "voice-1.wav", 2 → "voice-1-restored-2.wav". */
+    private fun renamed(name: String, n: Int): String {
+        val dot = name.lastIndexOf('.')
+        return if (dot <= 0) "$name-restored-$n" else name.substring(0, dot) + "-restored-$n" + name.substring(dot)
+    }
 }

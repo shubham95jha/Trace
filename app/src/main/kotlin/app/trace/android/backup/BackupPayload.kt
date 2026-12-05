@@ -35,12 +35,23 @@ data class BackupManifest(
     val databaseVersion: Int,
     /** Row count per table. */
     val tableRows: Map<String, Int>,
+    /** How many files (voice recordings) the backup holds. 0 in backups without any. */
+    val fileCount: Int = 0,
 )
 
-/** Everything inside a backup, decrypted. */
+/**
+ * A file to put into a backup, e.g. a recording. [path] is its name inside
+ * the backup ("voice/voice-1733393712000.wav"); [open] is called once, while
+ * writing, so the file is streamed rather than loaded into memory.
+ */
+class PayloadFile(val path: String, val open: () -> InputStream)
+
+/** Everything inside a backup, decrypted (files are handed out separately, see BackupPayload.read). */
 data class BackupContents(
     val manifest: BackupManifest,
     val tables: Map<String, List<Row>>,
+    /** Paths of the files the backup held (e.g. "voice/voice-1733393712000.wav"), as read. */
+    val files: List<String> = emptyList(),
 )
 
 /**
@@ -48,8 +59,7 @@ data class BackupContents(
  *
  *     manifest.json          BackupManifest
  *     tables/notes.jsonl     one JSON object per line, one line per note, every column
- *
- * and later (voice notes): files/audio/... with each recording as is.
+ *     files/voice/<name>     each voice note's recording, byte for byte
  *
  * Why a zip: it's a standard container Java and Android read and write
  * themselves, it can hold the audio files that are coming, and text compresses
@@ -63,8 +73,18 @@ object BackupPayload {
     private const val MANIFEST = "manifest.json"
     private const val TABLE_PREFIX = "tables/"
     private const val TABLE_SUFFIX = ".jsonl"
+    private const val FILE_PREFIX = "files/"
 
-    fun write(out: OutputStream, contents: BackupContents) {
+    /**
+     * File paths we accept: one folder name, one file name, letters, digits,
+     * dot, dash and underscore only. Anything else (like "../../databases/trace.db")
+     * is ignored, so a crafted backup can't write outside the restore folder.
+     */
+    private val SAFE_PATH = Regex("[A-Za-z0-9_-]+/[A-Za-z0-9_-][A-Za-z0-9._-]*")
+
+    fun isSafePath(path: String): Boolean = SAFE_PATH.matches(path) && ".." !in path
+
+    fun write(out: OutputStream, contents: BackupContents, files: List<PayloadFile> = emptyList()) {
         // ZipOutputStream.close() also closes `out`, which (for an
         // EncryptingStream) writes the last segment.
         ZipOutputStream(out).use { zip ->
@@ -82,17 +102,30 @@ object BackupPayload {
                 writer.flush() // not close(): that would close the whole zip
                 zip.closeEntry()
             }
+
+            // Recordings: WAV barely compresses, so use the fastest level.
+            zip.setLevel(1)
+            for (file in files) {
+                require(isSafePath(file.path)) { "Unsafe path ${file.path}" }
+                zip.putNextEntry(ZipEntry(FILE_PREFIX + file.path))
+                file.open().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
         }
     }
 
     /**
-     * Reads a decrypted payload. Unknown zip entries are skipped, so a slightly
-     * newer backup (e.g. with audio files this app doesn't know yet) still
-     * yields its notes.
+     * Reads a decrypted payload. Each file is handed to [onFile] with its path
+     * and a stream of its bytes (read it, don't close it); by default files are
+     * skipped. Unknown or unsafe zip entries are skipped too.
      */
-    fun read(input: InputStream): BackupContents {
+    fun read(
+        input: InputStream,
+        onFile: (path: String, bytes: InputStream) -> Unit = { _, _ -> },
+    ): BackupContents {
         var manifest: BackupManifest? = null
         val tables = linkedMapOf<String, List<Row>>()
+        val files = mutableListOf<String>()
         try {
             ZipInputStream(input).use { zip ->
                 // generateSequence calls the lambda until it returns null:
@@ -112,6 +145,11 @@ object BackupPayload {
                                 .map { parseRow(JSONObject(it)) }
                                 .toList()
                         }
+                        name.startsWith(FILE_PREFIX) && isSafePath(name.removePrefix(FILE_PREFIX)) -> {
+                            val path = name.removePrefix(FILE_PREFIX)
+                            onFile(path, zip)
+                            files += path
+                        }
                         else -> Unit // unknown entry: skip
                     }
                 }
@@ -120,7 +158,7 @@ object BackupPayload {
             throw BackupException(Reason.DAMAGED, "Unreadable data inside the backup", e)
         }
         val m = manifest ?: throw BackupException(Reason.DAMAGED, "Backup has no manifest")
-        return BackupContents(m, tables)
+        return BackupContents(m, tables, files)
     }
 
     private fun manifestJson(m: BackupManifest) = JSONObject().apply {
@@ -128,6 +166,7 @@ object BackupPayload {
         put("createdAt", m.createdAt)
         put("app", JSONObject().put("id", m.appId).put("version", m.appVersion))
         put("database", JSONObject().put("version", m.databaseVersion))
+        put("files", m.fileCount)
         put("tables", JSONObject().apply {
             for ((table, count) in m.tableRows) put(table, JSONObject().put("rows", count))
         })
@@ -146,6 +185,7 @@ object BackupPayload {
             appVersion = json.getJSONObject("app").getString("version"),
             databaseVersion = json.getJSONObject("database").getInt("version"),
             tableRows = tables.keys().asSequence().associateWith { tables.getJSONObject(it).getInt("rows") },
+            fileCount = json.optInt("files", 0),
         )
     }
 

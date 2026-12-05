@@ -1,6 +1,7 @@
 # Encrypted backup and restore
 
-Status: built (manual backup, restore, nightly automatic backups). Not yet tried on the phone;
+Status: built (manual backup, restore, nightly automatic backups, voice recordings included).
+Not yet tried on the phone;
 see the phone checklist in the session notes. Decisions #40–#45 in `docs/DECISIONS.md`.
 
 Why this exists: Trace turns off Android's cloud backup and phone-to-phone transfer (#12), so a
@@ -76,9 +77,15 @@ segments               the payload, 64 KB at a time, each AES-256-GCM sealed
 Inside the encryption (the "payload") is a plain zip:
 
 ```
-manifest.json          payload version, when, which app/version, database version, rows per table
+manifest.json          payload version, when, which app/version, database version, rows per table, file count
 tables/notes.jsonl     one JSON object per note, every column of the notes table
+files/voice/<name>     each voice note's recording (WAV), byte for byte
 ```
+
+Recordings are streamed into and out of the file (never held in memory whole) and compressed at
+zip's fastest level, since WAV barely shrinks. A note whose recording is already missing on the phone
+is backed up without it. Only files named in `notes.audioFile` go in: never `*.wav.part` (a recording
+in progress) and never `files/models/` (160 MB, re-importable).
 
 Rows are copied **generically**: whatever columns Room created for the `Note` entity go into the
 backup, read with `SELECT *`. When voice notes add columns, backups include them with no change to
@@ -96,6 +103,18 @@ the backup code.
    Cost: a note edited after the backup comes back as a second, older copy. You delete a duplicate;
    you never lose an edit.
 4. All inserts run in one database transaction: a failure halfway adds nothing.
+5. **Recordings.** While the backup is decrypted (step 1), its recordings are unpacked into
+   `files/backup/restore-staging/` (only safe names like `voice/voice-123.wav`; a crafted
+   `../../databases/trace.db` is ignored). On "Add N notes", inside the transaction and *before* the
+   rows are inserted, each restored voice note's recording is moved into `files/voice/`:
+   - name free: kept; same name with identical bytes already there: reused;
+   - same name, different file: renamed `voice-123-restored-1.wav` and the note points to it.
+     Nothing in `files/voice/` is ever overwritten.
+   Files first, because the transcription queue starts on a waiting voice note the moment it exists,
+   and must find its audio. Moved files get a fresh date so the start-up clean-up (which spares files
+   younger than 10 minutes) can't race the insert. If the transaction fails, the moved files go back.
+   Afterwards the transcription queue is kicked for notes still waiting for a transcript.
+   Cancelling, or a wrong password, deletes the staging folder.
 
 "Replace" (wipe, then load the backup) was rejected: it's the one restore mode that can lose notes
 (everything written since the backup), and it would need its own safety backup first.
@@ -140,24 +159,10 @@ the backup code.
 Tests (`app/src/test/.../backup/`, run on the PC): round trips (empty, 1 byte, segment boundaries,
 multi-segment, Hindi text, default password strength), wrong password, tampered payload and header,
 truncated/extended/reordered files, format version, non-backup files, payload columns and types,
-restore planning.
+recordings through encryption, unsafe zip paths, restore planning, recording placement (keep/rename/reuse/missing).
 
 ## For later
 
-- **Voice notes (session A, branch `claude/voice-notes-76e7b2`) — must be done right after both are
-  merged.** A's database v3 adds `audioFile` (just the file NAME), `audioDurationMs`, `transcriptPending`;
-  this backup code picks up those columns automatically, but NOT the audio itself, which lives in
-  `files/voice/voice-<epoch ms>.wav` (~1.9 MB per minute). Until this is done, a voice note restored on
-  a new phone has its transcript but no audio. The plan:
-  - Backup: add each `files/voice/*.wav` that a note refers to as zip entry `files/voice/<name>`
-    (`ZipEntry.STORED`: WAV barely compresses, and storing is faster). Skip `*.wav.part` (recording in
-    progress) and never `files/models/` (160 MB, re-importable). Segmented encryption keeps memory flat.
-  - Restore: insert the rows first, in the one transaction (A's start-up clean-up deletes `.wav` files no
-    note refers to, so files must never arrive before their rows); then copy each restored note's audio
-    into `files/voice/`, renaming if the name is taken and updating that note's `audioFile`. Then call
-    `app.transcription.kick()` if any restored note has `transcriptPending = 1`.
-  - Bump `BackupPayload.PAYLOAD_VERSION` only if older apps couldn't read the result; unknown zip entries
-    are already skipped, and the database version check already refuses v3 backups on a v2 app.
 - **New tables** (search index, embeddings): only tables holding your data need backing up; anything
   rebuildable is rebuilt after a restore instead. Add a table to `Backups.tables` and teach restore
   how to merge it.
@@ -165,3 +170,6 @@ restore planning.
   step for older backups. The database version in the manifest says which.
 - Change password without making a new key (re-lock the same private key; needs the old password).
 - A restore preview listing the notes to be added; restoring a selection.
+- Size: every nightly backup holds all recordings (~1.9 MB per minute of audio), times 7 kept. If that
+  grows large: "only while charging", fewer copies, or compress recordings (Opus) after transcription.
+- Free space isn't checked before unpacking a big restore; a full disk fails it cleanly (nothing added).

@@ -89,4 +89,50 @@ class BackupPayloadTest {
             assertEquals(Reason.DAMAGED, e.reason)
         }
     }
+
+    @Test
+    fun recordings_roundTripThroughEncryption_streamedToTheHandler() {
+        val audio = kotlin.random.Random(9).nextBytes(3 * BackupFile.SEGMENT_SIZE + 77) // several segments
+        val key = BackupKeyBlock.create("long enough password".toCharArray(), BackupKeyBlock.MIN_ITERATIONS)
+        val file = ByteArrayOutputStream()
+        BackupPayload.write(
+            BackupFile.encrypt(file, key),
+            BackupContents(manifest.copy(fileCount = 1), mapOf("notes" to notes)),
+            listOf(PayloadFile("voice/voice-1764800000000.wav") { ByteArrayInputStream(audio) }),
+        )
+        val received = linkedMapOf<String, ByteArray>()
+        val back = BackupPayload.read(
+            BackupFile.decrypt(ByteArrayInputStream(file.toByteArray()), "long enough password".toCharArray()),
+        ) { path, bytes -> received[path] = bytes.readBytes() }
+        assertEquals(1, back.manifest.fileCount)
+        assertEquals(listOf("voice/voice-1764800000000.wav"), back.files)
+        assertArrayEquals(audio, received["voice/voice-1764800000000.wav"])
+        assertEquals(notes, back.tables["notes"])
+    }
+
+    @Test
+    fun unsafeFilePaths_areNeverHandedOut() {
+        assertEquals(false, BackupPayload.isSafePath("../databases/trace.db"))
+        assertEquals(false, BackupPayload.isSafePath("voice/../../x"))
+        assertEquals(false, BackupPayload.isSafePath("voice/.hidden"))
+        assertEquals(false, BackupPayload.isSafePath("voice/a/b.wav"))
+        assertEquals(true, BackupPayload.isSafePath("voice/voice-1764800000000-restored-2.wav"))
+
+        val zip = ByteArrayOutputStream()
+        ZipOutputStream(zip).use {
+            it.putNextEntry(ZipEntry("manifest.json"))
+            it.write(
+                """{"payloadVersion":1,"createdAt":1,"app":{"id":"a","version":"1"},"database":{"version":3},"tables":{}}"""
+                    .toByteArray(),
+            )
+            it.closeEntry()
+            it.putNextEntry(ZipEntry("files/../../databases/trace.db"))
+            it.write(ByteArray(3))
+            it.closeEntry()
+        }
+        val seen = mutableListOf<String>()
+        val back = BackupPayload.read(ByteArrayInputStream(zip.toByteArray())) { path, _ -> seen += path }
+        assertEquals(emptyList<String>(), seen)
+        assertEquals(0, back.manifest.fileCount) // older manifests without "files" read as 0
+    }
 }

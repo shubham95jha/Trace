@@ -94,7 +94,7 @@ class BackupViewModel(
                     val result = backups.backUpTo(uri)
                     BackupDialog.Message(
                         "Backup saved",
-                        "${plural(result.notes, "note")}, ${size(result.bytes)}. Checked: the file reads back correctly.\n\n" +
+                        "${plural(result.notes, "note")} and ${plural(result.recordings, "recording")}, ${size(result.bytes)}. Checked: the file reads back correctly.\n\n" +
                             "Copy it somewhere other than this phone, e.g. your PC. " +
                             "To restore it you'll need your backup password.",
                     )
@@ -218,7 +218,8 @@ class BackupViewModel(
                     }
                     BackupDialog.Message(
                         "Restore finished",
-                        "Added ${plural(r.added, "note")}. ${plural(r.alreadyPresent, "note")} from the backup " +
+                        "Added ${plural(r.added, "note")} (${plural(r.recordingsAdded, "recording")}). " +
+                            "${plural(r.alreadyPresent, "note")} from the backup " +
                             "were already in Trace and were skipped.$adopted",
                     )
                 } catch (e: Exception) {
@@ -228,6 +229,7 @@ class BackupViewModel(
                 } finally {
                     openedBackup = null
                     restoreUri = null
+                    backups.discard() // unpacked recordings not used (or left by a failed restore)
                 },
             )
         }
@@ -261,7 +263,11 @@ class BackupViewModel(
     /** Closes the dialog (Cancel, back, or tap outside). A running job's spinner can't be closed. */
     fun dismiss() {
         if (_state.value.dialog is BackupDialog.Working) return
-        openedBackup = null
+        if (openedBackup != null) {
+            openedBackup = null
+            // Delete the recordings unpacked from the backup that won't be restored.
+            viewModelScope.launch { backups.discard() }
+        }
         show(null)
     }
 
