@@ -1,0 +1,166 @@
+package app.trace.android.voice
+
+import android.Manifest
+import android.util.Log
+import androidx.annotation.RequiresPermission
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import app.trace.android.TraceApplication
+import app.trace.android.data.NoteRepository
+import app.trace.speech.SpeechModels
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/** The recorder's state, as the screen shows it. */
+sealed interface RecorderState {
+    data object Idle : RecorderState
+    data class Recording(val elapsedMs: Long, val level: Float) : RecorderState
+}
+
+/** Status line above the input bar (null = nothing to say). */
+sealed interface TranscriptStatus {
+    data class Working(val waiting: Int) : TranscriptStatus
+    data class WaitingForModel(val waiting: Int) : TranscriptStatus
+    data class ModelFailed(val waiting: Int) : TranscriptStatus
+}
+
+/** One-off things to tell the user, shown as a snackbar. */
+enum class VoiceMessage { TOO_SHORT, MIC_FAILED, PERMISSION_NEEDED, PERMISSION_BLOCKED, SAVED_NEEDS_MODEL }
+
+/**
+ * Drives recording on the notes screen: start, stop, cancel, and the status of
+ * transcription.
+ *
+ * The recording itself runs in the app-wide scope, not in viewModelScope: if
+ * this ViewModel is cleared mid-recording, the audio still gets saved as a
+ * note instead of being cut off without one.
+ */
+class VoiceViewModel(
+    private val voiceNotes: VoiceNotes,
+    private val transcription: TranscriptionQueue,
+    private val models: SpeechModels,
+    repository: NoteRepository,
+    private val appScope: CoroutineScope,
+) : ViewModel() {
+
+    private val _recorder = MutableStateFlow<RecorderState>(RecorderState.Idle)
+    val recorder: StateFlow<RecorderState> = _recorder.asStateFlow()
+
+    private val _message = MutableStateFlow<VoiceMessage?>(null)
+    val message: StateFlow<VoiceMessage?> = _message.asStateFlow()
+
+    /**
+     * `combine` merges two Flows: whenever either the number of waiting notes
+     * or the queue's status changes, the block runs again with both latest values.
+     */
+    val transcriptStatus: StateFlow<TranscriptStatus?> =
+        combine(repository.observePendingTranscripts(), transcription.status) { waiting, status ->
+            when {
+                waiting == 0 -> null
+                status == TranscriptionQueue.Status.MODELS_MISSING -> TranscriptStatus.WaitingForModel(waiting)
+                status == TranscriptionQueue.Status.MODEL_FAILED -> TranscriptStatus.ModelFailed(waiting)
+                else -> TranscriptStatus.Working(waiting)
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialValue = null)
+
+    @Volatile // also cleared on the recording thread when it ends
+    private var active: VoiceRecorder? = null
+
+    @Volatile // set on the UI thread, read on the recording's thread
+    private var cancelled = false
+
+    @RequiresPermission(Manifest.permission.RECORD_AUDIO)
+    fun start() {
+        if (active != null) return
+        val startedAt = System.currentTimeMillis()
+        val file = voiceNotes.newRecordingFile(startedAt)
+        val recorder = VoiceRecorder(file, MAX_DURATION_MS)
+        active = recorder
+        cancelled = false
+        _recorder.value = RecorderState.Recording(0, 0f)
+
+        appScope.launch {
+            try {
+                val durationMs = recorder.run { elapsed, level ->
+                    _recorder.value = RecorderState.Recording(elapsed, level)
+                }
+                if (cancelled) {
+                    voiceNotes.discard(file)
+                } else {
+                    val note = voiceNotes.finish(file, durationMs)
+                    when {
+                        note == null -> _message.value = VoiceMessage.TOO_SHORT
+                        models.missingForNoteMode().isNotEmpty() ->
+                            _message.value = VoiceMessage.SAVED_NEEDS_MODEL
+                    }
+                }
+            } catch (e: SecurityException) {
+                // The permission was taken away between the check and the start.
+                Log.w(TAG, "Recording refused", e)
+                voiceNotes.discard(file)
+                _message.value = VoiceMessage.PERMISSION_NEEDED
+            } catch (e: Exception) {
+                Log.e(TAG, "Recording failed", e)
+                // Keep whatever audio got written, if it's long enough to matter.
+                val saved = runCatching { voiceNotes.finish(file, Wav.repair(file)) }.getOrNull()
+                if (saved == null) _message.value = VoiceMessage.MIC_FAILED
+            } finally {
+                active = null
+                _recorder.value = RecorderState.Idle
+            }
+        }
+    }
+
+    /** Stops and saves. Safe to call when not recording. */
+    fun stop() {
+        active?.stop()
+    }
+
+    /** Stops and throws the recording away. */
+    fun cancel() {
+        cancelled = true
+        active?.stop()
+    }
+
+    fun permissionDenied(canAskAgain: Boolean) {
+        _message.value = if (canAskAgain) VoiceMessage.PERMISSION_NEEDED else VoiceMessage.PERMISSION_BLOCKED
+    }
+
+    fun messageShown(message: VoiceMessage) {
+        _message.compareAndSet(message, null)
+    }
+
+    // Called when the ViewModel is destroyed for good (the screen was closed,
+    // not rotated). A recording still going is stopped and saved.
+    override fun onCleared() {
+        stop()
+    }
+
+    companion object {
+        private const val TAG = "Trace"
+
+        /**
+         * Note mode records at most 10 minutes, then stops and saves by itself.
+         * The transcriber reads a whole file into memory (10 min ≈ 60 MB while
+         * transcribing); long conversations will get their own mode.
+         */
+        const val MAX_DURATION_MS = 10 * 60 * 1000L
+
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val app = this[APPLICATION_KEY] as TraceApplication
+                VoiceViewModel(app.voiceNotes, app.transcription, app.speechModels, app.notes, app.appScope)
+            }
+        }
+    }
+}

@@ -3,6 +3,8 @@ package app.trace.android.data
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.RawQuery
+import androidx.room.RoomRawQuery
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -26,6 +28,21 @@ interface NoteDao {
      */
     @Query("SELECT * FROM notes ORDER BY createdAt DESC, id DESC")
     fun observeAll(): Flow<List<Note>>
+
+    /**
+     * Notes matching a keyword search, as a live Flow like [observeAll].
+     *
+     * A "raw" query: the SQL is built at run time (one `LIKE` per search word,
+     * see KeywordSearch.sql), because a fixed @Query can't have a varying
+     * number of conditions. The price: Room can't check this SQL at build time,
+     * so KeywordSearchTest checks the SQL text and NoteSearchTest (on the
+     * phone) runs it. `observedEntities` tells Room which table to watch, so
+     * the results update when a note is added, edited or deleted.
+     *
+     * Only NoteRepository.search calls this, with SQL from KeywordSearch.
+     */
+    @RawQuery(observedEntities = [Note::class])
+    fun search(query: RoomRawQuery): Flow<List<Note>>
 
     /** One-off read of every note, oldest first (for the Markdown export). */
     @Query("SELECT * FROM notes ORDER BY createdAt ASC, id ASC")
@@ -55,4 +72,23 @@ interface NoteDao {
 
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    /** The oldest voice note still waiting for its transcript, or null if none. */
+    @Query("SELECT * FROM notes WHERE transcriptPending = 1 ORDER BY createdAt ASC, id ASC LIMIT 1")
+    suspend fun oldestPendingTranscript(): Note?
+
+    /**
+     * Stores a finished transcript. `AND transcriptPending = 1`: only if the note
+     * is still waiting (it may have been deleted meanwhile; then nothing happens).
+     */
+    @Query("UPDATE notes SET text = :text, transcriptPending = 0 WHERE id = :id AND transcriptPending = 1")
+    suspend fun setTranscript(id: Long, text: String)
+
+    /** How many voice notes are waiting for a transcript; emits again on every change. */
+    @Query("SELECT COUNT(*) FROM notes WHERE transcriptPending = 1")
+    fun observePendingTranscripts(): Flow<Int>
+
+    /** Every audio file name that a note refers to (for cleaning up unused files). */
+    @Query("SELECT audioFile FROM notes WHERE audioFile IS NOT NULL")
+    suspend fun allAudioFiles(): List<String>
 }

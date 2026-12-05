@@ -14,6 +14,8 @@ import androidx.room.RoomDatabase
  * Version history (each version's full schema is in app/schemas/, committed):
  *   1 = notes(id, text, createdAt, type)
  *   2 = + editedAt (nullable): when the note was last edited
+ *   3 = + audioFile, audioDurationMs (nullable), transcriptPending (0/1, default 0):
+ *       voice notes. Also auto-migrated: three ADD COLUMNs, old notes untouched.
  *
  * We will never use fallbackToDestructiveMigration(), which "fixes" a
  * version mismatch by deleting every note. Every version bump comes with a
@@ -27,8 +29,9 @@ import androidx.room.RoomDatabase
  */
 @Database(
     entities = [Note::class],
-    version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    version = 3,
+    // A phone on version 1 runs 1->2 then 2->3; Room chains them by itself.
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class TraceDatabase : RoomDatabase() {
 

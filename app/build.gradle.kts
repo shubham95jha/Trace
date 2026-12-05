@@ -33,6 +33,9 @@ android {
 
         versionCode = 1        // integer Android uses to tell which build is newer
         versionName = "0.1.0"  // human-readable version shown in Settings
+
+        // Runs the tests in src/androidTest/ on a phone (`./gradlew connectedDebugAndroidTest`).
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -96,16 +99,19 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)  // generates the DAO/database implementation at build time
 
-    // Speech-to-text module. Debug builds only for now: only the Speech lab
-    // (src/debug/) uses it. Becomes `implementation` when voice notes arrive.
-    debugImplementation(project(":speech"))
+    // Speech-to-text module: voice notes (and, in debug builds, the Speech lab).
+    // Adds its 25 MB native library to every build, release included.
+    implementation(project(":speech"))
+
+    // Unit tests that run on the PC's JVM, without a phone (src/test/).
+    testImplementation(libs.junit)
+    // Tests that run on the phone (src/androidTest/); never part of the app itself.
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
 
     // WorkManager: runs the nightly encrypted backup, even after a restart (docs/DECISIONS.md #42)
     implementation(libs.androidx.work.runtime)
-
-    // Unit tests that run on the PC's JVM (backup format and encryption).
-    testImplementation(libs.junit)
     // Android has org.json built in, but the PC test runner only sees empty
-    // stand-ins for Android's classes, so tests get the real library.
+    // stand-ins for Android's classes, so the backup tests get the real library.
     testImplementation(libs.org.json)
 }

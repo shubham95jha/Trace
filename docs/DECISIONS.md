@@ -356,6 +356,114 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   better trade, but measure energy first. Also try Android's performance hints (ADPF), which can ask the system to
   keep the fast cores up for a job.
 
+## 30. Voice notes: tap to start, tap to stop; WAV files; only while Trace is on screen (decided while you were away; review)
+- **Chose:** a mic button next to Save on the notes screen. Tap once to start; the input bar becomes a recording bar
+  (time, live level bar, ✕ to cancel, ■ to stop and save). Audio is recorded with Android's `AudioRecord` at 16 kHz,
+  mono, 16-bit, from the `VOICE_RECOGNITION` microphone setting, and written straight to a WAV file in app-private
+  storage (`files/voice/`). Recordings under 0.5 s are dropped as mis-taps; at 10 minutes it stops and saves by itself.
+  Leaving Trace (home, switching apps, screen off) stops and saves; the screen stays on while recording.
+- **Over:** hold-to-talk (tiring past a few seconds, and lifting your thumb by accident ends the note); `MediaRecorder`
+  writing AAC/Opus (about 10x smaller, but every file would have to be decoded back to 16 kHz samples before
+  transcribing, and no live level); recording in the background with a foreground service (needs a notification,
+  a `FOREGROUND_SERVICE_MICROPHONE` permission and more rules; belongs with Conversation mode).
+- **Why:** WAV at 16 kHz is exactly what the speech engine reads, so a recording goes to it unchanged, and if the app
+  is killed mid-recording the audio so far is already on disk. Size: ~1.9 MB per minute, so 10 notes of 30 s a day
+  is ~3.5 GB a decade. Android cuts off the microphone for apps not on screen anyway, so stopping on leave is
+  honest about what's possible without a service. `VOICE_RECOGNITION` asks the phone to skip call-style processing
+  (automatic gain, heavy noise suppression) that can blur words.
+- **Revisit if:** storage grows uncomfortable (convert to Opus after transcribing), the 10-minute cap gets in the way,
+  or transcripts are poor in noisy places (try the `MIC` source, which keeps noise suppression).
+
+## 31. Database version 3: three columns for voice notes, auto-migrated (decided while you were away; review)
+- **Chose:** `audioFile` (file name only, nullable), `audioDurationMs` (nullable) and `transcriptPending`
+  (0/1, `NOT NULL DEFAULT 0`) on the existing `notes` table, plus `NoteType.VOICE`. Room's AutoMigration 2→3 generates
+  three `ALTER TABLE notes ADD COLUMN ...` lines; `app/schemas/.../3.json` is committed. A phone on version 1 runs 1→2→3.
+- **Over:** a separate `recordings` table joined to notes (one more table and a join for a 1-to-1 link); storing the
+  full path (the app's folder can differ after a restore on another phone); a hand-written migration.
+- **Why:** like #21, adding columns is the one change Room's generated SQL handles perfectly, and Room checks the
+  upgraded table against 3.json when it opens the database. `transcriptPending` makes the database itself the
+  transcription queue, so nothing is lost if the app closes mid-transcription.
+- **Not tested on the phone yet** (phone unplugged): install this over a version-2 Trace dev with notes in it
+  (phone checklist). There is still no `room-testing` migration test: it needs an instrumented test or Robolectric.
+- **Revisit if:** a migration needs more than new columns (then hand-written + migration tests, as #21 says).
+
+## 32. Transcribe after stopping, in a background queue; the note is saved first (decided while you were away; review)
+- **Chose:** on Stop, the audio is saved and the note appears at once ("Transcript pending…"). A queue in the app
+  scope transcribes waiting notes oldest first with the `:speech` Transcriber, then fills in the text. The model is
+  loaded on the first note and closed 60 s after the last (it holds ~540 MB). A status line above the input says
+  "Transcribing 1 voice note…" or "1 voice note waiting for the speech model · Import". A recording with no speech
+  becomes "(No speech heard in this recording)"; a broken file becomes "(Couldn't transcribe this recording: …)", so it
+  never retries forever. A model that fails to load leaves every note waiting. A waiting voice note can't be edited.
+- **Over:** transcribing each piece while you speak (what #29 recommends: only the last piece would be left on Stop).
+  It needs the voice detector to run live and a Transcriber API that takes pieces; worth doing, but a bigger change
+  than the first version needs. Also over waiting on screen for the transcript before saving (a crash or a slow
+  phone would lose or block the note).
+- **Why:** the audio is the thing you can't get back, so it's saved before anything slow happens. A 30 s note waits
+  ~7 s for its text (#29), which is fine because you don't have to watch. Recording works before the models are
+  imported: the notes simply wait.
+- **Known limit:** transcription runs in the app's process without a foreground service, so if you leave Trace it
+  continues on the slow cores (#29) and may be stopped by Android; it then resumes at the next start.
+- **Revisit if:** waiting for the text bothers you: build live piece-by-piece transcription.
+
+## 33. Recording files: ".part" while recording, recovered after a crash; unused files deleted at start (decided while you were away; review)
+- **Chose:** recording writes `files/voice/voice-<start time in ms>.wav.part`; Stop renames it to `.wav` and only
+  then saves the note. At every app start, leftover `.part` files (the app was killed mid-recording) get their WAV
+  header repaired from the file length and become notes; `.wav` files no note refers to (and untouched for 10 min)
+  are deleted. Deleting a voice note keeps its file until then, so Undo (#19) brings back the note *and* its audio.
+- **Over:** the Trash that #19 said notes with files would need (a "deleted" column on every query plus a screen);
+  deleting the file together with the note (Undo would bring back a note without audio).
+- **Why:** clean-up at start gives Undo its 10 seconds for free. The start time in the file name becomes the
+  recovered note's date.
+- **Revisit if:** you want deleted notes back after more than 10 seconds (then the Trash from #19).
+
+## 34. Speech models screen: pick a folder or files; checked by size and SHA-256; swapped in with a rename (decided while you were away; review)
+- **Chose:** ⋮ → "Speech models" opens a screen (its own Activity, not exported) listing Hinglish Swift and Silero VAD
+  as Ready or Not imported. "Choose folder" (Android's folder picker, `ACTION_OPEN_DOCUMENT_TREE`) searches that
+  folder up to 3 levels deep, so picking a copy of `speech-test/models` works; "Choose files" (multi-select) works
+  anywhere, including the Download folder itself, which Android doesn't allow as a picked folder. Files are matched
+  to `ModelCatalog` (new, in `:speech`) by name *and* exact size, which tells apart the four `tokens.txt` files in
+  `speech-test/models`. Each file is copied into a hidden staging folder while its SHA-256 is computed, refused if it
+  differs, and the whole model folder is then renamed into place (the old one moved aside, then deleted).
+  A model with some files missing is refused with the names it still needs. Afterwards waiting notes get transcribed.
+- **Over:** a single `.zip` (rejected in #28); hashing after copying (reads 160 MB twice); a storage permission;
+  a third screen inside the notes screen (would mean bigger edits to the shared file; #20's "revisit at 3 screens").
+- **Why:** this is #28's design. A rename is one step, so the engine never sees half a model, and a failed or
+  cancelled import leaves the previous model untouched. The hashes are those of the files pushed for the speed test.
+- **Revisit if:** model versions change (new hashes in `ModelCatalog`), or when IndicConformer/LLM models arrive
+  (same screen, more packs).
+
+## 35. `:speech` is in release builds now; R8 keep rule checked (decided while you were away; review)
+- **Chose:** `implementation(project(":speech"))` instead of debug-only. The release APK grows from ~2 MB to 27.4 MB
+  (the native library is 24.9 MB of it). The existing keep rule (`speech/consumer-rules.pro`) works as far as a PC
+  can tell: R8's mapping file shows all 39 `com.k2fsa.sherpa.onnx` classes kept under their own names with their
+  members, the APK holds `lib/arm64-v8a/libsherpa-onnx-jni.so`, it is signed with Trace's key (certificate SHA-256
+  as in #18), and it asks only for `RECORD_AUDIO` (plus one internal permission AndroidX adds), no INTERNET.
+- **Over:** a dynamic feature module for speech (Play-only).
+- **Not verified yet:** a release build actually transcribing on the phone, the definitive test of the keep rule.
+  Installing a release build touches your real notes app, so that's for you to do (phone checklist).
+- **Revisit if:** size matters (it's still smaller than one model).
+
+## 36. Playback: Android's MediaPlayer, and other apps can't capture it (decided while you were away; review)
+- **Chose:** open a voice note to see a player (play/pause, position slider, "0:12 / 0:42") above the transcript,
+  using `MediaPlayer` on the private file; created on the first Play, released when the note closes, paused when you
+  leave Trace. `android:allowAudioPlaybackCapture="false"` on the whole app.
+- **Over:** ExoPlayer/Media3 (a large library for playing one local WAV); a play button on each list card (more
+  shared-screen changes; can come later).
+- **Why:** no library and no permission. Playback capture is how screen recorders and some caption tools record other
+  apps' sound; a private voice note shouldn't be one of them.
+- **Revisit if:** you want playback speed (MediaPlayer supports it), a play button in the list, or audio focus
+  (music doesn't pause while a note plays yet).
+
+## 37. JVM unit tests in the app module (decided while you were away; review)
+- **Chose:** `testImplementation(libs.junit)` in `:app` (JUnit was already in the catalog for `:speech`, so nothing new
+  is downloaded). Tests: WAV writing round-trips through `:speech`'s `WavReader` and crash repair, sound level,
+  durations, model import (matching, checksum refusal, short file, replace, recovery), recording file names and
+  clean-up, voice notes in the Markdown export; in `:speech`, the catalog agrees with `SpeechModels`.
+- **Over:** Robolectric (a large library that fakes Android on the PC) to test the recorder and Room too.
+- **Why:** everything with real logic was kept free of Android classes so plain JUnit covers it. Recording, the
+  database migration and playback need the phone (checklist).
+- **Revisit if:** we add Room migration tests (then Robolectric or instrumented tests).
+
 ## 40. Backup encryption: a password-locked key pair, so nightly backups need no password (decided while you were away; review)
 - **Chose:** a hybrid scheme. Setting the backup password makes an RSA-4096 key pair; the private key is
   stored only locked with AES-256-GCM under a key derived from the password (PBKDF2-HMAC-SHA256, 600,000
@@ -439,3 +547,147 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   most want to change it).
 - **Why:** the backup is only as strong as this password, and nobody can reset it.
 - **Revisit if:** you'd rather change the password while keeping one key (then add "old password" to the dialog).
+
+## 50. Keyword search: one `LIKE` per word, no index, no schema change (decided while you were away; review)
+- **Chose:** the search box's text is split into words at spaces; a note is shown only if it contains every word,
+  in any order, anywhere (also inside a longer word: "kitab" finds "kitaben", "किताब" finds "किताबें"). Each word
+  becomes `text LIKE '%word%' ESCAPE '\'`, joined with `AND`, newest note first. `%`, `_` and `\` you type are
+  escaped, so "50%" looks for a literal "50%". The words go to SQLite as parameters, never pasted into the SQL.
+  The query is Unicode-normalised (NFC) first, so a Hindi letter typed as one code point or as two finds the same
+  thing. Duplicate words are dropped; more than 32 words are cut to 32 (can only show more notes, never fewer).
+  The SQL is built at run time (`@RawQuery`), because a fixed `@Query` can't have a varying number of conditions.
+- **Over:** a fixed query with N slots padded with `%` (a hard word limit, and empty slots still cost a scan);
+  `json_each` over a list of patterns (Room's build-time checker has JSON support, but not every phone's SQLite is
+  guaranteed to, and the phone wasn't here to check); filtering in Kotlin after loading every note (loads every
+  note into memory at every keystroke); an FTS full-text table (#52).
+- **Why:** no schema change (only the voice-notes session may change the schema right now), works for Devanagari
+  and Latin alike, and substring matching suits Hinglish, where the same word gets spelled and suffixed many ways.
+  Cost: every search reads every note (a "full scan"). SQLite scans a few thousand short notes in milliseconds.
+- **Known limits:** case-insensitive for A-Z only. SQLite's built-in `LIKE` doesn't fold other letters (É/é);
+  Devanagari has no case, so it's unaffected. Hindi typed in Latin letters doesn't find Devanagari text and the
+  other way round ("doodh" ≠ "दूध"): that's for semantic search (session D's design). Notes whose stored text uses
+  a different Unicode spelling than NFC may be missed (rare: text pasted from some websites).
+  Losing build-time SQL checking: `KeywordSearchTest` checks the SQL text, `NoteSearchTest` runs it on the phone.
+- **Revisit if:** searches feel slow (then #52), or transliteration matching is wanted.
+
+## 51. Search screen: magnifier in the title bar, live results, matches highlighted (decided while you were away; review)
+- **Chose:** a magnifier button next to ⋮ swaps the title for a search box with the keyboard up. The list filters
+  as you type, starting once you pause for 250 ms; clearing the box (✕) shows every note at once. ← or back closes
+  the search. While searching, the "Write a note" box is hidden. Matching words get a coloured background in the
+  results. The search text lives in the ViewModel (survives rotation; not app restarts).
+- **Over:** a search box always shown above the list (takes room on every visit for a rarely used feature);
+  a separate search screen (an extra screen and navigation for the same list); Material 3's `SearchBar` component
+  (built for a suggestions dropdown we don't have, and its API has changed between releases); searching at every
+  keystroke (wasted queries while typing a word); keeping the note input visible (two text boxes, and with the
+  keyboard open it eats half the space the results need).
+- **Why:** the Android-standard pattern (Gmail, Keep, Settings), and the whole feature stays in two new files
+  (`ui/SearchBar.kt`, `ui/SearchHighlight.kt`) with small edits to the notes screen.
+- **Known limits:** list cards show 8 lines, so a match further down a long note isn't visible in the list
+  (the note still appears; tap to read it). Highlighting ignores case for every alphabet, a little wider than the
+  database; it only ever marks extra letters in notes that already matched.
+- **Revisit if:** long notes are common (then show a snippet around the first match).
+
+## 52. Full-text search (FTS): not now; when and how (decided while you were away; review)
+- **Chose:** no FTS table yet. Written down for later:
+- **When it becomes worth it:** search takes noticeably long (more than ~100 ms, likely somewhere past 10-20k
+  notes, or long transcripts from voice notes), or you want results ranked by relevance instead of by date.
+- **How it would be added:** a Room `@Fts4(contentEntity = Note::class)` entity over `text` (an "external content"
+  table: Room keeps it in sync with triggers, and the text isn't stored twice). This changes the schema, so it
+  needs a new database version with a migration (an auto-migration if Room generates the FTS table and triggers,
+  otherwise a hand-written one that creates them and fills the index with `INSERT INTO notes_fts(notes_fts)
+  VALUES('rebuild')`), plus a migration test. Only the session owning the schema may add it.
+- **Catch for Trace's notes:** FTS matches whole words and word *prefixes* (`kitab*`), not text in the middle of a
+  word, so "eetin" would stop finding "meeting"; and its default tokenizer has no Hindi rules. The better fit would be
+  SQLite's FTS5 with the `trigram` tokenizer (any substring of 3+ letters, with an index), but Android's built-in
+  SQLite doesn't promise FTS5. That would mean shipping SQLite inside the app (`androidx.sqlite:sqlite-bundled`,
+  about 1 MB per CPU type), which is a bigger change than the index itself. Measure before choosing.
+- **Revisit if:** the "When" above happens.
+
+## 53. Test libraries: JUnit in the app module, AndroidX Test for tests on the phone (decided while you were away; review)
+- **Chose:** `junit:junit` 4.13.2 for the app's PC-side unit tests (`app/src/test`, already used by `:speech`), and
+  `androidx.test:runner` 1.7.0 + `androidx.test.ext:junit` 1.3.0 (Google Maven) for tests that run on the phone
+  (`app/src/androidTest`, started with `./gradlew connectedDebugAndroidTest`). Neither is ever part of the app.
+- **Over:** Robolectric (runs Android code on the PC, but uses its own SQLite build, so it wouldn't prove the
+  phone's SQLite behaves; and it's a large download); no phone test at all (the search SQL is built at run time,
+  so nothing else runs it against the real SQLite before you use it).
+- **Why:** the standard pair, small, from Google's own repository.
+- **Revisit if:** more phone tests appear (then perhaps Room's `room-testing` for migration tests, already a follow-up).
+
+## 60. Embedding model: EmbeddingGemma 2, text-only variant (proposed; decided while you were away; review)
+- **Proposed:** EmbeddingGemma 2's text-only `.litertlm` (270M parameters, listed at 165 MB, Apache 2.0, 768-number
+  vectors that can be cut to 512/256/128, up to 8,192 tokens in). Details: `docs/design/semantic-search.md` §1.
+- **Over:** EmbeddingGemma v1 300M (2k input, Gemma's custom licence, needs our own tokenizer code); Granite 97M
+  multilingual R2 (names Hindi, tiny, but needs ONNX Runtime as a second engine); Qwen3-Embedding-0.6B (3–4x bigger).
+- **Why:** runs in the same library and file format as the Ask model, so one engine in the app.
+- **Unknown:** Hindi and especially Roman Hinglish quality isn't published for any option. A 30-query test on sample
+  notes decides it before app work; Granite is the fallback.
+- **Revisit if:** that test shows poor Hinglish hits, or ML Kit ships EmbeddingGemma 2 as a system service.
+
+## 61. One AI runtime: LiteRT-LM in a new `:ai` module (proposed; decided while you were away; review)
+- **Proposed:** `com.google.ai.edge.litertlm:litertlm-android`, pinned to an exact version (0.20.1 is the latest,
+  released 3 Dec 2026), for both embeddings (`EmbeddingEngine`) and the Ask model (`Engine`/`Conversation`), inside a
+  `:ai` Gradle module the app reaches only through a small Trace API, like `:speech` (#26).
+- **Over:** MediaPipe LLM Inference (maintenance-only on Android); llama.cpp (no GPU path for Tensor, our own JNI);
+  ONNX Runtime (only needed for non-Google models); `latest.release` as the version (builds would change by themselves).
+- **Why:** one library, one file format, Kotlin API with streaming `Flow`, loads from a file path in app storage.
+- **Check when adding:** merged manifest (INTERNET must stay stripped, #13), APK size, 16 KB alignment.
+- **Revisit if:** the GPU backend fails on the Pixel 9 and CPU is too slow.
+
+## 62. Vectors: BLOB column in Room, brute-force search in memory (proposed; decided while you were away; review)
+- **Proposed:** a `chunks` table (note id, position, 768 normalised float32 as a BLOB, model id, note version);
+  search = dot product against all vectors held in one `FloatArray`. Schema in `semantic-search.md` §7, to be added
+  by whoever owns the schema.
+- **Over:** sqlite-vec (v0.1.9, still pre-1.0, and needs Room's bundled SQLite driver to load extensions); a separate
+  vector file (backup/undo would have two stores to keep in step); ObjectBox (#10).
+- **Why:** 10,000 chunks = 30 MB and under 10 ms per search (arithmetic, to be measured). Same DB = backup, delete
+  and undo keep working with no special cases.
+- **Revisit if:** past ~50,000 chunks: cut to 256 numbers first, an index after that.
+
+## 63. Chunking and when to embed (proposed; decided while you were away; review)
+- **Proposed:** short note = one chunk; long notes split at paragraphs/sentences (incl. `।`) into ~200-token chunks
+  with one sentence of overlap. Embed right after save/edit in the app scope (#23); a catch-up pass on app start
+  re-embeds missing, edited or other-model chunks; big re-indexes only while Trace is on screen or in a foreground
+  service (#29). No model imported = keyword search only.
+- **Over:** one vector per whole note (blurs long transcripts); WorkManager from day one (a new library, not needed yet).
+- **Revisit if:** the quality test favours bigger chunks, or indexing on save feels slow.
+
+## 64. Hybrid search with Reciprocal Rank Fusion (proposed; decided while you were away; review)
+- **Proposed:** run keyword and vector search, merge by `1/(60+rank)` summed over both lists, drop vector hits
+  under a similarity floor (~0.3, to tune).
+- **Over:** vector-only (misses exact names/numbers, weak on Hinglish likely); keyword-only (misses meaning and the
+  other language); weighted score sums (keyword and cosine scores aren't on the same scale).
+- **Revisit if:** the quality test shows one side drowning the other.
+
+## 65. Ask model: Gemma 4 E2B (proposed; decided while you were away; review)
+- **Proposed:** `gemma-4-E2B-it.litertlm` (2.58 GB, Apache 2.0). Google's numbers on a Samsung S26 Ultra: 52 tokens/s
+  out, 0.3 s to first token on GPU, 676 MB peak; CPU 47 tok/s, 1.7 GB. Pixel 9 estimate 15–30 tok/s, to measure.
+  Details: `docs/design/ask.md` §1.
+- **Over:** Gemma 4 E4B (better on paper, ~2.5x slower, 3.65 GB; try side by side later, same code); Qwen3.5-2B
+  (runner-up if Gemma's Hindi is poor); Sarvam-1 (non-commercial, not a chat model); Gemini Nano via AICore (no
+  import, but Google picks the model and its updates; Pixel 9 support unconfirmed; plan B).
+- **Unknown:** Hindi/Hinglish answer quality (Hindi isn't among Google's named "35+" languages); whether the GPU
+  backend works on Tensor G4.
+- **Revisit if:** quality questions fail often, or answers are too slow on the Pixel.
+
+## 66. Ask answers only from retrieved notes, with checked citations (proposed; decided while you were away; review)
+- **Proposed:** hybrid search → best 6–8 chunks (≤ ~2,000 tokens) → numbered `<notes>` block + fixed instructions →
+  streamed answer with `[n]` citations the app turns into links. If nothing relevant is found the model isn't run.
+  Citations to unknown numbers are removed; uncited answers are flagged; the source notes are always listed.
+  Fresh conversation per question, temperature ~0.2, 4k context, model has no tools. Prompt in `ask.md` §3.
+- **Over:** letting the model answer from its own knowledge; long chat history (bigger prompts, old answers leak in);
+  a large context stuffed with 20+ notes (slower first word, more confusion).
+- **Why:** a small model is good at reading and poor at remembering; every guard here is cheap. Notes are untrusted
+  input (#22), so they're fenced off as data and the model can't act on anything.
+
+## 67. Importing big models: one file, picker, hash while copying (proposed; decided while you were away; review)
+- **Proposed:** extends #28 to single large files: Settings → AI models → Import → `ACTION_OPEN_DOCUMENT` → free-space
+  check → copy into `files/models/<model>/.importing` in a foreground service, SHA-256 while copying → rename into
+  place. Known hashes are built in; an unknown hash can be accepted only after a warning.
+- **Over:** reading the model straight from Download (LiteRT-LM needs a file path, and other apps can change that copy);
+  refusing every unknown hash (each new model version would need an app update).
+
+## 68. Ask runs only on screen, one heavy model at a time (proposed; decided while you were away; review)
+- **Proposed:** load the LLM when the Ask screen opens, close it ~60 s after the last answer or when Trace leaves the
+  screen; the `:ai` module never keeps speech, the LLM and a re-index loaded together.
+- **Why:** background work only gets slow cores (#29); 12 GB is plenty for one model, wasteful for three.
+- **Measure:** battery and temperature over 20 back-to-back questions, GPU vs CPU energy.

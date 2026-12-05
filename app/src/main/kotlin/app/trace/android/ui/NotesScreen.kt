@@ -44,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +56,8 @@ import app.trace.android.backup.ui.BackupHost
 import app.trace.android.backup.ui.BackupMenuItems
 import app.trace.android.backup.ui.backupViewModel
 import app.trace.android.data.Note
+import app.trace.android.models.openSpeechModels
+import app.trace.android.voice.VoiceCapture
 import java.time.LocalDate
 
 /**
@@ -71,6 +74,8 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     // and Compose redraws whenever that value changes.
     val notes by viewModel.notes.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val searchWords by viewModel.searchWords.collectAsStateWithLifecycle()
 
     // Which note is open in the editor; null = show the list. This is the
     // whole "navigation": two screens don't need a navigation library.
@@ -111,6 +116,9 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
             title = appName,
             notes = notes,
             message = message,
+            searchQuery = searchQuery,
+            searchWords = searchWords,
+            onSearchQueryChange = viewModel::setSearchQuery,
             onAddNote = viewModel::addNote, // function reference, like Java's this::method
             onOpenNote = { note -> openNoteId = note.id },
             // Suggested file name, e.g. "Trace notes 2026-12-04.md"; the user can change it.
@@ -125,6 +133,8 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
 /**
  * The list: title bar with a ⋮ menu on top, notes in the middle, text box +
  * Save button pinned to the bottom (it rides up above the keyboard).
+ * While searching ([searchQuery] not null), the search box replaces the title
+ * bar and the text box is hidden (see SearchBar.kt).
  *
  * `onAddNote: (String) -> Unit` is a function type: "a function that takes
  * a String and returns nothing" (Unit = Java's void).
@@ -134,6 +144,9 @@ fun NotesScreen(
     title: String,
     notes: List<Note>?,
     message: UserMessage?,
+    searchQuery: String?,
+    searchWords: List<String>,
+    onSearchQueryChange: (String?) -> Unit,
     onAddNote: (String) -> Unit,
     onOpenNote: (Note) -> Unit,
     onExport: () -> Unit,
@@ -160,19 +173,41 @@ fun NotesScreen(
 
     Scaffold(
         topBar = {
-            NotesTopBar(title = title, canExport = !notes.isNullOrEmpty(), onExport = onExport, extraMenuItems = extraMenuItems)
+            if (searchQuery != null) {
+                SearchBar(
+                    query = searchQuery,
+                    onQueryChange = onSearchQueryChange,
+                    onClose = { onSearchQueryChange(null) },
+                )
+            } else {
+                NotesTopBar(
+                    title = title,
+                    canExport = !notes.isNullOrEmpty(),
+                    onSearch = { onSearchQueryChange("") },
+                    onExport = onExport,
+                    extraMenuItems = extraMenuItems,
+                )
+            }
         },
         bottomBar = {
+            if (searchQuery != null) {
+                SearchBottomSpacer() // while searching there's no note input (see SearchBar.kt)
+                return@Scaffold // leave this lambda early (a labelled return; plain `return` would leave NotesScreen)
+            }
             // A lambda as the last argument can go outside the parentheses
             // ("trailing lambda"). That's why Compose code nests like HTML.
-            NoteInput(
-                text = draft,
-                onTextChange = { draft = it }, // `it` = the lambda's single parameter
-                onSave = {
-                    onAddNote(draft)
-                    draft = ""
-                },
-            )
+            // VoiceCapture swaps the input for the recording bar while recording.
+            VoiceCapture(snackbarHostState) { micButton ->
+                NoteInput(
+                    text = draft,
+                    onTextChange = { draft = it }, // `it` = the lambda's single parameter
+                    onSave = {
+                        onAddNote(draft)
+                        draft = ""
+                    },
+                    micButton = micButton,
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
@@ -192,6 +227,12 @@ fun NotesScreen(
             // ("smart cast"), so notes.isEmpty() needs no extra check.
             when {
                 notes == null -> Unit // still loading (a few ms): show nothing rather than "No notes"
+                notes.isEmpty() && searchWords.isNotEmpty() -> item {
+                    Text(
+                        text = "No notes contain all of: ${searchWords.joinToString(" ")}",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 notes.isEmpty() -> item {
                     Text(
                         text = "No notes yet. Type one below.",
@@ -201,7 +242,7 @@ fun NotesScreen(
                 // key = id lets Compose track each row, so a new or restored note
                 // slides into place without rebuilding every other row.
                 else -> items(notes, key = { it.id }) { note ->
-                    NoteCard(note = note, onClick = { onOpenNote(note) })
+                    NoteCard(note = note, highlightWords = searchWords, onClick = { onOpenNote(note) })
                 }
             }
         }
@@ -236,6 +277,7 @@ private suspend fun SnackbarHostState.show(message: UserMessage, onUndoDelete: (
 private fun NotesTopBar(
     title: String,
     canExport: Boolean,
+    onSearch: () -> Unit,
     onExport: () -> Unit,
     extraMenuItems: @Composable (closeMenu: () -> Unit) -> Unit,
 ) {
@@ -251,6 +293,10 @@ private fun NotesTopBar(
         ) {
             // "Trace", or "Trace dev" in development builds (from strings.xml).
             Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+
+            IconButton(onClick = onSearch) {
+                Icon(painterResource(R.drawable.ic_search), contentDescription = "Search notes")
+            }
 
             // The ⋮ button and its drop-down menu. The Box anchors the menu
             // to the button's position.
@@ -268,6 +314,14 @@ private fun NotesTopBar(
                         },
                         enabled = canExport, // greyed out when there's nothing to export
                     )
+                    val context = LocalContext.current
+                    DropdownMenuItem(
+                        text = { Text("Speech models") },
+                        onClick = {
+                            menuOpen = false
+                            openSpeechModels(context)
+                        },
+                    )
                     extraMenuItems { menuOpen = false }
                 }
             }
@@ -276,21 +330,21 @@ private fun NotesTopBar(
 }
 
 @Composable
-private fun NoteCard(note: Note, onClick: () -> Unit) {
+private fun NoteCard(note: Note, highlightWords: List<String>, onClick: () -> Unit) {
     // Card(onClick = ...) makes the whole card tappable, with the ripple effect.
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             // Long notes are cut after 8 lines with "…"; tap to read them in full.
             Text(
-                text = note.text,
+                // Transcript (or "Transcript pending…"), with search words marked.
+                text = highlightMatches(cardText(note), highlightWords),
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 8,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(modifier = Modifier.height(8.dp))
-            val created = formatDateTime(note.createdAt)
             Text(
-                text = if (note.editedAt != null) "$created · edited" else created,
+                text = cardDetails(note),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -299,7 +353,7 @@ private fun NoteCard(note: Note, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NoteInput(text: String, onTextChange: (String) -> Unit, onSave: () -> Unit) {
+private fun NoteInput(text: String, onTextChange: (String) -> Unit, onSave: () -> Unit, micButton: @Composable () -> Unit) {
     Surface(tonalElevation = 3.dp) {
         Row(
             modifier = Modifier
@@ -317,6 +371,7 @@ private fun NoteInput(text: String, onTextChange: (String) -> Unit, onSave: () -
                 placeholder = { Text("Write a note") },
                 maxLines = 5,
             )
+            micButton()
             Button(onClick = onSave, enabled = text.isNotBlank()) {
                 Text("Save")
             }
