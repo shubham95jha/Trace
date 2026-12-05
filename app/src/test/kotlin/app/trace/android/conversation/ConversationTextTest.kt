@@ -16,7 +16,22 @@ class ConversationTextTest {
         val text = ConversationText.noteText(
             listOf(seg(1, 5_000, 8_000, 0, "कल मीटिंग है"), seg(2, 65_000, 70_000, 2, "हाँ ठीक")),
         )
-        assertEquals("[0:05] Me: kal meeting hai\n[1:05] Speaker 2: haan theek", text)
+        assertEquals("[0:05] Me: kal meeting hai.\n[1:05] Speaker 2: haan theek.", text)
+    }
+
+    @Test
+    fun noteTextIsTidied() {
+        // Pauses become sentence breaks, the time becomes digits, a question gets "?".
+        val text = ConversationText.noteText(listOf(seg(1, 0, 9_000, 1, "कल दस बजे आना\nतुम कब आओगे")))
+        assertEquals("[0:00] Speaker 1: kal 10 baje aana. tum kab aaoge?", text)
+    }
+
+    @Test
+    fun displayTextTidiedOrExact() {
+        val stored = "पाँच रुपये का\nठीक है"
+        assertEquals("₹5 का। ठीक है।", ConversationText.displayText(stored, roman = false, exact = false))
+        assertEquals(stored, ConversationText.displayText(stored, roman = false, exact = true))
+        assertEquals("₹5 ka. theek hai.", ConversationText.displayText(stored, roman = true, exact = false))
     }
 
     @Test

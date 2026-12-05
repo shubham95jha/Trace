@@ -62,7 +62,6 @@ import app.trace.android.data.Note
 import app.trace.android.models.openSpeechModels
 import app.trace.android.ui.formatDateTime
 import app.trace.android.voice.formatDuration
-import app.trace.speech.Romanizer
 import app.trace.speech.SpeakerLabels
 import java.io.File
 import kotlinx.coroutines.delay
@@ -101,6 +100,8 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     val work by conversations.work.collectAsStateWithLifecycle()
     val pending by remember { conversations.observePending() }.collectAsStateWithLifecycle(initialValue = 0)
     var roman by rememberSaveable { mutableStateOf(false) }
+    // The model's exact words instead of the tidied text (DECISIONS.md #79).
+    var exact by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     val current = note
@@ -144,6 +145,10 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                                     scope.launch { conversations.retranscribe(noteId) }
                                 },
                             )
+                            DropdownMenuItem(
+                                text = { Text(if (exact) "Show tidied text" else "Show exact model text") },
+                                onClick = { menu = false; exact = !exact },
+                            )
                             DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; confirmDelete = true })
                         }
                     }
@@ -167,10 +172,10 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                     onImportModels = { openSpeechModels(context) },
                 )
                 if (segments.isNotEmpty()) Text("The previous transcript stays below until the new one is ready.", Modifier.padding(top = 8.dp))
-                SegmentList(segments, roman, player, PaddingValues(top = 8.dp))
+                SegmentList(segments, roman, exact, player, PaddingValues(top = 8.dp))
             }
             segments.isEmpty() -> Text(current.text, modifier = Modifier.padding(padding).padding(16.dp))
-            else -> SegmentList(segments, roman, player, padding)
+            else -> SegmentList(segments, roman, exact, player, padding)
         }
     }
 
@@ -198,7 +203,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
 }
 
 @Composable
-private fun SegmentList(segments: List<ConversationSegment>, roman: Boolean, player: SeekablePlayer, padding: PaddingValues) {
+private fun SegmentList(segments: List<ConversationSegment>, roman: Boolean, exact: Boolean, player: SeekablePlayer, padding: PaddingValues) {
     val position by player.position.collectAsStateWithLifecycle(initialValue = 0L)
     val playing = player.isPlaying
     val active = if (playing) ConversationText.segmentAt(segments, position) else null
@@ -223,7 +228,7 @@ private fun SegmentList(segments: List<ConversationSegment>, roman: Boolean, pla
                         )
                         Text(ConversationText.clock(s.startMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(if (roman) Romanizer.romanize(s.text) else s.text, style = MaterialTheme.typography.bodyLarge)
+                    Text(ConversationText.displayText(s.text, roman = roman, exact = exact), style = MaterialTheme.typography.bodyLarge)
                 }
             }
         }
