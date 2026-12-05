@@ -113,9 +113,12 @@ class ConversationTranscriber private constructor(
             }
 
             val labels = SpeakerLabels.link(prints, firstHeard, me, knownDifferent = ::separatedByDiarization)
-            val segments = SpeakerLabels.merge(
-                pieces.map { LabelledSegment(it.start, it.end, it.speaker?.let(labels::get) ?: SpeakerLabels.UNKNOWN, it.text) },
-            )
+            val labelled = pieces.map { LabelledSegment(it.start, it.end, it.speaker?.let(labels::get) ?: SpeakerLabels.UNKNOWN, it.text) }
+            // Each final speaker's typical voiceprint, for folding the tiny ones into the main ones.
+            val speakerPrints = prints.entries
+                .groupBy({ labels.getValue(it.key) }, { it.value })
+                .mapValues { (_, list) -> SpeakerLabels.centroid(list) }
+            val segments = SpeakerLabels.merge(SpeakerLabels.foldMinor(labelled, speakerPrints))
             ConversationTranscript(
                 segments = segments,
                 speakers = segments.map { it.speaker }.filter { it != SpeakerLabels.UNKNOWN }.distinct().size,

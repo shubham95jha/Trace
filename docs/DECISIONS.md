@@ -927,3 +927,18 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   reported after every packet (~565 times a second), and Android dropped most notification updates for it.
 - **Revisit if:** androidx.core's `ServiceCompat` learns API 35+ types (it would be fine to use again, but nothing
   requires it).
+
+## 77. Tiny speakers folded into the main ones, or shown as "?" (decided while you were away; review)
+- **Problem:** at clustering 0.9 (#63), the user's 42-min family recording (4-5 people) gave 18 speaker numbers.
+  Paragraphs per speaker: 29, 29, 17, 14, then 5, 4, 3, 2, 2, 1… The tail is the same people in noisy or overlapping
+  moments, and "Speaker 11" with one line only makes the transcript harder to read.
+- **Chose:** `SpeakerLabels.foldMinor`, after linking. A speaker who talks less than 20 s in total (or less than 10 %
+  of all talk, whichever is smaller, so a 1-minute chat keeps its 2 real people) joins the main speaker whose average
+  voiceprint is most similar, if cosine ≥ 0.4; otherwise it becomes "?". Then speakers are numbered 1, 2, 3… again by
+  first appearance, with no gaps. "Me" is never folded away. Unit-tested on made-up voiceprints.
+- **Over:** labelling every tiny speaker "?" (throws away lines that clearly belong to someone); folding them all
+  into the nearest one without a floor (puts a real visitor's words in someone else's mouth). A wrong name is worse
+  than "?".
+- **Not measured yet:** 0.4 sits between different voices (0.10-0.33 on the PC clip) and the 0.6 link bar, but it is
+  untuned on real room audio. Check the 42-min recording on the phone: if "?" lines are mostly a known person, lower
+  0.4; if lines land on the wrong person, raise it.
