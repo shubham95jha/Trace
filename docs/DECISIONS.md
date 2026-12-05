@@ -355,3 +355,87 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** heat or battery becomes a problem. 2 threads ran within ~10% of 4 (12.0-12.5 s), so it may be the
   better trade, but measure energy first. Also try Android's performance hints (ADPF), which can ask the system to
   keep the fast cores up for a job.
+
+## 40. Backup encryption: a password-locked key pair, so nightly backups need no password (decided while you were away; review)
+- **Chose:** a hybrid scheme. Setting the backup password makes an RSA-4096 key pair; the private key is
+  stored only locked with AES-256-GCM under a key derived from the password (PBKDF2-HMAC-SHA256, 600,000
+  rounds). Each backup gets a fresh random AES-256 key that encrypts the notes; that key is locked with the
+  public key (RSA-OAEP, SHA-256). The phone keeps the public key and the locked private key; every backup
+  file carries both too, so a file plus the password restores on any phone. All of it is Java/Android's
+  built-in crypto; no library. Details and a diagram: `docs/design/backup.md`.
+- **Over:** password only (every backup, including the nightly one, would need the password typed in or
+  stored on the phone, and a stored password opens every backup ever made); a random key kept on the phone
+  or in Android's Keystore (a backup must open on a new phone, where that key doesn't exist); X25519 instead
+  of RSA (smaller and faster, but Android's support for it under the standard Java names isn't something we
+  can check without the phone; RSA-OAEP works on every Android version, and its slowness doesn't matter
+  for one operation per file); scrypt/Argon2 instead of PBKDF2 (stronger against GPU guessing, but neither is
+  built into Android: a library, and for Argon2 native code).
+- **Why:** the nightly backup can run unattended, yet neither a backup file nor the phone's own storage
+  holds anything that opens a backup without the password.
+- **Revisit if:** Android documents X25519/HPKE support we can rely on (smaller files, no RSA), or Argon2
+  becomes built in. The format stores the scheme and PBKDF2 rounds, so old files stay readable.
+
+## 41. Backup file: own small container, sealed in 64 KB pieces; inside, a zip with every column as JSON (decided while you were away; review)
+- **Chose:** `.tracebackup` = marker "TRACEBAK", format version, header (key block, locked data key), then
+  the payload encrypted with AES-256-GCM in 64 KB segments whose nonce includes the segment number and a
+  "last" flag (Tink's "STREAM" design). The payload is a zip: `manifest.json` (when, app and database
+  version, row counts) and `tables/notes.jsonl` (one JSON object per note). Rows are read with `SELECT *`,
+  so every column of the Note entity is included, including columns added later.
+- **Over:** one GCM block for the whole file (must be held in memory whole to decrypt: fine for text, not
+  for the coming audio); an encrypted zip (zip's AES encryption isn't in Java, and the classic one is weak);
+  copying the SQLite file (opaque, and restoring it would mean opening a second Room database with every
+  migration wired in); hand-listing Note's fields (a new column would silently be left out of backups);
+  kotlinx.serialization (a compiler plugin and a library for two small JSON shapes; Android has org.json).
+- **Why:** constant memory for any size, any changed/missing/reordered byte rejects the whole file, room for
+  audio files, and after decryption it's plain JSON any tool can read.
+- **Revisit if:** files get large enough that zip's limits matter (4 GB per entry without Zip64, which Java
+  handles automatically anyway).
+
+## 42. Two new libraries: WorkManager in the app, org.json for PC tests only (decided while you were away; review)
+- **Chose:** `androidx.work:work-runtime` 2.12.0 (Google Maven, Sep 2026) for the nightly backup;
+  `org.json:json` 20260814 (Maven Central) as `testImplementation` only.
+- **Over:** `AlarmManager` + a hand-written job (WorkManager already handles restarts, app updates, Doze,
+  battery constraints and retries, and is Google's recommended tool for this); `JobScheduler` directly (what
+  WorkManager uses underneath, with more code to write). For tests: no JSON in tests (Android's org.json is
+  only an empty stand-in on the PC, so the payload couldn't be tested).
+- **Notes:** WorkManager adds RECEIVE_BOOT_COMPLETED, WAKE_LOCK, ACCESS_NETWORK_STATE and FOREGROUND_SERVICE
+  permissions to the merged manifest (to survive restarts and run its jobs) and its own small database.
+  It adds no INTERNET permission (and #13 would strip it). The phone app never ships org.json from Maven; it
+  uses Android's.
+- **Revisit if:** WorkManager ever needs network-related setup we don't want.
+
+## 43. Restore merges and never deletes (decided while you were away; review)
+- **Chose:** restore adds the backup's notes that aren't already in Trace (same creation time, type and
+  text = same note), with new ids, in one transaction, after showing the counts and asking. Nothing is
+  deleted or overwritten. A backup from a newer database version is refused.
+- **Over:** replace (wipe, then load the backup: loses everything written since the backup unless a safety
+  backup is made first); matching by id (ids restart at 1 on a new phone, so id 5 there is another note);
+  newest-wins merging of edited notes (needs an "edited" history we don't have).
+- **Why:** a restore can never lose a note, and doing it twice is harmless. The cost: a note edited since the
+  backup comes back as a second, older copy that you can delete.
+- **Revisit if:** duplicates after restores become annoying (then match by a stable note id stored in a new
+  column, which needs a schema change).
+
+## 44. Nightly backup: a folder you pick, about 02:00, newest 7 kept (decided while you were away; review)
+- **Chose:** ⋮ → Automatic backups → choose a folder (Android's folder picker, lasting access to that folder
+  only). WorkManager runs once a day from the next 02:00, battery not low; writes
+  "Trace auto-backup YYYY-MM-DD HHmm.tracebackup", reads it back to verify, then deletes all but the newest 7
+  files with exactly that name prefix (never manual backups, never the other build's files).
+- **Over:** Trace's private storage (dies with the app: useless against uninstall or a broken phone); a
+  fixed folder with a storage permission (#24's reasoning); keeping every backup (fills the phone); keeping
+  only one (a backup taken after an accidental mass-delete would replace the good one).
+- **Why:** a week of nights covers "I deleted something on Monday and noticed on Friday".
+- **Known gap:** a folder on the phone doesn't survive losing the phone; copy backups off it now and then.
+  Failures show in the Automatic backups dialog only (no notification yet).
+- **Revisit if:** you want a notification on failure, or audio makes backups big enough to need "only while
+  charging".
+
+## 45. Backup password rules (decided while you were away; review)
+- **Chose:** at least 10 characters, typed twice, shown with dots (with a "Show password" box), Unicode-
+  normalized (NFC) so the same Hindi or accented text from different keyboards gives the same key. Never
+  stored. "Change backup password" makes a new key; older backups keep their old password.
+- **Over:** a PIN (offline guessing would take minutes); a strength meter (a library or guesswork);
+  re-locking the same key on change (needs the old password, which is exactly what's missing when you'd
+  most want to change it).
+- **Why:** the backup is only as strong as this password, and nobody can reset it.
+- **Revisit if:** you'd rather change the password while keeping one key (then add "old password" to the dialog).

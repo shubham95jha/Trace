@@ -99,4 +99,13 @@ dependencies {
     // Speech-to-text module. Debug builds only for now: only the Speech lab
     // (src/debug/) uses it. Becomes `implementation` when voice notes arrive.
     debugImplementation(project(":speech"))
+
+    // WorkManager: runs the nightly encrypted backup, even after a restart (docs/DECISIONS.md #42)
+    implementation(libs.androidx.work.runtime)
+
+    // Unit tests that run on the PC's JVM (backup format and encryption).
+    testImplementation(libs.junit)
+    // Android has org.json built in, but the PC test runner only sees empty
+    // stand-ins for Android's classes, so tests get the real library.
+    testImplementation(libs.org.json)
 }
