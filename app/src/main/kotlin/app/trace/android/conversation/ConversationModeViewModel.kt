@@ -18,6 +18,7 @@ import app.trace.speech.WavReader
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -64,6 +65,7 @@ class ConversationModeViewModel(
     fun startRecording() = conversations.startRecording()
     fun stopRecording() = conversations.stopRecording()
     fun importAudio(uri: Uri) = conversations.importAudio(uri)
+    fun dismissWorkMessage() = conversations.dismissWorkMessage()
 
     /**
      * Records [ENROLL_MS] of your voice, makes its voiceprint (silences cut out),
@@ -79,37 +81,58 @@ class ConversationModeViewModel(
         viewModelScope.launch {
             try {
                 recorder.run { elapsed, level -> _enrollment.value = Enrollment.Recording(elapsed, level) }
-                if (enrollRecorder == null) return@launch // cancelled
+                if (enrollRecorder == null) {
+                    Log.i("Trace", "Enrollment cancelled")
+                    return@launch
+                }
+                // Recording is over: Cancel no longer applies, and closing the screen
+                // (or Android recreating it) must not throw the 12 seconds away.
+                // NonCancellable: this block runs to the end even if the screen's
+                // scope is cancelled meanwhile; it takes a second or two.
+                enrollRecorder = null
                 _enrollment.value = Enrollment.Working
-                val samples = withContext(Dispatchers.IO) { WavReader.read(file) }
-                val engine = Voiceprints.load(models.speakerEmbedding, models.sileroVad)
-                val (print, speechSeconds) = try {
-                    engine.ofSpeech(samples)
-                } finally {
-                    engine.close()
-                }
-                _enrollment.value = if (print == null || speechSeconds < MIN_SPEECH_SECONDS) {
-                    Enrollment.Done(
-                        "Only ${"%.0f".format(speechSeconds)} s of speech heard. Try again and keep talking the whole time.",
-                        success = false,
-                    )
-                } else {
-                    withContext(Dispatchers.IO) { conversations.voiceprint.save(print) }
-                    _enrolled.value = true
-                    Enrollment.Done(
-                        "Saved. New conversations label you as \"Me\". Use \"Transcribe again\" on older ones.",
-                        success = true,
-                    )
-                }
+                withContext(NonCancellable) { makeVoiceprint(file) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e("Trace", "Voice enrollment failed", e)
+                Log.e("Trace", "Voice recording for enrollment failed", e)
                 _enrollment.value = Enrollment.Done("That didn't work: ${e.message ?: e.javaClass.simpleName}", success = false)
             } finally {
                 enrollRecorder = null
                 file.delete() // the enrollment audio itself is never kept
             }
+        }
+    }
+
+    /** Turns the enrollment recording into your voiceprint and saves it; the outcome goes to [enrollment]. */
+    private suspend fun makeVoiceprint(file: File) {
+        try {
+            val samples = withContext(Dispatchers.IO) { WavReader.read(file) }
+            val engine = Voiceprints.load(models.speakerEmbedding, models.sileroVad)
+            val (print, speechSeconds) = try {
+                engine.ofSpeech(samples)
+            } finally {
+                engine.close()
+            }
+            Log.i("Trace", "Enrollment: ${"%.1f".format(speechSeconds)} s of speech in ${samples.size / 16000} s, voiceprint ${if (print == null) "none" else "made"}")
+            _enrollment.value = if (print == null || speechSeconds < MIN_SPEECH_SECONDS) {
+                Enrollment.Done(
+                    "Only ${"%.0f".format(speechSeconds)} s of speech heard (${"%.0f".format(MIN_SPEECH_SECONDS)} needed). " +
+                        "Try again and start talking right away.",
+                    success = false,
+                )
+            } else {
+                withContext(Dispatchers.IO) { conversations.voiceprint.save(print) }
+                Log.i("Trace", "Voiceprint saved")
+                _enrolled.value = true
+                Enrollment.Done(
+                    "Saved. New conversations label you as \"Me\". Use \"Transcribe again\" on older ones.",
+                    success = true,
+                )
+            }
+        } catch (e: Exception) {
+            Log.e("Trace", "Voice enrollment failed", e)
+            _enrollment.value = Enrollment.Done("That didn't work: ${e.message ?: e.javaClass.simpleName}", success = false)
         }
     }
 
@@ -131,6 +154,7 @@ class ConversationModeViewModel(
     }
 
     override fun onCleared() {
+        if (enrollRecorder != null) Log.i("Trace", "Enrollment screen closed while recording")
         cancelEnrollment()
     }
 

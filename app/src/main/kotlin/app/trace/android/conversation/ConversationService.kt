@@ -22,6 +22,8 @@ import app.trace.android.TraceApplication
 import app.trace.android.voice.VoiceRecorder
 import app.trace.android.voice.Wav
 import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -63,7 +65,22 @@ class ConversationService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Log.i(TAG, "Service start #$startId: ${intent?.action} data=${intent?.data != null} flags=$flags")
         // startForegroundService() requires a notification within seconds, whatever happens next.
+        try {
+            handle(intent)
+        } catch (e: Exception) {
+            // Never fail silently: whatever went wrong, say so in the log and stop cleanly.
+            Log.e(TAG, "Conversation service couldn't handle ${intent?.action}", e)
+            if (intent?.action == ACTION_IMPORT) conversations.importFailed("Couldn't import that file: ${e.message ?: e.javaClass.simpleName}")
+            stopIfIdle()
+        }
+        // NOT_STICKY: if Android kills the service, don't restart it with no
+        // intent; waiting work resumes the next time Trace is opened.
+        return START_NOT_STICKY
+    }
+
+    private fun handle(intent: Intent?) {
         when (intent?.action) {
             ACTION_RECORD -> startRecording()
             ACTION_STOP -> {
@@ -74,9 +91,6 @@ class ConversationService : Service() {
             ACTION_IMPORT -> intent.data?.let(::startImport) ?: startProcessing()
             else -> startProcessing() // ACTION_PROCESS, or Android restarting us
         }
-        // NOT_STICKY: if Android kills the service, don't restart it with no
-        // intent; waiting work resumes the next time Trace is opened.
-        return START_NOT_STICKY
     }
 
     // ---------------------------------------------------------------- recording ----
@@ -128,26 +142,40 @@ class ConversationService : Service() {
     // ------------------------------------------------------- import + transcribe ----
 
     private fun startImport(uri: Uri) {
-        if (recordingJob != null) return // the screens don't offer import while recording
-        if (!ensureForeground(workNotification("Importing audio…"), microphone = false)) return stopIfIdle()
+        if (recordingJob != null) {
+            Log.w(TAG, "Import ignored: a recording is running")
+            conversations.importFailed("Stop the recording first, then import.")
+            return // the screens don't offer import while recording
+        }
+        if (!ensureForeground(workNotification("Importing audio…"), microphone = false)) {
+            conversations.importFailed("Android didn't let Trace start the import. Try again with Trace open.")
+            return stopIfIdle()
+        }
         acquireWakeLock()
         val previous = processingJob
         processingJob = scope.launch {
+            if (previous?.isActive == true) Log.i(TAG, "Import waits for the running transcription")
             previous?.join()
             val createdAt = System.currentTimeMillis()
             val part = conversations.newRecordingFile(createdAt)
+            Log.i(TAG, "Importing into ${part.name}")
             try {
                 conversations.setWork(ConversationWork(ConversationWork.Phase.IMPORTING, 0f))
                 val durationMs = withContext(Dispatchers.IO) {
                     AudioDecoder.decodeToWav(this@ConversationService, uri, part) { p ->
-                        conversations.setWork(ConversationWork(ConversationWork.Phase.IMPORTING, p))
+                        conversations.setWork(ConversationWork(ConversationWork.Phase.IMPORTING, wholePercent(p)))
                     }
                 }
+                Log.i(TAG, "Import decoded: ${durationMs / 1000} s")
                 conversations.finish(part, durationMs, createdAt)
+            } catch (e: CancellationException) {
+                part.delete()
+                conversations.setWork(ConversationWork())
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Importing $uri failed", e)
                 part.delete()
-                conversations.setWork(ConversationWork())
+                conversations.importFailed("Couldn't import that file: ${e.message ?: "Android couldn't decode it"}")
                 notifyImportFailed(e.message)
             }
             conversations.transcribePending()
@@ -193,6 +221,7 @@ class ConversationService : Service() {
 
     private fun stopIfIdle() {
         if (recordingJob != null || processingJob?.isActive == true) return
+        Log.i(TAG, "Conversation service idle: stopping")
         releaseWakeLock()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -210,6 +239,7 @@ class ConversationService : Service() {
     }
 
     override fun onDestroy() {
+        Log.i(TAG, "Conversation service destroyed")
         recorder?.stop() // the recording thread finishes the file
         scope.cancel()
         releaseWakeLock()
@@ -225,7 +255,14 @@ class ConversationService : Service() {
             Build.VERSION.SDK_INT >= 35 -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
             else -> ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+        // Android's own startForeground, not ServiceCompat.startForeground: the
+        // androidx.core version we use takes its API-34 path even on newer Android
+        // and masks the type to those that existed in API 34. mediaProcessing came
+        // in API 35, so it became 0 ("type none"), which Android refuses for
+        // targetSdk 34+. Every import and transcription failed that way
+        // (DECISIONS.md #76). minSdk 33 has this three-argument form anyway.
+        startForeground(NOTIFICATION_ID, notification, type)
+        Log.i(TAG, "In the foreground (type $type)")
         true
     } catch (e: Exception) {
         // ForegroundServiceStartNotAllowedException / SecurityException: e.g. the
@@ -294,7 +331,7 @@ class ConversationService : Service() {
         )
     }
 
-    private fun percent(p: Float?) = p?.let { "${(it * 100).toInt()}%" } ?: ""
+    private fun percent(p: Float?) = p?.let { "${(it * 100).roundToInt()}%" } ?: ""
 
     // ---------------------------------------------------------------- wake lock ----
 

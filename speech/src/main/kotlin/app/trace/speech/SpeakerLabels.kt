@@ -33,11 +33,36 @@ object SpeakerLabels {
      * 0.85; different voices scored 0.10-0.33, except one pair of similar voices
      * at 0.69. Hence 0.6, plus the rule that speakers diarization separated
      * inside one window are never joined. Tune on the phone if people merge or split.
+     *
+     * Kept at 0.6 when diarization's own threshold was loosened to 0.9 for room
+     * audio: that one clusters short, noisy per-segment voiceprints, while these
+     * are averages over up to 30 s per window-speaker, which hold up much better
+     * in far-field audio. Lowering this would merge the similar-voice pair (0.69)
+     * class of mistakes. Lower it only if one person still shows up as several
+     * speakers across windows (DECISIONS.md #63).
      */
     const val LINK_THRESHOLD = 0.6f
 
     /** A group at least this similar to your enrolled voiceprint is "Me". */
     const val ME_THRESHOLD = 0.5f
+
+    /**
+     * A speaker who talks less than this in the whole conversation is a "minor"
+     * speaker (see [foldMinor])... DECISIONS.md #77.
+     */
+    const val MIN_TALK_SECONDS = 20.0
+
+    /** ...or less than this share of all talk, whichever is smaller (so short recordings keep their real speakers). */
+    const val MIN_TALK_SHARE = 0.1
+
+    /**
+     * A minor speaker joins the most similar main speaker if their voiceprints
+     * are at least this similar; otherwise they become "?". Above the 0.10-0.33
+     * that different voices scored on the PC, below the 0.6 needed to link
+     * window-speakers: a looser bar, because a minor speaker is usually a main
+     * speaker heard badly (noise, overlap, far from the phone). Untuned guess.
+     */
+    const val FOLD_THRESHOLD = 0.4f
 
     /** Label for the screen and the transcript: "Me", "Speaker 2", "?". */
     fun name(speaker: Int): String = when {
@@ -159,6 +184,51 @@ object SpeakerLabels {
             val g = groupOf[i]
             keys[i] to (if (g == meGroup) ME else number.getValue(g))
         }
+    }
+
+    /**
+     * Cleans up the long tail of tiny "speakers". On a real 42-minute family
+     * recording, 4 people talked in 29, 29, 17 and 14 paragraphs, and 14 more
+     * speaker numbers had 1-5 paragraphs each: the same people in noisy
+     * moments, not new people.
+     *
+     * Every speaker (except [ME]) who talks less than min([minTalkSeconds],
+     * [minShare] × all talk) is folded into the main speaker whose voiceprint is
+     * most similar, if at least [foldThreshold]; otherwise labelled [UNKNOWN] ("?"),
+     * because a wrong name is worse than "?". The remaining speakers are then
+     * numbered 1, 2, 3... again in the order they are first heard, with no gaps.
+     * If nobody reaches the cutoff (a very short recording) nothing changes.
+     *
+     * @param segments labelled pieces, before [merge]
+     * @param voiceprintOf each speaker's typical voiceprint (the [centroid] of their window-speakers)
+     */
+    fun foldMinor(
+        segments: List<LabelledSegment>,
+        voiceprintOf: Map<Int, FloatArray>,
+        minTalkSeconds: Double = MIN_TALK_SECONDS,
+        minShare: Double = MIN_TALK_SHARE,
+        foldThreshold: Float = FOLD_THRESHOLD,
+    ): List<LabelledSegment> {
+        val talk = HashMap<Int, Double>()
+        for (s in segments) if (s.speaker != UNKNOWN) talk[s.speaker] = (talk[s.speaker] ?: 0.0) + (s.end - s.start)
+        val cutoff = minOf(minTalkSeconds, minShare * talk.values.sum())
+        val main = talk.filter { (speaker, seconds) -> speaker == ME || seconds >= cutoff }.keys
+        if (main.none { it != ME }) return segments // nobody talks enough to count as a main speaker
+
+        val newSpeaker = HashMap<Int, Int>()
+        for (speaker in talk.keys - main) {
+            val print = voiceprintOf[speaker]
+            val nearest = print?.let { p ->
+                main.mapNotNull { m -> voiceprintOf[m]?.let { m to cosine(p, it) } }.maxByOrNull { it.second }
+            }
+            newSpeaker[speaker] = if (nearest != null && nearest.second >= foldThreshold) nearest.first else UNKNOWN
+        }
+        val folded = segments.map { s -> newSpeaker[s.speaker]?.let { s.copy(speaker = it) } ?: s }
+
+        // Renumber: 1, 2, 3... by first appearance, Me and "?" unchanged.
+        val order = folded.sortedBy { it.start }.map { it.speaker }.filter { it != ME && it != UNKNOWN }.distinct()
+        val number = order.withIndex().associate { (i, speaker) -> speaker to i + 1 }
+        return folded.map { s -> number[s.speaker]?.let { s.copy(speaker = it) } ?: s }
     }
 
     /**

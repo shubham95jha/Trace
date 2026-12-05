@@ -146,4 +146,57 @@ class SpeakerLabelsTest {
         assertEquals(8_000, ConversationTranscriber.slice(samples, 0.5, 2.0).size)
         assertEquals(0, ConversationTranscriber.slice(samples, 3.0, 4.0).size)
     }
+
+    // ---- foldMinor ----
+
+    private fun seg(start: Double, end: Double, speaker: Int) = LabelledSegment(start, end, speaker, "x")
+
+    @Test
+    fun minorSpeakerJoinsTheMostSimilarMainSpeaker() {
+        val segments = listOf(seg(0.0, 100.0, 1), seg(100.0, 105.0, 2), seg(105.0, 200.0, 3))
+        val prints = mapOf(1 to voiceA, 2 to noisy(voiceB, 0.1f), 3 to voiceB)
+        val out = SpeakerLabels.foldMinor(segments, prints)
+        // Speaker 2 (5 s) sounds like 3, so becomes 3; then 3 is renumbered to 2.
+        assertEquals(listOf(1, 2, 2), out.map { it.speaker })
+    }
+
+    @Test
+    fun minorSpeakerUnlikeEveryoneBecomesUnknown() {
+        val segments = listOf(seg(0.0, 100.0, 1), seg(100.0, 105.0, 2), seg(105.0, 200.0, 3))
+        val prints = mapOf(1 to voiceA, 2 to voiceC, 3 to voiceB)
+        val out = SpeakerLabels.foldMinor(segments, prints)
+        assertEquals(listOf(1, SpeakerLabels.UNKNOWN, 2), out.map { it.speaker })
+    }
+
+    @Test
+    fun minorSpeakerWithoutVoiceprintBecomesUnknown() {
+        val segments = listOf(seg(0.0, 100.0, 1), seg(100.0, 103.0, 2))
+        val out = SpeakerLabels.foldMinor(segments, mapOf(1 to voiceA))
+        assertEquals(listOf(1, SpeakerLabels.UNKNOWN), out.map { it.speaker })
+    }
+
+    @Test
+    fun meIsNeverFoldedEvenIfBrief() {
+        val segments = listOf(seg(0.0, 3.0, SpeakerLabels.ME), seg(3.0, 200.0, 1))
+        val out = SpeakerLabels.foldMinor(segments, mapOf(SpeakerLabels.ME to voiceA, 1 to noisy(voiceA, 0.05f)))
+        assertEquals(listOf(SpeakerLabels.ME, 1), out.map { it.speaker })
+    }
+
+    @Test
+    fun shortRecordingKeepsItsRealSpeakers() {
+        // 60 s in all: the cutoff is 10% = 6 s, not 20 s, so the 15 s speaker stays.
+        val segments = listOf(seg(0.0, 45.0, 1), seg(45.0, 60.0, 2))
+        val out = SpeakerLabels.foldMinor(segments, mapOf(1 to voiceA, 2 to noisy(voiceA, 0.3f)))
+        assertEquals(listOf(1, 2), out.map { it.speaker })
+    }
+
+    @Test
+    fun manySmallSpeakersCollapseIntoTheMainOnes() {
+        // Like the real 42-minute recording: 2 main speakers and a tail of tiny ones.
+        val segments = listOf(seg(0.0, 600.0, 1), seg(600.0, 1200.0, 2)) +
+            (3..10).map { seg(1200.0 + it * 3, 1202.0 + it * 3, it) }
+        val prints = mapOf(1 to voiceA, 2 to voiceB) + (3..10).associateWith { if (it % 2 == 0) noisy(voiceA, 0.2f) else noisy(voiceB, 0.2f) }
+        val out = SpeakerLabels.foldMinor(segments, prints)
+        assertEquals(setOf(1, 2), out.map { it.speaker }.toSet())
+    }
 }

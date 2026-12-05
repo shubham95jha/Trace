@@ -49,6 +49,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.trace.android.R
 import app.trace.android.models.openSpeechModels
 import app.trace.android.voice.formatDuration
+import kotlin.math.roundToInt
 
 /** Opens the Conversation mode screen (⋮ menu, the notes screen's status line, the notification). */
 fun openConversationMode(context: Context) {
@@ -177,7 +178,7 @@ private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationMod
             }
 
             // ---- Background work ----
-            WorkStatus(work, pending, onImportModels = { openSpeechModels(context) })
+            WorkStatus(work, pending, onImportModels = { openSpeechModels(context) }, onDismiss = viewModel::dismissWorkMessage)
 
             // ---- Enroll ----
             Card(modifier = Modifier.fillMaxWidth()) {
@@ -233,9 +234,10 @@ private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationMod
 }
 
 @Composable
-internal fun WorkStatus(work: ConversationWork, pending: Int, onImportModels: () -> Unit) {
+internal fun WorkStatus(work: ConversationWork, pending: Int, onImportModels: () -> Unit, onDismiss: () -> Unit = {}) {
     val text = when (work.phase) {
         ConversationWork.Phase.IMPORTING -> "Importing audio… ${percent(work.progress)}"
+        ConversationWork.Phase.IMPORT_FAILED -> work.message ?: "Couldn't import that file"
         ConversationWork.Phase.LOADING_MODELS -> "Loading the speech models…"
         ConversationWork.Phase.TRANSCRIBING -> "Transcribing conversation… ${percent(work.progress)}" +
             if (pending > 1) " (${pending - 1} more waiting)" else ""
@@ -250,10 +252,11 @@ internal fun WorkStatus(work: ConversationWork, pending: Int, onImportModels: ()
             if (work.phase == ConversationWork.Phase.MODELS_MISSING || work.phase == ConversationWork.Phase.MODEL_FAILED) {
                 TextButton(onClick = onImportModels) { Text("Import models") }
             }
+            if (work.phase == ConversationWork.Phase.IMPORT_FAILED) TextButton(onClick = onDismiss) { Text("OK") }
         }
     }
 }
 
-private fun percent(p: Float?) = p?.let { "${(it * 100).toInt()}%" } ?: ""
+private fun percent(p: Float?) = p?.let { "${(it * 100).roundToInt()}%" } ?: ""
 
 internal fun conversationsWord(n: Int) = if (n == 1) "1 conversation" else "$n conversations"
