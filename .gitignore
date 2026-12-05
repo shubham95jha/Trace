@@ -44,3 +44,6 @@ captures/
 # OS clutter
 Thumbs.db
 desktop.ini
+
+# Personal recordings used for testing (family conversations etc.). Never commit.
+local-audio/
