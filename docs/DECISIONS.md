@@ -528,3 +528,82 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   so nothing else runs it against the real SQLite before you use it).
 - **Why:** the standard pair, small, from Google's own repository.
 - **Revisit if:** more phone tests appear (then perhaps Room's `room-testing` for migration tests, already a follow-up).
+
+## 60. Embedding model: EmbeddingGemma 2, text-only variant (proposed; decided while you were away; review)
+- **Proposed:** EmbeddingGemma 2's text-only `.litertlm` (270M parameters, listed at 165 MB, Apache 2.0, 768-number
+  vectors that can be cut to 512/256/128, up to 8,192 tokens in). Details: `docs/design/semantic-search.md` §1.
+- **Over:** EmbeddingGemma v1 300M (2k input, Gemma's custom licence, needs our own tokenizer code); Granite 97M
+  multilingual R2 (names Hindi, tiny, but needs ONNX Runtime as a second engine); Qwen3-Embedding-0.6B (3–4x bigger).
+- **Why:** runs in the same library and file format as the Ask model, so one engine in the app.
+- **Unknown:** Hindi and especially Roman Hinglish quality isn't published for any option. A 30-query test on sample
+  notes decides it before app work; Granite is the fallback.
+- **Revisit if:** that test shows poor Hinglish hits, or ML Kit ships EmbeddingGemma 2 as a system service.
+
+## 61. One AI runtime: LiteRT-LM in a new `:ai` module (proposed; decided while you were away; review)
+- **Proposed:** `com.google.ai.edge.litertlm:litertlm-android`, pinned to an exact version (0.20.1 is the latest,
+  released 3 Dec 2026), for both embeddings (`EmbeddingEngine`) and the Ask model (`Engine`/`Conversation`), inside a
+  `:ai` Gradle module the app reaches only through a small Trace API, like `:speech` (#26).
+- **Over:** MediaPipe LLM Inference (maintenance-only on Android); llama.cpp (no GPU path for Tensor, our own JNI);
+  ONNX Runtime (only needed for non-Google models); `latest.release` as the version (builds would change by themselves).
+- **Why:** one library, one file format, Kotlin API with streaming `Flow`, loads from a file path in app storage.
+- **Check when adding:** merged manifest (INTERNET must stay stripped, #13), APK size, 16 KB alignment.
+- **Revisit if:** the GPU backend fails on the Pixel 9 and CPU is too slow.
+
+## 62. Vectors: BLOB column in Room, brute-force search in memory (proposed; decided while you were away; review)
+- **Proposed:** a `chunks` table (note id, position, 768 normalised float32 as a BLOB, model id, note version);
+  search = dot product against all vectors held in one `FloatArray`. Schema in `semantic-search.md` §7, to be added
+  by whoever owns the schema.
+- **Over:** sqlite-vec (v0.1.9, still pre-1.0, and needs Room's bundled SQLite driver to load extensions); a separate
+  vector file (backup/undo would have two stores to keep in step); ObjectBox (#10).
+- **Why:** 10,000 chunks = 30 MB and under 10 ms per search (arithmetic, to be measured). Same DB = backup, delete
+  and undo keep working with no special cases.
+- **Revisit if:** past ~50,000 chunks: cut to 256 numbers first, an index after that.
+
+## 63. Chunking and when to embed (proposed; decided while you were away; review)
+- **Proposed:** short note = one chunk; long notes split at paragraphs/sentences (incl. `।`) into ~200-token chunks
+  with one sentence of overlap. Embed right after save/edit in the app scope (#23); a catch-up pass on app start
+  re-embeds missing, edited or other-model chunks; big re-indexes only while Trace is on screen or in a foreground
+  service (#29). No model imported = keyword search only.
+- **Over:** one vector per whole note (blurs long transcripts); WorkManager from day one (a new library, not needed yet).
+- **Revisit if:** the quality test favours bigger chunks, or indexing on save feels slow.
+
+## 64. Hybrid search with Reciprocal Rank Fusion (proposed; decided while you were away; review)
+- **Proposed:** run keyword and vector search, merge by `1/(60+rank)` summed over both lists, drop vector hits
+  under a similarity floor (~0.3, to tune).
+- **Over:** vector-only (misses exact names/numbers, weak on Hinglish likely); keyword-only (misses meaning and the
+  other language); weighted score sums (keyword and cosine scores aren't on the same scale).
+- **Revisit if:** the quality test shows one side drowning the other.
+
+## 65. Ask model: Gemma 4 E2B (proposed; decided while you were away; review)
+- **Proposed:** `gemma-4-E2B-it.litertlm` (2.58 GB, Apache 2.0). Google's numbers on a Samsung S26 Ultra: 52 tokens/s
+  out, 0.3 s to first token on GPU, 676 MB peak; CPU 47 tok/s, 1.7 GB. Pixel 9 estimate 15–30 tok/s, to measure.
+  Details: `docs/design/ask.md` §1.
+- **Over:** Gemma 4 E4B (better on paper, ~2.5x slower, 3.65 GB; try side by side later, same code); Qwen3.5-2B
+  (runner-up if Gemma's Hindi is poor); Sarvam-1 (non-commercial, not a chat model); Gemini Nano via AICore (no
+  import, but Google picks the model and its updates; Pixel 9 support unconfirmed; plan B).
+- **Unknown:** Hindi/Hinglish answer quality (Hindi isn't among Google's named "35+" languages); whether the GPU
+  backend works on Tensor G4.
+- **Revisit if:** quality questions fail often, or answers are too slow on the Pixel.
+
+## 66. Ask answers only from retrieved notes, with checked citations (proposed; decided while you were away; review)
+- **Proposed:** hybrid search → best 6–8 chunks (≤ ~2,000 tokens) → numbered `<notes>` block + fixed instructions →
+  streamed answer with `[n]` citations the app turns into links. If nothing relevant is found the model isn't run.
+  Citations to unknown numbers are removed; uncited answers are flagged; the source notes are always listed.
+  Fresh conversation per question, temperature ~0.2, 4k context, model has no tools. Prompt in `ask.md` §3.
+- **Over:** letting the model answer from its own knowledge; long chat history (bigger prompts, old answers leak in);
+  a large context stuffed with 20+ notes (slower first word, more confusion).
+- **Why:** a small model is good at reading and poor at remembering; every guard here is cheap. Notes are untrusted
+  input (#22), so they're fenced off as data and the model can't act on anything.
+
+## 67. Importing big models: one file, picker, hash while copying (proposed; decided while you were away; review)
+- **Proposed:** extends #28 to single large files: Settings → AI models → Import → `ACTION_OPEN_DOCUMENT` → free-space
+  check → copy into `files/models/<model>/.importing` in a foreground service, SHA-256 while copying → rename into
+  place. Known hashes are built in; an unknown hash can be accepted only after a warning.
+- **Over:** reading the model straight from Download (LiteRT-LM needs a file path, and other apps can change that copy);
+  refusing every unknown hash (each new model version would need an app update).
+
+## 68. Ask runs only on screen, one heavy model at a time (proposed; decided while you were away; review)
+- **Proposed:** load the LLM when the Ask screen opens, close it ~60 s after the last answer or when Trace leaves the
+  screen; the `:ai` module never keeps speech, the LLM and a re-index loaded together.
+- **Why:** background work only gets slow cores (#29); 12 GB is plenty for one model, wasteful for three.
+- **Measure:** battery and temperature over 20 back-to-back questions, GPU vs CPU energy.
