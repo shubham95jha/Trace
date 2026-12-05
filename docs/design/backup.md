@@ -2,7 +2,7 @@
 
 Status: built (manual backup, restore, nightly automatic backups, voice recordings included).
 Not yet tried on the phone;
-see the phone checklist in the session notes. Decisions #40–#45 in `docs/DECISIONS.md`.
+see the phone checklist in the session notes. Decisions #38–#43 in `docs/DECISIONS.md`.
 
 Why this exists: Trace turns off Android's cloud backup and phone-to-phone transfer (#12), so a
 Trace backup file is the only way your notes survive a broken phone, an uninstall, a bad update,
@@ -23,7 +23,7 @@ or a move to a new phone.
   `Trace auto-backup 2026-12-05 0215.tracebackup` there and keeps the newest 7. Also: change folder,
   "Back up to folder now", turn off, change backup password.
 
-## The key model (decision #40)
+## The key model (decision #38)
 
 Two goals pull against each other: a nightly backup must run with nobody there to type a password,
 yet a backup file (which you'll copy to a PC, maybe to a cloud drive) must be useless without the
@@ -56,7 +56,7 @@ Weakest link, honestly: a short or guessable password. The file can be attacked 
 PBKDF2 makes each guess cost ~0.5 s of phone time, not infinity. Hence the 10-character minimum and
 the "four random words" hint.
 
-## The file format (decision #41)
+## The file format (decision #39)
 
 ```
 "TRACEBAK"            marker, 8 bytes
@@ -91,7 +91,7 @@ Rows are copied **generically**: whatever columns Room created for the `Note` en
 backup, read with `SELECT *`. When voice notes add columns, backups include them with no change to
 the backup code.
 
-## Restore rules (decision #43)
+## Restore rules (decision #41)
 
 1. The file must decrypt completely and every segment pass its check, before anything is touched.
 2. Backup's database version newer than the app's → refused ("update Trace first"), since its new
@@ -119,7 +119,7 @@ the backup code.
 "Replace" (wipe, then load the backup) was rejected: it's the one restore mode that can lose notes
 (everything written since the backup), and it would need its own safety backup first.
 
-## Nightly backups (decision #44)
+## Nightly backups (decision #42)
 
 - **When**: WorkManager periodic job, every 24 hours, first run at the next 02:00, only when the
   battery isn't low. Android picks the exact minute (it batches background work), so it's "some

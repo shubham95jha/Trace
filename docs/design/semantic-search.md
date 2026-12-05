@@ -1,7 +1,7 @@
 # Semantic search: design (proposed, 2026-12-05)
 
 Status: **proposal, nothing built.** Written while you were away; every choice here is logged as a
-"proposed" decision in `docs/DECISIONS.md` (#60–#64) for you to review.
+"proposed" decision in `docs/DECISIONS.md` (#48–#52) for you to review.
 
 ## What it is, in one paragraph
 
@@ -41,7 +41,7 @@ point most nearly the same way (*cosine similarity*: a number from −1 to 1). T
 | Runtime | LiteRT-LM `EmbeddingEngine` (Kotlin) [verified, ltdoc] | LiteRT `.tflite` (plain LiteRT + own tokenizer) | ONNX Runtime (ONNX files published) [verified, granite] | ONNX / llama.cpp |
 | Licence | **Apache 2.0** [verified, ltc2] | Gemma terms (custom, use restrictions) [verified, hf1] | Apache 2.0 [verified, granite] | Apache 2.0 [verified, qwen] |
 
-### Recommendation: **EmbeddingGemma 2, text-only variant** (decision #60)
+### Recommendation: **EmbeddingGemma 2, text-only variant** (decision #48)
 
 Why:
 - **Same library as the Ask model.** LiteRT-LM runs both Gemma 4 (Ask) and EmbeddingGemma 2 through one
@@ -85,7 +85,7 @@ Rejected: Qwen3-Embedding-0.6B (best score, but 3–4x bigger and slower for a p
 | ONNX Runtime Android | mature | Only if we pick Granite. |
 | llama.cpp | very active (v1.1.1, 4 Dec 2026) [verified, llamacpp] | Embeddings work, but needs a native build (NDK) and our own JNI. |
 
-**Recommendation: LiteRT-LM** (decision #61), in a new Gradle module `:ai`, like `:speech`: the app only
+**Recommendation: LiteRT-LM** (decision #49), in a new Gradle module `:ai`, like `:speech`: the app only
 sees a small Trace API (`Embedder.embed(text): FloatArray`, later `Answerer`). Pin an exact version (not
 `latest.release`, which the Google docs suggest) and record it in the catalog.
 
@@ -130,7 +130,7 @@ requires it on new phones), CPU vs GPU speed for short texts (for tiny inputs CP
 | ObjectBox (built-in vector index) | Already rejected in decision #10. |
 | A vector file next to the DB | Faster to load, but then backup, delete and undo have two stores to keep in step. |
 
-**Recommendation: BLOB column + brute force** (decision #62). Vectors live in the same database as the
+**Recommendation: BLOB column + brute force** (decision #50). Vectors live in the same database as the
 notes, so the encrypted backup, delete-with-undo and export all keep working without special cases. On
 the first search, load all vectors into one big `FloatArray` in memory (30 MB) and keep it up to date as
 notes change; drop it when the app is in the background.
@@ -148,7 +148,7 @@ Most notes are a sentence or a paragraph: **one note = one chunk**. Long ones (v
 articles, conversation transcripts) get split, because one vector for a 20-minute conversation blurs
 everything in it together, and Ask needs short pieces to quote.
 
-Proposal (decision #63):
+Proposal (decision #51):
 - Split at paragraph breaks, then sentence ends (`.` `?` `!` `।` the Devanagari full stop), packing pieces
   up to **~200 tokens**; overlap one sentence with the previous chunk so an idea split across the boundary
   is still found.
@@ -188,7 +188,7 @@ Neither search alone is enough. Keywords are exact (names, numbers, "Ratlam", a 
 synonyms and the other language. Vectors catch meaning but can miss rare exact words, and may be weak on
 Roman Hinglish.
 
-**Recommendation: Reciprocal Rank Fusion (RRF)** (decision #64). Run both searches, take the top ~30 of
+**Recommendation: Reciprocal Rank Fusion (RRF)** (decision #52). Run both searches, take the top ~30 of
 each, and give every note a score `1/(60 + rank in keyword list) + 1/(60 + rank in vector list)` (a note
 missing from a list gets nothing from it). Sort by the sum. Why RRF: it only uses *positions*, so we never
 have to compare a keyword match score with a cosine similarity (different scales). It's ~15 lines of Kotlin

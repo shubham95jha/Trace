@@ -6,7 +6,7 @@ import java.text.Normalizer
  * Keyword search: the pure logic, with no Android or database types, so the
  * PC's JVM unit tests can check every rule (see KeywordSearchTest).
  *
- * The rules (docs/DECISIONS.md #50):
+ * The rules (docs/DECISIONS.md #44):
  * - the query is split into words at spaces; every word must appear in the
  *   note, in any order, anywhere (also inside a longer word: "kitab" finds
  *   "kitaben");

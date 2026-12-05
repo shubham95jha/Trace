@@ -1,7 +1,7 @@
 # Ask: design (proposed, 2026-12-05)
 
 Status: **proposal, nothing built.** Written while you were away; choices are logged as "proposed"
-decisions in `docs/DECISIONS.md` (#61, #65–#68). Read `semantic-search.md` first: Ask reuses its retrieval.
+decisions in `docs/DECISIONS.md` (#49, #53–#56). Read `semantic-search.md` first: Ask reuses its retrieval.
 
 Evidence marks: **[verified]** = read on the linked page on 2026-12-05; **[estimate]** = my reasoning,
 to be measured. No source publishes Pixel 9 / Tensor G4 numbers for any model here; the only Android phone
@@ -32,7 +32,7 @@ we give it. That's what makes a 2B model good enough: reading and summarising is
 | Licence | **Apache 2.0** [verified, g4, g4hf] | Apache 2.0 | Apache 2.0 [verified, search] | **non-commercial** [verified, sarvam] | Google's terms |
 | Notes | Same library as the embedding model; speculative decoding/MTP up to 2.2x on mobile GPUs [verified, g4] | Better answers, but 2.5x slower and 1 GB bigger | No Google-runtime integration beyond a LiteRT conversion | A text-completion model, "cannot be used directly as a chat" model [verified, sarvam] | Model card: "On supported Android devices, Gemma 4 is available through Android AI Core as Gemini Nano" [verified, g4c] |
 
-### Recommendation: **Gemma 4 E2B** (decision #65)
+### Recommendation: **Gemma 4 E2B** (decision #53)
 
 - Fast enough to feel like a chat on a mid-range GPU, fits easily in 12 GB alongside everything else, and
   Apache 2.0 (Gemma 3 had a custom licence; Gemma 4 doesn't).
@@ -72,7 +72,7 @@ among the "35+" languages. Asking in English about Hinglish notes is likely the 
 | llama.cpp | v1.1.1 (4 Dec 2026), Android arm64 CPU builds; GPU build only for Snapdragon [verified, llamacpp] | Biggest model choice (GGUF), but Tensor's GPU isn't covered, and we'd write and maintain JNI glue in C++ |
 | ML Kit GenAI (AICore) | see above | plan B |
 
-Decision #61: **LiteRT-LM**, same `:ai` module as embeddings. Streaming via `Flow` fits Compose directly:
+Decision #49: **LiteRT-LM**, same `:ai` module as embeddings. Streaming via `Flow` fits Compose directly:
 the answer appears word by word. For GPU it needs two lines in the manifest (`<uses-native-library
 android:name="libOpenCL.so" android:required="false"/>` and the same for `libvndksupport.so`)
 [verified, ltandroid]; `required="false"` means the app still installs if they're missing, and we fall back
@@ -101,7 +101,7 @@ question ─┬─> keyword search (top 30) ─┐
    at all is shown with "(no note cited: double-check)". Below the answer, always list the notes that were
    given to the model, so you can check yourself.
 
-### Prompt template (decision #66)
+### Prompt template (decision #54)
 
 System instruction (`ConversationConfig.systemInstruction`):
 ```
@@ -153,7 +153,7 @@ before the first word. That's the main wait, and the reason to keep retrieval ti
 
 ---
 
-## 4. Importing the model without INTERNET (decision #67)
+## 4. Importing the model without INTERNET (decision #55)
 
 Same idea as the speech models (decision #28), adapted to one big file:
 1. On the PC, download `gemma-4-E2B-it.litertlm` (2.58 GB) from `litert-community/gemma-4-E2B-it-litert-lm`
@@ -176,7 +176,7 @@ Same idea as the speech models (decision #28), adapted to one big file:
 
 ---
 
-## 5. Battery, heat and memory (decision #68)
+## 5. Battery, heat and memory (decision #56)
 
 - **Only while Trace is on screen.** Background processes get the slow cores (decision #29) and a 2B model
   there would be painfully slow anyway. Long jobs that must survive leaving the screen (none in Ask v1)
@@ -199,7 +199,7 @@ Each step ends with something you can try; each needs the phone for its last che
 
 1. **PC quality test** (no app code): Python script with LiteRT-LM's desktop package, EmbeddingGemma 2 on
    ~200 sample notes + 30 queries, top-5 hit rate vs keyword search; same notes + 20 questions through
-   Gemma 4 E2B with the prompt above. Decides #60/#65 before any app work. (Needs your OK to download the
+   Gemma 4 E2B with the prompt above. Decides #48/#53 before any app work. (Needs your OK to download the
    models: ~2.8 GB.)
 2. **`:ai` module + "AI lab" debug screen** (like the Speech lab, decision #27): load each model from
    `files/models/`, time embedding and generation, GPU/CPU switch, log results. Push models with a script
