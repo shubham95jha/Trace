@@ -37,6 +37,7 @@ object AudioDecoder {
             val format = extractor.getTrackFormat(track)
             val mime = format.getString(MediaFormat.KEY_MIME)!!
             val totalUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
+            android.util.Log.i("Trace", "Decoding $mime, ${totalUs / 1_000_000} s, ${format.getIntegerOrNull(MediaFormat.KEY_SAMPLE_RATE)} Hz x ${format.getIntegerOrNull(MediaFormat.KEY_CHANNEL_COUNT)}")
 
             val codec = try {
                 MediaCodec.createDecoderByType(mime)
@@ -123,3 +124,5 @@ object AudioDecoder {
     private const val SAMPLE_RATE = 16_000
     private const val TIMEOUT_US = 10_000L
 }
+
+private fun MediaFormat.getIntegerOrNull(key: String): Int? = if (containsKey(key)) getInteger(key) else null

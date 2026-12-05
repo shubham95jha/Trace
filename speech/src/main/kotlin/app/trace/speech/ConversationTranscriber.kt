@@ -221,9 +221,13 @@ class ConversationTranscriber private constructor(
                         numThreads = threads,
                     ),
                     embedding = SpeakerEmbeddingExtractorConfig(model = models.speakerEmbedding.path, numThreads = threads),
-                    // Same settings as the PC test, which found the right 5 speakers
-                    // in the public 5-voice clip. Unknown speaker count: the threshold decides.
-                    clustering = FastClusteringConfig(numClusters = -1, threshold = 0.5f),
+                    // Unknown speaker count: the threshold decides (a distance: larger =
+                    // fewer speakers). 0.5 was right for the clean public 5-voice clip but
+                    // hugely over-split real family audio (room, far-field phone mic): on a
+                    // 42-min recording with 4-5 people, the first 10 minutes gave 46
+                    // speakers at 0.5, 17 at 0.7, 11 at 0.8, 6 at 0.9, 4 at 1.0
+                    // (DECISIONS.md #63).
+                    clustering = FastClusteringConfig(numClusters = -1, threshold = 0.9f),
                     minDurationOn = 0.3f,
                     minDurationOff = 0.5f,
                 ),

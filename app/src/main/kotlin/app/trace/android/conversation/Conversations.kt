@@ -25,10 +25,28 @@ sealed interface ConversationRecording {
     data class Active(val startedAt: Long, val elapsedMs: Long, val level: Float) : ConversationRecording
 }
 
-/** What the background work (import, transcription) is doing. */
-data class ConversationWork(val phase: Phase = Phase.IDLE, val progress: Float? = null, val noteId: Long? = null) {
-    enum class Phase { IDLE, IMPORTING, LOADING_MODELS, TRANSCRIBING, MODELS_MISSING, MODEL_FAILED }
+/**
+ * What the background work (import, transcription) is doing.
+ * [message]: why it failed, for IMPORT_FAILED (shown on the screen, because the
+ * notification may be hidden when notifications aren't allowed).
+ */
+data class ConversationWork(
+    val phase: Phase = Phase.IDLE,
+    val progress: Float? = null,
+    val noteId: Long? = null,
+    val message: String? = null,
+) {
+    enum class Phase { IDLE, IMPORTING, IMPORT_FAILED, LOADING_MODELS, TRANSCRIBING, MODELS_MISSING, MODEL_FAILED }
 }
+
+/**
+ * Progress rounded down to whole percent (0.4567 → 0.45). The decoder reports
+ * after every packet, hundreds of times a second; StateFlow skips a value equal
+ * to the last one, so rounding means the screens and the notification update at
+ * most 100 times per job. Unrounded, Android dropped most notification updates
+ * ("rate limit exceeded") and the screen redrew constantly.
+ */
+internal fun wholePercent(p: Float): Float = (p.coerceIn(0f, 1f) * 100).toInt() / 100f
 
 /**
  * Conversation mode's app-wide hub: recording files, the transcription queue,
@@ -71,10 +89,25 @@ class Conversations(
 
     fun stopRecording() = send(ConversationService.ACTION_STOP)
 
-    fun importAudio(uri: Uri) = send(ConversationService.ACTION_IMPORT) {
-        data = uri
-        // Hands our temporary read access to the picked file on to the service.
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    fun importAudio(uri: Uri) {
+        // Shown at once, so the screen answers the pick even before the service starts.
+        _work.value = ConversationWork(ConversationWork.Phase.IMPORTING)
+        val started = send(ConversationService.ACTION_IMPORT) {
+            data = uri
+            // Hands our temporary read access to the picked file on to the service.
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        if (!started) importFailed("Android didn't let Trace start the import. Try again with Trace open.")
+    }
+
+    /** Shows why an import failed on the Conversation mode screen, until dismissed or the next work starts. */
+    internal fun importFailed(message: String) {
+        _work.value = ConversationWork(ConversationWork.Phase.IMPORT_FAILED, message = message)
+    }
+
+    /** The screen's OK on a failure message. */
+    fun dismissWorkMessage() {
+        if (_work.value.phase == ConversationWork.Phase.IMPORT_FAILED) _work.value = ConversationWork()
     }
 
     /** Transcribes waiting conversations. Starts the service (and its notification) even if none wait. */
@@ -97,6 +130,7 @@ class Conversations(
     }
 
     private fun send(action: String, configure: Intent.() -> Unit = {}): Boolean = try {
+        Log.i(TAG, "Starting the conversation service: $action")
         // startForegroundService: the service promises to show its notification
         // within a few seconds. Allowed while Trace is on screen, or from the
         // notification's own Stop button.
@@ -187,7 +221,7 @@ class Conversations(
                 try {
                     val file = File(audioDir, checkNotNull(note.audioFile) { "Conversation without audio" })
                     val result = engine.transcribe(file, me) { p ->
-                        _work.value = ConversationWork(ConversationWork.Phase.TRANSCRIBING, p, note.id)
+                        _work.value = ConversationWork(ConversationWork.Phase.TRANSCRIBING, wholePercent(p), note.id)
                     }
                     val rows = ConversationText.toRows(result.segments)
                     Log.i(TAG, "Conversation ${note.id}: ${result.audioSeconds.toInt()} s in ${result.processingMillis} ms, ${result.speakers} speakers")

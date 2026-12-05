@@ -33,6 +33,13 @@ object SpeakerLabels {
      * 0.85; different voices scored 0.10-0.33, except one pair of similar voices
      * at 0.69. Hence 0.6, plus the rule that speakers diarization separated
      * inside one window are never joined. Tune on the phone if people merge or split.
+     *
+     * Kept at 0.6 when diarization's own threshold was loosened to 0.9 for room
+     * audio: that one clusters short, noisy per-segment voiceprints, while these
+     * are averages over up to 30 s per window-speaker, which hold up much better
+     * in far-field audio. Lowering this would merge the similar-voice pair (0.69)
+     * class of mistakes. Lower it only if one person still shows up as several
+     * speakers across windows (DECISIONS.md #63).
      */
     const val LINK_THRESHOLD = 0.6f
 

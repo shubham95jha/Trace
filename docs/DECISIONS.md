@@ -755,7 +755,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 
 ## 63. Speaker labels: sherpa-onnx diarization per window, linked across windows by voiceprints (decided while you were away; review)
 - **Chose:** in each 10-minute window, sherpa-onnx's offline speaker diarization (pyannote segmentation 3.0 + CAM++,
-  the same models and settings as the PC test: clustering threshold 0.5, min on 0.3 s, min off 0.5 s) says who speaks
+  the same models as the PC test; clustering threshold 0.9 (see "Changed" below), min on 0.3 s, min off 0.5 s) says who speaks
   when. Each VAD piece gets the speaker who talks most during it (the PC test's rule). Each window-speaker gets one
   voiceprint from up to 30 s of their speech. `SpeakerLabels.link` (pure Kotlin, unit-tested) joins window-speakers
   across windows by average-linkage clustering of voiceprints (cosine ≥ 0.6), and never joins two speakers that
@@ -767,6 +767,14 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   which also uses who-talks-when, kept all 5 apart.
 - **Measured on the PC** (public `combined-5-voices.wav`, real models): same voice 3 s vs 9 s = 0.85; different
   voices 0.10-0.33, one similar pair 0.69. Hence 0.6, plus the "same window = different people" rule.
+- **Changed (6 Dec, real audio): diarization clustering threshold 0.5 → 0.9.** On the user's 42-min family recording
+  (4–5 real speakers, room audio, phone mic), the PC pipeline with the same models found 151 speakers at 0.5. Sweep on
+  the first 10 minutes (speakers found / of them with ≥ 20 s of talk): 0.5 → 46 (7), 0.7 → 17 (7), 0.8 → 11 (6),
+  0.9 → 6 (5), 1.0 → 4 (3), 1.1 → 2. 0.9 is the first value close to the real count without merging real people
+  (1.0 already drops to 3 people who talk ≥ 20 s). The cross-window link threshold stays 0.6: it compares 30-second
+  averages per window-speaker, far steadier than the short segments diarization clusters, and lowering it would let
+  look-alike voices (0.69 in the clean clip) merge. Lower it only if the full-length result still shows one person as
+  several speakers across windows.
 - **Revisit if:** the phone shows people merged (raise 0.6) or one person split (lower it), or a window boundary
   splits a sentence badly (overlapping windows).
 
@@ -899,3 +907,23 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   screen, not encryption: the data on disk is protected by Android's own file encryption and app sandbox, as before.
 - **Why:** backups at 02:00 and transcripts finishing in your pocket are the point; nobody is there to unlock.
 - **Revisit if:** you want notes unreadable without your fingerprint even to Trace itself (see #70's "Revisit").
+
+## 76. Conversation service: Android's own `startForeground`, and import failures shown on the screen (found on the Pixel)
+- **Problem:** on the Pixel (Android API 37, targetSdk 37), every import (and every transcription) did nothing.
+  Android threw `InvalidForegroundServiceTypeException: Starting FGS with type none`. `ServiceCompat.startForeground`
+  in our androidx.core version takes its API-34 path even on newer Android, and that path keeps only the service types
+  API 34 knew. `mediaProcessing` came in API 35, so the type we asked for became 0, which Android refuses for
+  targetSdk 34+. Recording worked only because `microphone` is older. The error went only to logcat, which on the
+  phone holds about 3 minutes of lines, so nobody saw it.
+- **Chose:** call `Service.startForeground(id, notification, type)` directly. It exists since API 29 and minSdk is 33,
+  so the compat wrapper added nothing but this bug. The service now logs every step (start, foreground type,
+  decode format, idle stop). An import that fails for any reason now shows its reason on the Conversation mode screen
+  (with OK), and "Importing audio…" appears the moment the file is picked. The notification is not enough on its own:
+  it is hidden when notifications aren't allowed.
+- **Also:** enrollment. Once the 12 seconds are recorded, making and saving the voiceprint runs to the end even if the
+  screen closes or Android recreates it (`NonCancellable`). Before, it was cancelled with the screen and nothing was
+  saved. The "too little speech" message now also says how much is needed.
+- **Also:** progress is rounded to whole percent before it reaches the screens and the notification. The decoder
+  reported after every packet (~565 times a second), and Android dropped most notification updates for it.
+- **Revisit if:** androidx.core's `ServiceCompat` learns API 35+ types (it would be fine to use again, but nothing
+  requires it).
