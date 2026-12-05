@@ -14,6 +14,13 @@ enum class NoteType {
     TEXT,
     /** Recorded in the app (Note mode); text = transcript, audio in [Note.audioFile]. */
     VOICE,
+    /**
+     * A recorded or imported conversation (Conversation mode, database version 4).
+     * Audio in [Note.audioFile]; who said what in the `conversation_segments` table;
+     * text = the whole transcript in Roman letters with speaker names, so keyword
+     * search and the Markdown export work on it like on any note.
+     */
+    CONVERSATION,
 }
 
 /**

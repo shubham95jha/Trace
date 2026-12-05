@@ -28,6 +28,8 @@ object RestorePlanner {
         val alreadyPresent: Int,
         /** Columns in the backup the current table doesn't have (should be empty; see Backups.checkCompatible). */
         val droppedColumns: Set<String>,
+        /** The backup's id of each row in [toInsert] (same order), to re-link its conversation segments. */
+        val oldIds: List<Long?> = emptyList(),
     )
 
     /**
@@ -46,6 +48,7 @@ object RestorePlanner {
         // the same note twice in one backup is added once.
         val seen = existingKeys.toHashSet()
         val toInsert = mutableListOf<Row>()
+        val oldIds = mutableListOf<Long?>()
         val dropped = linkedSetOf<String>()
         var present = 0
 
@@ -57,9 +60,28 @@ object RestorePlanner {
             }
             // filterKeys = a new map with only the entries whose key passes.
             toInsert += row.filterKeys { it != primaryKey && it in tableColumns }
+            oldIds += row[primaryKey] as? Long
             dropped += row.keys.filter { it != primaryKey && it !in tableColumns }
         }
-        return Plan(toInsert, present, dropped)
+        return Plan(toInsert, present, dropped, oldIds)
+    }
+
+    /**
+     * Rows of a child table (conversation segments) to restore along with their
+     * notes. Restored notes get new ids, so each child's [parentColumn] is
+     * changed from the backup's note id to the new one ([newIdOf]). Children of
+     * notes that weren't restored (already in Trace, so they have their segments)
+     * are left out, as are the children's own old ids.
+     */
+    fun planChildren(
+        rows: List<Row>,
+        newIdOf: Map<Long, Long>,
+        parentColumn: String,
+        tableColumns: Set<String>,
+        primaryKey: String,
+    ): List<Row> = rows.mapNotNull { row ->
+        val newParent = (row[parentColumn] as? Long)?.let(newIdOf::get) ?: return@mapNotNull null
+        row.filterKeys { it != primaryKey && it in tableColumns } + (parentColumn to newParent)
     }
 
     fun identityKey(row: Row): List<Any?> = IDENTITY_COLUMNS.map { row[it] }

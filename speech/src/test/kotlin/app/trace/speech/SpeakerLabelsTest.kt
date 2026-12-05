@@ -1,0 +1,149 @@
+package app.trace.speech
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SpeakerLabelsTest {
+
+    // Three made-up "voices": directions in a 4-dimensional space, plus small noise.
+    private val voiceA = floatArrayOf(1f, 0f, 0f, 0f)
+    private val voiceB = floatArrayOf(0f, 1f, 0f, 0f)
+    private val voiceC = floatArrayOf(0f, 0f, 1f, 0f)
+    private fun noisy(v: FloatArray, n: Float) = floatArrayOf(v[0] + n, v[1] + n / 2, v[2] - n / 3, v[3] + n)
+
+    @Test
+    fun cosineOfSameAndOrthogonal() {
+        assertEquals(1f, SpeakerLabels.cosine(voiceA, floatArrayOf(3f, 0f, 0f, 0f)), 1e-6f)
+        assertEquals(0f, SpeakerLabels.cosine(voiceA, voiceB), 1e-6f)
+        assertEquals(0f, SpeakerLabels.cosine(voiceA, FloatArray(4)), 1e-6f) // silence: no direction, no crash
+    }
+
+    @Test
+    fun clusteringGroupsSameVoices() {
+        val groups = SpeakerLabels.cluster(listOf(voiceA, noisy(voiceA, 0.1f), voiceB, noisy(voiceB, 0.2f), voiceC), 0.5f)
+        assertEquals(groups[0], groups[1])
+        assertEquals(groups[2], groups[3])
+        assertEquals(3, groups.toSet().size)
+    }
+
+    @Test
+    fun linkNumbersOthersByFirstHeardAndFindsMe() {
+        val prints = mapOf(
+            WindowSpeaker(0, 0) to voiceB,               // heard first
+            WindowSpeaker(0, 1) to voiceA,               // my voice
+            WindowSpeaker(1, 0) to noisy(voiceA, 0.1f),  // me again, next window
+            WindowSpeaker(1, 1) to voiceC,               // heard last
+            WindowSpeaker(1, 2) to noisy(voiceB, 0.1f),  // first speaker again
+        )
+        val heard = mapOf(
+            WindowSpeaker(0, 0) to 1.0, WindowSpeaker(0, 1) to 5.0,
+            WindowSpeaker(1, 0) to 601.0, WindowSpeaker(1, 1) to 700.0, WindowSpeaker(1, 2) to 650.0,
+        )
+        val labels = SpeakerLabels.link(prints, heard, me = noisy(voiceA, 0.05f))
+        assertEquals(SpeakerLabels.ME, labels[WindowSpeaker(0, 1)])
+        assertEquals(SpeakerLabels.ME, labels[WindowSpeaker(1, 0)])
+        assertEquals(1, labels[WindowSpeaker(0, 0)])
+        assertEquals(1, labels[WindowSpeaker(1, 2)])
+        assertEquals(2, labels[WindowSpeaker(1, 1)])
+    }
+
+    @Test
+    fun speakersSeparatedInOneWindowStayApartButLinkAcrossWindows() {
+        // Like the PC measurement: two different voices with similar voiceprints (0.69).
+        val similar1 = floatArrayOf(1f, 0f, 0f, 0f)
+        val similar2 = floatArrayOf(0.69f, 0.724f, 0f, 0f)
+        val prints = mapOf(
+            WindowSpeaker(0, 0) to similar1,
+            WindowSpeaker(0, 1) to similar2,
+            WindowSpeaker(1, 0) to noisy(similar1, 0.05f), // the first voice in the next window
+        )
+        val heard = mapOf(WindowSpeaker(0, 0) to 0.0, WindowSpeaker(0, 1) to 2.0, WindowSpeaker(1, 0) to 600.0)
+        val labels = SpeakerLabels.link(
+            prints, heard, me = null, linkThreshold = 0.5f,
+            knownDifferent = ConversationTranscriber::separatedByDiarization,
+        )
+        assertEquals(mapOf(WindowSpeaker(0, 0) to 1, WindowSpeaker(0, 1) to 2, WindowSpeaker(1, 0) to 1), labels)
+        // Without the rule, 0.69 >= 0.5 would wrongly make them one person.
+        val naive = SpeakerLabels.link(prints, heard, me = null, linkThreshold = 0.5f)
+        assertEquals(naive[WindowSpeaker(0, 0)], naive[WindowSpeaker(0, 1)])
+    }
+
+    @Test
+    fun nobodyIsMeWithoutEnrollmentOrWhenNoVoiceIsCloseEnough() {
+        val prints = mapOf("x" to voiceA, "y" to voiceB)
+        val heard = mapOf("x" to 0.0, "y" to 3.0)
+        assertEquals(mapOf("x" to 1, "y" to 2), SpeakerLabels.link(prints, heard, me = null))
+        assertEquals(mapOf("x" to 1, "y" to 2), SpeakerLabels.link(prints, heard, me = voiceC))
+    }
+
+    @Test
+    fun onlyOneGroupBecomesMe() {
+        // Two different voices both somewhat like the enrolled one: only the closer is Me.
+        val me = floatArrayOf(1f, 1f, 0f, 0f)
+        val labels = SpeakerLabels.link(
+            // close·me 0.92, farther·me 0.77, close·farther 0.46 (so they stay two people).
+            mapOf("close" to floatArrayOf(1f, 0.4f, 0f, 0f), "farther" to floatArrayOf(0.1f, 1f, 0f, 0f)),
+            mapOf("close" to 0.0, "farther" to 1.0),
+            me,
+        )
+        assertEquals(SpeakerLabels.ME, labels["close"])
+        assertNotEquals(SpeakerLabels.ME, labels["farther"])
+    }
+
+    @Test
+    fun mostOverlapPicksWhoTalksLongest() {
+        val turns = listOf(Turn(0.0, 2.0, "a"), Turn(2.0, 5.0, "b"), Turn(5.5, 6.0, "a"))
+        assertEquals("b", SpeakerLabels.mostOverlap(1.0, 6.0, turns)) // a 1.5 s, b 3 s
+        assertNull(SpeakerLabels.mostOverlap(7.0, 8.0, turns))
+        assertEquals("a", SpeakerLabels.nearest(7.0, 8.0, turns))     // 1 s after a's last turn
+        assertNull(SpeakerLabels.nearest(20.0, 21.0, turns))
+    }
+
+    @Test
+    fun mergeJoinsSameSpeakerAcrossShortPauses() {
+        val merged = SpeakerLabels.merge(
+            listOf(
+                LabelledSegment(0.0, 2.0, 1, "namaste"),
+                LabelledSegment(2.5, 4.0, 1, " kaise ho "),
+                LabelledSegment(4.2, 5.0, 0, "theek"),
+                LabelledSegment(5.1, 6.0, 0, "   "),       // no words: dropped
+                LabelledSegment(9.0, 10.0, 0, "aur aap"),  // 4 s pause: new block
+            ),
+        )
+        assertEquals(
+            listOf(
+                LabelledSegment(0.0, 4.0, 1, "namaste kaise ho"),
+                LabelledSegment(4.2, 5.0, 0, "theek"),
+                LabelledSegment(9.0, 10.0, 0, "aur aap"),
+            ),
+            merged,
+        )
+    }
+
+    @Test
+    fun mergeCapsBlockLength() {
+        val pieces = (0 until 10).map { LabelledSegment(it * 10.0, it * 10.0 + 9.5, 1, "p$it") }
+        val merged = SpeakerLabels.merge(pieces, maxLength = 30.0)
+        assertTrue(merged.all { it.end - it.start <= 30.0 })
+        assertEquals(pieces.joinToString(" ") { it.text }, merged.joinToString(" ") { it.text })
+    }
+
+    @Test
+    fun names() {
+        assertEquals("Me", SpeakerLabels.name(0))
+        assertEquals("Speaker 3", SpeakerLabels.name(3))
+        assertEquals("?", SpeakerLabels.name(SpeakerLabels.UNKNOWN))
+    }
+
+    @Test
+    fun voiceprintAudioIsCappedAndSlicesClamp() {
+        val turns = listOf(Turn(0.0, 20.0, 1), Turn(30.0, 45.0, 1), Turn(50.0, 60.0, 1))
+        assertEquals(2, ConversationTranscriber.takeUpTo(turns, 30.0).size) // 20 s, then 15 s reaches 30
+        val samples = FloatArray(16_000) { it.toFloat() }
+        assertEquals(8_000, ConversationTranscriber.slice(samples, 0.5, 2.0).size)
+        assertEquals(0, ConversationTranscriber.slice(samples, 3.0, 4.0).size)
+    }
+}

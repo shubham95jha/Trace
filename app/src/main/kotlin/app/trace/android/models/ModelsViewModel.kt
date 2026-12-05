@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.trace.android.TraceApplication
+import app.trace.android.conversation.Conversations
 import app.trace.android.voice.TranscriptionQueue
 import app.trace.speech.ModelCatalog
 import app.trace.speech.ModelPack
@@ -48,6 +49,7 @@ class ModelsViewModel(
     private val installer: ModelInstaller,
     private val contentResolver: ContentResolver,
     private val transcription: TranscriptionQueue,
+    private val conversations: Conversations,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ModelsState())
@@ -55,7 +57,7 @@ class ModelsViewModel(
 
     init {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { ModelCatalog.noteMode.forEach(installer::recover) }
+            withContext(Dispatchers.IO) { ModelCatalog.all.forEach(installer::recover) }
             refresh()
         }
     }
@@ -73,10 +75,10 @@ class ModelsViewModel(
             val report = mutableListOf<String>()
             try {
                 val picked = withContext(Dispatchers.IO) { findFiles() }
-                val plan = installer.match(ModelCatalog.noteMode, picked)
+                val plan = installer.match(ModelCatalog.all, picked)
                 if (plan.complete.isEmpty() && plan.incomplete.isEmpty()) {
                     report += "No model files found there. Trace looks for: " +
-                        ModelCatalog.noteMode.flatMap { pack -> pack.files.map { it.name } }.joinToString()
+                        ModelCatalog.all.flatMap { pack -> pack.files.map { it.name } }.joinToString()
                 }
                 for ((pack, sources) in plan.complete) {
                     try {
@@ -101,6 +103,7 @@ class ModelsViewModel(
                 if (plan.complete.isNotEmpty()) {
                     report += "You can now delete the copy you imported from (e.g. in Download)."
                     transcription.modelsChanged() // waiting voice notes get transcribed now
+                    conversations.kickIfPending() // and waiting conversations (this screen is on top, so the service may start)
                 }
             } catch (e: CancellationException) {
                 throw e // screen closed: stop quietly (the installer cleans up its temporary folder)
@@ -117,7 +120,7 @@ class ModelsViewModel(
 
     private suspend fun refresh() {
         val packs = withContext(Dispatchers.IO) {
-            ModelCatalog.noteMode.map { PackStatus(it, installer.isInstalled(it)) }
+            ModelCatalog.all.map { PackStatus(it, installer.isInstalled(it)) }
         }
         _state.update { it.copy(packs = packs) }
     }
@@ -175,7 +178,7 @@ class ModelsViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as TraceApplication
-                ModelsViewModel(ModelInstaller(app.speechModels.root), app.contentResolver, app.transcription)
+                ModelsViewModel(ModelInstaller(app.speechModels.root), app.contentResolver, app.transcription, app.conversations)
             }
         }
     }

@@ -4,8 +4,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.lifecycleScope
 import app.trace.android.ui.NotesRoute
 import app.trace.android.ui.theme.TraceTheme
+import kotlinx.coroutines.launch
 
 /**
  * The one screen Android launches from the app icon (see the LAUNCHER
@@ -28,5 +30,14 @@ class MainActivity : ComponentActivity() {
                 NotesRoute()
             }
         }
+    }
+
+    // Every time Trace comes on screen: transcribe conversations still waiting
+    // (cut short earlier, restored from a backup, models just imported). Here and
+    // not at app start, because their foreground service may only be started
+    // while Trace is on screen.
+    override fun onStart() {
+        super.onStart()
+        lifecycleScope.launch { (application as TraceApplication).conversations.kickIfPending() }
     }
 }

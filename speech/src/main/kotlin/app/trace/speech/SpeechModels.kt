@@ -29,6 +29,39 @@ class SpeechModels(val root: File) {
 
     /** Files Note mode needs that aren't there yet. Empty list = ready to load. */
     fun missingForNoteMode(): List<File> = (hinglishSwift.files + sileroVad).filterNot { it.isFile }
+
+    // ---- Conversation mode (Hindi with people, speaker labels; DECISIONS.md #60-#69) ----
+
+    /**
+     * IndicConformer Hindi (AI4Bharat, NeMo CTC, ~200 MB): the most accurate on
+     * spoken Hindi in the PC test (DECISIONS.md #7). Writes Devanagari.
+     */
+    val indicConformer = CtcModel(File(root, "indicconformer-hi"))
+
+    /** pyannote segmentation 3.0 (~6 MB): finds who speaks when inside a stretch of audio. */
+    val speakerSegmentation = File(root, "speaker-segmentation/model.onnx")
+
+    /**
+     * CAM++ trained on VoxCeleb (~30 MB): turns a few seconds of someone's voice
+     * into a "voiceprint" (512 numbers). Two voiceprints of the same person point
+     * in nearly the same direction; that's how speakers are told apart and how
+     * "Me" is recognised.
+     */
+    val speakerEmbedding = File(root, "speaker-embedding/campplus_en_voxceleb.onnx")
+
+    /** Files Conversation mode needs that aren't there yet. Empty = ready. */
+    fun missingForConversationMode(): List<File> =
+        (indicConformer.files + sileroVad + speakerSegmentation + speakerEmbedding).filterNot { it.isFile }
+
+    /** Files voice enrollment ("this is my voice") needs: the voiceprint model only. */
+    fun missingForEnrollment(): List<File> = listOf(speakerEmbedding).filterNot { it.isFile }
+}
+
+/** A NeMo CTC model exported for sherpa-onnx: one model file and its token list. */
+class CtcModel(val dir: File) {
+    val model = File(dir, "model.int8.onnx")
+    val tokens = File(dir, "tokens.txt")
+    val files: List<File> get() = listOf(model, tokens)
 }
 
 /** A Whisper-family model exported for sherpa-onnx: three files in one folder. */

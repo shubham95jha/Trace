@@ -41,8 +41,12 @@ internal class TableAccess(private val db: SupportSQLiteDatabase) {
         }
     }
 
-    /** Inserts one row; throws if SQLite refuses it (e.g. a required column is missing). */
-    fun insert(table: String, row: Row) {
+    /** Whether [table] exists (a database from before it was added doesn't have it). */
+    fun hasTable(table: String): Boolean =
+        db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", arrayOf<Any?>(table)).use { it.moveToFirst() }
+
+    /** Inserts one row and returns its new id; throws if SQLite refuses it (e.g. a required column is missing). */
+    fun insert(table: String, row: Row): Long {
         val values = ContentValues(row.size)
         for ((column, value) in row) {
             when (value) {
@@ -56,6 +60,7 @@ internal class TableAccess(private val db: SupportSQLiteDatabase) {
         }
         val id = db.insert(table, SQLiteDatabase.CONFLICT_ABORT, values)
         if (id == -1L) throw SQLException("Insert into $table refused")
+        return id
     }
 
     private fun rowAt(c: Cursor): Row {

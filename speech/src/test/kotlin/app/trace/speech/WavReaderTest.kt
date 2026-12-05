@@ -58,6 +58,22 @@ class WavReaderTest {
     }
 
     /** Builds a WAV file: header, optional extra chunk, "fmt ", then "data". */
+    @Test
+    fun readsALongFileInPieces() {
+        // With a metadata chunk before the format, as some recorders write.
+        val file = java.io.File.createTempFile("range", ".wav")
+        try {
+            file.writeBytes(wav(ShortArray(10) { (it * 100).toShort() }, extraChunk = "LIST" to byteArrayOf(1, 2, 3)))
+            val samples = WavReader.locate(file)
+            org.junit.Assert.assertEquals(10L, samples.count)
+            assertArrayEquals(floatArrayOf(300 / 32768f, 400 / 32768f), WavReader.readRange(file, samples, 3, 2), 1e-6f)
+            org.junit.Assert.assertEquals(2, WavReader.readRange(file, samples, 8, 5).size) // only 2 left
+            org.junit.Assert.assertEquals(0, WavReader.readRange(file, samples, 10, 5).size)
+        } finally {
+            file.delete()
+        }
+    }
+
     private fun wav(
         samples: ShortArray,
         sampleRate: Int = 16_000,

@@ -62,7 +62,7 @@ class VoiceNotes(
      */
     suspend fun recoverAndClean() {
         val files = voiceDir.listFiles()?.toList() ?: return
-        for (part in files.filter { it.name.endsWith(PART) }) {
+        for (part in files.filter { it.name.startsWith(PREFIX) && it.name.endsWith(PART) }) { // conversations recover their own (conv-*)
             Log.i(TAG, "Recovering cut-off recording ${part.name}")
             finish(part, Wav.repair(part))
         }

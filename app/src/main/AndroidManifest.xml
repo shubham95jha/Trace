@@ -23,6 +23,22 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!--
+      Conversation mode (docs/DECISIONS.md #60): a foreground service records with the
+      screen off and transcribes afterwards. Each foreground-service type needs its own
+      permission; all are "normal" permissions (granted at install, no dialog).
+      MEDIA_PROCESSING is for Android 15+, DATA_SYNC is what Android 13-14 use instead.
+      WAKE_LOCK keeps the CPU awake while the screen is off.
+      POST_NOTIFICATIONS (asked once, when you first record a conversation) lets the
+      recording notification with its Stop button show in the notification shade.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!--
       allowBackup="false": no Google Drive backup.
       dataExtractionRules: on Android 12+ allowBackup alone does NOT stop
       phone-to-phone transfer; these rules exclude every file from both.
@@ -92,5 +108,25 @@
         <activity
             android:name=".models.ModelsActivity"
             android:exported="false" />
+
+        <!-- Conversation mode: record, import, enroll your voice. Only opened from inside Trace. -->
+        <activity
+            android:name=".conversation.ConversationModeActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
+        <!-- One conversation: speakers, times, tap to play. Only opened from inside Trace. -->
+        <activity
+            android:name=".conversation.ConversationActivity"
+            android:exported="false" />
+
+        <!--
+          Records and transcribes conversations. exported="false": no other app can
+          start, stop or talk to it. The types say what it may do in the foreground.
+        -->
+        <service
+            android:name=".conversation.ConversationService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|mediaProcessing|dataSync" />
     </application>
 </manifest>

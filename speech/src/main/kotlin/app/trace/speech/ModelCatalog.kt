@@ -32,8 +32,42 @@ object ModelCatalog {
         ),
     )
 
+    // Conversation mode. Hashes and sizes of the files in speech-test/models,
+    // the same files the PC test in DECISIONS.md #7 used.
+
+    val indicConformer = ModelPack(
+        folder = "indicconformer-hi",
+        title = "IndicConformer Hindi (conversations)",
+        files = listOf(
+            ModelFile("model.int8.onnx", 197_595_593, "915c71e04dd7e5378a4057fdebb252b3a587188e4e99db6d7ce0909ad5ad05fa"),
+            ModelFile("tokens.txt", 67_605, "ee60967630213f31951817ac8b402b92ec18cce80718a24a49b388e56672dfb2"),
+        ),
+    )
+
+    val speakerSegmentation = ModelPack(
+        folder = "speaker-segmentation",
+        title = "Speaker segmentation (who speaks when)",
+        files = listOf(
+            ModelFile("model.onnx", 5_992_913, "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079"),
+        ),
+    )
+
+    val speakerEmbedding = ModelPack(
+        folder = "speaker-embedding",
+        title = "Speaker voiceprints (tells voices apart)",
+        files = listOf(
+            ModelFile("campplus_en_voxceleb.onnx", 29_596_979, "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5"),
+        ),
+    )
+
     /** What Note mode (voice notes) needs. */
     val noteMode: List<ModelPack> = listOf(hinglishSwift, sileroVad)
+
+    /** What Conversation mode needs (the voice detector is shared with Note mode). */
+    val conversationMode: List<ModelPack> = listOf(indicConformer, sileroVad, speakerSegmentation, speakerEmbedding)
+
+    /** Every model Trace can import, in the order the import screen lists them. */
+    val all: List<ModelPack> = (noteMode + conversationMode).distinct()
 }
 
 /**

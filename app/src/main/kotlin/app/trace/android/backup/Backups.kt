@@ -23,7 +23,8 @@ import kotlinx.coroutines.withContext
  * a backup, reading one, and restoring from it. The screen (BackupViewModel)
  * and the nightly job (NightlyBackupWorker) both go through this class.
  *
- * A backup holds every note (all columns) and every voice note's recording.
+ * A backup holds every note (all columns), every conversation's segments, and
+ * every voice note's and conversation's recording.
  *
  * Obtained with Backups.get(context); there is one per app process.
  */
@@ -47,7 +48,7 @@ class Backups private constructor(
     private val busy = Mutex()
 
     /** The tables a backup holds. Each new table that holds your data must be added here (and to restore). */
-    private val tables = listOf(NOTES)
+    private val tables = listOf(NOTES, SEGMENTS)
 
     /** This phone's backup key, or null if no backup password has been set yet. */
     suspend fun currentKey(): BackupKeyBlock? = withContext(Dispatchers.IO) { keyStore.load() }
@@ -284,7 +285,25 @@ class Backups private constructor(
                         // the last 10 minutes, so the note always arrives first.
                         target.setLastModified(System.currentTimeMillis())
                     }
-                    audio.rows.forEach { access.insert(NOTES, it) }
+                    // Notes get new ids; remember old -> new to re-link their segments.
+                    val newIdOf = hashMapOf<Long, Long>()
+                    audio.rows.forEachIndexed { i, row ->
+                        val newId = access.insert(NOTES, row)
+                        plan.oldIds.getOrNull(i)?.let { old -> newIdOf[old] = newId }
+                    }
+                    // Conversation segments (database version 4). A backup from before
+                    // version 4 simply has none.
+                    val segmentRows = backup.contents.tables[SEGMENTS].orEmpty()
+                    if (segmentRows.isNotEmpty() && access.hasTable(SEGMENTS)) {
+                        val columns = access.columns(SEGMENTS)
+                        RestorePlanner.planChildren(
+                            rows = segmentRows,
+                            newIdOf = newIdOf,
+                            parentColumn = SEGMENT_NOTE_ID,
+                            tableColumns = columns.map { it.name }.toSet(),
+                            primaryKey = columns.single { it.isPrimaryKey }.name,
+                        ).forEach { access.insert(SEGMENTS, it) }
+                    }
                     RestoreResult(audio.rows.size, plan.alreadyPresent, audio.moves.size, keyAdopted = false)
                 }
                 moved.clear() // committed: the recordings stay
@@ -354,6 +373,10 @@ class Backups private constructor(
     companion object {
         const val NOTES = "notes"
 
+        /** Who said what in each conversation (database version 4); rows point to notes by [SEGMENT_NOTE_ID]. */
+        const val SEGMENTS = "conversation_segments"
+        const val SEGMENT_NOTE_ID = "noteId"
+
         /** The notes column holding a voice note's recording file name (database version 3). */
         const val AUDIO_FILE = "audioFile"
 
@@ -367,7 +390,10 @@ class Backups private constructor(
             instance ?: synchronized(this) {
                 instance ?: run {
                     val app = context.applicationContext as TraceApplication
-                    Backups(app, app.database, app.voiceNotes.voiceDir) { app.transcription.kick() }
+                    Backups(app, app.database, app.voiceNotes.voiceDir) {
+                        app.transcription.kick()
+                        app.conversations.kick() // restored conversations still waiting for their transcript
+                    }
                         .also { instance = it }
                 }
             }

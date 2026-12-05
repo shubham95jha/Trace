@@ -115,7 +115,8 @@ private fun ModelsScreen(state: ModelsState, onBack: () -> Unit, onPickFolder: (
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                "Voice notes are turned into text on this phone by these models. They aren't part of the app: " +
+                "Voice notes and conversations are turned into text on this phone by these models (voice notes need the first " +
+                    "two, Conversation mode Silero VAD and the last three). They aren't part of the app: " +
                     "copy the model folders from your PC to the phone over USB, into a folder of their own " +
                     "(e.g. Download/trace-models), then choose that folder below. Trace checks every file " +
                     "byte for byte and copies it into its private storage.",

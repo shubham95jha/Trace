@@ -13,6 +13,7 @@ fun cardText(note: Note): String = if (note.transcriptPending) "Transcript pendi
 /** The small line under a note: "Voice 0:42 · 5 Dec 2026, 10:15 · edited". */
 fun cardDetails(note: Note): String = buildList {
     if (note.type == NoteType.VOICE) add("Voice ${formatDuration(note.audioDurationMs ?: 0)}")
+    if (note.type == NoteType.CONVERSATION) add("Conversation ${formatDuration(note.audioDurationMs ?: 0)}")
     add(formatDateTime(note.createdAt))
     if (note.editedAt != null) add("edited")
 }.joinToString(" · ")

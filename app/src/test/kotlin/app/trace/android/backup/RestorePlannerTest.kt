@@ -22,6 +22,29 @@ class RestorePlannerTest {
     }
 
     @Test
+    fun conversationSegmentsFollowTheirNotesNewIds() {
+        val backup = listOf(note(1, "a", 100), note(2, "b", 200), note(3, "c", 300))
+        val existing = setOf(RestorePlanner.identityKey(note(9, "b", 200))) // "b" is already on the phone
+        val plan = RestorePlanner.plan(backup, existing, columns, "id")
+        assertEquals(listOf(1L, 3L), plan.oldIds)
+
+        // Pretend the database gave the restored notes ids 41 and 42.
+        val newIdOf = plan.oldIds.filterNotNull().zip(listOf(41L, 42L)).toMap()
+        val segments = listOf(
+            mapOf("id" to 10L, "noteId" to 1L, "startMs" to 0L, "endMs" to 900L, "speaker" to 0L, "text" to "x"),
+            mapOf("id" to 11L, "noteId" to 2L, "startMs" to 0L, "endMs" to 900L, "speaker" to 1L, "text" to "y"), // note "b": skipped
+            mapOf("id" to 12L, "noteId" to 3L, "startMs" to 5L, "endMs" to 9L, "speaker" to 1L, "text" to "z", "future" to "?"),
+        )
+        val rows = RestorePlanner.planChildren(
+            segments, newIdOf, parentColumn = "noteId",
+            tableColumns = setOf("id", "noteId", "startMs", "endMs", "speaker", "text"), primaryKey = "id",
+        )
+        assertEquals(listOf(41L, 42L), rows.map { it["noteId"] })
+        assertEquals(listOf("x", "z"), rows.map { it["text"] })
+        assertEquals(false, rows.any { "id" in it || "future" in it })
+    }
+
+    @Test
     fun restoringTwice_addsNothing() {
         val backup = listOf(note(1, "a", 100), note(2, "b", 200))
         val first = RestorePlanner.plan(backup, emptySet(), columns, "id")

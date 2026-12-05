@@ -55,7 +55,11 @@ import app.trace.android.R
 import app.trace.android.backup.ui.BackupHost
 import app.trace.android.backup.ui.BackupMenuItems
 import app.trace.android.backup.ui.backupViewModel
+import app.trace.android.conversation.ConversationMenuItem
+import app.trace.android.conversation.ConversationStatusLine
+import app.trace.android.conversation.openConversation
 import app.trace.android.data.Note
+import app.trace.android.data.NoteType
 import app.trace.android.models.openSpeechModels
 import app.trace.android.voice.VoiceCapture
 import java.time.LocalDate
@@ -88,6 +92,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     // chooses a folder and name; we get back a link (Uri) that lets us write
     // that one file. No storage permission needed, and we can't see anything else.
     val appName = stringResource(R.string.app_name)
+    val context = LocalContext.current
     val exportPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/markdown"),
     ) { uri ->
@@ -120,12 +125,18 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
             searchWords = searchWords,
             onSearchQueryChange = viewModel::setSearchQuery,
             onAddNote = viewModel::addNote, // function reference, like Java's this::method
-            onOpenNote = { note -> openNoteId = note.id },
+            // Conversations open their own screen (speakers, times, tap to play).
+            onOpenNote = { note ->
+                if (note.type == NoteType.CONVERSATION) openConversation(context, note.id) else openNoteId = note.id
+            },
             // Suggested file name, e.g. "Trace notes 2026-12-04.md"; the user can change it.
             onExport = { exportPicker.launch("$appName notes ${LocalDate.now()}.md") },
             onUndoDelete = viewModel::undoDelete,
             onMessageShown = viewModel::messageShown,
-            extraMenuItems = { closeMenu -> BackupMenuItems(backup, closeMenu) },
+            extraMenuItems = { closeMenu ->
+                ConversationMenuItem(closeMenu)
+                BackupMenuItems(backup, closeMenu)
+            },
         )
     }
 }
@@ -197,16 +208,20 @@ fun NotesScreen(
             // A lambda as the last argument can go outside the parentheses
             // ("trailing lambda"). That's why Compose code nests like HTML.
             // VoiceCapture swaps the input for the recording bar while recording.
-            VoiceCapture(snackbarHostState) { micButton ->
-                NoteInput(
-                    text = draft,
-                    onTextChange = { draft = it }, // `it` = the lambda's single parameter
-                    onSave = {
-                        onAddNote(draft)
-                        draft = ""
-                    },
-                    micButton = micButton,
-                )
+            // Above it, Conversation mode's status ("Recording conversation 12:34"), if any.
+            Column {
+                ConversationStatusLine()
+                VoiceCapture(snackbarHostState) { micButton ->
+                    NoteInput(
+                        text = draft,
+                        onTextChange = { draft = it }, // `it` = the lambda's single parameter
+                        onSave = {
+                            onAddNote(draft)
+                            draft = ""
+                        },
+                        micButton = micButton,
+                    )
+                }
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },

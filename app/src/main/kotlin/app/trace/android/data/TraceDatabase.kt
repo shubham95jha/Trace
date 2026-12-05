@@ -16,6 +16,8 @@ import androidx.room.RoomDatabase
  *   2 = + editedAt (nullable): when the note was last edited
  *   3 = + audioFile, audioDurationMs (nullable), transcriptPending (0/1, default 0):
  *       voice notes. Also auto-migrated: three ADD COLUMNs, old notes untouched.
+ *   4 = + conversation_segments(id, noteId -> notes.id ON DELETE CASCADE, startMs,
+ *       endMs, speaker, text) and NoteType.CONVERSATION: Conversation mode.
  *
  * We will never use fallbackToDestructiveMigration(), which "fixes" a
  * version mismatch by deleting every note. Every version bump comes with a
@@ -28,14 +30,24 @@ import androidx.room.RoomDatabase
  * the result matches the expected schema exactly.
  */
 @Database(
-    entities = [Note::class],
-    version = 3,
-    // A phone on version 1 runs 1->2 then 2->3; Room chains them by itself.
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    entities = [Note::class, ConversationSegment::class],
+    version = 4,
+    // A phone on version 1 runs 1->2->3->4; Room chains them by itself.
+    // 3->4 (Conversation mode) only CREATEs the conversation_segments table and
+    // its index; the notes table is untouched (DECISIONS.md #61, checked by
+    // SchemaHistoryTest). CONVERSATION is a new value in the existing `type`
+    // TEXT column, so it needs no SQL at all.
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 2, to = 3),
+        AutoMigration(from = 3, to = 4),
+    ],
 )
 abstract class TraceDatabase : RoomDatabase() {
 
     abstract fun noteDao(): NoteDao
+
+    abstract fun conversationDao(): ConversationDao
 
     /**
      * `companion object` = Kotlin's home for what Java would make `static`.

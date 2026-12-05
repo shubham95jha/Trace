@@ -1,0 +1,327 @@
+package app.trace.android.conversation
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.net.Uri
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import app.trace.android.R
+import app.trace.android.TraceApplication
+import app.trace.android.voice.VoiceRecorder
+import app.trace.android.voice.Wav
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * The foreground service behind Conversation mode. DECISIONS.md #60.
+ *
+ * A foreground service is Android's way of saying "the user knows this app is
+ * working right now": it must show a notification the whole time, and in
+ * return Android keeps it running with the screen off and gives it the faster
+ * CPU cores (DECISIONS.md #29). Two jobs, one at a time:
+ *
+ *  - Recording (type "microphone"): Android only lets an app use the microphone
+ *    in the background through a microphone-type foreground service, started
+ *    while the app is on screen. The notification shows the time and a Stop button.
+ *  - Importing and transcribing (type "mediaProcessing", Android 15+; "dataSync"
+ *    before): turning hours of audio into text takes minutes, which plain
+ *    background work would do slowly on the small cores, if Android let it finish.
+ *
+ * A partial wake lock keeps the CPU running while the screen is off. The service
+ * stops itself when there's nothing left to do.
+ */
+class ConversationService : Service() {
+
+    // Main thread: the job fields below are only ever touched there, so no locks are
+    // needed. The slow parts switch to background threads themselves.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val conversations get() = (application as TraceApplication).conversations
+
+    private var recorder: VoiceRecorder? = null
+    private var recordingJob: Job? = null
+    private var processingJob: Job? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // startForegroundService() requires a notification within seconds, whatever happens next.
+        when (intent?.action) {
+            ACTION_RECORD -> startRecording()
+            ACTION_STOP -> {
+                ensureForeground(recordingNotification(stopping = true), microphone = recordingJob != null)
+                recorder?.stop()
+                if (recordingJob == null) startProcessing()
+            }
+            ACTION_IMPORT -> intent.data?.let(::startImport) ?: startProcessing()
+            else -> startProcessing() // ACTION_PROCESS, or Android restarting us
+        }
+        // NOT_STICKY: if Android kills the service, don't restart it with no
+        // intent; waiting work resumes the next time Trace is opened.
+        return START_NOT_STICKY
+    }
+
+    // ---------------------------------------------------------------- recording ----
+
+    private fun startRecording() {
+        if (recordingJob != null) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            Log.w(TAG, "No microphone permission; not recording")
+            ensureForeground(workNotification("Microphone permission needed"), microphone = false)
+            stopIfIdle()
+            return
+        }
+        // A new recording comes first: a transcription in progress is stopped and
+        // simply runs again afterwards (its note stays waiting).
+        processingJob?.cancel()
+        processingJob = null
+
+        val startedAt = System.currentTimeMillis()
+        conversations.setRecording(ConversationRecording.Active(startedAt, 0, 0f))
+        if (!ensureForeground(recordingNotification(), microphone = true)) {
+            conversations.setRecording(ConversationRecording.Idle)
+            stopIfIdle()
+            return
+        }
+        acquireWakeLock()
+        val part = conversations.newRecordingFile(startedAt)
+        val rec = VoiceRecorder(part, Conversations.MAX_DURATION_MS)
+        recorder = rec
+        recordingJob = scope.launch {
+            try {
+                @Suppress("MissingPermission") // checked above
+                val durationMs = rec.run { elapsed, level ->
+                    conversations.setRecording(ConversationRecording.Active(startedAt, elapsed, level))
+                }
+                conversations.finish(part, durationMs, startedAt)
+            } catch (e: Exception) {
+                Log.e(TAG, "Conversation recording failed", e)
+                // Keep whatever audio reached the file.
+                runCatching { conversations.finish(part, Wav.repair(part), startedAt) }
+            } finally {
+                recorder = null
+                conversations.setRecording(ConversationRecording.Idle)
+                recordingJob = null
+                startProcessing() // now transcribe it (and anything else waiting)
+            }
+        }
+    }
+
+    // ------------------------------------------------------- import + transcribe ----
+
+    private fun startImport(uri: Uri) {
+        if (recordingJob != null) return // the screens don't offer import while recording
+        if (!ensureForeground(workNotification("Importing audio…"), microphone = false)) return stopIfIdle()
+        acquireWakeLock()
+        val previous = processingJob
+        processingJob = scope.launch {
+            previous?.join()
+            val createdAt = System.currentTimeMillis()
+            val part = conversations.newRecordingFile(createdAt)
+            try {
+                conversations.setWork(ConversationWork(ConversationWork.Phase.IMPORTING, 0f))
+                val durationMs = withContext(Dispatchers.IO) {
+                    AudioDecoder.decodeToWav(this@ConversationService, uri, part) { p ->
+                        conversations.setWork(ConversationWork(ConversationWork.Phase.IMPORTING, p))
+                    }
+                }
+                conversations.finish(part, durationMs, createdAt)
+            } catch (e: Exception) {
+                Log.e(TAG, "Importing $uri failed", e)
+                part.delete()
+                conversations.setWork(ConversationWork())
+                notifyImportFailed(e.message)
+            }
+            conversations.transcribePending()
+        }.also { job -> job.invokeOnCompletion { onWorkDone(job) } }
+    }
+
+    private fun startProcessing() {
+        if (recordingJob != null || processingJob?.isActive == true) {
+            // Already busy; but the service must still be in the foreground for this start.
+            ensureForeground(workNotification("Working…"), microphone = recordingJob != null)
+            return
+        }
+        if (!ensureForeground(workNotification("Transcribing conversation…"), microphone = false)) return stopIfIdle()
+        acquireWakeLock()
+        processingJob = scope.launch { conversations.transcribePending() }
+            .also { job -> job.invokeOnCompletion { onWorkDone(job) } }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Keep the notification's percentage current while importing or transcribing.
+        scope.launch {
+            conversations.work.collect { work ->
+                if (recordingJob != null || processingJob?.isActive != true) return@collect
+                val text = when (work.phase) {
+                    ConversationWork.Phase.IMPORTING -> "Importing audio… ${percent(work.progress)}"
+                    ConversationWork.Phase.LOADING_MODELS -> "Loading the speech models…"
+                    ConversationWork.Phase.TRANSCRIBING -> "Transcribing conversation… ${percent(work.progress)}"
+                    else -> return@collect
+                }
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, workNotification(text))
+            }
+        }
+    }
+
+    // Completion handlers can run on any thread: hop back to the main thread.
+    private fun onWorkDone(job: Job) {
+        scope.launch {
+            if (processingJob === job) processingJob = null // a newer job may have replaced it meanwhile
+            stopIfIdle()
+        }
+    }
+
+    private fun stopIfIdle() {
+        if (recordingJob != null || processingJob?.isActive == true) return
+        releaseWakeLock()
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    /**
+     * Android 15+ limits media-processing services to 6 hours a day; when that's
+     * used up it calls this, and we must stop. The conversation stays waiting.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.w(TAG, "Foreground service time limit reached (type $fgsType)")
+        processingJob?.cancel()
+        recorder?.stop()
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        recorder?.stop() // the recording thread finishes the file
+        scope.cancel()
+        releaseWakeLock()
+        super.onDestroy()
+    }
+
+    // ------------------------------------------------------------ notifications ----
+
+    /** Puts the service in the foreground with [notification]. False if Android refused. */
+    private fun ensureForeground(notification: Notification, microphone: Boolean): Boolean = try {
+        val type = when {
+            microphone -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            Build.VERSION.SDK_INT >= 35 -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
+            else -> ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        }
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+        true
+    } catch (e: Exception) {
+        // ForegroundServiceStartNotAllowedException / SecurityException: e.g. the
+        // microphone type requested while Trace isn't on screen.
+        Log.e(TAG, "Couldn't go foreground", e)
+        false
+    }
+
+    private fun channel(): String {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (manager.getNotificationChannel(CHANNEL) == null) {
+            // LOW: shown in the shade and status bar, no sound or pop-up.
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL, "Conversations", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Recording and transcribing conversations"
+                },
+            )
+        }
+        return CHANNEL
+    }
+
+    private fun openScreen(): PendingIntent = PendingIntent.getActivity(
+        this, 0, Intent(this, ConversationModeActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun recordingNotification(stopping: Boolean = false): Notification {
+        val startedAt = (conversations.recording.value as? ConversationRecording.Active)?.startedAt ?: System.currentTimeMillis()
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, ConversationService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(this, channel())
+            .setSmallIcon(R.drawable.ic_mic)
+            .setContentTitle(if (stopping) "Saving conversation…" else "Recording conversation")
+            .setContentText("Trace is using the microphone")
+            // A running clock drawn by the system: no updates needed every second.
+            .setWhen(startedAt)
+            .setUsesChronometer(!stopping)
+            .setShowWhen(true)
+            .setOngoing(true)
+            .setContentIntent(openScreen())
+            .apply { if (!stopping) addAction(R.drawable.ic_stop, "Stop", stop) }
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
+    }
+
+    private fun workNotification(text: String): Notification =
+        NotificationCompat.Builder(this, channel())
+            .setSmallIcon(R.drawable.ic_mic)
+            .setContentTitle("Trace")
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openScreen())
+            .build()
+
+    private fun notifyImportFailed(reason: String?) {
+        getSystemService(NotificationManager::class.java).notify(
+            FAILED_ID,
+            NotificationCompat.Builder(this, channel())
+                .setSmallIcon(R.drawable.ic_mic)
+                .setContentTitle("Couldn't import that audio file")
+                .setContentText(reason ?: "Android couldn't decode it")
+                .setContentIntent(openScreen())
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
+    private fun percent(p: Float?) = p?.let { "${(it * 100).toInt()}%" } ?: ""
+
+    // ---------------------------------------------------------------- wake lock ----
+
+    private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        wakeLock = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Trace:conversation")
+            .apply { acquire(WAKE_LOCK_TIMEOUT_MS) } // a safety limit, in case we never release it
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.takeIf { it.isHeld }?.release()
+        wakeLock = null
+    }
+
+    companion object {
+        private const val TAG = "Trace"
+        const val ACTION_RECORD = "app.trace.android.conversation.RECORD"
+        const val ACTION_STOP = "app.trace.android.conversation.STOP"
+        const val ACTION_IMPORT = "app.trace.android.conversation.IMPORT"
+        const val ACTION_PROCESS = "app.trace.android.conversation.PROCESS"
+        private const val CHANNEL = "conversations"
+        private const val NOTIFICATION_ID = 1001
+        private const val FAILED_ID = 1002
+        private const val WAKE_LOCK_TIMEOUT_MS = 4 * 60 * 60 * 1000L
+    }
+}
+
+/** The `files/` folder of the speaker voiceprint (see VoiceprintStore). */
+internal fun speakerDir(filesDir: File) = File(filesDir, "speaker")
