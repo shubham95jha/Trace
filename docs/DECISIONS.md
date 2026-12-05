@@ -355,3 +355,111 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** heat or battery becomes a problem. 2 threads ran within ~10% of 4 (12.0-12.5 s), so it may be the
   better trade, but measure energy first. Also try Android's performance hints (ADPF), which can ask the system to
   keep the fast cores up for a job.
+
+## 30. Voice notes: tap to start, tap to stop; WAV files; only while Trace is on screen (decided while you were away; review)
+- **Chose:** a mic button next to Save on the notes screen. Tap once to start; the input bar becomes a recording bar
+  (time, live level bar, ✕ to cancel, ■ to stop and save). Audio is recorded with Android's `AudioRecord` at 16 kHz,
+  mono, 16-bit, from the `VOICE_RECOGNITION` microphone setting, and written straight to a WAV file in app-private
+  storage (`files/voice/`). Recordings under 0.5 s are dropped as mis-taps; at 10 minutes it stops and saves by itself.
+  Leaving Trace (home, switching apps, screen off) stops and saves; the screen stays on while recording.
+- **Over:** hold-to-talk (tiring past a few seconds, and lifting your thumb by accident ends the note); `MediaRecorder`
+  writing AAC/Opus (about 10x smaller, but every file would have to be decoded back to 16 kHz samples before
+  transcribing, and no live level); recording in the background with a foreground service (needs a notification,
+  a `FOREGROUND_SERVICE_MICROPHONE` permission and more rules; belongs with Conversation mode).
+- **Why:** WAV at 16 kHz is exactly what the speech engine reads, so a recording goes to it unchanged, and if the app
+  is killed mid-recording the audio so far is already on disk. Size: ~1.9 MB per minute, so 10 notes of 30 s a day
+  is ~3.5 GB a decade. Android cuts off the microphone for apps not on screen anyway, so stopping on leave is
+  honest about what's possible without a service. `VOICE_RECOGNITION` asks the phone to skip call-style processing
+  (automatic gain, heavy noise suppression) that can blur words.
+- **Revisit if:** storage grows uncomfortable (convert to Opus after transcribing), the 10-minute cap gets in the way,
+  or transcripts are poor in noisy places (try the `MIC` source, which keeps noise suppression).
+
+## 31. Database version 3: three columns for voice notes, auto-migrated (decided while you were away; review)
+- **Chose:** `audioFile` (file name only, nullable), `audioDurationMs` (nullable) and `transcriptPending`
+  (0/1, `NOT NULL DEFAULT 0`) on the existing `notes` table, plus `NoteType.VOICE`. Room's AutoMigration 2→3 generates
+  three `ALTER TABLE notes ADD COLUMN ...` lines; `app/schemas/.../3.json` is committed. A phone on version 1 runs 1→2→3.
+- **Over:** a separate `recordings` table joined to notes (one more table and a join for a 1-to-1 link); storing the
+  full path (the app's folder can differ after a restore on another phone); a hand-written migration.
+- **Why:** like #21, adding columns is the one change Room's generated SQL handles perfectly, and Room checks the
+  upgraded table against 3.json when it opens the database. `transcriptPending` makes the database itself the
+  transcription queue, so nothing is lost if the app closes mid-transcription.
+- **Not tested on the phone yet** (phone unplugged): install this over a version-2 Trace dev with notes in it
+  (phone checklist). There is still no `room-testing` migration test: it needs an instrumented test or Robolectric.
+- **Revisit if:** a migration needs more than new columns (then hand-written + migration tests, as #21 says).
+
+## 32. Transcribe after stopping, in a background queue; the note is saved first (decided while you were away; review)
+- **Chose:** on Stop, the audio is saved and the note appears at once ("Transcript pending…"). A queue in the app
+  scope transcribes waiting notes oldest first with the `:speech` Transcriber, then fills in the text. The model is
+  loaded on the first note and closed 60 s after the last (it holds ~540 MB). A status line above the input says
+  "Transcribing 1 voice note…" or "1 voice note waiting for the speech model · Import". A recording with no speech
+  becomes "(No speech heard in this recording)"; a broken file becomes "(Couldn't transcribe this recording: …)", so it
+  never retries forever. A model that fails to load leaves every note waiting. A waiting voice note can't be edited.
+- **Over:** transcribing each piece while you speak (what #29 recommends: only the last piece would be left on Stop).
+  It needs the voice detector to run live and a Transcriber API that takes pieces; worth doing, but a bigger change
+  than the first version needs. Also over waiting on screen for the transcript before saving (a crash or a slow
+  phone would lose or block the note).
+- **Why:** the audio is the thing you can't get back, so it's saved before anything slow happens. A 30 s note waits
+  ~7 s for its text (#29), which is fine because you don't have to watch. Recording works before the models are
+  imported: the notes simply wait.
+- **Known limit:** transcription runs in the app's process without a foreground service, so if you leave Trace it
+  continues on the slow cores (#29) and may be stopped by Android; it then resumes at the next start.
+- **Revisit if:** waiting for the text bothers you: build live piece-by-piece transcription.
+
+## 33. Recording files: ".part" while recording, recovered after a crash; unused files deleted at start (decided while you were away; review)
+- **Chose:** recording writes `files/voice/voice-<start time in ms>.wav.part`; Stop renames it to `.wav` and only
+  then saves the note. At every app start, leftover `.part` files (the app was killed mid-recording) get their WAV
+  header repaired from the file length and become notes; `.wav` files no note refers to (and untouched for 10 min)
+  are deleted. Deleting a voice note keeps its file until then, so Undo (#19) brings back the note *and* its audio.
+- **Over:** the Trash that #19 said notes with files would need (a "deleted" column on every query plus a screen);
+  deleting the file together with the note (Undo would bring back a note without audio).
+- **Why:** clean-up at start gives Undo its 10 seconds for free. The start time in the file name becomes the
+  recovered note's date.
+- **Revisit if:** you want deleted notes back after more than 10 seconds (then the Trash from #19).
+
+## 34. Speech models screen: pick a folder or files; checked by size and SHA-256; swapped in with a rename (decided while you were away; review)
+- **Chose:** ⋮ → "Speech models" opens a screen (its own Activity, not exported) listing Hinglish Swift and Silero VAD
+  as Ready or Not imported. "Choose folder" (Android's folder picker, `ACTION_OPEN_DOCUMENT_TREE`) searches that
+  folder up to 3 levels deep, so picking a copy of `speech-test/models` works; "Choose files" (multi-select) works
+  anywhere, including the Download folder itself, which Android doesn't allow as a picked folder. Files are matched
+  to `ModelCatalog` (new, in `:speech`) by name *and* exact size, which tells apart the four `tokens.txt` files in
+  `speech-test/models`. Each file is copied into a hidden staging folder while its SHA-256 is computed, refused if it
+  differs, and the whole model folder is then renamed into place (the old one moved aside, then deleted).
+  A model with some files missing is refused with the names it still needs. Afterwards waiting notes get transcribed.
+- **Over:** a single `.zip` (rejected in #28); hashing after copying (reads 160 MB twice); a storage permission;
+  a third screen inside the notes screen (would mean bigger edits to the shared file; #20's "revisit at 3 screens").
+- **Why:** this is #28's design. A rename is one step, so the engine never sees half a model, and a failed or
+  cancelled import leaves the previous model untouched. The hashes are those of the files pushed for the speed test.
+- **Revisit if:** model versions change (new hashes in `ModelCatalog`), or when IndicConformer/LLM models arrive
+  (same screen, more packs).
+
+## 35. `:speech` is in release builds now; R8 keep rule checked (decided while you were away; review)
+- **Chose:** `implementation(project(":speech"))` instead of debug-only. The release APK grows from ~2 MB to 27.4 MB
+  (the native library is 24.9 MB of it). The existing keep rule (`speech/consumer-rules.pro`) works as far as a PC
+  can tell: R8's mapping file shows all 39 `com.k2fsa.sherpa.onnx` classes kept under their own names with their
+  members, the APK holds `lib/arm64-v8a/libsherpa-onnx-jni.so`, it is signed with Trace's key (certificate SHA-256
+  as in #18), and it asks only for `RECORD_AUDIO` (plus one internal permission AndroidX adds), no INTERNET.
+- **Over:** a dynamic feature module for speech (Play-only).
+- **Not verified yet:** a release build actually transcribing on the phone, the definitive test of the keep rule.
+  Installing a release build touches your real notes app, so that's for you to do (phone checklist).
+- **Revisit if:** size matters (it's still smaller than one model).
+
+## 36. Playback: Android's MediaPlayer, and other apps can't capture it (decided while you were away; review)
+- **Chose:** open a voice note to see a player (play/pause, position slider, "0:12 / 0:42") above the transcript,
+  using `MediaPlayer` on the private file; created on the first Play, released when the note closes, paused when you
+  leave Trace. `android:allowAudioPlaybackCapture="false"` on the whole app.
+- **Over:** ExoPlayer/Media3 (a large library for playing one local WAV); a play button on each list card (more
+  shared-screen changes; can come later).
+- **Why:** no library and no permission. Playback capture is how screen recorders and some caption tools record other
+  apps' sound; a private voice note shouldn't be one of them.
+- **Revisit if:** you want playback speed (MediaPlayer supports it), a play button in the list, or audio focus
+  (music doesn't pause while a note plays yet).
+
+## 37. JVM unit tests in the app module (decided while you were away; review)
+- **Chose:** `testImplementation(libs.junit)` in `:app` (JUnit was already in the catalog for `:speech`, so nothing new
+  is downloaded). Tests: WAV writing round-trips through `:speech`'s `WavReader` and crash repair, sound level,
+  durations, model import (matching, checksum refusal, short file, replace, recovery), recording file names and
+  clean-up, voice notes in the Markdown export; in `:speech`, the catalog agrees with `SpeechModels`.
+- **Over:** Robolectric (a large library that fakes Android on the PC) to test the recorder and Room too.
+- **Why:** everything with real logic was kept free of Android classes so plain JUnit covers it. Recording, the
+  database migration and playback need the phone (checklist).
+- **Revisit if:** we add Room migration tests (then Robolectric or instrumented tests).

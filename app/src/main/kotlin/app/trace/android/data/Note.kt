@@ -1,5 +1,6 @@
 package app.trace.android.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -11,6 +12,8 @@ import androidx.room.PrimaryKey
  */
 enum class NoteType {
     TEXT,
+    /** Recorded in the app (Note mode); text = transcript, audio in [Note.audioFile]. */
+    VOICE,
 }
 
 /**
@@ -35,4 +38,19 @@ data class Note(
     // Added in database version 2 (see TraceDatabase). The default value
     // means existing code that builds a Note without it still compiles.
     val editedAt: Long? = null,
+    // ---- Added in database version 3, for voice notes (all empty for text notes) ----
+    // Name of the recording inside the app's private `files/voice/` folder, e.g.
+    // "20261205-101512-3f2a.wav". Only the name, never a full path: the app's
+    // folder path can differ between phones, and a backup restored elsewhere
+    // must still find its audio.
+    val audioFile: String? = null,
+    // Length of the recording in milliseconds (shown as "0:42" on the card).
+    val audioDurationMs: Long? = null,
+    // true = the audio is saved but has no transcript yet: it's waiting for the
+    // speech model (not imported yet, or busy with an earlier note). The text is
+    // then empty. Kept in the database, so a transcription cut short by the app
+    // closing simply runs again on the next start.
+    // @ColumnInfo(defaultValue) = the SQL default, which the migration needs:
+    // existing rows get 0 (false) when the column is added.
+    @ColumnInfo(defaultValue = "0") val transcriptPending: Boolean = false,
 )

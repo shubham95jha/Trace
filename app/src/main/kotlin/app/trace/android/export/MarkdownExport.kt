@@ -1,6 +1,8 @@
 package app.trace.android.export
 
 import app.trace.android.data.Note
+import app.trace.android.data.NoteType
+import app.trace.android.voice.formatDuration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -56,9 +58,12 @@ object MarkdownExport {
             // `?.let { }` runs the block only if editedAt is not null;
             // inside, `it` is the (non-null) value.
             note.editedAt?.let { append(" · edited ").append(format(it, exportedAt.zone)) }
+            // Voice notes: say so, with the length. The audio itself isn't exported
+            // (a Markdown file can't hold it); the encrypted backup will carry it.
+            if (note.type == NoteType.VOICE) append(" · voice note ").append(formatDuration(note.audioDurationMs ?: 0))
             appendLine()
             appendLine()
-            appendLine(keepLineBreaks(note.text))
+            appendLine(if (note.transcriptPending) "_(transcript not ready yet)_" else keepLineBreaks(note.text))
         }
     }
 

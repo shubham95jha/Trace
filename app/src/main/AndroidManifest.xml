@@ -16,9 +16,19 @@
         tools:node="remove" />
 
     <!--
+      Microphone, for voice notes. A "dangerous" permission: Android asks you the
+      first time you tap the mic, and you can turn it off in Settings any time.
+      Android also blocks it whenever Trace isn't on screen.
+    -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!--
       allowBackup="false": no Google Drive backup.
       dataExtractionRules: on Android 12+ allowBackup alone does NOT stop
       phone-to-phone transfer; these rules exclude every file from both.
+      allowAudioPlaybackCapture="false": other apps (screen recorders, live
+      caption tools, anything using Android's playback capture) can't record
+      the sound of a voice note while Trace plays it.
     -->
     <application
         android:name=".TraceApplication"
@@ -27,6 +37,7 @@
         android:theme="@style/Theme.Trace"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
+        android:allowAudioPlaybackCapture="false"
         android:supportsRtl="true">
 
         <!--
@@ -73,5 +84,13 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!--
+          Speech models screen (import model files). Opened only from inside Trace:
+          exported="false" means no other app can start it.
+        -->
+        <activity
+            android:name=".models.ModelsActivity"
+            android:exported="false" />
     </application>
 </manifest>
