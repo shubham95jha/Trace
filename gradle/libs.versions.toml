@@ -10,6 +10,7 @@ ksp = "2.3.15"             # Kotlin Symbol Processing: runs Room's code generato
 composeBom = "2026.12.00"  # One "bill of materials" version that fixes all Compose library versions
 activityCompose = "1.13.0"
 lifecycle = "2.11.1"
+navigationEvent = "1.2.0"   # back-gesture library under activity/Compose; 1.1.0 crashed on back-swipe with a menu open (decision 90)
 room = "2.8.5"
 kotlinxCoroutines = "1.9.0" # the version the androidx libraries above already pull in; used directly by :speech
 junit = "4.13.2"           # unit tests that run on the PC (no phone needed)
@@ -22,6 +23,8 @@ orgJson = "20260814"       # org.json for PC unit tests only; on the phone Andro
 
 [libraries]
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+androidx-navigationevent = { group = "androidx.navigationevent", name = "navigationevent", version.ref = "navigationEvent" }
+androidx-navigationevent-compose = { group = "androidx.navigationevent", name = "navigationevent-compose", version.ref = "navigationEvent" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 # No version: the BOM above decides it, so all Compose pieces always match each other.
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }

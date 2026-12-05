@@ -89,6 +89,10 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.material3)   // Material 3 widgets (pulls in Compose UI, foundation, runtime)
     implementation(libs.androidx.activity.compose)    // setContent { } to host Compose in an Activity
+    // Pinned above what activity/Compose bring (1.1.0): 1.2.0 fixes the crash when you swipe back while a
+    // ⋮ menu is open ("This input is not added to any dispatcher"). DECISIONS.md #90.
+    implementation(libs.androidx.navigationevent)
+    implementation(libs.androidx.navigationevent.compose)
 
     // ViewModel: keeps screen state alive across rotation; viewModel() helper for Compose
     implementation(libs.androidx.lifecycle.viewmodel.compose)

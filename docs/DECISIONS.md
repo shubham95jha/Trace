@@ -989,3 +989,15 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   which has network access. The test showed no network use during a 42-minute run, but that's an observation, not a
   guarantee.
 - **Why:** the reason Trace exists is that you don't have to trust anyone else with your recordings (#2).
+
+## 90. Back-gesture library pinned to 1.2.0: swiping back with a ⋮ menu open crashed Trace (found on the Pixel; decided while you were away; review)
+- **Problem:** on the Pixel (Android 17), swiping back while any ⋮ menu was open (notes list or a conversation)
+  closed the app with `IllegalStateException: This input is not added to any dispatcher`. It happened at least once
+  for real before QA (01:15) and every time in QA. The menu's popup removes its back listener when it closes, but
+  Android keeps sending the swipe animation's progress to it; `androidx.navigationevent` 1.1.0 (what activity 1.13.0
+  and Compose 1.13.1 bring) threw on that.
+- **Chose:** depend on `androidx.navigationevent` (+ `-compose`) 1.2.0 directly, which "ignores navigation events
+  dispatched to disconnected inputs" (its 1.2.0-alpha01 release note, b/515890298). Gradle then uses 1.2.0 everywhere.
+  Verified on the Pixel: back-swipe with the menu open just closes the menu, on both screens.
+- **Over:** turning off predictive back (not possible when targeting Android 16+), or replacing DropdownMenu.
+- **Revisit if:** activity/Compose themselves depend on 1.2.0 or later; then the two lines can go.
