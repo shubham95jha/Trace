@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -49,6 +50,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.trace.android.R
 import app.trace.android.models.openSpeechModels
 import app.trace.android.voice.formatDuration
+import app.trace.speech.ConversationLanguage
 import kotlin.math.roundToInt
 
 /** Opens the Conversation mode screen (⋮ menu, the notes screen's status line, the notification). */
@@ -78,6 +80,7 @@ private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationMod
     val pending by viewModel.pending.collectAsStateWithLifecycle()
     val enrolled by viewModel.enrolled.collectAsStateWithLifecycle()
     val enrollment by viewModel.enrollment.collectAsStateWithLifecycle()
+    val language by viewModel.language.collectAsStateWithLifecycle()
 
     fun hasMic() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
@@ -124,13 +127,14 @@ private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationMod
             modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (viewModel.modelsMissing()) {
+            if (viewModel.modelsMissing(language)) {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
                         Text("Speech models needed", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "You can record now; transcripts appear once IndicConformer Hindi, speaker segmentation, " +
-                                "speaker voiceprints and Silero VAD are imported.",
+                            "You can record now; transcripts appear once " +
+                                (if (language == ConversationLanguage.ENGLISH) "Hinglish Swift" else "IndicConformer Hindi") +
+                                ", speaker segmentation, speaker voiceprints and Silero VAD are imported.",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         TextButton(onClick = { openSpeechModels(context) }) { Text("Import models") }
@@ -157,8 +161,22 @@ private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationMod
                         }
                         ConversationRecording.Idle -> {
                             Text("Record a conversation", style = MaterialTheme.typography.titleMedium)
+                            // The recording type, for both Start recording and Import (DECISIONS.md #145).
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ConversationLanguage.entries.forEach { type ->
+                                    FilterChip(
+                                        selected = language == type,
+                                        onClick = { viewModel.chooseLanguage(type) },
+                                        label = { Text(type.label) },
+                                    )
+                                }
+                            }
                             Text(
-                                "Hindi with people. Up to 3 hours; keeps going with the screen off. " +
+                                (
+                                    if (language == ConversationLanguage.ENGLISH) "Mostly English, e.g. a work meeting. "
+                                    else "Hindi with people. "
+                                    ) +
+                                    "Up to 3 hours; keeps going with the screen off. " +
                                     "Afterwards Trace writes who said what, entirely on the phone.",
                                 style = MaterialTheme.typography.bodyMedium,
                             )

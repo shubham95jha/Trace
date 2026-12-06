@@ -21,6 +21,7 @@ import app.trace.android.R
 import app.trace.android.TraceApplication
 import app.trace.android.voice.VoiceRecorder
 import app.trace.android.voice.Wav
+import app.trace.speech.ConversationLanguage
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
@@ -82,20 +83,22 @@ class ConversationService : Service() {
 
     private fun handle(intent: Intent?) {
         when (intent?.action) {
-            ACTION_RECORD -> startRecording()
+            ACTION_RECORD -> startRecording(languageOf(intent))
             ACTION_STOP -> {
                 ensureForeground(recordingNotification(stopping = true), microphone = recordingJob != null)
                 recorder?.stop()
                 if (recordingJob == null) startProcessing()
             }
-            ACTION_IMPORT -> intent.data?.let(::startImport) ?: startProcessing()
+            ACTION_IMPORT -> intent.data?.let { startImport(it, languageOf(intent)) } ?: startProcessing()
             else -> startProcessing() // ACTION_PROCESS, or Android restarting us
         }
     }
 
     // ---------------------------------------------------------------- recording ----
 
-    private fun startRecording() {
+    private fun languageOf(intent: Intent) = ConversationLanguage.fromCode(intent.getStringExtra(EXTRA_LANGUAGE))
+
+    private fun startRecording(language: ConversationLanguage) {
         if (recordingJob != null) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             Log.w(TAG, "No microphone permission; not recording")
@@ -116,7 +119,7 @@ class ConversationService : Service() {
             return
         }
         acquireWakeLock()
-        val part = conversations.newRecordingFile(startedAt)
+        val part = conversations.newRecordingFile(startedAt, language)
         val rec = VoiceRecorder(part, Conversations.MAX_DURATION_MS)
         recorder = rec
         recordingJob = scope.launch {
@@ -141,7 +144,7 @@ class ConversationService : Service() {
 
     // ------------------------------------------------------- import + transcribe ----
 
-    private fun startImport(uri: Uri) {
+    private fun startImport(uri: Uri, language: ConversationLanguage) {
         if (recordingJob != null) {
             Log.w(TAG, "Import ignored: a recording is running")
             conversations.importFailed("Stop the recording first, then import.")
@@ -157,7 +160,7 @@ class ConversationService : Service() {
             if (previous?.isActive == true) Log.i(TAG, "Import waits for the running transcription")
             previous?.join()
             val createdAt = System.currentTimeMillis()
-            val part = conversations.newRecordingFile(createdAt)
+            val part = conversations.newRecordingFile(createdAt, language)
             Log.i(TAG, "Importing into ${part.name}")
             try {
                 conversations.setWork(ConversationWork(ConversationWork.Phase.IMPORTING, 0f))
@@ -354,6 +357,9 @@ class ConversationService : Service() {
         const val ACTION_STOP = "app.trace.android.conversation.STOP"
         const val ACTION_IMPORT = "app.trace.android.conversation.IMPORT"
         const val ACTION_PROCESS = "app.trace.android.conversation.PROCESS"
+
+        /** Recording type for RECORD and IMPORT: a ConversationLanguage code; absent = Hindi. */
+        const val EXTRA_LANGUAGE = "app.trace.android.conversation.LANGUAGE"
         private const val CHANNEL = "conversations"
         private const val NOTIFICATION_ID = 1001
         private const val FAILED_ID = 1002

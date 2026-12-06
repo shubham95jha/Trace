@@ -101,6 +101,26 @@ class SchemaHistoryTest {
     }
 
     @Test
+    fun version7OnlyAddsANullableLanguageColumnToNotes() {
+        val f6 = entities(6).getValue("notes").getJSONArray("fields").let { a -> (0 until a.length()).map { a.getJSONObject(it).toString() } }
+        val v7 = entities(7).getValue("notes")
+        val f7 = v7.getJSONArray("fields").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+        assertEquals(f6, f7.take(f6.size).map { it.toString() })
+        val added = f7.drop(f6.size).single()
+        assertEquals("language", added.getString("columnName"))
+        assertEquals("TEXT", added.getString("affinity"))
+        assertTrue(!added.optBoolean("notNull", false) && !added.has("defaultValue"))
+        assertEquals(entities(6).getValue("notes").getJSONArray("indices").toString(), v7.getJSONArray("indices").toString())
+        assertEquals(entities(6).getValue("conversation_segments").toString(), entities(7).getValue("conversation_segments").toString())
+        assertEquals(null, Note(text = "x", createdAt = 1, type = NoteType.TEXT).language)
+    }
+
+    @Test
+    fun theHandWrittenMigrationToVersion7IsOneAddColumn() {
+        assertEquals(listOf("ALTER TABLE `notes` ADD COLUMN `language` TEXT"), TraceDatabase.MIGRATION_6_7_SQL)
+    }
+
+    @Test
     fun theHandWrittenMigrationToVersion6IsOneAddColumn() {
         assertEquals(listOf("ALTER TABLE `notes` ADD COLUMN `summary` TEXT"), TraceDatabase.MIGRATION_5_6_SQL)
     }

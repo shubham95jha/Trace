@@ -84,6 +84,13 @@ data class Note(
     // imported, or still to do); "" = nothing to summarise (too short, no speech).
     // Always null for other kinds of note.
     val summary: String? = null,
+    // ---- Added in database version 7 (DECISIONS.md #146) ----
+    // A conversation's recording type: which speech model writes it. "en" = English
+    // meeting (Hinglish Swift); null or "hi" = Hindi conversation (IndicConformer),
+    // which every conversation from before version 7 is. A short code (see
+    // ConversationLanguage) rather than an enum name, so labels can change freely.
+    // Always null for other kinds of note.
+    val language: String? = null,
 )
 
 /**

@@ -11,6 +11,7 @@ import com.k2fsa.sherpa.onnx.OfflineSpeakerDiarization
 import com.k2fsa.sherpa.onnx.OfflineSpeakerDiarizationConfig
 import com.k2fsa.sherpa.onnx.OfflineSpeakerSegmentationModelConfig
 import com.k2fsa.sherpa.onnx.OfflineSpeakerSegmentationPyannoteModelConfig
+import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig
 import com.k2fsa.sherpa.onnx.VadModelConfig
 import java.io.Closeable
@@ -46,6 +47,8 @@ class ConversationTranscriber private constructor(
     private val diarizer: OfflineSpeakerDiarization,
     private val voiceprints: Voiceprints,
     private val vadConfig: VadModelConfig,
+    /** Which model writes the words (DECISIONS.md #145). */
+    val language: ConversationLanguage,
 ) : Closeable {
 
     private val mutex = Mutex()
@@ -141,6 +144,8 @@ class ConversationTranscriber private constructor(
     private fun recognize(piece: FloatArray): String {
         val stream = recognizer.createStream()
         try {
+            // Whisper only: its default of 6 tokens per second cut Roman sentences short (see Transcriber).
+            if (language == ConversationLanguage.ENGLISH) stream.setOption("max_tokens_per_second", "30")
             stream.acceptWaveform(piece, SR)
             recognizer.decode(stream)
             return recognizer.getResult(stream).text.trim()
@@ -199,20 +204,40 @@ class ConversationTranscriber private constructor(
         }
 
         /** Loads every Conversation-mode model. Takes a few seconds; check [SpeechModels.missingForConversationMode] first. */
-        suspend fun load(models: SpeechModels, threads: Int = 4): ConversationTranscriber = withContext(Dispatchers.IO) {
-            val missing = models.missingForConversationMode()
+        suspend fun load(
+            models: SpeechModels,
+            language: ConversationLanguage = ConversationLanguage.HINDI,
+            threads: Int = 4,
+        ): ConversationTranscriber = withContext(Dispatchers.IO) {
+            val missing = models.missingForConversationMode(language)
             require(missing.isEmpty()) { "Missing model files: ${missing.joinToString()}" }
 
+            val modelConfig = when (language) {
+                // Same loader as the PC test's from_nemo_ctc (run_test.py).
+                ConversationLanguage.HINDI -> OfflineModelConfig(
+                    nemo = OfflineNemoEncDecCtcModelConfig(model = models.indicConformer.model.path),
+                    tokens = models.indicConformer.tokens.path,
+                    numThreads = threads,
+                )
+                // Exactly Note mode's Whisper settings (Transcriber.load), so English
+                // meetings read like voice notes.
+                ConversationLanguage.ENGLISH -> OfflineModelConfig(
+                    whisper = OfflineWhisperModelConfig(
+                        encoder = models.hinglishSwift.encoder.path,
+                        decoder = models.hinglishSwift.decoder.path,
+                        language = models.hinglishSwift.language,
+                        task = "transcribe",
+                        tailPaddings = -1,
+                    ),
+                    tokens = models.hinglishSwift.tokens.path,
+                    numThreads = threads,
+                )
+            }
             val recognizer = OfflineRecognizer(
                 assetManager = null,
                 config = OfflineRecognizerConfig(
                     featConfig = FeatureConfig(sampleRate = SR, featureDim = 80),
-                    modelConfig = OfflineModelConfig(
-                        // Same loader as the PC test's from_nemo_ctc (run_test.py).
-                        nemo = OfflineNemoEncDecCtcModelConfig(model = models.indicConformer.model.path),
-                        tokens = models.indicConformer.tokens.path,
-                        numThreads = threads,
-                    ),
+                    modelConfig = modelConfig,
                     decodingMethod = "greedy_search",
                 ),
             )
@@ -236,14 +261,14 @@ class ConversationTranscriber private constructor(
                 ),
             )
             val voiceprints = Voiceprints.load(models.speakerEmbedding, vadModel = null, threads = 2)
-            ConversationTranscriber(recognizer, diarizer, voiceprints, vadConfig(models.sileroVad, maxSpeechSeconds = 20f))
+            ConversationTranscriber(recognizer, diarizer, voiceprints, vadConfig(models.sileroVad, maxSpeechSeconds = 20f), language)
         }
     }
 }
 
 /** What [ConversationTranscriber.transcribe] returns. */
 data class ConversationTranscript(
-    /** Merged turns, in time order, text in Devanagari as the model wrote it. */
+    /** Merged turns, in time order, text as the model wrote it (Devanagari for Hindi, Roman letters for English). */
     val segments: List<LabelledSegment>,
     /** How many different speakers were labelled (Me included). */
     val speakers: Int,

@@ -26,6 +26,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  *   6 = + summary (nullable TEXT): a conversation's English summary. Hand-written
  *       too (MIGRATION_5_6), one ADD COLUMN. DECISIONS.md #110.
  *
+ *   7 = + language (nullable TEXT): a conversation's recording type ("en" = English
+ *       meeting, null = Hindi). Hand-written (MIGRATION_6_7), one ADD COLUMN. DECISIONS.md #146.
+ *
  * We will never use fallbackToDestructiveMigration(), which "fixes" a
  * version mismatch by deleting every note. Every version bump comes with a
  * migration instead.
@@ -38,7 +41,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  */
 @Database(
     entities = [Note::class, ConversationSegment::class],
-    version = 6,
+    version = 7,
     // A phone on version 1 runs 1->2->3->4; Room chains them by itself.
     // 3->4 (Conversation mode) only CREATEs the conversation_segments table and
     // its index; the notes table is untouched (DECISIONS.md #58, checked by
@@ -48,7 +51,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
-        // 4->5 and 5->6 are MIGRATION_4_5 and MIGRATION_5_6, added in create() below.
+        // 4->5, 5->6 and 6->7 are MIGRATION_4_5, MIGRATION_5_6 and MIGRATION_6_7, added in create() below.
     ],
 )
 abstract class TraceDatabase : RoomDatabase() {
@@ -66,7 +69,7 @@ abstract class TraceDatabase : RoomDatabase() {
             // File: /data/data/<applicationId>/databases/trace.db
             // (app-private; other apps cannot read it)
             Room.databaseBuilder(context, TraceDatabase::class.java, "trace.db")
-                .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build()
 
         /**
@@ -109,6 +112,23 @@ abstract class TraceDatabase : RoomDatabase() {
         val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 MIGRATION_5_6_SQL.forEach(db::execSQL)
+            }
+        }
+
+        /**
+         * Version 6 -> 7 (recording type of a conversation): one new nullable
+         * column; every existing note gets NULL, which for a conversation means
+         * "Hindi conversation", exactly what it was transcribed as. Hand-written
+         * for the same reason as 4->5 (no table rebuild, so no CASCADE on the
+         * segments). Tested in MigrationTest. DECISIONS.md #146.
+         */
+        val MIGRATION_6_7_SQL = listOf(
+            "ALTER TABLE `notes` ADD COLUMN `language` TEXT",
+        )
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_6_7_SQL.forEach(db::execSQL)
             }
         }
     }

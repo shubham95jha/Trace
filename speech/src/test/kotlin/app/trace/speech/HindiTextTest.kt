@@ -177,4 +177,21 @@ class HindiTextTest {
         assertTrue(roman, roman.contains(". "))
         assertTrue(roman, roman.endsWith("."))
     }
+
+    // ---- English meetings (Roman letters from Whisper) ----
+
+    @Test
+    fun romanPiecesKeepWhisperPunctuationAndDigits() {
+        assertEquals(
+            "Let's meet at 10:30. Is the report ready? Send it by Friday.",
+            HindiText.format("Let's meet at 10:30.\nIs the report ready?\nSend it by Friday"),
+        )
+    }
+
+    @Test
+    fun romanPiecesGetNoHindiRules() {
+        // "kya" is a Hindi question word in Devanagari; in Roman letters nothing is guessed.
+        assertEquals("theek hai kya.", HindiText.format("theek hai kya"))
+        assertEquals("", HindiText.format("  \n "))
+    }
 }

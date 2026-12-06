@@ -34,8 +34,20 @@ object HindiText {
             .filter { it.isNotEmpty() }
             .joinToString(" ")
 
-    /** One piece: marks cleaned, numbers converted, ending punctuation added. Empty if no words. */
+    /**
+     * One piece: marks cleaned, numbers converted, ending punctuation added. Empty if no words.
+     *
+     * A piece with no Devanagari at all (an "English meeting", written by Whisper
+     * in Roman letters, DECISIONS.md #147) gets none of the Hindi rules: Whisper
+     * already writes punctuation and digits. It only gets a "." if it ends without
+     * any, so pieces don't run together.
+     */
     fun formatPiece(piece: String): String {
+        if (piece.none { it in 'ऀ'..'ॿ' }) {
+            val text = piece.trim().replace(WHITESPACE, " ")
+            if (text.isEmpty()) return ""
+            return if (text.last() in ".?!…,;:\"')") text else "$text."
+        }
         val words = numbers(cleanMarks(piece))
         if (words.isEmpty()) return ""
         val last = words.last()

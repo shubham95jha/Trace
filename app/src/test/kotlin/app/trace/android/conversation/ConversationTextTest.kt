@@ -82,6 +82,21 @@ class ConversationTextTest {
     }
 
     @Test
+    fun recordingFileNamesCarryTheRecordingType() {
+        val hi = app.trace.speech.ConversationLanguage.HINDI
+        val en = app.trace.speech.ConversationLanguage.ENGLISH
+        // Hindi keeps the old name, so files from before database version 7 read as Hindi.
+        assertEquals("conv-1733393712000.wav", Conversations.recordingName(1733393712000L, hi))
+        assertEquals("conv-1733393712000.en.wav", Conversations.recordingName(1733393712000L, en))
+        assertEquals(1733393712000L, Conversations.startTimeOf("conv-1733393712000.en.wav.part"))
+        assertEquals(en, Conversations.languageOf("conv-1733393712000.en.wav.part"))
+        assertEquals(en, Conversations.languageOf("conv-1733393712000.en.wav"))
+        assertEquals(hi, Conversations.languageOf("conv-1733393712000.wav.part"))
+        assertEquals(hi, Conversations.languageOf("conv-1733393712000.wav"))
+        assertEquals(hi, Conversations.languageOf("conv-1733393712000.xx.wav")) // unknown tag: the default
+    }
+
+    @Test
     fun noSummaryIsNeverAvailableAndReturnsNothing() = kotlinx.coroutines.runBlocking {
         assertEquals(false, NoSummary.isAvailable())
         assertNull(NoSummary.summarize(listOf(seg(1, 0, 1, 0, "a"))))

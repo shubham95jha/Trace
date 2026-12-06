@@ -62,6 +62,25 @@ interface ConversationDao {
     @Query("UPDATE notes SET transcriptPending = 1, summary = NULL WHERE id = :noteId AND type = 'CONVERSATION'")
     suspend fun markPending(noteId: Long)
 
+    /**
+     * The oldest waiting conversation whose recording type is one of [languages]
+     * (codes; NULL counts as "hi", DECISIONS.md #146). Lets the queue skip
+     * conversations whose speech model isn't imported instead of stopping at them.
+     */
+    @Query(
+        "SELECT * FROM notes WHERE type = 'CONVERSATION' AND transcriptPending = 1 " +
+            "AND COALESCE(language, 'hi') IN (:languages) ORDER BY createdAt ASC, id ASC LIMIT 1",
+    )
+    suspend fun oldestPendingIn(languages: List<String>): Note?
+
+    /** Recording types (codes, NULL as "hi") of the conversations waiting to be transcribed. */
+    @Query("SELECT DISTINCT COALESCE(language, 'hi') FROM notes WHERE type = 'CONVERSATION' AND transcriptPending = 1")
+    suspend fun pendingLanguages(): List<String>
+
+    /** "Transcribe again as…": changes the recording type and queues it, in one step. */
+    @Query("UPDATE notes SET language = :language, transcriptPending = 1, summary = NULL WHERE id = :noteId AND type = 'CONVERSATION'")
+    suspend fun markPendingAs(noteId: Long, language: String)
+
     // ---- English summaries (database version 6, DECISIONS.md #110–#112) ----
 
     /**
