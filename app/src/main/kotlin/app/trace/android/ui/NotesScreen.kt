@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -238,9 +239,23 @@ fun NotesScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
+        // A new note goes in above the first row. LazyColumn keeps the row you
+        // were looking at in place, so the new note would sit just above the
+        // screen's top edge, unseen. If you were at the top, follow it up.
+        // DECISIONS.md #92.
+        val listState = rememberLazyListState()
+        val topId = notes?.firstOrNull()?.id
+        var lastTopId by remember { mutableStateOf(topId) }
+        LaunchedEffect(topId) {
+            if (topId != null && lastTopId != null && topId != lastTopId && listState.firstVisibleItemIndex <= 1) {
+                listState.animateScrollToItem(0)
+            }
+            lastTopId = topId
+        }
         // LazyColumn only builds the rows that are on screen, like a
         // RecyclerView, so thousands of notes stay smooth.
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
             // Keep rows clear of the title bar and the input bar, plus a little air.
             contentPadding = PaddingValues(

@@ -31,4 +31,26 @@ class VoiceNotesTest {
         val unused = VoiceNotes.unusedAudio(listOf(kept, orphan, fresh, part), referenced = setOf("voice-1.wav"), nowMillis = now)
         assertEquals(listOf(orphan), unused)
     }
+
+    @Test
+    fun recordingsWithoutExtensionFromOlderBuildsAreCleanedToo() {
+        val dir = Files.createTempDirectory("voice-test").toFile()
+        val now = System.currentTimeMillis()
+        fun file(name: String) = File(dir, name).apply { writeText("x"); setLastModified(now - 3_600_000) }
+        val legacyKept = file("voice-10")
+        val legacyOrphan = file("voice-11")
+        val restoredOrphan = file("voice-12-restored-1")
+        val part = file("voice-13.part")
+        val other = file("notes.txt")
+        val unused = VoiceNotes.unusedAudio(
+            listOf(legacyKept, legacyOrphan, restoredOrphan, part, other), referenced = setOf("voice-10"), nowMillis = now,
+        )
+        assertEquals(listOf(legacyOrphan, restoredOrphan), unused)
+    }
+
+    @Test
+    fun newRecordingsAreWavFiles() {
+        assertEquals("voice-42.wav.part", VoiceNotes.recordingName(42))
+        assertEquals(42L, VoiceNotes.startTimeOf(VoiceNotes.recordingName(42)))
+    }
 }

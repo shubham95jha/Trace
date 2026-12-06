@@ -990,6 +990,34 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   guarantee.
 - **Why:** the reason Trace exists is that you don't have to trust anyone else with your recordings (#2).
 
+## 90. Back-gesture library pinned to 1.2.0: swiping back with a ⋮ menu open crashed Trace (found on the Pixel; decided while you were away; review)
+- **Problem:** on the Pixel (Android 17), swiping back while any ⋮ menu was open (notes list or a conversation)
+  closed the app with `IllegalStateException: This input is not added to any dispatcher`. It happened at least once
+  for real before QA (01:15) and every time in QA. The menu's popup removes its back listener when it closes, but
+  Android keeps sending the swipe animation's progress to it; `androidx.navigationevent` 1.1.0 (what activity 1.13.0
+  and Compose 1.13.1 bring) threw on that.
+- **Chose:** depend on `androidx.navigationevent` (+ `-compose`) 1.2.0 directly, which "ignores navigation events
+  dispatched to disconnected inputs" (its 1.2.0-alpha01 release note, b/515890298). Gradle then uses 1.2.0 everywhere.
+  Verified on the Pixel: back-swipe with the menu open just closes the menu, on both screens.
+- **Over:** turning off predictive back (not possible when targeting Android 16+), or replacing DropdownMenu.
+- **Revisit if:** activity/Compose themselves depend on 1.2.0 or later; then the two lines can go.
+
+## 91. Voice-note recordings get their ".wav" back; old extension-less ones are still cleaned up (found on the Pixel; decided while you were away; review)
+- **Problem:** voice notes were recorded into `voice-<ms>.part` and renamed to `voice-<ms>`, with no ".wav" (the code
+  comment and the checklist said `voice-<ms>.wav`). Playback, transcription and backups don't care (they use the
+  stored name), but the start-up clean-up only deletes unreferenced `*.wav` files, so the audio of every deleted voice
+  note stayed on the phone forever (~1.9 MB a minute).
+- **Chose:** record into `voice-<ms>.wav.part` (like conversations' `conv-<ms>.wav.part`). Existing recordings keep
+  their names (notes and backups refer to them); the clean-up also recognises the old pattern `voice-<digits>` and
+  `voice-<digits>-restored-<n>`. JVM-tested; on the Pixel a new note's file is `voice-….wav`.
+- **Over:** renaming old files (needs a database update for each note; no gain).
+
+## 92. A new note scrolls into view (found on the Pixel; decided while you were away; review)
+- **Problem:** with the list at the top, a newly saved note (typed, voice, or Save to Trace) went in above the first
+  visible row and stayed hidden: Compose's list keeps the row you were looking at in place.
+- **Chose:** when the newest note changes and you were at the top (first or second row visible), the list scrolls up
+  to show it. If you had scrolled down, it stays where you are.
+
 ## 78. Conversation transcripts tidied by rules: sentence breaks, "?", digits for times and money, stray marks (decided while you were away; review)
 - **Problem:** next to Google's on-device recognizer, IndicConformer's text is hard to read: no punctuation at all,
   numbers as words ("साढ़े ग्यारह", "पाँच रूपए"), and now and then a stray vowel sign ("तोू", a lone "ूँ"). Its words are
