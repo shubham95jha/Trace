@@ -63,6 +63,11 @@ import app.trace.android.data.Note
 import app.trace.android.data.NoteType
 import app.trace.android.lock.LockMenuItem
 import app.trace.android.models.openSpeechModels
+import app.trace.android.screenshots.ScreenshotHost
+import app.trace.android.screenshots.ScreenshotMenuItems
+import app.trace.android.screenshots.ScreenshotStatusLine
+import app.trace.android.screenshots.ScreenshotThumbnail
+import app.trace.android.screenshots.rememberScreenshotController
 import app.trace.android.voice.VoiceCapture
 import java.time.LocalDate
 
@@ -105,6 +110,9 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     // (backup/ui/BackupUi.kt). Only its three menu entries live on this screen.
     val backup = backupViewModel()
     BackupHost(backup)
+    // Screenshot notes: photo picker, auto-import dialog, messages (screenshots/ScreenshotUi.kt).
+    val screenshots = rememberScreenshotController()
+    ScreenshotHost(screenshots)
 
     if (openNote != null) {
         NoteEditorScreen(
@@ -137,6 +145,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
             onMessageShown = viewModel::messageShown,
             extraMenuItems = { closeMenu ->
                 ConversationMenuItem(closeMenu)
+                ScreenshotMenuItems(screenshots, closeMenu)
                 BackupMenuItems(backup, closeMenu)
                 LockMenuItem(closeMenu)
             },
@@ -214,6 +223,7 @@ fun NotesScreen(
             // Above it, Conversation mode's status ("Recording conversation 12:34"), if any.
             Column {
                 ConversationStatusLine()
+                ScreenshotStatusLine() // "Reading text from 2 images…"
                 VoiceCapture(snackbarHostState) { micButton ->
                     NoteInput(
                         text = draft,
@@ -365,21 +375,25 @@ private fun NotesTopBar(
 private fun NoteCard(note: Note, highlightWords: List<String>, onClick: () -> Unit) {
     // Card(onClick = ...) makes the whole card tappable, with the ripple effect.
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            // Long notes are cut after 8 lines with "…"; tap to read them in full.
-            Text(
-                // Transcript (or "Transcript pending…"), with search words marked.
-                text = highlightMatches(cardText(note), highlightWords),
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 8,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = cardDetails(note),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        // Screenshot notes: a small picture on the left, the recognised text beside it.
+        Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            note.imageFile?.let { ScreenshotThumbnail(it) }
+            Column(modifier = Modifier.weight(1f)) {
+                // Long notes are cut after 8 lines with "…"; tap to read them in full.
+                Text(
+                    // Transcript (or "Transcript pending…"), with search words marked.
+                    text = highlightMatches(cardText(note), highlightWords),
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 8,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = cardDetails(note),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

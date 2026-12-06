@@ -84,6 +84,27 @@ class NoteRepository(
     suspend fun allAudioFiles(): Set<String> = dao.allAudioFiles().toSet()
 
     /**
+     * Saves a new screenshot note whose image is already in `files/screenshots/[imageFile]`.
+     * [text] is what OCR read (may be empty: a photo without words is still a note).
+     */
+    suspend fun addScreenshot(imageFile: String, imageHash: String, text: String, createdAt: Long, sourceApp: String?): Note {
+        val note = Note(
+            text = text.trim(),
+            createdAt = createdAt,
+            type = NoteType.SCREENSHOT,
+            imageFile = imageFile,
+            imageHash = imageHash,
+            sourceApp = sourceApp,
+        )
+        val id = write { dao.insert(note) }
+        return note.copy(id = id)
+    }
+
+    suspend fun hasImageHash(hash: String): Boolean = dao.hasImageHash(hash)
+
+    suspend fun allImageFiles(): Set<String> = dao.allImageFiles().toSet()
+
+    /**
      * Saves an edit of [note]. Emptying a note's text deletes the note
      * (the caller offers Undo, which puts the original back).
      */
@@ -95,7 +116,8 @@ class NoteRepository(
             // is read-only then); this is a second safety net.
             note.transcriptPending -> EditResult.UNCHANGED
             trimmed == note.text -> EditResult.UNCHANGED
-            trimmed.isEmpty() -> {
+            // Emptying a screenshot's text keeps the note: the image is its content.
+            trimmed.isEmpty() && note.imageFile == null -> {
                 delete(note)
                 EditResult.DELETED
             }

@@ -62,9 +62,17 @@ object MarkdownExport {
             // (a Markdown file can't hold it); the encrypted backup will carry it.
             if (note.type == NoteType.VOICE) append(" · voice note ").append(formatDuration(note.audioDurationMs ?: 0))
             if (note.type == NoteType.CONVERSATION) append(" · conversation ").append(formatDuration(note.audioDurationMs ?: 0))
+            // Screenshots: the recognised text only; the image stays in Trace (and its encrypted backup).
+            if (note.type == NoteType.SCREENSHOT) append(" · screenshot").append(note.sourceApp?.let { " from $it" } ?: "")
             appendLine()
             appendLine()
-            appendLine(if (note.transcriptPending) "_(transcript not ready yet)_" else keepLineBreaks(note.text))
+            appendLine(
+                when {
+                    note.transcriptPending -> "_(transcript not ready yet)_"
+                    note.type == NoteType.SCREENSHOT && note.text.isBlank() -> "_(no text found in the image)_"
+                    else -> keepLineBreaks(note.text)
+                },
+            )
         }
     }
 

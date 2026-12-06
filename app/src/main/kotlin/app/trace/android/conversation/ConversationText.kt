@@ -2,6 +2,7 @@ package app.trace.android.conversation
 
 import app.trace.android.data.ConversationSegment
 import app.trace.speech.LabelledSegment
+import app.trace.speech.HindiText
 import app.trace.speech.Romanizer
 import app.trace.speech.SpeakerLabels
 import kotlin.math.roundToLong
@@ -26,7 +27,18 @@ object ConversationText {
      */
     fun noteText(segments: List<ConversationSegment>): String =
         if (segments.isEmpty()) NO_SPEECH
-        else segments.joinToString("\n") { "[${clock(it.startMs)}] ${SpeakerLabels.name(it.speaker)}: ${Romanizer.romanize(it.text)}" }
+        else segments.joinToString("\n") { "[${clock(it.startMs)}] ${SpeakerLabels.name(it.speaker)}: ${Romanizer.romanize(HindiText.format(it.text))}" }
+
+    /**
+     * What the conversation screen shows for one turn: the tidied text
+     * ([HindiText.format]: sentence breaks, digits for times and money), or with
+     * [exact] the model's own words as stored, one piece per line. [roman]:
+     * in Roman letters instead of Devanagari.
+     */
+    fun displayText(stored: String, roman: Boolean, exact: Boolean): String {
+        val text = if (exact) stored else HindiText.format(stored)
+        return if (roman) Romanizer.romanize(text) else text
+    }
 
     /** The transcriber's result (seconds) as rows for the database (milliseconds). */
     fun toRows(segments: List<LabelledSegment>): List<ConversationSegment> = segments.map {

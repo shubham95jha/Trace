@@ -23,8 +23,8 @@ import kotlinx.coroutines.withContext
  * a backup, reading one, and restoring from it. The screen (BackupViewModel)
  * and the nightly job (NightlyBackupWorker) both go through this class.
  *
- * A backup holds every note (all columns), every conversation's segments, and
- * every voice note's and conversation's recording.
+ * A backup holds every note (all columns), every conversation's segments,
+ * every voice note's and conversation's recording, and every screenshot note's image.
  *
  * Obtained with Backups.get(context); there is one per app process.
  */
@@ -33,6 +33,8 @@ class Backups private constructor(
     private val database: TraceDatabase,
     /** Where voice notes' recordings live (files/voice/); notes.audioFile holds a name in it. */
     private val voiceDir: File,
+    /** Where screenshot notes' images live (files/screenshots/); notes.imageFile holds a name in it. */
+    private val imagesDir: File,
     /** Called after a restore brought back recordings: transcribes any voice note still waiting. */
     private val onRecordingsRestored: () -> Unit,
 ) {
@@ -41,6 +43,8 @@ class Backups private constructor(
     // Recordings of the backup being restored wait here between "open" and
     // "confirm". Same disk as files/voice/, so moving them in is a quick rename.
     private val stagingDir = File(context.filesDir, "backup/restore-staging")
+    // Screenshot images of that backup, likewise (same disk as files/screenshots/).
+    private val stagingImagesDir = File(context.filesDir, "backup/restore-staging-images")
 
     // One backup or restore at a time: a nightly backup and a "Back up now"
     // tapped at 3 a.m. must not both write, and a restore must not run while
@@ -65,7 +69,7 @@ class Backups private constructor(
     // Backing up
     // -----------------------------------------------------------------------
 
-    data class BackupResult(val notes: Int, val recordings: Int, val bytes: Long)
+    data class BackupResult(val notes: Int, val recordings: Int, val bytes: Long, val images: Int = 0)
 
     /**
      * Writes a complete backup into [uri] (a file the user picked, or one the
@@ -77,7 +81,9 @@ class Backups private constructor(
             val key = keyStore.load() ?: throw IllegalStateException("No backup password set")
             val snapshot = snapshot()
             val recordings = recordingsOf(snapshot)
-            val contents = snapshot.copy(manifest = snapshot.manifest.copy(fileCount = recordings.size))
+            val images = imagesOf(snapshot)
+            val files = recordings + images
+            val contents = snapshot.copy(manifest = snapshot.manifest.copy(fileCount = files.size))
             try {
                 // "wt" = write + truncate, so an existing file is replaced whole.
                 val counting = CountingOutputStream(
@@ -86,15 +92,15 @@ class Backups private constructor(
                 val encrypting = BackupFile.encrypt(counting, key)
                 val dataKey = encrypting.verificationKey()
                 // Closes the streams: the file is complete.
-                BackupPayload.write(encrypting, contents, recordings)
+                BackupPayload.write(encrypting, contents, files)
 
                 // Reading back decrypts and checks every segment, recordings included.
                 val readBack = context.contentResolver.openInputStream(uri)?.buffered()?.use { verify(it, dataKey) }
                     ?: throw IOException("Can't read back $uri")
-                if (readBack.manifest.tableRows != contents.manifest.tableRows || readBack.files.size != recordings.size) {
+                if (readBack.manifest.tableRows != contents.manifest.tableRows || readBack.files.size != files.size) {
                     throw IOException("Backup read back with ${readBack.manifest.tableRows} and ${readBack.files.size} files")
                 }
-                BackupResult(contents.tables[NOTES].orEmpty().size, recordings.size, counting.count)
+                BackupResult(contents.tables[NOTES].orEmpty().size, recordings.size, counting.count, images.size)
             } catch (e: Exception) {
                 // Don't leave a half-written file that looks like a backup.
                 try {
@@ -139,6 +145,14 @@ class Backups private constructor(
             .filter { BackupPayload.isSafePath("$VOICE/$it") && File(voiceDir, it).isFile }
             .map { name -> PayloadFile("$VOICE/$name") { File(voiceDir, name).inputStream() } }
 
+    /** Every screenshot note's image, as "images/<name>" (database version 5). Missing files are skipped. */
+    private fun imagesOf(contents: BackupContents): List<PayloadFile> =
+        contents.tables[NOTES].orEmpty()
+            .mapNotNull { it[IMAGE_FILE] as? String }
+            .distinct()
+            .filter { BackupPayload.isSafePath("$IMAGES/$it") && File(imagesDir, it).isFile }
+            .map { name -> PayloadFile("$IMAGES/$name") { File(imagesDir, name).inputStream() } }
+
     private fun verify(input: InputStream, dataKey: SecretKeySpec): BackupContents {
         val header = BackupFile.readHeader(input)
         // The default file handler skips each file's bytes, which still decrypts and checks them.
@@ -158,6 +172,8 @@ class Backups private constructor(
         val key: BackupKeyBlock,
         /** Names of the recordings waiting in the staging folder. */
         internal val stagedRecordings: Set<String>,
+        /** Names of the screenshot images waiting in their staging folder. */
+        internal val stagedImages: Set<String> = emptySet(),
     )
 
     /**
@@ -177,22 +193,31 @@ class Backups private constructor(
         }
         clearStaging()
         stagingDir.mkdirs()
+        stagingImagesDir.mkdirs()
         val staged = linkedSetOf<String>()
+        val stagedImages = linkedSetOf<String>()
         try {
             return input.buffered().use { stream ->
                 val header = BackupFile.readHeader(stream)
                 val privateKey = header.key.unlock(password) // the slow, password step
                 val payload = BackupFile.decryptingStream(stream, header, header.dataKey(privateKey))
                 val contents = BackupPayload.read(payload) { path, bytes ->
-                    // Only recordings ("voice/<name>"); BackupPayload already refused unsafe paths.
-                    if (path.substringBefore('/') == VOICE) {
-                        val name = path.substringAfter('/')
-                        File(stagingDir, name).outputStream().use { bytes.copyTo(it) }
-                        staged += name
+                    // Recordings ("voice/<name>") and screenshot images ("images/<name>");
+                    // BackupPayload already refused unsafe paths.
+                    val name = path.substringAfter('/')
+                    when (path.substringBefore('/')) {
+                        VOICE -> {
+                            File(stagingDir, name).outputStream().use { bytes.copyTo(it) }
+                            staged += name
+                        }
+                        IMAGES -> {
+                            File(stagingImagesDir, name).outputStream().use { bytes.copyTo(it) }
+                            stagedImages += name
+                        }
                     }
                 }
                 checkCompatible(contents)
-                OpenedBackup(contents, header.key, staged)
+                OpenedBackup(contents, header.key, staged, stagedImages)
             }
         } catch (e: Exception) {
             // Wrong password, damaged file...: the unpacked recordings go too.
@@ -208,6 +233,7 @@ class Backups private constructor(
 
     private fun clearStaging() {
         stagingDir.deleteRecursively()
+        stagingImagesDir.deleteRecursively()
     }
 
     /**
@@ -234,6 +260,8 @@ class Backups private constructor(
         val toAdd: Int,
         /** Recordings in the backup. */
         val recordings: Int,
+        /** Screenshot images in the backup. */
+        val images: Int = 0,
     )
 
     /** What a restore would do right now, without doing it. */
@@ -245,10 +273,17 @@ class Backups private constructor(
             alreadyPresent = plan.alreadyPresent,
             toAdd = plan.toInsert.size,
             recordings = backup.stagedRecordings.size,
+            images = backup.stagedImages.size,
         )
     }
 
-    data class RestoreResult(val added: Int, val alreadyPresent: Int, val recordingsAdded: Int, val keyAdopted: Boolean)
+    data class RestoreResult(
+        val added: Int,
+        val alreadyPresent: Int,
+        val recordingsAdded: Int,
+        val keyAdopted: Boolean,
+        val imagesAdded: Int = 0,
+    )
 
     /**
      * Adds the backup's notes that Trace doesn't have yet (see RestorePlanner),
@@ -261,7 +296,7 @@ class Backups private constructor(
     suspend fun restore(backup: OpenedBackup): RestoreResult = busy.withLock {
         withContext(Dispatchers.IO) {
             val access = TableAccess(database.openHelper.writableDatabase)
-            val moved = mutableListOf<Pair<File, File>>() // (now in files/voice, came from staging)
+            val moved = mutableListOf<Pair<File, File>>() // (now in files/voice or files/screenshots, came from staging)
             try {
                 // runInTransaction also tells Room the table changed, so the notes
                 // list on screen updates by itself.
@@ -285,9 +320,25 @@ class Backups private constructor(
                         // the last 10 minutes, so the note always arrives first.
                         target.setLastModified(System.currentTimeMillis())
                     }
+                    // Screenshot images: the same rules, in files/screenshots/ (database version 5).
+                    val images = RestorePlanner.placeFiles(
+                        rows = audio.rows,
+                        column = IMAGE_FILE,
+                        staged = backup.stagedImages,
+                        nameTaken = { File(imagesDir, it).exists() },
+                        sameFile = { sameContent(File(stagingImagesDir, it), File(imagesDir, it)) },
+                    )
+                    imagesDir.mkdirs()
+                    for (move in images.moves) {
+                        val target = File(imagesDir, move.targetName)
+                        val staged = File(stagingImagesDir, move.stagedName)
+                        if (!staged.renameTo(target)) throw IOException("Couldn't move image ${move.stagedName}")
+                        moved += target to staged
+                        target.setLastModified(System.currentTimeMillis()) // spared by the start-up clean-up
+                    }
                     // Notes get new ids; remember old -> new to re-link their segments.
                     val newIdOf = hashMapOf<Long, Long>()
-                    audio.rows.forEachIndexed { i, row ->
+                    images.rows.forEachIndexed { i, row ->
                         val newId = access.insert(NOTES, row)
                         plan.oldIds.getOrNull(i)?.let { old -> newIdOf[old] = newId }
                     }
@@ -304,7 +355,13 @@ class Backups private constructor(
                             primaryKey = columns.single { it.isPrimaryKey }.name,
                         ).forEach { access.insert(SEGMENTS, it) }
                     }
-                    RestoreResult(audio.rows.size, plan.alreadyPresent, audio.moves.size, keyAdopted = false)
+                    RestoreResult(
+                        images.rows.size,
+                        plan.alreadyPresent,
+                        audio.moves.size,
+                        keyAdopted = false,
+                        imagesAdded = images.moves.size,
+                    )
                 }
                 moved.clear() // committed: the recordings stay
                 clearStaging()
@@ -380,8 +437,14 @@ class Backups private constructor(
         /** The notes column holding a voice note's recording file name (database version 3). */
         const val AUDIO_FILE = "audioFile"
 
+        /** The notes column holding a screenshot note's image file name (database version 5). */
+        const val IMAGE_FILE = "imageFile"
+
         /** Folder of recordings inside a backup ("voice/<name>"). */
         private const val VOICE = "voice"
+
+        /** Folder of screenshot images inside a backup ("images/<name>"). */
+        private const val IMAGES = "images"
 
         @Volatile private var instance: Backups? = null
 
@@ -390,7 +453,7 @@ class Backups private constructor(
             instance ?: synchronized(this) {
                 instance ?: run {
                     val app = context.applicationContext as TraceApplication
-                    Backups(app, app.database, app.voiceNotes.voiceDir) {
+                    Backups(app, app.database, app.voiceNotes.voiceDir, app.screenshots.store.dir) {
                         app.transcription.kick()
                         app.conversations.kick() // restored conversations still waiting for their transcript
                     }

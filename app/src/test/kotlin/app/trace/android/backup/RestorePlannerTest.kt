@@ -110,4 +110,28 @@ class RestorePlannerTest {
         )
         assertEquals(rows[4], plan.rows[4])
     }
+
+    @Test
+    fun screenshotImages_followTheSameRules_inTheirOwnColumn() {
+        val shot = { createdAt: Long, file: String? ->
+            mapOf("text" to "OTP", "createdAt" to createdAt, "type" to "SCREENSHOT", "imageFile" to file, "audioFile" to null)
+        }
+        val rows = listOf(shot(1, "shot-a.webp"), shot(2, "shot-b.webp"), voice(3, "voice-1.wav"))
+        val plan = RestorePlanner.placeFiles(
+            rows = rows,
+            column = Backups.IMAGE_FILE,
+            staged = setOf("shot-a.webp", "shot-b.webp"),
+            nameTaken = { it == "shot-b.webp" },
+            sameFile = { false },
+        )
+        assertEquals(
+            listOf(
+                RestorePlanner.FileMove("shot-a.webp", "shot-a.webp"),
+                RestorePlanner.FileMove("shot-b.webp", "shot-b-restored-1.webp"),
+            ),
+            plan.moves,
+        )
+        assertEquals(listOf("shot-a.webp", "shot-b-restored-1.webp", null), plan.rows.map { it["imageFile"] })
+        assertEquals(rows[2], plan.rows[2]) // a voice note's audioFile is not touched by the image pass
+    }
 }

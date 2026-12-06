@@ -115,7 +115,7 @@ class SpeakerLabelsTest {
         )
         assertEquals(
             listOf(
-                LabelledSegment(0.0, 4.0, 1, "namaste kaise ho"),
+                LabelledSegment(0.0, 4.0, 1, "namaste\nkaise ho"), // a line break where the pause was
                 LabelledSegment(4.2, 5.0, 0, "theek"),
                 LabelledSegment(9.0, 10.0, 0, "aur aap"),
             ),
@@ -128,7 +128,7 @@ class SpeakerLabelsTest {
         val pieces = (0 until 10).map { LabelledSegment(it * 10.0, it * 10.0 + 9.5, 1, "p$it") }
         val merged = SpeakerLabels.merge(pieces, maxLength = 30.0)
         assertTrue(merged.all { it.end - it.start <= 30.0 })
-        assertEquals(pieces.joinToString(" ") { it.text }, merged.joinToString(" ") { it.text })
+        assertEquals(pieces.joinToString("\n") { it.text }, merged.joinToString("\n") { it.text })
     }
 
     @Test
