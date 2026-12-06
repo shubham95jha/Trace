@@ -1925,3 +1925,11 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   - an English question: is the answer in English?
   - the indexing line disappears once indexing ends;
   - the logged prefill counts.
+
+## 107. An English recording is "English meeting" everywhere; one voice reads "Only me" (found on the Pixel; decided while you were away; review)
+- **Found:** an imported English file (one voice, enrolled as Me) had the title "English meeting", but the notes list
+  card said "Conversation 0:49", the share heading said "Conversation · …", and the header said "Me and 0 others".
+- **Chose:** a single `conversationName(note)` in `NoteLabels.kt` gives "English meeting" for `language = "en"` and
+  "Conversation" otherwise (Hindi, and recordings from before the choice). The list card and the share heading use it;
+  the title already did. `speakersLine` says "Only me" when Me is the only speaker. JVM tests: `NoteLabelsTest`,
+  `ConversationTextTest.speakersLine`.
