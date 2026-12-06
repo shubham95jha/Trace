@@ -1967,3 +1967,82 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   - The phone shows other number slips, such as swapped digits. The check flags those but can't repair them.
   - QA can run the same question with Ask on CPU (ai-bench, preferGpu = false) and on GPU. If only the GPU slips,
     report it to LiteRT-LM, and consider the CPU for short prompts.
+
+## 175. The review inbox's door: a debug-only receiver that only `adb shell` can reach (decided while you were away; review)
+- **Chose:** `ReviewSyncReceiver` in `app/src/debug/`, so the real app "Trace" never contains it.
+  - It is guarded by `android:permission="android.permission.DUMP"` and has no intent-filter. The PC reaches it
+    with `adb shell am broadcast -n app.trace.android.debug/…ReviewSyncReceiver`.
+  - Its actions are ADD, DELETE and LIST. All three go through `NoteRepository`, the same path as typing a note, so
+    keyword search and the vectors pick the notes up.
+- **Over:**
+  - **Writing to trace.db from the PC** (`run-as` + sqlite): this skips Room, the indexer and the app's rules, and
+    could corrupt the database while the app has it open.
+  - **A ContentProvider** (`adb shell content insert/query`): it's also guarded by DUMP, but Hindi text with
+    newlines has to survive shell quoting in `--bind` arguments, which is fragile.
+  - **Dropping files into the app's folder with `run-as`, then a trigger:** more moving parts, and stale files can
+    be read twice.
+- **Why DUMP:** the shell user holds it, and phone apps can't get it. The only way to grant it to an app is
+  `adb pm grant`, which needs the same USB access as the hook itself. Without it the broadcast just isn't delivered.
+- **Revisit if:** the PC needs to do this without USB (it shouldn't: no INTERNET permission), or Android stops
+  giving the shell DUMP.
+
+## 176. Note text and answers travel as Base64 inside the broadcast (decided while you were away; review)
+- **Chose:**
+  - ADD sends the note as `--es text64 <Base64 of UTF-8>`.
+  - The receiver answers in the broadcast's result. `am broadcast` prints it as `data="…"`, which is Base64 of a
+    JSON object: `{"ok": true, …}` or `{"ok": false, "error": "…"}`.
+  - LIST returns the notes inside that answer.
+- **Over:** plain `--es text "…"` (quotes, newlines and Hindi break in the adb shell), or a JSON file in app storage
+  read with `run-as cat` (a failed LIST could leave an old file that looks like fresh data).
+- **Why:** Base64 uses only letters, digits, `+`, `/` and `=`, which the shell passes through untouched. The answer
+  arrives with the same call, so there's nothing on the phone to clean up. Smoke-tested against a fake adb:
+  Hindi survived the round trip.
+- **Revisit if:** the inbox grows to hundreds of long notes and the answer gets too big for one broadcast (about
+  1 MB). Then LIST would page.
+
+## 177. Only tagged text notes can be added, listed or deleted by the PC (decided while you were away; review)
+- **Chose:** a note is in the inbox only if it's a text note containing `#review`, `#task`, `#result` or
+  `#correct` as a whole word, in any case. "#reviewed", "x#task" and "##task" don't count.
+  - **ADD:** refuses text without a tag. An optional `tag` extra puts the tag in front ("#review …") when the text
+    doesn't already have it. It also refuses empty text and text over 4,000 characters.
+  - **ADD twice:** if an inbox note with exactly the same text exists, it returns that note's id instead of adding
+    a copy. So a push that's run again is harmless.
+  - **DELETE:** refuses any note that isn't in the inbox, so a wrong id can never delete one of your own notes.
+    Voice notes and screenshots are always refused, even if their text says "#task".
+  - **LIST:** returns only inbox notes, never your own.
+- **Why:** the PC should see and touch only what it put there. The tag is the visible marker in the app too.
+- **Revisit if:** you remove the tag while answering. Then DELETE refuses the note and it stays; that's the safe
+  way to fail. Or if you want a tag for something new (add it in `ReviewNotes.kt` and the script together).
+
+## 178. `review-sync.py`: answered = edited, and clearing is a separate step (decided while you were away; review)
+- **Chose:**
+  - **`push <folder>`:** one note per `.txt` file. The script checks for empty, untagged and too-long files before
+    sending, and warns above 8 lines. `--dry-run` checks without sending.
+  - **`pull <out.json>`:** writes `answered` (notes with an edit time) and `unanswered`, each with id, text and
+    times.
+  - **`clear <ids>`:** deletes only the ids it's given.
+  - It refuses any `--package` other than `app.trace.android.debug`, finds adb in the Android SDK by itself, sets
+    `MSYS_NO_PATHCONV`, and uses only Python's standard library.
+- **Over:** `pull` deleting the answered notes automatically. A crash between reading and saving the answers on the
+  PC would lose your answers.
+- **Why "edited" means "answered":** the PC never edits a note, so any edit is yours.
+- **Revisit if:** you edit a note after the night's `pull` but before its `clear` (they run seconds apart, so
+  unlikely). That edit would be lost. A fix would be for `clear` to also send the edit time it saw and refuse when
+  it changed.
+
+## 179. Tests for the inbox, and the release app is checked to be without it (decided while you were away; review)
+- **Chose:**
+  - JVM tests in `app/src/testDebug/` (`ReviewNotesTest`): tag matching, ADD's checks, duplicates, what's in the
+    inbox, and the JSON.
+  - They're in testDebug, not `src/test`, because the class exists only in debug builds.
+  - The receiver itself (Android calls) isn't unit-tested. QA checks it on the phone with the script.
+  - The release APK is checked after each build to contain no `ReviewSync` class and no receiver.
+  - **Result, 7 Dec:** `./gradlew test assembleDebug assembleRelease` passed, and `ReviewNotesTest` ran 6 of 6.
+    - Release APK (`app.trace.android`): `aapt2 dump xmltree` lists no ReviewSyncReceiver, and its dex has no
+      "ReviewSync" string.
+    - Debug APK: the receiver is there, exported, guarded by DUMP, with no intent-filter.
+    - Not yet run on the phone: QA installs and runs the script.
+- **Tests that count notes:** the only on-phone test (`NoteSearchTest`) uses its own in-memory database, so
+  tagged notes in Trace dev can't change its counts.
+- **Revisit if:** an on-phone test ever opens the real `trace.db`. It should get its own database, as
+  `NoteSearchTest` does.
