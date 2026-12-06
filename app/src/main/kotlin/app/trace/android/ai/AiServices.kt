@@ -70,7 +70,11 @@ class AiServices(
     val llmInstalled: StateFlow<Boolean> = _llmInstalled.asStateFlow()
 
     /** Gemma (created on first use; loading the model itself happens in [LiteRtLlm.load]). */
-    val llm: LiteRtLlm by lazy { LiteRtLlm(files.fileOf(AiModels.gemma4E2B), cacheDir) }
+    val llm: LiteRtLlm by lazy {
+        // Trace dev (debuggable) logs real token counts for phone QA; the release app doesn't.
+        val debuggable = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        LiteRtLlm(files.fileOf(AiModels.gemma4E2B), cacheDir, countTokens = debuggable)
+    }
 
     /**
      * true while Gemma is answering: the indexer waits meanwhile, so the two

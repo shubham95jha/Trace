@@ -1933,3 +1933,45 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   "Conversation" otherwise (Hindi, and recordings from before the choice). The list card and the share heading use it;
   the title already did. `speakersLine` says "Only me" when Me is the only speaker. JVM tests: `NoteLabelsTest`,
   `ConversationTextTest.speakersLine`.
+
+## 159. Numbers in Ask answers are checked against the notes; a stray extra digit is repaired (decided while you were away; review)
+- **What happened:**
+  - On the phone, Gemma wrote "Monday at 111 [1]" for the note "Meeting with Vivek sir on Monday at 11 - bring
+    the Q4 report". This was on main e234f54, twice, on the GPU.
+  - It also wrote "109" for a summary saying "10 AM on the 9th".
+  - QA watched the stream: the "111" was in Gemma's raw output before the app touched it.
+- **Measured on the PC:** `tools/summary-bench`, now with an `ask` mode, runs Ask's real prompt code with the real
+  Gemma 4 E2B on the CPU. The setup:
+  - QA's exact note and question, and QA's round-2 source list. The conversation is synthetic.
+  - Each variant was asked 4 times.
+
+  The variants:
+  - main's prompt with the answer cap, 1,140 tokens: 4 of 4 correct;
+  - the same without the cap: 4 of 4;
+  - greedy decoding: 4 of 4;
+  - 6cc5524's older prompt: 4 of 4;
+  - a phone-sized prompt of 2,860 real tokens: 4 of 4.
+
+  All 20 answers said "11". A prompt over 4,096 tokens fails with a clear error ("Input token ids are too long"), so
+  an overflow can't change digits silently.
+- **Likely cause:** the phone's GPU run. The PC's GPU backend couldn't start: it needs `dxcompiler.dll`, which is
+  another download, so I didn't fetch it. Not proven.
+- **Chose:** `NumberCheck` runs on every finished answer. Each number outside the `[n]` citations must appear in
+  what Gemma was shown: the notes, their dates, today's date and the question. Commas and leading zeros are ignored.
+  - **Repaired:** a number that is a shown 2+ digit number plus one extra digit ("111" → "11", "109" → "10").
+  - **Flagged:** anything else not in the notes stays as written. The answer shows "(3 isn't in the notes:
+    double-check.)".
+  - Repairs and flags are logged (TraceAi, "Answer numbers: …").
+- **Over:**
+  - **Running Ask on the CPU:** prefill on the phone's CPU is several times slower. The answer would wait 10–15 s
+    instead of ~5 s.
+  - **More prompt rules:** the prompt already says "Copy numbers and times exactly", and the PC shows the prompt isn't
+    the problem.
+  - **Repairing every unknown number:** a total such as "12 items" next to a note's "1 kg" may be real, so one-digit
+    note numbers only flag.
+- **Also:** Trace dev now turns on LiteRT-LM's token counters (`ExperimentalFlags.enableBenchmark`). The "Generated
+  in …" log line then shows real prefill/decode counts instead of null. The release app leaves them off.
+- **Revisit if:**
+  - The phone shows other number slips, such as swapped digits. The check flags those but can't repair them.
+  - QA can run the same question with Ask on CPU (ai-bench, preferGpu = false) and on GPU. If only the GPU slips,
+    report it to LiteRT-LM, and consider the CPU for short prompts.

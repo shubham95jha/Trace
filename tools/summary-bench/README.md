@@ -25,3 +25,19 @@ From the repo root, in Git Bash:
 Arguments: model file, conversation length in words, chunk size in estimated tokens.
 It prints the chunks, each call's time, each part's notes, and the final summary.
 Results from 6 Dec 2026: `docs/design/conversation-summary.md`.
+
+## Ask replays (decision 159)
+
+    ./gradlew -p tools/summary-bench run "-Porg.gradle.java.installations.paths=C:/path/to/jdk-25" \
+      --args="ask ../../local-models/gemma-4-E2B-it.litertlm 4 big old bignocap greedybig huge"
+
+Runs Ask's real prompt code (`ai/.../ask/`) with QA's Vivek note, synthetic other notes and the real Gemma.
+Each variant is asked N times, and any answer with a number not in the notes is marked WRONG.
+- `big` / `huge`: main's prompt with a ~1,100- or ~2,900-token conversation.
+- `old`: 6cc5524's prompt.
+- `nocap`: no answer cap.
+- `greedy`: topK 1.
+
+Environment variables:
+- `ASK_Q` / `ASK_NOTE`: change the question or note.
+- `ASK_BACKEND=gpu`: try the GPU. On Windows this needs `dxcompiler.dll`, which this PC doesn't have.

@@ -107,7 +107,13 @@ object Synthetic {
 }
 
 @OptIn(ExperimentalApi::class)
-fun main(args: Array<String>) = runBlocking {
+fun main(args: Array<String>) {
+    if (args.firstOrNull() == "ask") return askBench(args.drop(1)) // Ask replays: AskBench.kt
+    summaryBench(args)
+}
+
+@OptIn(ExperimentalApi::class)
+fun summaryBench(args: Array<String>) = runBlocking {
     val model = File(args.getOrElse(0) { "../../local-models/gemma-4-E2B-it.litertlm" })
     val words = args.getOrElse(1) { "8000" }.toInt()
     val chunkTokens = args.getOrElse(2) { ConversationSummaryWriter.DEFAULT_CHUNK_TOKENS.toString() }.toInt()

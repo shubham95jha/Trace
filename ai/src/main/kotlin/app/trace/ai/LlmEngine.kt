@@ -56,6 +56,11 @@ class LiteRtLlm(
     private val cacheDir: File?,
     /** Context size in tokens: prompt + answer. ask.md: under 3,000 needed, so 4,096. */
     private val maxTokens: Int = 4096,
+    /**
+     * Turn on LiteRT-LM's token counters (prefill/decode counts and speeds in the log). Off by
+     * default; Trace dev turns it on, so phone QA sees real prompt sizes (without it they log null).
+     */
+    private val countTokens: Boolean = false,
 ) {
     private val mutex = Mutex()
     private val generationLock = Mutex()
@@ -109,6 +114,7 @@ class LiteRtLlm(
     }
 
     private fun newEngine(backend: Backend): Engine {
+        if (countTokens) com.google.ai.edge.litertlm.ExperimentalFlags.enableBenchmark = true
         val config = EngineConfig(
             modelPath = modelFile.absolutePath,
             backend = backend,

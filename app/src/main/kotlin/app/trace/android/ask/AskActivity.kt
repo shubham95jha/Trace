@@ -188,6 +188,10 @@ private fun AskScreen(
                             if (checked.uncited) {
                                 Text("(No note cited: double-check.)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             }
+                            if (state.unverifiedNumbers.isNotEmpty()) {
+                                val list = state.unverifiedNumbers.joinToString(", ")
+                                Text("($list isn't in the notes: double-check.)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            }
                         }
                         state.timing?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
