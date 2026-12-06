@@ -1407,6 +1407,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   recognition errors (the synthetic one is clean), and exact token counts (LiteRT-LM's counters aren't on in the desktop
   build).
 - **Revisit if:** the phone numbers from S-summary-phone-checklist differ a lot from the PC's.
+
 ## 120. Notification watcher: opt-in, a NotificationListenerService, an evening list, no automatic reminders (decided while you were away; review)
 - **Chose:** ⋮ → "Requests to review" → Settings → "Catch requests from messages", **off by default**. Turning it on
   shows a plain explanation, then Android's notification permission (for the evening reminder), then Android's

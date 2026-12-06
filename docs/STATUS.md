@@ -3,7 +3,7 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-06, main at 6cc5524.
+Last updated: 2026-12-06, main after merging summaries + watcher.
 
 ## On main
 - **Notes:** text notes, edit, delete with Undo, "Save to Trace" in the text-selection menu and share sheet.
@@ -20,6 +20,11 @@ Last updated: 2026-12-06, main at 6cc5524.
 - **Models screen:** imports speech and AI models from a folder the user picks (checksums checked).
 - **Backup:** encrypted backup/restore, nightly automatic backup (keep 7), Markdown export.
 - **App lock:** fingerprint/screen lock, lock after a timeout, FLAG_SECURE.
+- **Conversation summaries (DB v6):** Gemma writes an English summary after transcription (chunk, then merge);
+  shown on the card and screen, searchable, exported, backed up. Empty until the Gemma model is imported.
+- **Share:** ⋮ → Share sends a note or conversation (summary + transcript) to any app, e.g. Claude/ChatGPT.
+- **Notification watcher:** off by default; catches requests in allowed messaging apps with an offline rule-based
+  detector, stores them in its own `inbox.db` (not backed up), evening reminder opens "Requests to review".
 - **Extra modules:** `:ai-bench` (`app.trace.aibench`, measuring app), `:recognizer-probe` (`app.trace.probe`,
   Google recognizer test; not adopted).
 
@@ -27,8 +32,7 @@ Last updated: 2026-12-06, main at 6cc5524.
 | Branch / session | Work | Decisions | Schema |
 |---|---|---|---|
 | `claude/phone-qa-bf70e6`, trace-qa | finishing phone checks on Trace dev | 105–109 | none |
-| trace-summary | English summary of each conversation (Gemma) + "Share" to Claude/ChatGPT apps | 110–119 | **v6** |
-| trace-watcher | notification watcher + evening review list | 120–129 | own `inbox.db` |
+| trace-conversation | speaker labels tuned against the user's ground truth (PC only) | 130–134 | none |
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
@@ -39,7 +43,9 @@ Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and
 - [ ] Nightly backup file appeared in `Download/TraceDevQA` — QA doing now
 - [ ] App lock settings, F checklist 1–16 — **user** (fingerprint)
 - [ ] Anything needing a voice: Hinglish quality, enrollment, live conversation — **user**
-- [ ] Speaker labels on the 42-min recording vs ground truth — see "Next"
+- [ ] Speaker labels on the 42-min recording vs ground truth — trace-conversation tuning on the PC
+- [ ] Summaries on the phone: speed, memory, quality on a real conversation (`S-summary-phone-checklist.md`)
+- [ ] Notification watcher: access screen, detection on real WhatsApp messages, evening list (`W-watcher-phone-checklist.md`)
 - [ ] Damaged-backup / non-backup-file restore messages (JVM-tested only)
 
 ## Needs the user
@@ -50,10 +56,8 @@ Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and
 - Change Trace dev's QA backup password when convenient; delete `Download/TraceDevQA` after testing.
 
 ## Next
-1. Merge trace-qa, trace-summary, trace-watcher as they finish; rebuild; update this file.
-2. Speaker labels: tune against the user's ground truth for the 42-min recording (main speakers vs people who
-   barely spoke; the private details are in the shared notes folder, not in git). Queued until a chat slot is free.
-3. Optional: live transcript with Google's recognizer as opt-in (decisions 75–79), only if wanted.
+1. Merge trace-qa and trace-conversation as they finish; rebuild; update this file.
+2. Optional: live transcript with Google's recognizer as opt-in (decisions 75–79), only if wanted.
 
 ## Working limits
 At most 4 chats working at once. Heavy output (logcat, build logs) goes to files, not chat.
