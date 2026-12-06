@@ -109,3 +109,20 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 102 | Gemma's lifetime: the Ask screen; GPU first, CPU fallback | review |
 | 103 | `:ai-bench`: a separate debug-only measuring app | review |
 | 104 | Search vectors and Ask stay offline and out of backups | review |
+| 110 | Database version 6: one nullable `summary` column, hand-written migration | review |
+| 111 | Summaries written by Gemma inside the conversation service, after the transcripts; Gemma shared with Ask | review |
+| 112 | Long conversations: chunks of ~2,500 estimated tokens, notes per chunk, then a merge | review |
+| 113 | Gemma reads tidied Devanagari with speaker names, not the Roman note text | review |
+| 114 | Summary prompts and format | review |
+| 115 | Where the summary shows and counts | review |
+| 116 | Share: Android's share sheet, plain text, no INTERNET | review |
+| 117 | What a conversation share contains | review |
+| 118 | Summary retries and edge cases | review |
+| 119 | Measured on the PC through LiteRT-LM's desktop build; the phone is not measured yet | review |
+| 120 | Notification watcher: opt-in, a NotificationListenerService, an evening list, no automatic reminders | review |
+| 121 | Request detector: fixed rules with points, English + Hinglish, tested on the PC | review |
+| 122 | No Gemma in the watcher for now | review |
+| 123 | What is stored, and how duplicates, groups and Trace's own notifications are handled | review |
+| 124 | A separate `inbox.db`; trace.db untouched | review |
+| 125 | Evening reminder: WorkManager, 21:00 by default, only when something is waiting | review |
+| 126 | inbox.db is not in backups; unreviewed items are deleted after 7 days | review |

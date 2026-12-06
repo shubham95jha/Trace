@@ -1407,3 +1407,93 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   recognition errors (the synthetic one is clean), and exact token counts (LiteRT-LM's counters aren't on in the desktop
   build).
 - **Revisit if:** the phone numbers from S-summary-phone-checklist differ a lot from the PC's.
+## 120. Notification watcher: opt-in, a NotificationListenerService, an evening list, no automatic reminders (decided while you were away; review)
+- **Chose:** ⋮ → "Requests to review" → Settings → "Catch requests from messages", **off by default**. Turning it on
+  shows a plain explanation, then Android's notification permission (for the evening reminder), then Android's
+  own Notification access screen opened at Trace's switch. From then on Android hands `RequestListenerService`
+  each new notification; Trace keeps only the messages that ask you for something, in a small `inbox.db`, and
+  once a day shows "N requests to review". Each item: **Save as note**, **Done** or **Dismiss**. Nothing is done
+  for you: no reminders per item, no replies, no calendar entries.
+- **Over:** an accessibility service or a keyboard (#8, ruled out); reminding you about each request when it
+  arrives (you asked for an evening list; one daily nudge is easier to live with); reading the notifications
+  already in the shade when access is granted (would flood the first list with old chats).
+- **Why:** this is the agreed design from #8. The listener is the least invasive way Android offers, and the opt-in
+  plus Android's own screen make the access visible and easy to take back. Turning the watcher off in Trace also
+  asks Android to disconnect the listener and deletes the waiting list.
+- **Known gaps:** messages you send are never seen (#8); a chat you have open when a message arrives may post no
+  notification; if Android shows "restricted setting" (apps installed outside a store, Android 13+), App info → ⋮ →
+  "Allow restricted settings" is needed first, and the screen says so.
+- **Revisit if:** the list is mostly noise or misses obvious asks in daily use (see #121), or you want a per-request
+  reminder after all.
+
+## 121. Request detector: fixed rules with points, English + Hinglish, tested on the PC (decided while you were away; review)
+- **Chose:** `RequestDetector`, plain Kotlin rules. Strong phrases score 2 on their own ("call me", "send me",
+  "bhej do", "call karna", "yaad dila dena", "let me know", "batana", "le aana", "kar dena"; a few Devanagari forms
+  like "भेज दो", "कॉल करना"); weak hints score 1 ("please/pls/zara", "can you", an action verb, a time like "kal",
+  "tomorrow", "6pm", a question to "you/tum/aap"). Promises and past tense subtract 2 ("I'll send", "main call
+  karunga", "bhej diya", "done"); "thanks" subtracts 1. OTPs, bank/advert SMS and "message deleted" are thrown
+  out first. 2 points = a request. Each request gets a label: Call, Send, Remind, Reply, To do.
+  `RequestDetectorTest` checks 38 requests (with their label) and 22 ordinary messages; all pass.
+- **Over:** a keyword list without points (too many false alarms: "I'll send it" is not a request); an ML model.
+- **Why:** it runs in microseconds inside the listener on every message, works offline, and every rule can be read
+  and tested. Mistakes are cheap here: a false alarm is one tap on Dismiss; a miss costs more, so the bar is low
+  (two weak hints are enough).
+- **Revisit if:** misses pile up for a phrasing you use: add it to the rules and to the test lists.
+
+## 122. No Gemma in the watcher for now (decided while you were away; review)
+- **Chose:** the rules alone decide; Gemma is not asked, not even about "uncertain" messages.
+- **Over:** sending 1-point messages to Gemma 4 E2B through `:ai`.
+- **Why:** the listener runs in the background, often with the screen off. Gemma takes seconds and ~2.6 GB of memory
+  to load, and Trace runs one heavy model at a time, only on screen (#56, #102). Loading it for a WhatsApp ping would
+  cost battery and could get Trace killed, for messages where a mistake costs one tap. It also may not be imported
+  at all.
+- **Revisit if:** the review list is clearly worse than you'd like. The better place would be the review screen itself
+  (on screen, already open): "Check the doubtful ones with Gemma" over 1-point messages kept as "maybe".
+
+## 123. What is stored, and how duplicates, groups and Trace's own notifications are handled (decided while you were away; review)
+- **Stored, per request:** app package, chat name, sender name, the message (max 500 characters), its label, time,
+  status, and a SHA-256 key. Nothing else from the notification (no pictures, contacts, phone numbers, other
+  messages). Messages that aren't requests are never written anywhere. Saved/done/dismissed items lose their text
+  at once; the row (key only) is deleted after 2 days.
+- **Duplicates:** WhatsApp re-posts the whole recent chat with every new message. Each message carries its own time,
+  so the key is app + chat + sender + message time: re-posts find the same item, and an **edited** message updates
+  its pending item's text instead of adding a second one. Apps that give no message time: app + chat + sender + text
+  + day. Messages from before you turned the watcher on, or older than 24 hours, are skipped. "N new messages"
+  summaries and ongoing notifications are skipped too.
+- **Group chats:** off by default (a switch). Groups are full of asks meant for someone else. When on, an item says
+  "Rahul in Family".
+- **Trace itself:** its own package (and any `app.trace.android*`) is ignored even if put on the allow list. Your own
+  replies (a message with no sender) are ignored.
+- **Allow list:** WhatsApp, WhatsApp Business, Google Messages, Samsung Messages on by default. Other apps appear in
+  the list once they post a message notification (only the package name is remembered); no "see all installed apps"
+  permission.
+- **Revisit if:** another app shows duplicates (its notifications may lack message times), or you want groups only
+  when your name is mentioned.
+
+## 124. A separate `inbox.db`; trace.db untouched (decided while you were away; review)
+- **Chose:** its own Room database file with one table, `requests` (schema exported to `app/schemas/`).
+- **Over:** a table in trace.db.
+- **Why:** trace.db's schema (v6) belongs to other work right now; a second file avoids a migration clash. The inbox
+  is short-lived to-do data that never mixes with notes: "Save as note" creates an ordinary text note in trace.db,
+  e.g. "Request from Rahul (WhatsApp, 6 Dec, 21:14): can you send me the photos".
+- **Revisit if:** the two ever need to be queried together.
+
+## 125. Evening reminder: WorkManager, 21:00 by default, only when something is waiting (decided while you were away; review)
+- **Chose:** a one-off WorkManager job booked for the next evening; each run clears old items, posts "N requests to
+  review" if N > 0, and books the next evening. Changing the time rebooks. The notification has no names or message
+  text, so it is safe on the lock screen; tapping it opens the review list (behind the app lock).
+- **Over:** `AlarmManager` exact alarms (punctual, but need the exact-alarm permission and re-booking after every
+  restart); a periodic 24-hour job (can drift later day by day and can't be pinned to a clock time).
+- **Why:** no new permission, survives restarts by itself, same machinery as backups (#42). A few minutes late is
+  fine for an evening list.
+- **Revisit if:** it regularly arrives much later than the chosen time on the Pixel.
+
+## 126. inbox.db is not in backups; unreviewed items are deleted after 7 days (decided while you were away; review)
+- **Chose:** inbox.db stays out of Trace's encrypted backup (and Android's backups, which are off for everything).
+  "Keep unreviewed requests for" 3 / **7** / 14 days; older pending items are deleted by the evening job and
+  whenever the list opens. Turning the watcher off deletes the list at once.
+- **Over:** backing it up like notes.
+- **Why:** it is other people's words, kept briefly on purpose, and a restore loses nothing that matters: what you
+  wanted you saved as a note, and notes are backed up. A backup would keep those messages as long as the backup
+  file exists.
+- **Revisit if:** you start leaving requests unreviewed for weeks and want them to survive a phone change.

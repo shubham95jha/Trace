@@ -63,6 +63,17 @@
       caption tools, anything using Android's playback capture) can't record
       the sound of a voice note while Trace plays it.
     -->
+    <!--
+      Requests from messages: lets Trace show these apps' names in its allow list.
+      Package visibility for just these four, not a list of every installed app.
+    -->
+    <queries>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+        <package android:name="com.google.android.apps.messaging" />
+        <package android:name="com.samsung.android.messaging" />
+    </queries>
+
     <application
         android:name=".TraceApplication"
         android:label="@string/app_name"
@@ -155,6 +166,38 @@
         <!-- App lock settings (lock on/off, timeout, screenshots). Only opened from inside Trace. -->
         <activity
             android:name=".lock.LockSettingsActivity"
+            android:exported="false" />
+
+        <!--
+          Requests from messages (docs/DECISIONS.md #8, #120): Android hands this service
+          the phone's notifications once you switch Trace on in "Notification access".
+          The BIND_ permission means only Android itself can connect to it. The filter
+          types skip ongoing and silent notifications before they even reach Trace.
+          Off inside Trace until you turn it on there.
+        -->
+        <service
+            android:name=".watcher.RequestListenerService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.notification.default_filter_types"
+                android:value="conversations|alerting" />
+            <meta-data
+                android:name="android.service.notification.disabled_filter_types"
+                android:value="ongoing|silent" />
+        </service>
+
+        <!-- The evening review list, and its settings. Only opened from inside Trace (or its notification). -->
+        <activity
+            android:name=".watcher.ReviewActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+        <activity
+            android:name=".watcher.WatcherSettingsActivity"
             android:exported="false" />
     </application>
 </manifest>

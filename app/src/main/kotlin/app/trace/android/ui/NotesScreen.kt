@@ -63,6 +63,7 @@ import app.trace.android.conversation.openConversation
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
 import app.trace.android.lock.LockMenuItem
+import app.trace.android.watcher.WatcherMenuItem
 import app.trace.android.models.openSpeechModels
 import app.trace.android.screenshots.ScreenshotHost
 import app.trace.android.screenshots.ScreenshotMenuItems
@@ -149,6 +150,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
                 ScreenshotMenuItems(screenshots, closeMenu)
                 BackupMenuItems(backup, closeMenu)
                 LockMenuItem(closeMenu)
+                WatcherMenuItem(closeMenu)
             },
         )
     }
