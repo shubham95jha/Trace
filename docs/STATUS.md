@@ -32,7 +32,9 @@ Last updated: 2026-12-06, main after merging summaries, watcher and phone QA and
 ## On branches (not merged yet)
 | Branch / session | Work | Decisions | Schema |
 |---|---|---|---|
-| (none) | | | |
+| trace-search | search: keyword matches on top, "Related" heading, stricter bar for short notes (user approved) | 135–139 | none |
+| trace-ai | Ask: answer in the question's script; more context and longer answers for long conversations | 140–144 | none |
+| trace-conversation | "English meeting" recording type (Hinglish Swift) next to "Hindi conversation" | 145–149 | v7 if needed |
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
@@ -49,6 +51,8 @@ Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and
 - [ ] Damaged-backup / non-backup-file restore messages (JVM-tested only)
 
 ## Needs the user
+- **Real Trace stays on its current build** until the phone tests pass and the app is usable day to day (user, 6 Dec:
+  "we can first make the app usable then make the push"). Only then upgrade `app.trace.android`, with their OK.
 - **Back up the release key** `%USERPROFILE%\.android\trace-release.jks` and its password somewhere off this PC
   (decision #18). Not done yet as of 2026-12-06. Without it, updates to the real Trace can't be installed over it.
 - Turn Trace dev's app lock back on (it was off overnight).
@@ -56,9 +60,8 @@ Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and
 - Change Trace dev's QA backup password when convenient; delete `Download/TraceDevQA` after testing.
 
 ## Next
-- **User's call:** search "related" results are noisy (very short notes like "documentation" show up for nearly
-  every query, sometimes first); Ask answers Hinglish questions in Devanagari instead of Roman Hinglish; Ask sees only ~400 words of a long
-  conversation and answers in 1–4 sentences (QA chat is discussing fixes with the user).
+- Tonight: user reviews decisions with `docs/REVIEW-GUIDE.md`.
+- Maybe: improving transcripts with AI (personal word list, Gemma clean-up); being discussed, no work yet.
 1. Summaries + watcher on the phone (S and W checklists) after app lock testing; QA can drive the parts that need no voice.
 2. Optional: live transcript with Google's recognizer as opt-in (decisions 75–79), only if wanted.
 
