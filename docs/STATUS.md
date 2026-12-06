@@ -3,7 +3,7 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-06, main after merging summaries + watcher.
+Last updated: 2026-12-06, main after merging summaries, watcher and phone QA (b2144c9).
 
 ## On main
 - **Notes:** text notes, edit, delete with Undo, "Save to Trace" in the text-selection menu and share sheet.
@@ -31,17 +31,16 @@ Last updated: 2026-12-06, main after merging summaries + watcher.
 ## On branches (not merged yet)
 | Branch / session | Work | Decisions | Schema |
 |---|---|---|---|
-| `claude/phone-qa-bf70e6`, trace-qa | finishing phone checks on Trace dev | 105–109 | none |
 | trace-conversation | speaker labels tuned against the user's ground truth (PC only) | 130–134 | none |
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
-- [ ] Conversation crash recovery (`.wav.part` card appears, transcribes, delete it) — QA doing now
-- [ ] Speech models screen "Ready" / re-import path — QA doing now
-- [ ] Ask + meaning-based search inside Trace dev with real notes — QA doing now
-- [ ] Screenshot import (manual) — QA doing now
-- [ ] Nightly backup file appeared in `Download/TraceDevQA` — QA doing now
-- [ ] App lock settings, F checklist 1–16 — **user** (fingerprint)
+- [x] Conversation crash recovery, speech models "Ready", AI model import, meaning-based search across languages,
+  Ask (first load 32 s, then ~3 s; answers 2–8 s; 2.5–2.7 GB while answering), manual screenshot import + OCR,
+  backup with images, on-phone tests 10/10 — QA, 6 Dec (details: `QA-overnight-report.md`)
+- [ ] Nightly backup file in `Download/TraceDevQA`: first run is the night of 6→7 Dec
+- [ ] App lock settings, F checklist 1–16, incl. Ask screen locked — **user** (QA is walking you through it)
+- [ ] Ask: rotate while an answer streams; screenshot zoom, auto-import, 10-image crash safety — **user**
 - [ ] Anything needing a voice: Hinglish quality, enrollment, live conversation — **user**
 - [ ] Speaker labels on the 42-min recording vs ground truth — trace-conversation tuning on the PC
 - [ ] Summaries on the phone: speed, memory, quality on a real conversation (`S-summary-phone-checklist.md`)
@@ -56,8 +55,11 @@ Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and
 - Change Trace dev's QA backup password when convenient; delete `Download/TraceDevQA` after testing.
 
 ## Next
-1. Merge trace-qa and trace-conversation as they finish; rebuild; update this file.
-2. Optional: live transcript with Google's recognizer as opt-in (decisions 75–79), only if wanted.
+- **User's call:** search "related" results are noisy (very short notes like "documentation" show up for nearly
+  every query, sometimes first); Ask answers Hinglish questions in Devanagari instead of Roman Hinglish.
+1. Merge trace-conversation when it finishes; rebuild; update this file.
+2. Summaries + watcher on the phone (S and W checklists) after app lock testing; QA can drive the parts that need no voice.
+3. Optional: live transcript with Google's recognizer as opt-in (decisions 75–79), only if wanted.
 
 ## Working limits
 At most 4 chats working at once. Heavy output (logcat, build logs) goes to files, not chat.
