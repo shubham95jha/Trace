@@ -38,7 +38,9 @@ Last updated: 2026-12-07, main at e234f54 (Ask round-2 fixes merged).
 ## On branches (not merged yet)
 | Branch / session | Work | Decisions | Schema |
 |---|---|---|---|
-| (none) | | | |
+| trace-better-transcripts | scoring tool + in-app correcting with a personal fix list | 160–174 | **v8** |
+| upgrade-safety | migration-chain tests v1/v3 → latest, old-backup restore, R8 check, phone checklist | 190–199 | none |
+| privacy-review | security/privacy review → `docs/design/security-review-2026-12.md`, small fixes | 200–209 | none |
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
@@ -81,6 +83,9 @@ Goal: **usable day to day, then upgrade the real Trace** (user, 6 Dec). Roadmap,
    if editing notes proves clumsy; per-piece language switching if the English meeting button isn't enough.
 
 ## Night routine (phone review inbox, approved 7 Dec)
+**Trace dev now holds the user's own work** (`#review` answers, `#correct` transcript edits). Never clear or
+uninstall it: no `pm clear`, no first-run tests on it, `connectedAndroidTest` only with the leave-installed flag.
+Pull the inbox (`review-sync.py pull`) before any risky install.
 Trace dev (only) is the user's review inbox. Notes tagged `#review` (answer "OK" / "change: …"), `#task` (⏱ minutes +
 where), `#result`, `#correct mm:ss–mm:ss` (transcript stretches; private, from `local-audio/`). Batches are prepared in
 `local-audio/review-outbox/<date>/` (gitignored). When the user says "plugged in":
