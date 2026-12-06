@@ -157,3 +157,4 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 156 | Gemma reads Devanagari notes romanized | review |
 | 157 | The Hinglish line no longer says "English"; short questions read at most 1,500 tokens of notes | review |
 | 158 | Two smaller fixes, and what's still unmeasured | review |
+| 159 | Numbers in Ask answers are checked against the notes; a stray extra digit is repaired | review |
