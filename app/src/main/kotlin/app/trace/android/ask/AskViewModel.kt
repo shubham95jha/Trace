@@ -8,8 +8,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.trace.ai.EmbedKind
+import app.trace.ai.ChunkHit
 import app.trace.ai.LlmBackend
 import app.trace.ai.SearchTuning
+import app.trace.ai.Vectors
+import app.trace.ai.ask.AnswerStyle
 import app.trace.ai.ask.AskPrompt
 import app.trace.ai.ask.AskRetrieval
 import app.trace.ai.ask.AskSource
@@ -20,7 +23,7 @@ import app.trace.android.TraceApplication
 import app.trace.android.ai.AiServices
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
-import app.trace.android.data.searchableText
+import app.trace.speech.Romanizer
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -131,15 +134,17 @@ class AskViewModel(private val ai: AiServices, private val appScope: CoroutineSc
         answerJob = viewModelScope.launch {
             val started = System.currentTimeMillis()
             try {
-                val (sources, byId) = retrieve(question)
+                // Language, script and length of the answer follow the question (decisions 140-142).
+                val style = AnswerStyle.of(question)
+                val (sources, byId) = retrieve(question, style)
                 if (sources.isEmpty()) {
                     // The gate (ask.md §3): no model call when nothing relevant was found.
                     _state.update { it.copy(message = "I couldn't find anything about that in your notes.") }
                     return@launch
                 }
                 _state.update { it.copy(sources = sources, sourceNotes = byId) }
-                val system = AskPrompt.systemInstruction(LocalDate.now().format(promptDate))
-                val user = AskPrompt.userMessage(sources, question)
+                val system = AskPrompt.systemInstruction(LocalDate.now().format(promptDate), style)
+                val user = AskPrompt.userMessage(sources, question, style.language)
                 if (!holdingGemma) {
                     // Normally taken in preload(); here too, so release() always frees what this screen used.
                     holdingGemma = true
@@ -148,14 +153,16 @@ class AskViewModel(private val ai: AiServices, private val appScope: CoroutineSc
                 ai.answering.value = true
                 val answer = StringBuilder()
                 try {
-                    ai.llm.generate(system, user).collect { piece ->
+                    ai.llm.generate(system, user, maxOutputTokens = style.maxAnswerTokens).collect { piece ->
                         answer.append(piece)
-                        _state.update { it.copy(answer = answer.toString()) }
+                        // An answer written in Devanagari anyway is shown romanized (decision 141).
+                        val shown = AnswerStyle.displayText(answer.toString(), Romanizer::romanize)
+                        _state.update { it.copy(answer = shown) }
                     }
                 } finally {
                     ai.answering.value = false
                 }
-                val checked = Citations.check(answer.toString(), sources.size)
+                val checked = Citations.check(AnswerStyle.displayText(answer.toString(), Romanizer::romanize), sources.size)
                 val seconds = (System.currentTimeMillis() - started) / 1000.0
                 _state.update {
                     it.copy(checked = checked, timing = "Answered in ${"%.1f".format(seconds)} s on ${ai.llm.backend.value ?: "?"}")
@@ -173,15 +180,22 @@ class AskViewModel(private val ai: AiServices, private val appScope: CoroutineSc
     }
 
     /** Hybrid retrieval over every note (AskRetrieval); the embedding model is optional. */
-    private suspend fun retrieve(question: String): Pair<List<AskSource>, Map<Long, Note>> = withContext(Dispatchers.Default) {
+    private suspend fun retrieve(question: String, style: AnswerStyle): Pair<List<AskSource>, Map<Long, Note>> = withContext(Dispatchers.Default) {
         // Off the main thread: scanning every note's text for the keywords takes a moment with thousands of notes.
         val notes = (ai.allNotes.value ?: emptyList()).filter { !it.transcriptPending && it.text.isNotBlank() }
         val byId = notes.associateBy { it.id }
-        // searchableText = text + summary after it, so excerpt positions inside the text stay valid.
-        val retrievalNotes = notes.map { RetrievalNote(it.id, it.searchableText, it.createdAt, kindOf(it)) }
-        val hits = ai.embedder.value?.let { e ->
-            ai.index.search(e.embed(question, EmbedKind.QUERY), SearchTuning.VECTOR_DEPTH, SearchTuning.SIMILARITY_FLOOR, SearchTuning.RELATIVE_WINDOW)
+        // The summary goes separately: retrieval shows it whole and drops vector chunks that fall inside it.
+        val retrievalNotes = notes.map { RetrievalNote(it.id, it.text, it.createdAt, kindOf(it), it.summary) }
+        val queryVector = ai.embedder.value?.embed(question, EmbedKind.QUERY)
+        val hits = queryVector?.let {
+            ai.index.search(it, SearchTuning.VECTOR_DEPTH, SearchTuning.SIMILARITY_FLOOR, SearchTuning.RELATIVE_WINDOW)
         }.orEmpty()
+        // Every chunk of a chosen note scored against the question: a long conversation's useful
+        // pieces are rarely all among the 30 best chunks overall (decision 143).
+        val chunkScores: (Long) -> List<ChunkHit> = { id ->
+            if (queryVector == null) emptyList()
+            else ai.index.chunksOf(id).map { c -> ChunkHit(id, c.ordinal, c.start, c.end, Vectors.dot(queryVector, c.vector)) }
+        }
         val words = AskRetrieval.keywords(question)
         val sources = AskRetrieval.select(
             notes = retrievalNotes.associateBy { it.id },
@@ -189,6 +203,8 @@ class AskViewModel(private val ai: AiServices, private val appScope: CoroutineSc
             keywordRanking = AskRetrieval.keywordRanking(retrievalNotes, words),
             keywords = words,
             formatDate = { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(promptDate) },
+            tokenBudget = style.noteBudget,
+            chunkScores = chunkScores,
         )
         sources to sources.mapNotNull { s -> byId[s.noteId]?.let { s.noteId to it } }.toMap()
     }
