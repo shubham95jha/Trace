@@ -64,6 +64,7 @@ import app.trace.android.models.openSpeechModels
 import app.trace.android.ui.formatDateTime
 import app.trace.android.ui.shareText
 import app.trace.android.voice.formatDuration
+import app.trace.speech.ConversationLanguage
 import app.trace.speech.SpeakerLabels
 import java.io.File
 import kotlinx.coroutines.delay
@@ -107,6 +108,8 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     var confirmDelete by remember { mutableStateOf(false) }
 
     val current = note
+    // Recording type (DECISIONS.md #145): an English meeting's text is already in Roman letters.
+    val language = ConversationLanguage.fromCode(current?.language)
     val file = current?.audioFile?.let { File(conversations.audioDir, it) }
     // Always a player object (a missing file just shows "missing"), so the screen's structure never changes.
     val player = remember(file) { SeekablePlayer(file) }
@@ -124,7 +127,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                 ) {
                     IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
                     Column(Modifier.weight(1f)) {
-                        Text("Conversation", style = MaterialTheme.typography.titleLarge)
+                        Text(if (language == ConversationLanguage.ENGLISH) language.label else "Conversation", style = MaterialTheme.typography.titleLarge)
                         if (current != null) {
                             Text(
                                 listOf(formatDateTime(current.createdAt), formatDuration(current.audioDurationMs ?: 0), ConversationText.speakersLine(segments))
@@ -134,7 +137,9 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                             )
                         }
                     }
-                    TextButton(onClick = { roman = !roman }) { Text(if (roman) "देवनागरी" else "Roman") }
+                    if (language == ConversationLanguage.HINDI) {
+                        TextButton(onClick = { roman = !roman }) { Text(if (roman) "देवनागरी" else "Roman") }
+                    }
                     Box {
                         var menu by remember { mutableStateOf(false) }
                         IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More options") }
@@ -145,6 +150,16 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                                 onClick = {
                                     menu = false
                                     scope.launch { conversations.retranscribe(noteId) }
+                                },
+                            )
+                            // Picked the wrong type when recording? Run it again as the other one (DECISIONS.md #148).
+                            val other = if (language == ConversationLanguage.HINDI) ConversationLanguage.ENGLISH else ConversationLanguage.HINDI
+                            DropdownMenuItem(
+                                text = { Text("Transcribe again as ${other.label}") },
+                                enabled = current?.transcriptPending == false && !conversations.modelsMissing(other),
+                                onClick = {
+                                    menu = false
+                                    scope.launch { conversations.retranscribe(noteId, other) }
                                 },
                             )
                             DropdownMenuItem(

@@ -12,6 +12,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.trace.android.TraceApplication
 import app.trace.android.voice.VoiceRecorder
+import app.trace.speech.ConversationLanguage
 import app.trace.speech.SpeechModels
 import app.trace.speech.Voiceprints
 import app.trace.speech.WavReader
@@ -59,12 +60,25 @@ class ConversationModeViewModel(
 
     private var enrollRecorder: VoiceRecorder? = null
 
-    fun modelsMissing() = conversations.modelsMissing()
+    /**
+     * The recording type for the next recording or import, chosen with a button
+     * (DECISIONS.md #6, #145). Remembered: someone who records meetings at work
+     * shouldn't have to switch every time.
+     */
+    private val _language = MutableStateFlow(conversations.lastLanguage)
+    val language: StateFlow<ConversationLanguage> = _language.asStateFlow()
+
+    fun chooseLanguage(language: ConversationLanguage) {
+        _language.value = language
+        conversations.lastLanguage = language
+    }
+
+    fun modelsMissing(language: ConversationLanguage) = conversations.modelsMissing(language)
     fun enrollmentModelMissing() = conversations.enrollmentModelMissing()
 
-    fun startRecording() = conversations.startRecording()
+    fun startRecording() = conversations.startRecording(_language.value)
     fun stopRecording() = conversations.stopRecording()
-    fun importAudio(uri: Uri) = conversations.importAudio(uri)
+    fun importAudio(uri: Uri) = conversations.importAudio(uri, _language.value)
     fun dismissWorkMessage() = conversations.dismissWorkMessage()
 
     /**

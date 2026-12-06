@@ -11,6 +11,7 @@ import app.trace.android.data.ConversationSegment
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
 import app.trace.android.voice.Wav
+import app.trace.speech.ConversationLanguage
 import app.trace.speech.ConversationTranscriber
 import app.trace.speech.SpeechModels
 import java.io.File
@@ -76,11 +77,24 @@ class Conversations(
 
     fun observePending(): Flow<Int> = dao.observePending()
 
+    private val prefs by lazy { context.getSharedPreferences("conversations", Context.MODE_PRIVATE) }
+
+    /** The recording type chosen last on the Conversation mode screen (Hindi until changed). */
+    var lastLanguage: ConversationLanguage
+        get() = ConversationLanguage.fromCode(prefs.getString("language", null))
+        set(value) = prefs.edit().putString("language", value.code).apply()
+
     fun observeSegments(noteId: Long): Flow<List<ConversationSegment>> = dao.observeSegments(noteId)
 
     fun observeNote(noteId: Long): Flow<Note?> = dao.observeNote(noteId)
 
-    fun modelsMissing(): Boolean = models.missingForConversationMode().isNotEmpty()
+    /** True if a speech model needed for this recording type isn't imported yet. */
+    fun modelsMissing(language: ConversationLanguage = ConversationLanguage.HINDI): Boolean =
+        models.missingForConversationMode(language).isNotEmpty()
+
+    /** True if conversations wait for a transcript but the models of none of their types are there. */
+    private suspend fun nothingTranscribable(): Boolean =
+        dao.pendingLanguages().none { !modelsMissing(ConversationLanguage.fromCode(it)) }
 
     fun enrollmentModelMissing(): Boolean = models.missingForEnrollment().isNotEmpty()
 
@@ -99,15 +113,17 @@ class Conversations(
 
     // ---- Commands from the screens: each starts the service, which does the work ----
 
-    fun startRecording() = send(ConversationService.ACTION_RECORD)
+    fun startRecording(language: ConversationLanguage = ConversationLanguage.HINDI) =
+        send(ConversationService.ACTION_RECORD) { putExtra(ConversationService.EXTRA_LANGUAGE, language.code) }
 
     fun stopRecording() = send(ConversationService.ACTION_STOP)
 
-    fun importAudio(uri: Uri) {
+    fun importAudio(uri: Uri, language: ConversationLanguage = ConversationLanguage.HINDI) {
         // Shown at once, so the screen answers the pick even before the service starts.
         _work.value = ConversationWork(ConversationWork.Phase.IMPORTING)
         val started = send(ConversationService.ACTION_IMPORT) {
             data = uri
+            putExtra(ConversationService.EXTRA_LANGUAGE, language.code)
             // Hands our temporary read access to the picked file on to the service.
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
@@ -140,7 +156,7 @@ class Conversations(
             if (summariesWaiting() > 0) kick()
             return
         }
-        if (modelsMissing()) {
+        if (nothingTranscribable()) {
             _work.value = ConversationWork(ConversationWork.Phase.MODELS_MISSING)
             if (summariesWaiting() > 0) kick() // summaries don't need the speech models
             return
@@ -173,9 +189,10 @@ class Conversations(
         _work.value = work
     }
 
-    fun newRecordingFile(startedAt: Long): File {
+    /** The type travels in the file name (see [recordingName]), so [finish] and crash recovery know it. */
+    fun newRecordingFile(startedAt: Long, language: ConversationLanguage = ConversationLanguage.HINDI): File {
         audioDir.mkdirs()
-        return File(audioDir, "$PREFIX$startedAt.wav$PART")
+        return File(audioDir, recordingName(startedAt, language) + PART)
     }
 
     /** Turns a finished recording (or decoded import) into a waiting CONVERSATION note. Null if too short. */
@@ -196,6 +213,8 @@ class Conversations(
             audioFile = done.name,
             audioDurationMs = durationMs,
             transcriptPending = true,
+            // null for Hindi, as every conversation before database version 7.
+            language = languageOf(done.name).takeIf { it != ConversationLanguage.HINDI }?.code,
         )
         return note.copy(id = dao.insert(note))
     }
@@ -229,33 +248,44 @@ class Conversations(
     }
 
     /**
-     * Transcribes every waiting conversation, oldest first. The models are loaded
-     * once for all of them and closed at the end (they hold several hundred MB).
+     * Transcribes every waiting conversation whose models are imported, oldest
+     * first. One engine is kept loaded and reused while the recording type stays
+     * the same, and swapped (old one closed first: each holds several hundred MB)
+     * when the next conversation is of the other type. Conversations of a type
+     * whose model is missing are skipped and keep waiting (DECISIONS.md #148).
      */
     private suspend fun transcribeWaiting() {
         if (dao.pendingCount() == 0) return
-        if (modelsMissing()) {
+        val usable = ConversationLanguage.entries.filterNot { modelsMissing(it) }.map { it.code }
+        if (usable.isEmpty() || dao.oldestPendingIn(usable) == null) {
             _work.value = ConversationWork(ConversationWork.Phase.MODELS_MISSING)
             return
         }
-        _work.value = ConversationWork(ConversationWork.Phase.LOADING_MODELS)
-        val engine = try {
-            ConversationTranscriber.load(models)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Loading the conversation models failed", e)
-            _work.value = ConversationWork(ConversationWork.Phase.MODEL_FAILED)
-            return
-        }
+        var engine: ConversationTranscriber? = null
         try {
             val me = voiceprint.load()
             while (true) {
-                val note = dao.oldestPending() ?: break
+                val note = dao.oldestPendingIn(usable) ?: break
+                val language = ConversationLanguage.fromCode(note.language)
+                if (engine?.language != language) {
+                    engine?.close()
+                    engine = null
+                    _work.value = ConversationWork(ConversationWork.Phase.LOADING_MODELS)
+                    engine = try {
+                        ConversationTranscriber.load(models, language)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Loading the conversation models ($language) failed", e)
+                        _work.value = ConversationWork(ConversationWork.Phase.MODEL_FAILED)
+                        return
+                    }
+                }
+                val current = checkNotNull(engine)
                 _work.value = ConversationWork(ConversationWork.Phase.TRANSCRIBING, 0f, note.id)
                 try {
                     val file = File(audioDir, checkNotNull(note.audioFile) { "Conversation without audio" })
-                    val result = engine.transcribe(file, me) { p ->
+                    val result = current.transcribe(file, me) { p ->
                         _work.value = ConversationWork(ConversationWork.Phase.TRANSCRIBING, wholePercent(p), note.id)
                     }
                     val rows = ConversationText.toRows(result.segments)
@@ -268,9 +298,10 @@ class Conversations(
                     dao.finish(note.id, "${ConversationText.FAILED_PREFIX} ${e.message ?: e.javaClass.simpleName})", emptyList())
                 }
             }
-            _work.value = ConversationWork()
+            // Some may still wait for a model that isn't imported (the other recording type).
+            _work.value = ConversationWork(if (dao.pendingCount() > 0) ConversationWork.Phase.MODELS_MISSING else ConversationWork.Phase.IDLE)
         } finally {
-            engine.close()
+            engine?.close()
             if (_work.value.phase == ConversationWork.Phase.TRANSCRIBING || _work.value.phase == ConversationWork.Phase.LOADING_MODELS) {
                 _work.value = ConversationWork()
             }
@@ -318,9 +349,13 @@ class Conversations(
         return true
     }
 
-    /** Runs the transcription again (e.g. after enrolling your voice). The old text stays until the new one is ready. */
-    suspend fun retranscribe(noteId: Long) {
-        dao.markPending(noteId)
+    /**
+     * Runs the transcription again (e.g. after enrolling your voice). The old text
+     * stays until the new one is ready. With [language], as that recording type
+     * instead ("Transcribe again as English meeting", DECISIONS.md #148).
+     */
+    suspend fun retranscribe(noteId: Long, language: ConversationLanguage? = null) {
+        if (language == null) dao.markPending(noteId) else dao.markPendingAs(noteId, language.code)
         kick()
     }
 
@@ -336,8 +371,22 @@ class Conversations(
         /** Conversation mode records at most 3 hours (~345 MB), then stops and saves by itself. */
         const val MAX_DURATION_MS = 3 * 60 * 60 * 1000L
 
-        /** "conv-1733393712000.wav.part" -> 1733393712000. */
+        /** "conv-1733393712000.wav.part" -> 1733393712000 (also "conv-1733393712000.en.wav"). */
         fun startTimeOf(name: String): Long? =
             if (!name.startsWith(PREFIX)) null else name.removePrefix(PREFIX).substringBefore('.').toLongOrNull()
+
+        /**
+         * A recording's file name, without [PART]: "conv-<ms>.wav" for a Hindi
+         * conversation (as before version 7), "conv-<ms>.en.wav" for an English
+         * meeting (DECISIONS.md #146).
+         */
+        fun recordingName(startedAt: Long, language: ConversationLanguage): String =
+            if (language == ConversationLanguage.HINDI) "$PREFIX$startedAt.wav" else "$PREFIX$startedAt.${language.code}.wav"
+
+        /** The recording type a file name says: the tag between the time and ".wav"; none = Hindi. */
+        fun languageOf(name: String): ConversationLanguage {
+            val parts = name.removePrefix(PREFIX).removeSuffix(PART).split('.')
+            return if (parts.size >= 3) ConversationLanguage.fromCode(parts[1]) else ConversationLanguage.HINDI
+        }
     }
 }

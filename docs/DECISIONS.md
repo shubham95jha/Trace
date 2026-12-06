@@ -1564,3 +1564,62 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   would only matter at diarization 0.8; at 0.9 the third main speaker talks 2.1 min and the minor ones under 10 s.
   Not adopted: no evidence needs it, and in an hour-long meeting it would hide a real quiet participant.
 - **Revisit if:** recordings show several "Speaker N" with well under a minute each.
+
+## 145. "English meeting": a second recording type in Conversation mode, chosen by button, written by Hinglish Swift (decided while you were away; review)
+- **Chose:** two chips above Start recording and Import: "Hindi conversation" (default, IndicConformer, as before)
+  and "English meeting" (Hinglish Swift for the whole recording). The choice applies to both recording and import
+  and is remembered for next time. Speaker labels, "Me" and the English summary work the same for both.
+- **Over:** (a) automatic language detection: #6 still holds, mixed speech confuses it; (b) a dedicated English
+  model (e.g. Whisper small.en, Parakeet): likely more accurate on pure English, but it is a new download of
+  100-600 MB and a new code path, and Swift is already on the phone for Note mode.
+- **Why:** IndicConformer writes everything in Devanagari, so an English meeting came out as Devanagari
+  transliteration of English words, hard to read and to search. Swift writes Roman letters with punctuation and
+  copes with English and Hinglish, so one switch fixes it with a model the user already has.
+- **Honest caveat:** Swift's accuracy on long English meetings is unmeasured (it was tested on Hinglish voice
+  notes). It is Whisper-base sized: fine for clear speech, weaker on accents and crosstalk.
+- **Revisit if:** English meeting transcripts on the phone are poor; then test a dedicated English model on the PC
+  first (ask before downloading).
+
+## 146. The recording type is stored per conversation: schema v7 `notes.language`, and a tag in the file name (decided while you were away; review)
+- **Chose:** a nullable TEXT column `language` ("en" = English meeting; NULL or "hi" = Hindi conversation), added
+  by a hand-written one-line migration 6 -> 7 (no table rebuild, so no CASCADE on segments; tested in
+  MigrationTest and SchemaHistoryTest). The recording file is named `conv-<ms>.en.wav` for English
+  (`conv-<ms>.wav` for Hindi, unchanged), so the type survives from the record button to the note even through a
+  crash, and recovery after a crash knows it.
+- **Over:** an enum name column (a short code lets labels change freely); a default of 'hi' (NULL needs no
+  rewrite of existing rows and means the same); keeping the type only in the file name (the queue needs to query it).
+- **Why:** the queue must know which model to load for each waiting conversation, and "Transcribe again" needs to
+  know the current type. Every conversation from before v7 was transcribed as Hindi, which NULL says.
+- **Backup:** copies columns generically, so the new column is included; old backups restore with NULL = Hindi.
+- **Revisit if:** a third type is added (just a new code; no schema change needed).
+
+## 147. Transcript tidying picks its rules by script, not by recording type (decided while you were away; review)
+- **Chose:** `HindiText.format` leaves a piece with no Devanagari as Whisper wrote it (spacing normalised, a "."
+  added if it ends without punctuation); the Hindi rules ("।" at pauses, question guessing, digits) run only on
+  Devanagari pieces.
+- **Over:** passing the recording type through every place that shows or shares text (note text, screen, summary
+  input, Share).
+- **Why:** Whisper already punctuates and writes digits; the Hindi rules would damage English. Deciding by script
+  needs no plumbing and also does the right thing for a stray English piece in a Hindi conversation.
+  The Roman/Devanagari toggle is hidden for English meetings (their text is already Roman).
+- **Revisit if:** a future model writes Devanagari for English meetings, or Roman for Hindi.
+
+## 148. "Transcribe again as …" switches the type, and the queue loads one model per type (decided while you were away; review)
+- **Chose:** the conversation screen's menu gets "Transcribe again as English meeting" (or "…as Hindi
+  conversation"), enabled when that model is imported. It changes the type and queues the conversation in one
+  database step. The queue transcribes, oldest first, only conversations whose model is present; it keeps one
+  engine loaded while the type stays the same and closes it before loading the other (each holds hundreds of MB).
+  Conversations whose model is missing keep waiting and the screen says models are needed.
+- **Over:** making the wrong choice permanent (re-recording is impossible); stopping the whole queue at the first
+  conversation whose model is missing (one missing English model would block every Hindi transcript).
+- **Why:** picking the wrong chip is an easy mistake, and re-transcribing is cheap: the audio is kept.
+- **Revisit if:** switching engines back and forth gets slow with many mixed waiting conversations (then sort the
+  queue by type first).
+
+## 149. Automatic per-piece language switching is deferred (decided while you were away; review)
+- **Chose:** one model for the whole recording, set by the button.
+- **Over:** detecting language per speech piece and sending each piece to IndicConformer or Swift.
+- **Why:** per-piece detection on 2-20 s of mixed Hindi-English is unreliable (#6); both models would have to be
+  loaded at once (memory), and a wrong guess per piece is worse than a consistent transcript. The button covers the
+  real cases: family talk in Hindi, work meetings in English.
+- **Revisit if:** many recordings are genuinely half and half, or a model that handles both scripts well appears.

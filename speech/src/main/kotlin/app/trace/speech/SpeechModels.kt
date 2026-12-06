@@ -49,9 +49,18 @@ class SpeechModels(val root: File) {
      */
     val speakerEmbedding = File(root, "speaker-embedding/campplus_en_voxceleb.onnx")
 
-    /** Files Conversation mode needs that aren't there yet. Empty = ready. */
-    fun missingForConversationMode(): List<File> =
-        (indicConformer.files + sileroVad + speakerSegmentation + speakerEmbedding).filterNot { it.isFile }
+    /**
+     * Files Conversation mode needs for [language] that aren't there yet. Empty = ready.
+     * Hindi conversations need IndicConformer, English meetings Hinglish Swift;
+     * both need the voice detector and the two speaker models.
+     */
+    fun missingForConversationMode(language: ConversationLanguage = ConversationLanguage.HINDI): List<File> {
+        val words = when (language) {
+            ConversationLanguage.HINDI -> indicConformer.files
+            ConversationLanguage.ENGLISH -> hinglishSwift.files
+        }
+        return (words + sileroVad + speakerSegmentation + speakerEmbedding).filterNot { it.isFile }
+    }
 
     /** Files voice enrollment ("this is my voice") needs: the voiceprint model only. */
     fun missingForEnrollment(): List<File> = listOf(speakerEmbedding).filterNot { it.isFile }

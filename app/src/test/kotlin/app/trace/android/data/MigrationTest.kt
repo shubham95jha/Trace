@@ -132,6 +132,34 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun version6To7_keepsEveryNoteAndSegment_oldConversationsStayHindi_andMatchesSchema7() {
+        createVersion(6)
+        exec("PRAGMA foreign_keys = ON")
+        exec("INSERT INTO notes (id, text, createdAt, type, audioFile, transcriptPending, summary) VALUES (7, 'family talk', 1, 'CONVERSATION', 'conv-1.wav', 0, 'They talked.')")
+        exec("INSERT INTO notes (id, text, createdAt, type) VALUES (8, 'buy milk', 2, 'TEXT')")
+        exec("INSERT INTO conversation_segments (noteId, startMs, endMs, speaker, text) VALUES (7, 0, 5000, 0, 'namaste')")
+
+        db.autoCommit = false
+        TraceDatabase.MIGRATION_6_7_SQL.forEach(::exec)
+        db.commit()
+
+        assertEquals(expected(7, "notes", "fields"), columns("notes"))
+        assertEquals(expected(7, "notes", "indices").toSet(), indices("notes"))
+        assertEquals(expected(7, "conversation_segments", "fields"), columns("conversation_segments"))
+        db.createStatement().use { s ->
+            s.executeQuery("SELECT text, summary, language FROM notes ORDER BY id").use { r ->
+                r.next()
+                assertEquals("family talk", r.getString(1))
+                assertEquals("They talked.", r.getString(2))
+                assertNull(r.getString(3)) // NULL = Hindi conversation, as it was transcribed
+                r.next()
+                assertNull(r.getString(3))
+            }
+            s.executeQuery("SELECT COUNT(*) FROM conversation_segments WHERE noteId = 7").use { r -> r.next(); assertEquals(1, r.getInt(1)) }
+        }
+    }
+
     /** Keyword search's real SQL on a version 6 database: words in the summary count, NULL summaries don't break it. */
     @Test
     fun keywordSearchFindsWordsInTheSummary() {

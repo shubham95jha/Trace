@@ -133,3 +133,8 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 132 | Diarization clustering stays at 0.9 | review |
 | 133 | How sure this is, and how it was measured | review |
 | 134 | The "main speaker" cutoff stays min(20 s, 10 % of all talk) | review |
+| 145 | "English meeting": a second recording type in Conversation mode, chosen by button, written by Hinglish Swift | review |
+| 146 | The recording type is stored per conversation: schema v7 `notes.language`, and a tag in the file name | review |
+| 147 | Transcript tidying picks its rules by script, not by recording type | review |
+| 148 | "Transcribe again as …" switches the type, and the queue loads one model per type | review |
+| 149 | Automatic per-piece language switching is deferred | review |
