@@ -170,10 +170,10 @@ class AskViewModel(private val ai: AiServices, private val appScope: CoroutineSc
                 } finally {
                     ai.answering.value = false
                 }
-                // Numbers are locked to what the notes say (decision 159): "111" for a note's "11" is repaired,
-                // any other number not in the notes gets a warning.
-                val shownToModel = sources.map { it.text } + forModel.map { it.text } + sources.map { it.date } + listOf(today, question)
-                val numbers = NumberCheck.check(AnswerStyle.displayText(answer.toString(), Romanizer::romanize), shownToModel)
+                // Numbers are locked to the notes each sentence cites (decisions 159, 160): "111" for note [1]'s
+                // "11" is repaired, any other number not in those notes gets a warning.
+                val shownBySource = sources.zip(forModel).associate { (s, m) -> s.number to listOf(s.text, m.text, s.date) }
+                val numbers = NumberCheck.check(AnswerStyle.displayText(answer.toString(), Romanizer::romanize), shownBySource, listOf(today, question))
                 if (numbers.repaired.isNotEmpty() || numbers.unverified.isNotEmpty()) {
                     Log.w(TAG, "Answer numbers: repaired ${numbers.repaired}, not in the notes ${numbers.unverified}")
                 }
