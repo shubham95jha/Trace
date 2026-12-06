@@ -9,3 +9,5 @@ speech/src/main/kotlin/com/k2fsa/** text eol=lf
 *.bat   text eol=crlf
 # Never touch binary files.
 *.jar   binary
+# Test backup files made by older Trace builds: byte for byte, never converted.
+*.tracebackup binary
