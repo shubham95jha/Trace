@@ -3,14 +3,15 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-06, main after merging summaries, watcher and phone QA (b2144c9).
+Last updated: 2026-12-06, main after merging summaries, watcher and phone QA and speaker tuning.
 
 ## On main
 - **Notes:** text notes, edit, delete with Undo, "Save to Trace" in the text-selection menu and share sheet.
 - **Voice notes (DB v3):** English/Hinglish with Hinglish Swift via sherpa-onnx; audio kept, ▶ to play.
 - **Conversation mode (DB v4):** long recording in a foreground service, or import an audio file. Hindi
   transcript with IndicConformer. Speaker labels: "Me" from voice enrollment, others via diarization (clustering
-  0.9; speakers under 20 s folded into the nearest main speaker or shown as "?"). Crash recovery of `.wav.part`.
+  0.9; a voice split inside one window is rejoined; minor speakers join a main one at similarity ≥ 0.5, else "?";
+  on the PC the 42-min recording now gives 3 main speakers, matching the user). Crash recovery of `.wav.part`.
 - **Transcript punctuation:** sentence breaks, "?", digits; "Show exact model text" keeps the original.
 - **Screenshot import + OCR (DB v5):** ML Kit Latin + Devanagari; manual import, auto-import off by default.
 - **Search:** keyword (FTS-style LIKE with escapes) plus meaning-based (EmbeddingGemma 2), combined with RRF.
@@ -31,7 +32,7 @@ Last updated: 2026-12-06, main after merging summaries, watcher and phone QA (b2
 ## On branches (not merged yet)
 | Branch / session | Work | Decisions | Schema |
 |---|---|---|---|
-| trace-conversation | speaker labels tuned against the user's ground truth (PC only) | 130–134 | none |
+| (none) | | | |
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
@@ -42,7 +43,7 @@ Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and
 - [ ] App lock settings, F checklist 1–16, incl. Ask screen locked — **user** (QA is walking you through it)
 - [ ] Ask: rotate while an answer streams; screenshot zoom, auto-import, 10-image crash safety — **user**
 - [ ] Anything needing a voice: Hinglish quality, enrollment, live conversation — **user**
-- [ ] Speaker labels on the 42-min recording vs ground truth — trace-conversation tuning on the PC
+- [ ] Speaker labels: re-run the 42-min recording on the phone to confirm 3 main speakers (PC replay matches)
 - [ ] Summaries on the phone: speed, memory, quality on a real conversation (`S-summary-phone-checklist.md`)
 - [ ] Notification watcher: access screen, detection on real WhatsApp messages, evening list (`W-watcher-phone-checklist.md`)
 - [ ] Damaged-backup / non-backup-file restore messages (JVM-tested only)
@@ -56,10 +57,10 @@ Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and
 
 ## Next
 - **User's call:** search "related" results are noisy (very short notes like "documentation" show up for nearly
-  every query, sometimes first); Ask answers Hinglish questions in Devanagari instead of Roman Hinglish.
-1. Merge trace-conversation when it finishes; rebuild; update this file.
-2. Summaries + watcher on the phone (S and W checklists) after app lock testing; QA can drive the parts that need no voice.
-3. Optional: live transcript with Google's recognizer as opt-in (decisions 75–79), only if wanted.
+  every query, sometimes first); Ask answers Hinglish questions in Devanagari instead of Roman Hinglish; Ask sees only ~400 words of a long
+  conversation and answers in 1–4 sentences (QA chat is discussing fixes with the user).
+1. Summaries + watcher on the phone (S and W checklists) after app lock testing; QA can drive the parts that need no voice.
+2. Optional: live transcript with Google's recognizer as opt-in (decisions 75–79), only if wanted.
 
 ## Working limits
 At most 4 chats working at once. Heavy output (logcat, build logs) goes to files, not chat.
