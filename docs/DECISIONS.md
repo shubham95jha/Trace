@@ -1280,3 +1280,13 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Chose:** models are imported by you (never downloaded by Trace, no INTERNET); vectors.db and LiteRT-LM's caches
   (in `cacheDir`, ~0.8 GB per backend) are derived data, excluded from Trace's backup and Android's backup rules like
   everything else. Note text is the only input; answers are never stored.
+
+## 105. Search results and closing search start at the top (found on the Pixel; decided while you were away; review)
+- **Found:** LazyColumn keeps the row you were looking at in place by its key. Typing "milk" goes through "m", "mi",
+  "mil"; the list stayed anchored on a row from one of those, so the real top results ("Buy milk…", the दूध note) sat
+  above the screen. Closing search did the same: the full list opened in the middle, anchored on the last result.
+- **Chose:** while searching, and when search opens or closes, every change of the list jumps to the first row
+  (instantly, no animation). Outside search the #82 rule stays: follow a new note up only if you were at the top.
+  The rule is a pure function, `shouldScrollToTop` in `NotesScreen.kt`, with JVM tests (`ListScrollTest`).
+- **Not chosen:** removing the item keys (would lose the slide-in animation of new/restored notes).
+

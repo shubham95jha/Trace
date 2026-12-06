@@ -240,18 +240,24 @@ fun NotesScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
-        // A new note goes in above the first row. LazyColumn keeps the row you
-        // were looking at in place, so the new note would sit just above the
-        // screen's top edge, unseen. If you were at the top, follow it up.
-        // DECISIONS.md #82.
+        // LazyColumn keeps the row you were looking at in place (by its key),
+        // so rows that appear above it land off screen, unseen: a new note
+        // (DECISIONS.md #82), or the best results of a new search (#105).
+        // See shouldScrollToTop for when we jump back up.
         val listState = rememberLazyListState()
-        val topId = notes?.firstOrNull()?.id
-        var lastTopId by remember { mutableStateOf(topId) }
-        LaunchedEffect(topId) {
-            if (topId != null && lastTopId != null && topId != lastTopId && listState.firstVisibleItemIndex <= 1) {
-                listState.animateScrollToItem(0)
+        val ids = remember(notes) { notes?.map { it.id } }
+        val searching = searchQuery != null
+        var lastIds by remember { mutableStateOf(ids) }
+        var lastSearching by remember { mutableStateOf(searching) }
+        LaunchedEffect(ids) {
+            val before = lastIds
+            if (ids != null && before != null) {
+                if (shouldScrollToTop(lastSearching, searching, before, ids, listState.firstVisibleItemIndex)) {
+                    if (searching || lastSearching) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+                }
             }
-            lastTopId = topId
+            lastIds = ids
+            lastSearching = searching
         }
         // LazyColumn only builds the rows that are on screen, like a
         // RecyclerView, so thousands of notes stay smooth.
@@ -432,3 +438,24 @@ private fun NoteInput(text: String, onTextChange: (String) -> Unit, onSave: () -
         }
     }
 }
+
+/**
+ * Whether the notes list should jump back to its first row after [before]
+ * became [after] (note ids, in display order).
+ *
+ * - While searching, and when search opens or closes, every change of the list
+ *   puts what matters first, so always go to the top (DECISIONS.md #105). Typing "milk" passes through "m",
+ *   "mi", "mil"; without this the list stayed anchored on a row from one of
+ *   those and hid the real top results above the screen.
+ * - Otherwise, only when a new note arrived on top and you were already at (or
+ *   next to) the top (#82); if you scrolled down to read, stay there.
+ */
+internal fun shouldScrollToTop(
+    wasSearching: Boolean,
+    searching: Boolean,
+    before: List<Long>,
+    after: List<Long>,
+    firstVisibleIndex: Int,
+): Boolean =
+    if (searching || wasSearching) before != after
+    else after.firstOrNull() != null && after.firstOrNull() != before.firstOrNull() && firstVisibleIndex <= 1
