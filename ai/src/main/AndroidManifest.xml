@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The :ai module's additions to the app's manifest.
+  LiteRT-LM's GPU backend uses the phone's OpenCL driver. Since Android 12 an app
+  must declare vendor libraries it loads. required="false": Trace still installs and
+  runs on phones without them; the engine then falls back to the CPU
+  (docs/design/ask.md section 2).
+  No permissions: LiteRT-LM's own manifest asks for none (checked, decision 100),
+  and the app's manifest strips INTERNET anyway.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
+    </application>
+</manifest>

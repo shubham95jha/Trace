@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Trace AI bench: a debug-only test app. Like Trace, it has NO INTERNET permission:
+  the models run entirely on the phone. Driven from the PC with
+  adb (am start-foreground-service, extra "task" = embed / ask; see BenchService.kt)
+  so it never has to take over the screen.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application
+        android:label="Trace AI bench"
+        android:largeHeap="true"
+        tools:ignore="MissingApplicationIcon">
+
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
+
+        <!-- Only for running the same bench with the screen on (top-app CPU priority). -->
+        <activity
+            android:name=".BenchActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+
+        <!-- exported so adb can start it; debug-only app, nothing private inside. -->
+        <service
+            android:name=".BenchService"
+            android:exported="true"
+            android:foregroundServiceType="dataSync"
+            tools:ignore="ExportedService" />
+    </application>
+</manifest>

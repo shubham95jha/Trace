@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.trace.android.TraceApplication
+import app.trace.android.ai.HybridSearch
 import app.trace.android.data.Note
 import app.trace.android.data.NoteRepository
 import app.trace.android.export.MarkdownExport
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,6 +63,8 @@ class NotesViewModel(
     private val repository: NoteRepository,
     // Android's gateway to other apps' files; needed to write the export file.
     private val contentResolver: ContentResolver,
+    // Keyword + meaning search when the search model is imported (decision 104).
+    private val hybrid: HybridSearch? = null,
 ) : ViewModel() {
 
     /**
@@ -104,7 +108,13 @@ class NotesViewModel(
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     val notes: StateFlow<List<Note>?> = searchWords
-        .flatMapLatest { words -> repository.search(words) }
+        .flatMapLatest { words ->
+            // With the search model, notes similar in meaning are merged in (HybridSearch);
+            // without it, this is exactly the keyword search.
+            val query = _searchQuery.value.orEmpty().trim()
+            if (hybrid == null || words.isEmpty()) repository.search(words)
+            else repository.search(words).mapLatest { keywordHits -> hybrid.search(query, words, keywordHits) }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialValue = null)
 
     // The usual pair: a private MutableStateFlow only this class can change,
@@ -194,7 +204,7 @@ class NotesViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as TraceApplication
-                NotesViewModel(app.notes, app.contentResolver)
+                NotesViewModel(app.notes, app.contentResolver, HybridSearch(app.ai))
             }
         }
     }

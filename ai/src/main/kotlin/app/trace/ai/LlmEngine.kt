@@ -1,0 +1,195 @@
+package app.trace.ai
+
+import android.os.SystemClock
+import android.util.Log
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.BenchmarkInfo
+import com.google.ai.edge.litertlm.Content
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.Conversation
+import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.ExperimentalApi
+import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.ThinkingConfig
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/** Which processor ran the model. */
+enum class LlmBackend { GPU, CPU }
+
+/** Measured while answering: shown in the bench and logged. */
+data class GenerationStats(
+    val timeToFirstTokenMs: Long,
+    val totalMs: Long,
+    val chars: Int,
+    /** From LiteRT-LM's own counters when benchmarking is on; null otherwise. */
+    val prefillTokens: Int? = null,
+    val prefillTokensPerSecond: Double? = null,
+    val decodeTokens: Int? = null,
+    val decodeTokensPerSecond: Double? = null,
+)
+
+/**
+ * Gemma 4 E2B through LiteRT-LM (decision 53/100). The one heavy model
+ * (decision 56/107): ~1–2 GB in memory while loaded, so it is loaded only while
+ * the Ask screen is open and closed when it goes away.
+ *
+ * Each question is a fresh [Conversation] (no chat history, ask.md §3): old
+ * answers can't leak into new ones, and the prompt stays small.
+ */
+@OptIn(ExperimentalApi::class) // getBenchmarkInfo(): LiteRT-LM marks its speed counters experimental
+class LiteRtLlm(
+    private val modelFile: File,
+    private val cacheDir: File?,
+    /** Context size in tokens: prompt + answer. ask.md: under 3,000 needed, so 4,096. */
+    private val maxTokens: Int = 4096,
+) {
+    private val mutex = Mutex()
+    private var engine: Engine? = null
+    private var activeConversation: Conversation? = null
+
+    private val _backend = MutableStateFlow<LlmBackend?>(null)
+
+    /** null = not loaded. */
+    val backend: StateFlow<LlmBackend?> = _backend.asStateFlow()
+
+    @Volatile var lastLoadMs: Long = 0
+        private set
+
+    @Volatile var lastStats: GenerationStats? = null
+        private set
+
+    /** The reason the GPU didn't start, if it didn't (for the bench / logs). */
+    @Volatile var gpuError: String? = null
+        private set
+
+    val isLoaded: Boolean get() = engine != null
+
+    /**
+     * Loads the model if it isn't yet: GPU first, CPU if the GPU backend fails
+     * ([preferGpu] false = CPU only). Takes seconds; call it early (when the Ask
+     * screen opens) so the wait overlaps with typing.
+     */
+    suspend fun load(preferGpu: Boolean = true): LlmBackend = withContext(Dispatchers.Default) {
+        mutex.withLock {
+            engine?.let { return@withLock _backend.value!! }
+            val started = SystemClock.elapsedRealtime()
+            var chosen = LlmBackend.CPU
+            val e = if (preferGpu) {
+                try {
+                    newEngine(Backend.GPU()).also { chosen = LlmBackend.GPU }
+                } catch (t: Throwable) {
+                    gpuError = t.message ?: t.javaClass.simpleName
+                    Log.w(TAG, "GPU backend failed, using the CPU: $gpuError")
+                    newEngine(Backend.CPU())
+                }
+            } else {
+                newEngine(Backend.CPU())
+            }
+            engine = e
+            lastLoadMs = SystemClock.elapsedRealtime() - started
+            _backend.value = chosen
+            Log.i(TAG, "Gemma loaded in $lastLoadMs ms on $chosen")
+            chosen
+        }
+    }
+
+    private fun newEngine(backend: Backend): Engine {
+        val config = EngineConfig(
+            modelPath = modelFile.absolutePath,
+            backend = backend,
+            maxNumTokens = maxTokens,
+            cacheDir = cacheDir?.absolutePath,
+        )
+        return Engine(config).also { it.initialize() }
+    }
+
+    /**
+     * Streams the answer to [userMessage] under [systemInstruction], piece by
+     * piece (each emitted string is new text to append). Loads the model first
+     * if needed. Cancel the collecting coroutine to stop early.
+     *
+     * Sampling (ask.md §3): temperature 0.2, top-K 10: faithful reading, not
+     * creativity. "Thinking" mode off: it would spend seconds on hidden text.
+     */
+    fun generate(systemInstruction: String, userMessage: String, preferGpu: Boolean = true): Flow<String> = flow {
+        load(preferGpu)
+        val conversation = mutex.withLock {
+            val e = engine ?: error("Model closed while starting")
+            e.createConversation(
+                ConversationConfig(
+                    systemInstruction = Contents.of(systemInstruction),
+                    samplerConfig = SamplerConfig(topK = 10, topP = 0.95, temperature = 0.2),
+                    thinkingConfig = ThinkingConfig(enableThinking = false),
+                ),
+            ).also { activeConversation = it }
+        }
+        val started = SystemClock.elapsedRealtime()
+        var firstTokenAt = 0L
+        var chars = 0
+        var finished = false
+        try {
+            conversation.sendMessageAsync(userMessage).collect { message ->
+                val piece = textOf(message)
+                if (piece.isNotEmpty()) {
+                    if (firstTokenAt == 0L) firstTokenAt = SystemClock.elapsedRealtime()
+                    chars += piece.length
+                    emit(piece)
+                }
+            }
+            val bench = runCatching<BenchmarkInfo> { conversation.getBenchmarkInfo() }.getOrNull()
+            lastStats = GenerationStats(
+                timeToFirstTokenMs = if (firstTokenAt == 0L) -1 else firstTokenAt - started,
+                totalMs = SystemClock.elapsedRealtime() - started,
+                chars = chars,
+                prefillTokens = bench?.lastPrefillTokenCount,
+                prefillTokensPerSecond = bench?.lastPrefillTokensPerSecond,
+                decodeTokens = bench?.lastDecodeTokenCount,
+                decodeTokensPerSecond = bench?.lastDecodeTokensPerSecond,
+            )
+            finished = true
+        } finally {
+            // Stopped early (screen closed, new question): stop the native generation
+            // before freeing the conversation. NonCancellable: this clean-up must run
+            // even though the coroutine is being cancelled.
+            if (!finished) runCatching { conversation.cancelProcess() }
+            withContext(NonCancellable) {
+                mutex.withLock {
+                    activeConversation = null
+                    runCatching { conversation.close() }
+                }
+            }
+        }
+    }.flowOn(Dispatchers.Default)
+
+    /** Frees the model's memory. The next [generate] loads it again. */
+    suspend fun close() = withContext(Dispatchers.Default) {
+        activeConversation?.let { runCatching { it.cancelProcess() } }
+        mutex.withLock {
+            engine?.close()
+            engine = null
+            _backend.value = null
+            Log.i(TAG, "Gemma closed")
+        }
+    }
+
+    private fun textOf(message: Message): String =
+        message.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
+
+    private companion object {
+        const val TAG = "TraceAi"
+    }
+}

@@ -1,0 +1,197 @@
+package app.trace.android.ask
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import app.trace.ai.EmbedKind
+import app.trace.ai.LlmBackend
+import app.trace.ai.SearchTuning
+import app.trace.ai.ask.AskPrompt
+import app.trace.ai.ask.AskRetrieval
+import app.trace.ai.ask.AskSource
+import app.trace.ai.ask.CheckedAnswer
+import app.trace.ai.ask.Citations
+import app.trace.ai.ask.RetrievalNote
+import app.trace.android.TraceApplication
+import app.trace.android.ai.AiServices
+import app.trace.android.data.Note
+import app.trace.android.data.NoteType
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class AskState(
+    val llmInstalled: Boolean = false,
+    val embeddingInstalled: Boolean = false,
+    /** null = Gemma not loaded; otherwise where it runs. */
+    val backend: LlmBackend? = null,
+    val loadingModel: Boolean = false,
+    /** Retrieving or answering right now. */
+    val busy: Boolean = false,
+    val question: String = "",
+    /** The answer as it streams in (raw), then the checked version in [checked]. */
+    val answer: String = "",
+    val checked: CheckedAnswer? = null,
+    val sources: List<AskSource> = emptyList(),
+    /** The notes behind [sources], for the "open note" dialog. */
+    val sourceNotes: Map<Long, Note> = emptyMap(),
+    /** A one-line message instead of an answer (gate, model missing, error). */
+    val message: String? = null,
+    /** e.g. "Answered in 6.2 s on GPU". */
+    val timing: String? = null,
+)
+
+/**
+ * "Ask your notes" (ask.md, decisions 54, 106, 107): retrieve → gate → prompt →
+ * streamed answer → checked citations.
+ */
+class AskViewModel(private val ai: AiServices, private val appScope: CoroutineScope) : ViewModel() {
+
+    private val _state = MutableStateFlow(AskState())
+    val state: StateFlow<AskState> = _state.asStateFlow()
+
+    private var answerJob: Job? = null
+    private val promptDate = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+
+    init {
+        viewModelScope.launch {
+            ai.availability.collect { (embedding, llm) ->
+                _state.update { it.copy(embeddingInstalled = embedding, llmInstalled = llm) }
+            }
+        }
+        viewModelScope.launch { ai.llm.backend.collect { b -> _state.update { it.copy(backend = b) } } }
+    }
+
+    fun setQuestion(text: String) = _state.update { it.copy(question = text) }
+
+    /**
+     * The screen came on: start loading Gemma now, so most of its load time
+     * passes while you type (ask.md §5).
+     */
+    fun preload() {
+        if (!ai.llmInstalled.value || ai.llm.isLoaded) return
+        _state.update { it.copy(loadingModel = true) }
+        appScope.launch {
+            try {
+                ai.llm.load()
+            } catch (t: Throwable) {
+                Log.e(TAG, "Gemma failed to load", t)
+                _state.update { it.copy(message = "The Ask model couldn't start: ${t.message ?: t.javaClass.simpleName}") }
+            } finally {
+                _state.update { it.copy(loadingModel = false) }
+            }
+        }
+    }
+
+    /** The screen went away (not a rotation): stop answering and free Gemma's memory (decision 107). */
+    fun release() {
+        answerJob?.cancel()
+        appScope.launch { ai.llm.close() }
+    }
+
+    fun stop() {
+        answerJob?.cancel()
+    }
+
+    fun ask() {
+        val question = _state.value.question.trim()
+        if (question.isEmpty() || _state.value.busy) return
+        if (!ai.llmInstalled.value) {
+            _state.update { it.copy(message = "Import the Ask model (Gemma 4 E2B) first: ⋮ → Models.") }
+            return
+        }
+        _state.update { AskState(llmInstalled = it.llmInstalled, embeddingInstalled = it.embeddingInstalled, backend = it.backend, question = it.question, busy = true) }
+        answerJob = viewModelScope.launch {
+            val started = System.currentTimeMillis()
+            try {
+                val (sources, byId) = retrieve(question)
+                if (sources.isEmpty()) {
+                    // The gate (ask.md §3): no model call when nothing relevant was found.
+                    _state.update { it.copy(message = "I couldn't find anything about that in your notes.") }
+                    return@launch
+                }
+                _state.update { it.copy(sources = sources, sourceNotes = byId) }
+                val system = AskPrompt.systemInstruction(LocalDate.now().format(promptDate))
+                val user = AskPrompt.userMessage(sources, question)
+                ai.answering.value = true
+                val answer = StringBuilder()
+                try {
+                    ai.llm.generate(system, user).collect { piece ->
+                        answer.append(piece)
+                        _state.update { it.copy(answer = answer.toString()) }
+                    }
+                } finally {
+                    ai.answering.value = false
+                }
+                val checked = Citations.check(answer.toString(), sources.size)
+                val seconds = (System.currentTimeMillis() - started) / 1000.0
+                _state.update {
+                    it.copy(checked = checked, timing = "Answered in ${"%.1f".format(seconds)} s on ${ai.llm.backend.value ?: "?"}")
+                }
+            } catch (e: CancellationException) {
+                _state.update { it.copy(timing = "Stopped") }
+                throw e
+            } catch (t: Throwable) {
+                Log.e(TAG, "Ask failed", t)
+                _state.update { it.copy(message = "Something went wrong: ${t.message ?: t.javaClass.simpleName}") }
+            } finally {
+                _state.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    /** Hybrid retrieval over every note (AskRetrieval); the embedding model is optional. */
+    private suspend fun retrieve(question: String): Pair<List<AskSource>, Map<Long, Note>> = withContext(Dispatchers.Default) {
+        // Off the main thread: scanning every note's text for the keywords takes a moment with thousands of notes.
+        val notes = (ai.allNotes.value ?: emptyList()).filter { !it.transcriptPending && it.text.isNotBlank() }
+        val byId = notes.associateBy { it.id }
+        val retrievalNotes = notes.map { RetrievalNote(it.id, it.text, it.createdAt, kindOf(it)) }
+        val hits = ai.embedder.value?.let { e ->
+            ai.index.search(e.embed(question, EmbedKind.QUERY), SearchTuning.VECTOR_DEPTH, SearchTuning.SIMILARITY_FLOOR, SearchTuning.RELATIVE_WINDOW)
+        }.orEmpty()
+        val words = AskRetrieval.keywords(question)
+        val sources = AskRetrieval.select(
+            notes = retrievalNotes.associateBy { it.id },
+            vectorHits = hits,
+            keywordRanking = AskRetrieval.keywordRanking(retrievalNotes, words),
+            keywords = words,
+            formatDate = { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(promptDate) },
+        )
+        sources to sources.mapNotNull { s -> byId[s.noteId]?.let { s.noteId to it } }.toMap()
+    }
+
+    private fun kindOf(note: Note) = when (note.type) {
+        NoteType.TEXT -> "text"
+        NoteType.VOICE -> "voice note"
+        NoteType.CONVERSATION -> "conversation"
+        // Other note kinds added later (e.g. screenshots) are described by their name.
+        else -> note.type.name.lowercase()
+    }
+
+    companion object {
+        private const val TAG = "TraceAi"
+
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val app = this[APPLICATION_KEY] as TraceApplication
+                AskViewModel(app.ai, app.appScope)
+            }
+        }
+    }
+}

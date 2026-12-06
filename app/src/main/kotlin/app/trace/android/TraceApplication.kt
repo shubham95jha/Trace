@@ -1,6 +1,7 @@
 package app.trace.android
 
 import android.app.Application
+import app.trace.android.ai.AiServices
 import app.trace.android.conversation.Conversations
 import app.trace.android.conversation.VoiceprintStore
 import app.trace.android.conversation.speakerDir
@@ -71,6 +72,12 @@ class TraceApplication : Application() {
      */
     val appLock: AppLock by lazy { AppLock(this) }
 
+    /**
+     * Semantic search and Ask (ai/AiServices.kt): the AI models in files/models/,
+     * the separate vectors.db, and the indexer that keeps it in step with the notes.
+     */
+    val ai: AiServices by lazy { AiServices(this, appScope, notes, File(filesDir, "models")) }
+
     override fun onCreate() {
         super.onCreate()
         // Before any screen exists: from now on Android tells the lock about
@@ -88,5 +95,8 @@ class TraceApplication : Application() {
             voiceNotes.recoverAndClean()
             transcription.start()
         }
+        // Keeps search vectors up to date in the background whenever the search
+        // model is imported; does nothing otherwise (decision 103).
+        ai.start()
     }
 }

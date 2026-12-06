@@ -136,6 +136,12 @@
             android:exported="false"
             android:foregroundServiceType="microphone|mediaProcessing|dataSync" />
 
+        <!-- "Ask your notes" (docs/design/ask.md). Only opened from inside Trace. -->
+        <activity
+            android:name=".ask.AskActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- App lock settings (lock on/off, timeout, screenshots). Only opened from inside Trace. -->
         <activity
             android:name=".lock.LockSettingsActivity"
