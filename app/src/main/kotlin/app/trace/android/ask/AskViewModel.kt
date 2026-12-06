@@ -18,6 +18,7 @@ import app.trace.ai.ask.AskRetrieval
 import app.trace.ai.ask.AskSource
 import app.trace.ai.ask.CheckedAnswer
 import app.trace.ai.ask.Citations
+import app.trace.ai.ask.NumberCheck
 import app.trace.ai.ask.RetrievalNote
 import app.trace.android.TraceApplication
 import app.trace.android.ai.AiServices
@@ -52,6 +53,8 @@ data class AskState(
     /** The answer as it streams in (raw), then the checked version in [checked]. */
     val answer: String = "",
     val checked: CheckedAnswer? = null,
+    /** Numbers in the answer that aren't in the notes (decision 159): shown with a warning. */
+    val unverifiedNumbers: List<String> = emptyList(),
     val sources: List<AskSource> = emptyList(),
     /** The notes behind [sources], for the "open note" dialog. */
     val sourceNotes: Map<Long, Note> = emptyMap(),
@@ -143,7 +146,8 @@ class AskViewModel(private val ai: AiServices, private val appScope: CoroutineSc
                     return@launch
                 }
                 _state.update { it.copy(sources = sources, sourceNotes = byId) }
-                val system = AskPrompt.systemInstruction(LocalDate.now().format(promptDate), style)
+                val today = LocalDate.now().format(promptDate)
+                val system = AskPrompt.systemInstruction(today, style)
                 // Gemma reads every note in a-z letters (decision 156): a Devanagari note ("किताबें वापस
                 // करनी हैं") next to a Roman question ("kitaabon…") and a "never Devanagari" rule was
                 // answered "couldn't find". The screen still shows the notes as written.
@@ -166,10 +170,17 @@ class AskViewModel(private val ai: AiServices, private val appScope: CoroutineSc
                 } finally {
                     ai.answering.value = false
                 }
-                val checked = Citations.check(AnswerStyle.displayText(answer.toString(), Romanizer::romanize), sources.size)
+                // Numbers are locked to what the notes say (decision 159): "111" for a note's "11" is repaired,
+                // any other number not in the notes gets a warning.
+                val shownToModel = sources.map { it.text } + forModel.map { it.text } + sources.map { it.date } + listOf(today, question)
+                val numbers = NumberCheck.check(AnswerStyle.displayText(answer.toString(), Romanizer::romanize), shownToModel)
+                if (numbers.repaired.isNotEmpty() || numbers.unverified.isNotEmpty()) {
+                    Log.w(TAG, "Answer numbers: repaired ${numbers.repaired}, not in the notes ${numbers.unverified}")
+                }
+                val checked = Citations.check(numbers.text, sources.size)
                 val seconds = (System.currentTimeMillis() - started) / 1000.0
                 _state.update {
-                    it.copy(checked = checked, timing = "Answered in ${"%.1f".format(seconds)} s on ${ai.llm.backend.value ?: "?"}")
+                    it.copy(checked = checked, unverifiedNumbers = numbers.unverified, timing = "Answered in ${"%.1f".format(seconds)} s on ${ai.llm.backend.value ?: "?"}")
                 }
             } catch (e: CancellationException) {
                 _state.update { it.copy(timing = "Stopped") }
