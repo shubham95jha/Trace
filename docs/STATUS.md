@@ -66,11 +66,19 @@ Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and
 - Change Trace dev's QA backup password when convenient; delete `Download/TraceDevQA` after testing.
 
 ## Next
-- Tonight: user reviews decisions with `docs/REVIEW-GUIDE.md`.
-- Tomorrow morning: user hand-corrects `local-audio/transcript-excerpt-for-correction.md` (00:00–04:36 of the car recording).
-- Better transcripts (My words + Gemma clean-up): proposed as its own chat, waiting for the user to start it.
-1. Summaries + watcher on the phone (S and W checklists) after app lock testing; QA can drive the parts that need no voice.
-2. Optional: live transcript with Google's recognizer as opt-in (decisions 75–79), only if wanted.
+Goal: **usable day to day, then upgrade the real Trace** (user, 6 Dec). Roadmap, in order:
+1. **Answers from the phone inbox** (each night the user plugs in): act on `#review` answers, score the
+   `#correct` transcript edits (baseline error rate vs Pixel Recorder and Google).
+2. **Better transcripts** (trace-better-transcripts, branch pending): scoring tool + in-app correcting with a
+   personal fix list (schema v8, decisions 160–174). Then "My words" and Gemma clean-up, measured (hotwords don't
+   work with IndicConformer).
+3. **Phone checks still open:** speaker labels on the 42-min recording after the retune, Ask number check (#180) on
+   the GPU, watcher with real messages, voice tests (Hinglish notes, enrollment, live conversation).
+4. **Daily-use readiness pass** before the real Trace upgrade: one week of the user using Trace dev for real notes;
+   fix whatever annoys them; check battery, storage (models 2.9 GB) and the nightly backup.
+5. **Upgrade the real Trace** (v1/v3 → current) with the user's OK; back up the release key first.
+6. Optional later: live transcript with Google's recognizer (75–79); a debug "Review" screen with OK/Change buttons
+   if editing notes proves clumsy; per-piece language switching if the English meeting button isn't enough.
 
 ## Night routine (phone review inbox, approved 7 Dec)
 Trace dev (only) is the user's review inbox. Notes tagged `#review` (answer "OK" / "change: …"), `#task` (⏱ minutes +
