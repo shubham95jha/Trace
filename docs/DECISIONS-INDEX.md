@@ -157,4 +157,11 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 156 | Gemma reads Devanagari notes romanized | review |
 | 157 | The Hinglish line no longer says "English"; short questions read at most 1,500 tokens of notes | review |
 | 158 | Two smaller fixes, and what's still unmeasured | review |
+| 107 | An English recording is "English meeting" everywhere; one voice reads "Only me" (found on the Pixel; decided while you were away; review) | review |
 | 159 | Numbers in Ask answers are checked against the notes; a stray extra digit is repaired | review |
+| 175 | The review inbox's door: a debug-only receiver that only `adb shell` can reach | review |
+| 176 | Note text and answers travel as Base64 inside the broadcast | review |
+| 177 | Only tagged text notes can be added, listed or deleted by the PC | review |
+| 178 | `review-sync.py`: answered = edited, and clearing is a separate step | review |
+| 179 | Tests for the inbox, and the release app is checked to be without it | review |
+| 180 | A number is checked against the notes its own sentence cites, not against all sources | review |
