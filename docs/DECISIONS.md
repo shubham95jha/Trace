@@ -1290,3 +1290,15 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   The rule is a pure function, `shouldScrollToTop` in `NotesScreen.kt`, with JVM tests (`ListScrollTest`).
 - **Not chosen:** removing the item keys (would lose the slide-in animation of new/restored notes).
 
+## 106. Manual image import: the photo picker hides the file name, so no app name (found on the Pixel; decided while you were away; review)
+- **Found:** through the photo picker (⋮ → Import images) Trace gets `DISPLAY_NAME` = "<media id>.png" (e.g.
+  "88257.png"), never "Screenshot_…_Chrome.png", and `DATE_TAKEN` = the file's modified time when the image has no
+  real date taken. So manual imports never show "Screenshot · Chrome · …", and the file-name time (#93) is never used.
+  Auto-import is not affected: it reads MediaStore directly and gets the real name.
+- **Chose:** leave the code as it is. For screenshots taken on the phone the modified time is the capture time, so the
+  date is right in practice; only the app name is lost. Getting the real name would mean either the storage-access
+  file picker (worse for choosing photos) or asking for photo permission just to read names, which is what the
+  photo picker exists to avoid.
+- **Not chosen:** looking the picker's id up in MediaStore when the auto-import permission happens to be granted
+  (works only for some users, and the picker's id matching MediaStore's `_id` is not a documented guarantee).
+
