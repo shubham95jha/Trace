@@ -10,7 +10,10 @@ package app.trace.android.backup
  * A note counts as "already in Trace" when a note with the same creation time,
  * type and text exists. Ids are not compared: on a new phone the ids start
  * again from 1, so id 5 there is a different note from id 5 in the backup.
- * Restored notes get new ids.
+ * Restored notes get new ids. A backup's voice note or conversation that was
+ * still waiting for its transcript also counts as present when a note with the
+ * same creation time, type and recording file exists (#190): it has no text
+ * of its own yet, and the phone's copy may have been transcribed since.
  *
  * Consequence (accepted): a note edited after the backup was made exists in
  * two versions after a restore, the current one and the backup's. That is a
@@ -20,6 +23,15 @@ object RestorePlanner {
 
     /** The columns that identify "the same note". All exist since database version 1. */
     val IDENTITY_COLUMNS = listOf("createdAt", "type", "text")
+
+    /**
+     * The columns that identify "the same recording" (all exist since database
+     * version 3). A voice note or conversation still waiting for its transcript
+     * has no text yet, so a backup's waiting note is matched by these instead:
+     * once the phone has transcribed its copy, the texts differ, and matching by
+     * text alone would add the recording a second time. DECISIONS.md #190.
+     */
+    val RECORDING_COLUMNS = listOf("createdAt", "type", "audioFile")
 
     data class Plan(
         /** Rows to insert, already trimmed to the current table's columns, without their old id. */
@@ -37,16 +49,19 @@ object RestorePlanner {
      * @param existingKeys identity keys (values of IDENTITY_COLUMNS, in order) of rows already in the table
      * @param tableColumns the current table's column names
      * @param primaryKey the auto-numbered id column, left out so SQLite assigns a fresh id
+     * @param existingRecordings recording keys (values of RECORDING_COLUMNS, in order) of rows already in the table
      */
     fun plan(
         backupRows: List<Row>,
         existingKeys: Set<List<Any?>>,
         tableColumns: Set<String>,
         primaryKey: String,
+        existingRecordings: Set<List<Any?>> = emptySet(),
     ): Plan {
-        // A mutable copy: rows added by this restore count as present too, so
+        // Mutable copies: rows added by this restore count as present too, so
         // the same note twice in one backup is added once.
         val seen = existingKeys.toHashSet()
+        val seenRecordings = existingRecordings.toHashSet()
         val toInsert = mutableListOf<Row>()
         val oldIds = mutableListOf<Long?>()
         val dropped = linkedSetOf<String>()
@@ -54,10 +69,14 @@ object RestorePlanner {
 
         for (row in backupRows) {
             val key = identityKey(row)
-            if (!seen.add(key)) { // add() returns false when the key was already there
+            val recording = recordingKey(row)
+            val waiting = row["transcriptPending"] == 1L
+            if (key in seen || (waiting && recording != null && recording in seenRecordings)) {
                 present++
                 continue
             }
+            seen += key
+            if (recording != null) seenRecordings += recording
             // filterKeys = a new map with only the entries whose key passes.
             toInsert += row.filterKeys { it != primaryKey && it in tableColumns }
             oldIds += row[primaryKey] as? Long
@@ -85,6 +104,9 @@ object RestorePlanner {
     }
 
     fun identityKey(row: Row): List<Any?> = IDENTITY_COLUMNS.map { row[it] }
+
+    /** The row's recording key, or null if it has no recording. */
+    fun recordingKey(row: Row): List<Any?>? = if (row["audioFile"] == null) null else RECORDING_COLUMNS.map { row[it] }
 
     /** Move the staged recording [stagedName] into files/voice/ as [targetName]. */
     data class FileMove(val stagedName: String, val targetName: String)

@@ -55,6 +55,23 @@ Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and
 - [ ] New on main, not on the phone yet: search tiers + loose Roman matching, Ask in Roman letters with longer
   context, English meeting type, retuned speaker labels (re-run the 42-min recording)
 - [ ] Damaged-backup / non-backup-file restore messages (JVM-tested only)
+- [ ] **Real Trace upgrade, v3 → current** (only with the user's OK, given at the time; PC-proven parts: decision #192).
+  Never uninstall or clear either app; Trace dev is not involved.
+  1. In the real Trace: ⋮ → Back up now, and ⋮ → Export as Markdown; copy both files to the PC (the safety net).
+     Note the number of notes the backup message shows. (If its menu has no "Back up now", that build predates
+     backups (built before commit 9441862 on 5 Dec): the Markdown file is then the only copy, and step 5 is skipped.)
+  2. Install the release build over it: `adb install -r app-release.apk` (no uninstall, no `-d`). Check the APK's
+     certificate SHA-256 is `3c7a788c…103765` (#18) first, or Android refuses the update.
+  3. Open Trace: it opens without a crash (Room ran the migration and its schema check on the phone's SQLite). Same
+     number of notes; spot-check an edited note, a Devanagari note, and an old voice note: ▶ plays its recording
+     (an old name without ".wav").
+  4. Settings kept: no new backup password asked on "Back up now"; Automatic backups still shows the folder; the next
+     night's file appears there.
+  5. Restore the step-1 backup into the upgraded app: the preview must say every note is already in Trace (0 to add).
+     Cancel or confirm: either way nothing is duplicated (#41, #190).
+  6. Speech models still "Ready" without re-importing; record a short voice note: it transcribes in the release build
+     (the sherpa-onnx R8 rule, #35). If the AI models are imported into the real Trace later: one search and one Ask
+     answer (the LiteRT-LM rule, #95).
 
 ## Needs the user
 - **Real Trace stays on its current build** until the phone tests pass and the app is usable day to day (user, 6 Dec:
