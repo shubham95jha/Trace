@@ -165,3 +165,6 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 178 | `review-sync.py`: answered = edited, and clearing is a separate step | review |
 | 179 | Tests for the inbox, and the release app is checked to be without it | review |
 | 180 | A number is checked against the notes its own sentence cites, not against all sources | review |
+| 200 | Handled watcher requests also forget the sender's and chat's names (security review; decided while you were away; review) | review |
+| 201 | Turning the watcher off disconnects the listener and compacts inbox.db (security review; decided while you were away; review) | review |
+| 202 | A JVM test guards the manifests and the app lock (security review; decided while you were away; review) | review |

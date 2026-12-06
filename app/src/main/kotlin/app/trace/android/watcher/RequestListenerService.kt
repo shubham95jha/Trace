@@ -31,15 +31,34 @@ class RequestListenerService : NotificationListenerService() {
     override fun onListenerConnected() {
         // Access is still granted but the watcher is off in Trace: ask Android to let us go.
         if (!watcher.settings.enabled) {
-            requestUnbind()
+            letGo()
             return
         }
         watcher.ensureScheduled()
     }
 
+    /**
+     * Asks Android to disconnect this listener. If Android has already let go (a
+     * second notification was queued before the first request landed), it answers
+     * with a SecurityException; that only means "done already", never a reason to crash.
+     */
+    private fun letGo() {
+        try {
+            requestUnbind()
+        } catch (_: SecurityException) {
+            // already disconnected
+        }
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val settings = watcher.settings
-        if (!settings.enabled) return
+        if (!settings.enabled) {
+            // Turned off in Trace while Android still had us connected: let go now, so
+            // Android stops handing Trace notifications at all. Turning on asks again
+            // (Watcher.turnOn → requestRebind). DECISIONS.md #120, #201.
+            letGo()
+            return
+        }
         // Quick checks first, before touching the notification's contents.
         if (sbn.packageName == packageName) return // Trace's own notifications
         val n = sbn.notification

@@ -2080,3 +2080,62 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** the phone shows numbers flagged in answers that are correct. That would happen if Gemma often
   cites the wrong note for a right number; if so, accept numbers found in any note of the same sentence's
   neighbours.
+
+## 200. Handled watcher requests also forget the sender's and chat's names (security review; decided while you were away; review)
+- **Found:** decision #123 says a saved, done or dismissed request keeps only its key for its last 2 days. The
+  code wiped the message but kept `sender` and `conversation` ("Rahul", "Family") until the row was deleted.
+- **Chose:** the one `resolve` UPDATE in `InboxDatabase.kt` now also sets `sender` and `conversation` to empty,
+  in the same step that wipes the text. Nothing reads them afterwards: duplicates are matched by the hashed key,
+  and the review list shows only pending items. A query change, not a schema change.
+- **Over:** deleting the row at once (then a re-posted WhatsApp notification would bring a dismissed request back,
+  which is why the row stays 2 days).
+- **Why:** other people's names shouldn't outlive the moment you dealt with their message.
+- **Revisit if:** an "undo" for Done/Dismiss is ever added: it would have to keep the item in memory, not in the
+  database.
+
+## 201. Turning the watcher off disconnects the listener and compacts inbox.db (security review; decided while you were away; review)
+- **Found:**
+  - Decision #120 says "off" asks Android to disconnect the listener. It didn't: only a reconnect did that. Until
+    then Android kept handing Trace every notification, which Trace dropped unread.
+  - "Off" deleted the rows, but SQLite only marks deleted rows as free space. Their bytes can stay in the file and
+    its `-wal` journal until overwritten.
+- **Chose:**
+  - `RequestListenerService` asks Android to let go (`requestUnbind`) the first time it's handed a notification
+    while off, as it already did on reconnect. A "you're already disconnected" refusal is ignored rather than
+    crashing. "On" reconnects with `requestRebind`, as before.
+  - `Watcher.turnOff` runs `VACUUM` and `PRAGMA wal_checkpoint(TRUNCATE)` after deleting. On a file holding a week
+    of short messages this takes milliseconds. If it fails, the rows are still deleted and a warning is logged.
+- **Over:**
+  - Disabling the listener component with PackageManager. That disconnects at once, but it also hides Trace from
+    Android's notification-access screen, which would break the "Give access" step, and it can't be tried
+    without the phone.
+  - Deleting the database file. Room still holds it open, and recreating it on the fly is more code for the same
+    result.
+- **Why:** "off" should mean off: no connection left open, and nobody can read the old messages out of the file.
+- **Not checked on the phone:** the disconnect itself. QA can see it with `adb shell dumpsys notification` (Trace
+  disappears from the live listeners after the first notification once it's off).
+- **Revisit if:** Android ever adds a way to disconnect from outside the listener; then `turnOff` could do it
+  directly.
+
+## 202. A JVM test guards the manifests and the app lock (security review; decided while you were away; review)
+- **Chose:** `app/src/test/kotlin/app/trace/android/ManifestSecurityTest.kt`, run by `./gradlew test`. It reads
+  `src/main` and `src/debug`'s manifests and the screens' Kotlin files, and fails when:
+  - the INTERNET remove rule is missing, or either manifest asks for INTERNET (#4, #13);
+  - a component is exported that isn't on the expected list, or without its guard. The list: the launcher, the
+    capture popup, the notification listener (`BIND_NOTIFICATION_LISTENER_SERVICE`), and in debug the Speech lab
+    and the review-inbox receiver (DUMP);
+  - a component doesn't say whether it's exported;
+  - the review-inbox receiver gets an intent-filter;
+  - a debug-only class appears in `src/main`;
+  - a screen neither uses `setLockedContent` nor is one of the two known exempt screens (capture popup, Speech
+    lab), or calls `setContent { }` directly.
+- **Over:**
+  - Relying on AppLock's runtime check alone. It only fires when someone opens the forgotten screen in a debug
+    build.
+  - Checking the merged manifest inside the Gradle build. That needs build-script code; the source manifests plus
+    the `tools:node="remove"` rule cover the same risk.
+- **Why:** a new screen or a new exported door now fails the standard check before anything reaches the phone. A
+  deliberate new exemption is a visible one-line change to the test, so it gets reviewed.
+- **Checked:** 6 of 6 pass. Removing `LockExempt` from the capture popup makes the lock test fail, as it should.
+- **Revisit if:** screens stop being one activity each (e.g. one activity with navigation). Then the lock check
+  belongs in that activity's navigation code.

@@ -10,7 +10,9 @@ import android.service.notification.NotificationListenerService
 import android.util.Log
 import app.trace.android.TraceApplication
 import java.time.LocalTime
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 
 /**
  * The notification watcher's one shared object: settings, inbox.db, and what
@@ -54,11 +56,36 @@ class Watcher private constructor(private val context: Context) {
         EveningReview.schedule(context, settings.reviewTime, replace = true)
     }
 
-    /** Turning off also empties the waiting list: nothing caught stays behind. */
+    /**
+     * Turning off also empties the waiting list: nothing caught stays behind.
+     * The listener lets go of Android at the next notification it's handed
+     * (RequestListenerService; DECISIONS.md #201).
+     */
     suspend fun turnOff() {
         settings.setEnabled(false)
         EveningReview.cancel(context)
         dao.deleteAll()
+        forgetDeletedBytes()
+    }
+
+    /**
+     * SQLite only marks deleted rows as free space: their bytes can stay in inbox.db
+     * (and in its "-wal" journal file) until something overwrites them. VACUUM
+     * rewrites the file without them; the checkpoint then empties the journal. So
+     * after "off", other people's messages aren't readable from the file either
+     * (#201). Best effort: if it fails, the rows are still deleted.
+     *
+     * Dispatchers.IO: plain blocking file work, kept off the screen's thread.
+     */
+    private suspend fun forgetDeletedBytes() = withContext(Dispatchers.IO) {
+        try {
+            val sql = db.openHelper.writableDatabase
+            sql.execSQL("VACUUM")
+            // A PRAGMA that answers with a row: run it as a query and read the row.
+            sql.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't compact inbox.db", e)
+        }
     }
 
     fun setReviewTime(time: LocalTime) {
