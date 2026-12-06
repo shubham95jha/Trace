@@ -2037,6 +2037,11 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   - They're in testDebug, not `src/test`, because the class exists only in debug builds.
   - The receiver itself (Android calls) isn't unit-tested. QA checks it on the phone with the script.
   - The release APK is checked after each build to contain no `ReviewSync` class and no receiver.
+  - **Result, 7 Dec:** `./gradlew test assembleDebug assembleRelease` passed, and `ReviewNotesTest` ran 6 of 6.
+    - Release APK (`app.trace.android`): `aapt2 dump xmltree` lists no ReviewSyncReceiver, and its dex has no
+      "ReviewSync" string.
+    - Debug APK: the receiver is there, exported, guarded by DUMP, with no intent-filter.
+    - Not yet run on the phone: QA installs and runs the script.
 - **Tests that count notes:** the only on-phone test (`NoteSearchTest`) uses its own in-memory database, so
   tagged notes in Trace dev can't change its counts.
 - **Revisit if:** an on-phone test ever opens the real `trace.db`. It should get its own database, as
