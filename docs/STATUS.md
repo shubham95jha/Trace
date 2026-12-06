@@ -72,5 +72,14 @@ Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and
 1. Summaries + watcher on the phone (S and W checklists) after app lock testing; QA can drive the parts that need no voice.
 2. Optional: live transcript with Google's recognizer as opt-in (decisions 75–79), only if wanted.
 
+## Night routine (phone review inbox, approved 7 Dec)
+Trace dev (only) is the user's review inbox. Notes tagged `#review` (answer "OK" / "change: …"), `#task` (⏱ minutes +
+where), `#result`, `#correct mm:ss–mm:ss` (transcript stretches; private, from `local-audio/`). Batches are prepared in
+`local-audio/review-outbox/<date>/` (gitignored). When the user says "plugged in":
+1. `scripts/review-sync.py pull` → act on answers → `clear` processed notes → `push` the next batch (~8 reviews/night,
+   phone tests as ~10-min missions). The debug-only hook lives in `app/src/debug/` (being built).
+2. QA upgrade-installs the newest Trace dev (never during a transcription; mCallState 0 before taps) and runs checks.
+3. Results go back as `#result` notes by morning. `MY-TASKS.md` stays the master list; `#task` notes mirror it.
+
 ## Working limits
 At most 4 chats working at once. Heavy output (logcat, build logs) goes to files, not chat.
