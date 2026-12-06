@@ -57,12 +57,25 @@ object SpeakerLabels {
 
     /**
      * A minor speaker joins the most similar main speaker if their voiceprints
-     * are at least this similar; otherwise they become "?". Above the 0.10-0.33
-     * that different voices scored on the PC, below the 0.6 needed to link
-     * window-speakers: a looser bar, because a minor speaker is usually a main
-     * speaker heard badly (noise, overlap, far from the phone). Untuned guess.
+     * are at least this similar; otherwise they become "?". Different people
+     * scored 0.10-0.33 on the clean PC clip and 0.25-0.40 in the 42-min car
+     * recording, so 0.5 keeps a margin above both; below the 0.6 needed to link
+     * window-speakers, because a minor speaker's few seconds give a noisier
+     * voiceprint. In the car recording the minor speakers scored 0.61-0.80 (a
+     * main speaker heard briefly) or 0.30 (someone else: "?"). DECISIONS.md #131.
      */
-    const val FOLD_THRESHOLD = 0.4f
+    const val FOLD_THRESHOLD = 0.5f
+
+    /**
+     * Two speakers that diarization separated inside the same window are still
+     * joined if their voiceprints are at least this similar: diarization
+     * sometimes splits one voice in two (near/far, noisy stretches). In the
+     * 42-min car recording, same-window pairs were either different people
+     * (0.25-0.40, and one pair of similar voices at 0.74 that diarization kept
+     * apart at every threshold) or one person split (0.83-0.95). Below this, the
+     * "same window = different people" rule still holds. DECISIONS.md #130.
+     */
+    const val SAME_PERSON_THRESHOLD = 0.8f
 
     /** Between two VAD pieces inside one block: they ended at a pause (see [merge]). */
     const val PIECE_BREAK = "\n"
@@ -154,7 +167,8 @@ object SpeakerLabels {
      *
      * @param voiceprints one voiceprint per window-speaker that had enough audio
      * @param me your enrolled voiceprint, or null if you haven't enrolled (then nobody is "Me")
-     * @param knownDifferent true for two window-speakers that must stay different people
+     * @param knownDifferent true for two window-speakers diarization told apart: they stay
+     *   different people unless their voiceprints reach [samePersonThreshold]
      */
     fun <K> link(
         voiceprints: Map<K, FloatArray>,
@@ -162,12 +176,14 @@ object SpeakerLabels {
         me: FloatArray?,
         linkThreshold: Float = LINK_THRESHOLD,
         meThreshold: Float = ME_THRESHOLD,
+        samePersonThreshold: Float = SAME_PERSON_THRESHOLD,
         knownDifferent: (K, K) -> Boolean = { _, _ -> false },
     ): Map<K, Int> {
         if (voiceprints.isEmpty()) return emptyMap()
         val keys = voiceprints.keys.toList()
-        val groupOf = cluster(keys.map { voiceprints.getValue(it) }, linkThreshold) { a, b ->
-            knownDifferent(keys[a], keys[b])
+        val embeddings = keys.map { voiceprints.getValue(it) }
+        val groupOf = cluster(embeddings, linkThreshold) { a, b ->
+            knownDifferent(keys[a], keys[b]) && cosine(embeddings[a], embeddings[b]) < samePersonThreshold
         }
         val groups = keys.indices.groupBy { groupOf[it] } // group number -> indices of its members
 

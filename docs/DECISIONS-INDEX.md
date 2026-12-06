@@ -126,3 +126,8 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 124 | A separate `inbox.db`; trace.db untouched | review |
 | 125 | Evening reminder: WorkManager, 21:00 by default, only when something is waiting | review |
 | 126 | inbox.db is not in backups; unreviewed items are deleted after 7 days | review |
+| 130 | Speakers diarization split inside one window are joined again when their voiceprints are ≥ 0.8 alike | review |
+| 131 | Minor speakers need ≥ 0.5 similarity to join a main speaker, else "?" (was 0.4) | review |
+| 132 | Diarization clustering stays at 0.9 | review |
+| 133 | How sure this is, and how it was measured | review |
+| 134 | The "main speaker" cutoff stays min(20 s, 10 % of all talk) | review |

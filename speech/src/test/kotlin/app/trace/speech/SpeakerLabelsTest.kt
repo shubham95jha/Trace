@@ -72,6 +72,38 @@ class SpeakerLabelsTest {
     }
 
     @Test
+    fun oneVoiceSplitByDiarizationIsJoinedAgain() {
+        // Same window, voiceprints 0.9 alike (the car recording: 0.83-0.95 for such splits).
+        val main = floatArrayOf(1f, 0f, 0f, 0f)
+        val split = floatArrayOf(0.9f, 0.436f, 0f, 0f)
+        val other = floatArrayOf(0f, 0f, 1f, 0f)
+        val prints = mapOf(WindowSpeaker(0, 0) to main, WindowSpeaker(0, 1) to split, WindowSpeaker(0, 2) to other)
+        val heard = mapOf(WindowSpeaker(0, 0) to 0.0, WindowSpeaker(0, 1) to 5.0, WindowSpeaker(0, 2) to 9.0)
+        val labels = SpeakerLabels.link(prints, heard, me = null, knownDifferent = ConversationTranscriber::separatedByDiarization)
+        assertEquals(mapOf(WindowSpeaker(0, 0) to 1, WindowSpeaker(0, 1) to 1, WindowSpeaker(0, 2) to 2), labels)
+    }
+
+    @Test
+    fun similarVoicesDiarizationSeparatedStayApart() {
+        // 0.74 alike, like the pair of similar voices in the car recording: below 0.8, still two people.
+        val a = floatArrayOf(1f, 0f, 0f, 0f)
+        val b = floatArrayOf(0.74f, 0.673f, 0f, 0f)
+        val prints = mapOf(WindowSpeaker(0, 0) to a, WindowSpeaker(0, 1) to b)
+        val heard = mapOf(WindowSpeaker(0, 0) to 0.0, WindowSpeaker(0, 1) to 5.0)
+        val labels = SpeakerLabels.link(prints, heard, me = null, knownDifferent = ConversationTranscriber::separatedByDiarization)
+        assertNotEquals(labels[WindowSpeaker(0, 0)], labels[WindowSpeaker(0, 1)])
+    }
+
+    @Test
+    fun minorSpeakerJustUnderTheFoldBarBecomesUnknown() {
+        // 0.45 alike: above the old 0.4 bar, below 0.5. Different people reached 0.40 in the car recording.
+        val segments = listOf(seg(0.0, 100.0, 1), seg(100.0, 105.0, 2))
+        val minor = floatArrayOf(0.45f, 0.893f, 0f, 0f)
+        val out = SpeakerLabels.foldMinor(segments, mapOf(1 to voiceA, 2 to minor))
+        assertEquals(listOf(1, SpeakerLabels.UNKNOWN), out.map { it.speaker })
+    }
+
+    @Test
     fun nobodyIsMeWithoutEnrollmentOrWhenNoVoiceIsCloseEnough() {
         val prints = mapOf("x" to voiceA, "y" to voiceB)
         val heard = mapOf("x" to 0.0, "y" to 3.0)

@@ -1497,3 +1497,47 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   wanted you saved as a note, and notes are backed up. A backup would keep those messages as long as the backup
   file exists.
 - **Revisit if:** you start leaving requests unreviewed for weeks and want them to survive a phone change.
+
+## 130. Speakers diarization split inside one window are joined again when their voiceprints are ≥ 0.8 alike (decided while you were away; review)
+- **Problem:** on the 42-min car recording (6 people: 3 who talked most of the time, the user among them, and 3 who
+  barely spoke, per the user), the phone showed Me + Speakers 1-3: one main speaker too many. A PC copy of the
+  phone's speaker pipeline (same models, windows, voiceprints, linking and folding; words skipped) gave the same
+  4 groups. The extra one was diarization splitting one voice in two inside a window: the rule "two speakers
+  diarization told apart in the same window are never the same person" (#60) then kept them apart for good.
+- **Measured:** every same-window pair of speakers with ≥ 20 s of talk, at diarization thresholds 0.8-1.0: different
+  people 0.25-0.40; one voice split in two 0.83-0.95; and one pair at 0.74 that diarization kept apart at every
+  threshold up to 1.0 (two similar voices, most likely two different people).
+- **Chose:** the rule still holds, except when the two voiceprints are at least 0.8 alike (`SAME_PERSON_THRESHOLD`).
+  Result on the car recording: 3 main speakers (27, 7.6 and 2.1 min of talk), the 0.74 pair still two people.
+- **Over:** diarization threshold 1.0 instead (also 3 here, but 1.1 already merges the 0.74 pair: less margin, and it
+  would hide the quiet speakers inside the main ones); dropping the rule (merges anything ≥ 0.6, including the clean
+  clip's 0.69 pair of different voices).
+- **Revisit if:** two similar-sounding people (siblings, parent and child) come out as one: raise 0.8 towards 0.85.
+
+## 131. Minor speakers need ≥ 0.5 similarity to join a main speaker, else "?" (was 0.4) (decided while you were away; review)
+- **Why:** different people scored up to 0.40 in the car recording (0.33 on the clean clip), so 0.4 sat right at the
+  edge: a quiet visitor's lines could be put in someone else's mouth. 0.5 leaves a margin; it stays below the 0.6
+  link bar because a few seconds of speech give a noisier voiceprint.
+- **Effect on the car recording:** none. Its minor speakers (2-8 s each) scored 0.61-0.80 against a main speaker
+  (joined) or 0.30 (shown as "?"). Not tuned to this recording; chosen from the different-people ceiling.
+
+## 132. Diarization clustering stays at 0.9 (decided while you were away; review)
+- **Checked:** 0.8, 0.9, 1.0, 1.1 on the whole recording with #130 and #131. 0.8: 5 main speakers (still over-split);
+  0.9 and 1.0: 3; 1.1: 2 (two real people merged). 0.9 sits in the middle of the range that gives the right count
+  and keeps the quiet speakers as their own (then folded or "?") instead of hiding them inside a main speaker.
+
+## 133. How sure this is, and how it was measured (decided while you were away; review)
+- **Method:** scratch scripts (not in git; they read the private recording) replay `SpeakerLabels.link` and
+  `foldMinor` in Python on sherpa-onnx's diarization and CAM++ voiceprints of the recording. Pieces the model
+  heard no words in are counted too (the phone drops them), and "Me" was not checked (the enrolled voiceprint is on
+  the phone); neither changes how many groups there are.
+- **Confidence:** medium. The gap the rules use is wide (different people ≤ 0.40, one voice split ≥ 0.83), and the
+  speaker count is right at two diarization thresholds. But it is one recording, of one family, in one car: 2-5
+  speaker recordings in quieter rooms are untested. The phone check after merging: the same recording should show
+  Me + 2 speakers + a few "?" lines; which of them is the user is not verified by this.
+
+## 134. The "main speaker" cutoff stays min(20 s, 10 % of all talk) (decided while you were away; review)
+- **Considered:** also requiring 2 % of all talk (so a 24 s speaker in a 40-min conversation counts as minor). It
+  would only matter at diarization 0.8; at 0.9 the third main speaker talks 2.1 min and the minor ones under 10 s.
+  Not adopted: no evidence needs it, and in an hour-long meeting it would hide a real quiet participant.
+- **Revisit if:** recordings show several "Speaker N" with well under a minute each.
