@@ -30,6 +30,21 @@ data class ConversationSegment(
     val endMs: Long,
     /** 0 = you ("Me"), 1, 2, ... = other speakers in the order they first spoke, -1 = unknown. */
     val speaker: Int,
-    /** What was said, exactly as the Hindi model wrote it (Devanagari). */
+    /** What was said, exactly as the Hindi model wrote it (Devanagari). Never changed by corrections (#84). */
     val text: String,
-)
+    /**
+     * The line as corrected, in Roman letters, or null if it isn't corrected
+     * (database version 8, decision 161). When set, this is what the screen,
+     * search, Ask and the summary use; [text] still holds what the model heard.
+     */
+    val correctedText: String? = null,
+    /** Who corrected it: [BY_YOU] or [BY_FIX_LIST]; null when [correctedText] is null. */
+    val correctedBy: Int? = null,
+) {
+    companion object {
+        /** You edited the line yourself ("Correct"). */
+        const val BY_YOU = 1
+        /** Your fix list changed words in it automatically (decision 164). */
+        const val BY_FIX_LIST = 2
+    }
+}

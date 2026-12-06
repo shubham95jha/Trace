@@ -160,6 +160,37 @@ class MigrationTest {
         }
     }
 
+    /** Decision 161: 7 -> 8 keeps every line, marks none corrected, adds the two empty tables exactly as Room makes them. */
+    @Test
+    fun version7To8_keepsEveryNoteAndSegment_nothingCorrected_andMatchesSchema8() {
+        createVersion(7)
+        exec("PRAGMA foreign_keys = ON")
+        exec("INSERT INTO notes (id, text, createdAt, type, audioFile, transcriptPending, summary) VALUES (7, 'family talk', 1, 'CONVERSATION', 'conv-1.wav', 0, 'They talked.')")
+        exec("INSERT INTO conversation_segments (noteId, startMs, endMs, speaker, text) VALUES (7, 0, 5000, 0, 'namaste')")
+
+        db.autoCommit = false
+        TraceDatabase.MIGRATION_7_8_SQL.forEach(::exec)
+        db.commit()
+
+        for (table in listOf("notes", "conversation_segments", "fixes", "correction_events")) {
+            assertEquals(table, expected(8, table, "fields"), columns(table))
+        }
+        assertEquals(expected(8, "fixes", "indices").toSet(), indices("fixes").filterNot { it.startsWith("sqlite_") }.toSet())
+        assertEquals(expected(8, "correction_events", "indices").toSet(), indices("correction_events"))
+        db.createStatement().use { s ->
+            s.executeQuery("SELECT text, correctedText, correctedBy FROM conversation_segments").use { r ->
+                r.next()
+                assertEquals("namaste", r.getString(1))
+                assertNull(r.getString(2))
+                assertNull(r.getObject(3))
+            }
+            // The history goes with its conversation.
+            exec("INSERT INTO correction_events (noteId, startMs, endMs, modelText, beforeText, afterText, createdAt) VALUES (7, 0, 5000, 'नमस्ते', 'namaste', 'namaste ji', 2)")
+            exec("DELETE FROM notes WHERE id = 7")
+            s.executeQuery("SELECT COUNT(*) FROM correction_events").use { r -> r.next(); assertEquals(0, r.getInt(1)) }
+        }
+    }
+
     /** Keyword search's real SQL on a version 6 database: words in the summary count, NULL summaries don't break it. */
     @Test
     fun keywordSearchFindsWordsInTheSummary() {

@@ -148,6 +148,11 @@
             android:name=".conversation.ConversationActivity"
             android:exported="false" />
 
+        <!-- "My fixes": the fix list learned from transcript corrections (decision 163). Only opened from inside Trace. -->
+        <activity
+            android:name=".conversation.FixListActivity"
+            android:exported="false" />
+
         <!--
           Records and transcribes conversations. exported="false": no other app can
           start, stop or talk to it. The types say what it may do in the foreground.

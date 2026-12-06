@@ -2080,3 +2080,147 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** the phone shows numbers flagged in answers that are correct. That would happen if Gemma often
   cites the wrong note for a right number; if so, accept numbers found in any note of the same sentence's
   neighbours.
+
+## 160. Transcripts are scored on the PC against your own corrections, using the app's word comparison (decided while you were away; review)
+- **Chose:** a small PC program, `tools/transcript-score`.
+  - **Input:** your corrected excerpt, in any form: the review inbox's `#correct` notes (the JSON from
+    `review-sync.py pull`), a folder of notes, or the `.md` file. Plus one or more transcripts of the same stretch.
+  - **Output:** a word error rate per engine, and a list of the commonest mistakes.
+  - **Same rules as the phone:** it compiles the app's own `WordAlign` and `LooseRoman` and the Romanizer, so the PC
+    counts words exactly as the phone's "Correct" feature compares them. Devanagari counts as its Roman spelling,
+    and loose spellings are the same word (aa/a, ee/i, oo/u, w/v, z/j, ph/f, a final h, "payment"/"pement").
+  - **Near-misses** are counted apart: one small spelling step away, with the same first and last letter, like
+    "seet"/"sheet". Those are what a clean-up step could plausibly fix.
+  - `[unclear]` in your text is not counted either way.
+  - Pixel Recorder and Google's offline recognizer are scored alongside Trace. Their texts are cut to
+    00:00–04:36 in `local-audio/excerpt-cuts/`; Recorder's export starts at about 02:25, so it's scored on
+    02:25–04:36 only.
+- **Over:**
+  - **A Python scorer:** it would need its own copy of the Romanizer and the spelling folds, which could drift from
+    the app's.
+  - **Plain WER on Devanagari:** you correct in Roman letters, so every spelling difference would count as an error.
+- **Checked:** your uncorrected excerpt scored against itself gives 0 %. A fake pull JSON with two edits gives
+  exactly those two edits. Unit tests: `WordAlignTest`.
+- **Revisit if:** the loose rules hide real mistakes, for example "seet" for sheet counted as right. If so, make
+  near-misses stricter or report them separately per type.
+
+## 161. Corrected lines: schema v8 keeps the model's words and adds your text beside them (decided while you were away; review)
+- **Chose:** database version 8, a hand-written migration:
+  - `conversation_segments` gets two nullable columns, `correctedText` (your line, in Roman letters) and
+    `correctedBy` (1 = you, 2 = your fix list);
+  - two new tables, `fixes` (decision 163) and `correction_events` (decision 165).
+
+  The model's `text` is never changed (#84).
+  - **Where your text is used:** when a line is corrected, the screen, the note's searchable text (so keyword
+    search, meaning search and Ask), Share and the summary's input all use your text.
+  - **Re-indexing:** meaning search re-indexes by itself, because vectors are keyed by text fingerprint (#97).
+  - **On screen:** a corrected line shows your text with "✎ corrected" (or "✎ fixed" by the fix list), and the
+    changed words are underlined. Long-press → "What the model heard" shows the model's line under it. "Show exact
+    model text" in ⋮ shows every line as the model heard it.
+
+  This answers your question 2 with my suggestion.
+- **Over:**
+  - **Overwriting `text`:** loses what the model heard; against #84.
+  - **A separate corrections table looked up when drawing:** more joins, and search would need them too.
+- **Migration:** two ADD COLUMNs plus CREATE TABLE/INDEX statements copied from Room's `schemas/8.json`. `notes`
+  isn't rebuilt, so nothing can CASCADE. Tested in `MigrationTest` on real SQLite.
+- **Not refreshed:** the summary isn't rewritten after a correction. That's optional in the brief, and Gemma is
+  slow on the phone.
+- **Revisit if:** you want the summary refreshed, e.g. a "Write summary again" item.
+
+## 162. "Correct": the whole line in one box, ▶ for just that line, and Trace finds what changed (decided while you were away; review)
+- **Chose:** long-press a line → "Correct". A box opens with the line in Roman letters, and ▶ plays that line only:
+  it stops at the line's end. You edit, then Save.
+  - Trace compares the old and new line itself: `WordAlign`, a word-by-word edit distance on loose keys, the same
+    as decision 160. You never pick words.
+  - Saving exactly what the model wrote removes the correction.
+  - "Undo correction" (long-press) also removes it.
+
+  This answers your question 1 with my suggestion: the whole turn in one box.
+- **Over:**
+  - **Tapping a sentence or a word to edit:** more taps, and turns rarely have clean sentence breaks.
+  - **Picking the wrong word, then typing the right one:** you'd do the diff's job by hand.
+- **Known limit:** some turns run to 100+ words, so the box gets long. Scrolling a text field works, but isn't great.
+- **Revisit if:** long lines are painful on the phone. Then split the box at the sentence marks HindiText already
+  puts in.
+
+## 163. Your fix list: "X → Y" learned from corrections, with a card after each save and a "My fixes" screen (decided while you were away; review)
+- **Chose:**
+  - **What's learned:** each small run of changed words (1–3 on each side) becomes an entry "what the model wrote →
+    what you wrote". It's matched by loose key, so it catches the model's Devanagari and any Roman spelling.
+  - **The card:** after saving, a card shows "Learned: X → Y" with **[Always fix this]** and **[Only here]**.
+    - Only here: deletes the entry. The line keeps your correction.
+    - Always fix this: applies the entry everywhere, even for a common word.
+    - No answer: keeps the default from decision 164.
+  - **The screen:** ⋮ → "My fixes" lists every entry with its mode and how often you made it. You can switch an entry
+    between automatic and suggestion-only, or delete it.
+  - **Seen again:** making the same correction again updates the entry to your newest words.
+  - **Backed up:** with the notes. On restore, entries this phone lacks are added.
+- **Over:**
+  - **A dialog that asks before learning:** an interruption on every save.
+  - **Learning silently:** you couldn't stop a wrong lesson.
+- **Revisit if:** the card shows up too often for trivial edits. Then show it only for entries that will apply
+  automatically.
+
+## 164. Guardrails: common words only suggested, numbers never touched, and where fixes apply (decided while you were away; review)
+- **Chose:**
+  - **Uncommon words are fixed by themselves (AUTO).** Everyday words like hai, ki, ho, toh, and any 1–2-letter
+    word, are only remembered (SUGGEST) until you say "Always fix this". If you correct a suggestion again and it
+    isn't common, it becomes automatic.
+  - **Numbers never.** Words with digits are never learned or replaced: numbers, times and amounts stay as the
+    model wrote them, or as you typed them.
+  - **Not learned:** pure deletions or additions, `[unclear]`, and runs longer than 3 words. Those are rewrites,
+    not mishearings.
+  - **Where fixes apply:**
+    - every new transcript, including "Transcribe again";
+    - at once, the rest of the conversation you just corrected.
+
+    Lines you corrected yourself are never changed by the fix list. Older conversations change only when
+    transcribed again.
+  - **"Transcribe again" replaces your corrected lines,** after a warning that counts them. They stay in the history
+    (decision 165), and the fix list goes into the new transcript.
+- **Over:**
+  - **Applying the fix list to every old conversation at once:** changes text you didn't look at, and needs a
+    re-index of everything.
+  - **Keeping corrected lines through "Transcribe again":** the new lines have different boundaries, so matching
+    them is guesswork.
+- **Revisit if:** you want a "Apply my fixes to all conversations" button.
+
+## 165. Every correction is kept with its times, for possible fine-tuning on the PC later (decided while you were away; review)
+- **Chose:** `correction_events` keeps one row per save, with:
+  - the conversation;
+  - the line's start and end in the recording (ms);
+  - the model's exact Devanagari;
+  - the line before your edit, and after it;
+  - when you saved it.
+
+  It's deleted with its conversation (CASCADE) and backed up with it. Nothing reads it in the app yet. It exists so
+  pairs of (audio stretch, your text) can be exported to fine-tune a speech model on the PC one day. There's no
+  training on the phone.
+- **Over:**
+  - **Keeping it after the note is deleted:** you deleted that conversation; its text should go too.
+  - **Pointing to the segment id:** "Transcribe again" replaces segments, but times in the recording stay valid.
+- **Revisit if:** fine-tuning is tried. Then add an export of these rows plus audio cuts, PC side.
+
+## 166. Hotwords don't work with IndicConformer; "My words" goes through the fix list and Gemma instead (decided while you were away; review)
+- **Found:** sherpa-onnx 2.0.3, the same version as the app, was tested on the PC. Asking the IndicConformer
+  recognizer for a stream with hotwords stops with "Only transducer models support contextual biasing".
+  IndicConformer is a NeMo CTC model, and `from_nemo_ctc` has no hotwords setting at all.
+- **Chose:** no hotwords. Names, places and family words reach the transcript in two ways:
+  - the fix list (decision 163), which grows from your corrections;
+  - later, as context for the Gemma clean-up, if that passes its bar.
+- **Over:**
+  - **Our own CTC decoder with word boosting**, from the model's raw scores: possible, but the app would need its
+    own copy of the ONNX runtime, and we'd have to write a beam search. Worth it only if names turn out to be a big
+    share of the errors in the measured excerpt.
+- **Revisit if:** the scored excerpt shows names and places are the biggest group of mistakes.
+
+## 167. What isn't built yet in "better transcripts" (decided while you were away; review)
+- **Not built tonight:**
+  - **Learning from voice-note edits.** It needs a hook in the note editor, and voice notes have no stored model
+    original to compare against.
+  - **A hand-made "My words" list.** It grows from the fix list for now.
+  - **Gemma clean-up:** waits for the baseline numbers.
+  - **Refreshing the summary after corrections.**
+- **Why:** the brief says to measure first and build only what passes. The excerpt scores come first.
+- **Revisit if:** the measured excerpt says any of these is worth it.

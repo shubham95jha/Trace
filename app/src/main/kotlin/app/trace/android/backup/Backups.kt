@@ -52,7 +52,7 @@ class Backups private constructor(
     private val busy = Mutex()
 
     /** The tables a backup holds. Each new table that holds your data must be added here (and to restore). */
-    private val tables = listOf(NOTES, SEGMENTS)
+    private val tables = listOf(NOTES, SEGMENTS, FIXES, CORRECTION_EVENTS)
 
     /** This phone's backup key, or null if no backup password has been set yet. */
     suspend fun currentKey(): BackupKeyBlock? = withContext(Dispatchers.IO) { keyStore.load() }
@@ -355,6 +355,29 @@ class Backups private constructor(
                             primaryKey = columns.single { it.isPrimaryKey }.name,
                         ).forEach { access.insert(SEGMENTS, it) }
                     }
+                    // Correction history (database version 8, decision 165): like the segments, only for notes added now.
+                    val eventRows = backup.contents.tables[CORRECTION_EVENTS].orEmpty()
+                    if (eventRows.isNotEmpty() && access.hasTable(CORRECTION_EVENTS)) {
+                        val columns = access.columns(CORRECTION_EVENTS)
+                        RestorePlanner.planChildren(
+                            rows = eventRows,
+                            newIdOf = newIdOf,
+                            parentColumn = SEGMENT_NOTE_ID,
+                            tableColumns = columns.map { it.name }.toSet(),
+                            primaryKey = columns.single { it.isPrimaryKey }.name,
+                        ).forEach { access.insert(CORRECTION_EVENTS, it) }
+                    }
+                    // Your fix list (decision 163): entries this phone doesn't have yet are added; existing ones stay as they are.
+                    val fixRows = backup.contents.tables[FIXES].orEmpty()
+                    if (fixRows.isNotEmpty() && access.hasTable(FIXES)) {
+                        val columns = access.columns(FIXES)
+                        val names = columns.map { it.name }.toSet()
+                        val primaryKey = columns.single { it.isPrimaryKey }.name
+                        val have = access.identityKeys(FIXES, listOf(FIX_KEY)).map { it.single() }.toSet()
+                        fixRows.filter { it[FIX_KEY] != null && it[FIX_KEY] !in have }
+                            .distinctBy { it[FIX_KEY] }
+                            .forEach { row -> access.insert(FIXES, row.filterKeys { it != primaryKey && it in names }) }
+                    }
                     RestoreResult(
                         images.rows.size,
                         plan.alreadyPresent,
@@ -433,6 +456,13 @@ class Backups private constructor(
         /** Who said what in each conversation (database version 4); rows point to notes by [SEGMENT_NOTE_ID]. */
         const val SEGMENTS = "conversation_segments"
         const val SEGMENT_NOTE_ID = "noteId"
+
+        /** Your fix list (database version 8); one row per [FIX_KEY]. */
+        const val FIXES = "fixes"
+        const val FIX_KEY = "fromKey"
+
+        /** The history of your transcript corrections (database version 8); rows point to notes by noteId. */
+        const val CORRECTION_EVENTS = "correction_events"
 
         /** The notes column holding a voice note's recording file name (database version 3). */
         const val AUDIO_FILE = "audioFile"

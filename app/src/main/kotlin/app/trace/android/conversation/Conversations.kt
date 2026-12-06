@@ -6,13 +6,19 @@ import android.net.Uri
 import android.util.Log
 import androidx.core.content.ContextCompat
 import app.trace.ai.summary.ConversationSummaryWriter
+import app.trace.android.correction.LineCorrection
 import app.trace.android.data.ConversationDao
+import app.trace.android.data.CorrectionDao
+import app.trace.android.data.CorrectionEvent
+import app.trace.android.data.Fix
 import app.trace.android.data.ConversationSegment
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
 import app.trace.android.voice.Wav
 import app.trace.speech.ConversationLanguage
 import app.trace.speech.ConversationTranscriber
+import app.trace.speech.HindiText
+import app.trace.speech.Romanizer
 import app.trace.speech.SpeechModels
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -68,6 +74,7 @@ class Conversations(
     private val models: SpeechModels,
     val voiceprint: VoiceprintStore,
     private val summarizer: ConversationSummarizer = NoSummary,
+    private val corrections: CorrectionDao? = null,
 ) {
     private val _recording = MutableStateFlow<ConversationRecording>(ConversationRecording.Idle)
     val recording: StateFlow<ConversationRecording> = _recording.asStateFlow()
@@ -288,7 +295,8 @@ class Conversations(
                     val result = current.transcribe(file, me) { p ->
                         _work.value = ConversationWork(ConversationWork.Phase.TRANSCRIBING, wholePercent(p), note.id)
                     }
-                    val rows = ConversationText.toRows(result.segments)
+                    // Your fix list goes into the new transcript right away (decision 164).
+                    val rows = withFixes(ConversationText.toRows(result.segments))
                     Log.i(TAG, "Conversation ${note.id}: ${result.audioSeconds.toInt()} s in ${result.processingMillis} ms, ${result.speakers} speakers")
                     dao.finish(note.id, ConversationText.noteText(rows), rows) // the summary comes after all transcripts
                 } catch (e: CancellationException) {
@@ -359,10 +367,102 @@ class Conversations(
         kick()
     }
 
+    // ---- Correcting transcripts (database version 8, decisions 161–165) ----
+
+    /** Your fix list, newest first. */
+    fun observeFixes(): Flow<List<Fix>> = corrections?.observeFixes() ?: kotlinx.coroutines.flow.flowOf(emptyList())
+
+    /** One thing a correction taught: shown on the "Learned" card, where you can change [mode] or remove it. */
+    data class Learned(val fixId: Long, val fromText: String, val toText: String, val mode: String)
+
+    /**
+     * Saves your correction of one line ([newText], Roman) and learns from it.
+     * - The model's words stay in the segment's `text` (#84); the correction goes
+     *   to `correctedText`, and the note's searchable text is rewritten, so
+     *   search, meaning search (re-indexed by its text fingerprint) and Ask use it.
+     * - The change is kept in the history with the line's times (decision 165).
+     * - Each "X → Y" found by [LineCorrection.learned] goes into the fix list:
+     *   uncommon words as [Fix.AUTO] (fixed by themselves from now on), common
+     *   ones as [Fix.SUGGEST]. The rest of this conversation gets the fixes too.
+     * Saving exactly what the model wrote removes the correction.
+     */
+    suspend fun correctLine(segment: ConversationSegment, newText: String): List<Learned> {
+        val dao = corrections ?: return emptyList()
+        val before = ConversationText.romanLine(segment)
+        val after = newText.trim().replace(WHITESPACE, " ")
+        if (after.isEmpty() || after == before) return emptyList()
+        val now = System.currentTimeMillis()
+        dao.insertEvent(CorrectionEvent(noteId = segment.noteId, startMs = segment.startMs, endMs = segment.endMs, modelText = segment.text, beforeText = before, afterText = after, createdAt = now))
+        val change = if (after == modelRoman(segment)) Triple(segment.id, null, null) else Triple(segment.id, after, ConversationSegment.BY_YOU)
+        dao.updateLines(segment.noteId, listOf(change), ConversationText::noteText)
+        val learned = LineCorrection.learned(before, after).map { l ->
+            val old = dao.fixByKey(l.fromKey)
+            if (old != null) {
+                // Seen again: your newest words win; a suggestion you keep making becomes automatic for uncommon words.
+                val mode = if (old.mode == Fix.SUGGEST && !l.common) Fix.AUTO else old.mode
+                dao.updateFix(old.copy(toText = l.toText, timesSeen = old.timesSeen + 1, mode = mode))
+                Learned(old.id, l.fromText, l.toText, mode)
+            } else {
+                val mode = if (l.common) Fix.SUGGEST else Fix.AUTO
+                Learned(dao.insertFix(Fix(fromKey = l.fromKey, fromText = l.fromText, toText = l.toText, mode = mode, createdAt = now)), l.fromText, l.toText, mode)
+            }
+        }
+        if (learned.isNotEmpty()) applyFixes(segment.noteId)
+        return learned
+    }
+
+    /** Takes your correction off a line: it shows what the model heard again (plus any automatic fixes). */
+    suspend fun undoCorrection(segment: ConversationSegment) {
+        val dao = corrections ?: return
+        if (segment.correctedText == null) return
+        dao.insertEvent(CorrectionEvent(noteId = segment.noteId, startMs = segment.startMs, endMs = segment.endMs, modelText = segment.text, beforeText = segment.correctedText, afterText = modelRoman(segment), createdAt = System.currentTimeMillis()))
+        dao.updateLines(segment.noteId, listOf(Triple(segment.id, null, null)), ConversationText::noteText)
+        applyFixes(segment.noteId)
+    }
+
+    /** "Always fix this" ([Fix.ALWAYS]) and the like; [noteId]'s lines follow at once. */
+    suspend fun setFixMode(fixId: Long, mode: String, noteId: Long? = null) {
+        val dao = corrections ?: return
+        dao.setFixMode(fixId, mode)
+        noteId?.let { applyFixes(it) }
+    }
+
+    /** "Only here" on the card, or deleting from the fix list: [noteId]'s automatic fixes are redone without it. */
+    suspend fun deleteFix(fixId: Long, noteId: Long? = null) {
+        val dao = corrections ?: return
+        dao.deleteFix(fixId)
+        noteId?.let { applyFixes(it) }
+    }
+
+    /**
+     * Redoes the fix list's changes in one conversation from the model's words:
+     * lines you corrected yourself are left alone; other lines get exactly the
+     * fixes that apply now (so a removed fix is undone too).
+     */
+    private suspend fun applyFixes(noteId: Long) {
+        val dao = corrections ?: return
+        val fixes = dao.fixes()
+        val changes = dao.segments(noteId).filter { it.correctedBy != ConversationSegment.BY_YOU }.mapNotNull { s ->
+            val fixed = LineCorrection.applyFixes(modelRoman(s), fixes)
+            if (fixed == s.correctedText) null else Triple(s.id, fixed, fixed?.let { ConversationSegment.BY_FIX_LIST })
+        }
+        if (changes.isNotEmpty()) dao.updateLines(noteId, changes, ConversationText::noteText)
+    }
+
+    /** A new transcript's lines with the fix list applied. */
+    private suspend fun withFixes(rows: List<ConversationSegment>): List<ConversationSegment> {
+        val fixes = corrections?.fixes().orEmpty()
+        if (fixes.none { it.applies }) return rows
+        return rows.map { r -> LineCorrection.applyFixes(modelRoman(r), fixes)?.let { r.copy(correctedText = it, correctedBy = ConversationSegment.BY_FIX_LIST) } ?: r }
+    }
+
+    private fun modelRoman(s: ConversationSegment) = Romanizer.romanize(HindiText.format(s.text))
+
     /** Deletes the conversation and (CASCADE) its segments. Its audio file goes at the next start's clean-up. */
     suspend fun delete(noteId: Long) = dao.deleteNote(noteId)
 
     companion object {
+        private val WHITESPACE = Regex("\\s+")
         private const val TAG = "Trace"
         const val PREFIX = "conv-"
         const val PART = ".part"

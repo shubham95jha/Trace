@@ -28,6 +28,18 @@ class ConversationTextTest {
         assertEquals("[0:00] Speaker 1: kal 10 baje aana. tum kab aaoge?", text)
     }
 
+    /** Decision 161: a corrected line is what you read, search and share; "exact" still shows what the model heard. */
+    @Test
+    fun correctedLinesWinExceptInExactView() {
+        val fixed = seg(1, 5_000, 8_000, 0, "दिवाली का पेमेंट").copy(correctedText = "mehndi ka payment", correctedBy = ConversationSegment.BY_YOU)
+        val plain = seg(2, 9_000, 10_000, 1, "हाँ")
+        assertEquals("[0:05] Me: mehndi ka payment\n[0:09] Speaker 1: haan.", ConversationText.noteText(listOf(fixed, plain)))
+        assertEquals("mehndi ka payment", ConversationText.lineText(fixed, roman = false, exact = false))
+        assertEquals("दिवाली का पेमेंट", ConversationText.lineText(fixed, roman = false, exact = true))
+        assertEquals("mehndi ka payment", ConversationSummaryText.turns(listOf(fixed)).single().text)
+        assertTrue(ConversationSummaryText.shareText(listOf(fixed), null, "H", "", roman = false, exact = false).contains("Me: mehndi ka payment"))
+    }
+
     @Test
     fun displayTextTidiedOrExact() {
         val stored = "पाँच रुपये का\nठीक है"

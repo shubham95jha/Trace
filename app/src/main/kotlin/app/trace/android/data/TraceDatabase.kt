@@ -28,6 +28,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  *
  *   7 = + language (nullable TEXT): a conversation's recording type ("en" = English
  *       meeting, null = Hindi). Hand-written (MIGRATION_6_7), one ADD COLUMN. DECISIONS.md #146.
+ *   8 = + conversation_segments.correctedText, correctedBy (nullable) and two new tables,
+ *       fixes (your fix list) and correction_events (history of corrections, CASCADE with
+ *       the note): correcting transcripts. Hand-written (MIGRATION_7_8). Decision 161.
  *
  * We will never use fallbackToDestructiveMigration(), which "fixes" a
  * version mismatch by deleting every note. Every version bump comes with a
@@ -40,8 +43,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * the result matches the expected schema exactly.
  */
 @Database(
-    entities = [Note::class, ConversationSegment::class],
-    version = 7,
+    entities = [Note::class, ConversationSegment::class, Fix::class, CorrectionEvent::class],
+    version = 8,
     // A phone on version 1 runs 1->2->3->4; Room chains them by itself.
     // 3->4 (Conversation mode) only CREATEs the conversation_segments table and
     // its index; the notes table is untouched (DECISIONS.md #58, checked by
@@ -51,7 +54,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
-        // 4->5, 5->6 and 6->7 are MIGRATION_4_5, MIGRATION_5_6 and MIGRATION_6_7, added in create() below.
+        // 4->5 ... 7->8 are hand-written MIGRATION_x_y objects, added in create() below.
     ],
 )
 abstract class TraceDatabase : RoomDatabase() {
@@ -59,6 +62,8 @@ abstract class TraceDatabase : RoomDatabase() {
     abstract fun noteDao(): NoteDao
 
     abstract fun conversationDao(): ConversationDao
+
+    abstract fun correctionDao(): CorrectionDao
 
     /**
      * `companion object` = Kotlin's home for what Java would make `static`.
@@ -69,7 +74,7 @@ abstract class TraceDatabase : RoomDatabase() {
             // File: /data/data/<applicationId>/databases/trace.db
             // (app-private; other apps cannot read it)
             Room.databaseBuilder(context, TraceDatabase::class.java, "trace.db")
-                .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .build()
 
         /**
@@ -129,6 +134,28 @@ abstract class TraceDatabase : RoomDatabase() {
         val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 MIGRATION_6_7_SQL.forEach(db::execSQL)
+            }
+        }
+
+        /**
+         * Version 7 -> 8 (correcting transcripts, decision 161): two nullable
+         * columns on the segments (every existing line gets NULL = "not
+         * corrected") and two new, empty tables. No existing row is copied or
+         * rewritten, and `notes` isn't touched, so nothing can CASCADE. The
+         * CREATE statements are Room's own, from schemas/8.json. Tested in MigrationTest.
+         */
+        val MIGRATION_7_8_SQL = listOf(
+            "ALTER TABLE `conversation_segments` ADD COLUMN `correctedText` TEXT",
+            "ALTER TABLE `conversation_segments` ADD COLUMN `correctedBy` INTEGER",
+            "CREATE TABLE IF NOT EXISTS `fixes` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `fromKey` TEXT NOT NULL, `fromText` TEXT NOT NULL, `toText` TEXT NOT NULL, `mode` TEXT NOT NULL, `timesSeen` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_fixes_fromKey` ON `fixes` (`fromKey`)",
+            "CREATE TABLE IF NOT EXISTS `correction_events` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `noteId` INTEGER NOT NULL, `startMs` INTEGER NOT NULL, `endMs` INTEGER NOT NULL, `modelText` TEXT NOT NULL, `beforeText` TEXT NOT NULL, `afterText` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, FOREIGN KEY(`noteId`) REFERENCES `notes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            "CREATE INDEX IF NOT EXISTS `index_correction_events_noteId` ON `correction_events` (`noteId`)",
+        )
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_7_8_SQL.forEach(db::execSQL)
             }
         }
     }

@@ -28,7 +28,22 @@ object ConversationText {
      */
     fun noteText(segments: List<ConversationSegment>): String =
         if (segments.isEmpty()) NO_SPEECH
-        else segments.joinToString("\n") { "[${clock(it.startMs)}] ${SpeakerLabels.name(it.speaker)}: ${Romanizer.romanize(HindiText.format(it.text))}" }
+        else segments.joinToString("\n") { "[${clock(it.startMs)}] ${SpeakerLabels.name(it.speaker)}: ${romanLine(it)}" }
+
+    /**
+     * One turn in Roman letters as you'd read it: your correction if there is
+     * one (decision 161), else the tidied model text romanized. This is also
+     * what the "Correct" box starts with.
+     */
+    fun romanLine(s: ConversationSegment): String = s.correctedText ?: Romanizer.romanize(HindiText.format(s.text))
+
+    /**
+     * What the conversation screen shows for one turn: with [exact], the
+     * model's own words (what it heard); otherwise a correction if there is one
+     * (always Roman: that's how you type), else [displayText].
+     */
+    fun lineText(s: ConversationSegment, roman: Boolean, exact: Boolean): String =
+        if (!exact && s.correctedText != null) s.correctedText else displayText(s.text, roman = roman, exact = exact)
 
     /**
      * What the conversation screen shows for one turn: the tidied text
@@ -116,7 +131,8 @@ object ConversationSummaryText {
     fun turns(segments: List<ConversationSegment>): List<SummaryTurn> = segments.map {
         SummaryTurn(
             speaker = if (it.speaker == SpeakerLabels.UNKNOWN) "Someone" else SpeakerLabels.name(it.speaker),
-            text = HindiText.format(it.text),
+            // A corrected line (decision 161) is in Roman letters; Gemma reads it as it is.
+            text = it.correctedText ?: HindiText.format(it.text),
         )
     }
 
@@ -146,7 +162,7 @@ object ConversationSummaryText {
                 segments.forEach {
                     append('[').append(ConversationText.clock(it.startMs)).append("] ")
                     append(SpeakerLabels.name(it.speaker)).append(": ")
-                    append(ConversationText.displayText(it.text, roman = roman, exact = exact).replace('\n', ' '))
+                    append(ConversationText.lineText(it, roman = roman, exact = exact).replace('\n', ' '))
                     append('\n')
                 }
             }

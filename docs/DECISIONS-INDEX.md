@@ -165,3 +165,11 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 178 | `review-sync.py`: answered = edited, and clearing is a separate step | review |
 | 179 | Tests for the inbox, and the release app is checked to be without it | review |
 | 180 | A number is checked against the notes its own sentence cites, not against all sources | review |
+| 160 | Transcripts are scored on the PC against your own corrections, using the app's word comparison | review |
+| 161 | Corrected lines: schema v8 keeps the model's words and adds your text beside them | review |
+| 162 | "Correct": the whole line in one box, ▶ for just that line, and Trace finds what changed | review |
+| 163 | Your fix list: "X → Y" learned from corrections, with a card after each save and a "My fixes" screen | review |
+| 164 | Guardrails: common words only suggested, numbers never touched, and where fixes apply | review |
+| 165 | Every correction is kept with its times, for possible fine-tuning on the PC later | review |
+| 166 | Hotwords don't work with IndicConformer; "My words" goes through the fix list and Gemma instead | review |
+| 167 | What isn't built yet in "better transcripts" | review |

@@ -66,7 +66,7 @@ class TraceApplication : Application() {
     /** Conversation mode: recording, import, transcription queue, your voiceprint (conversation/). */
     val conversations: Conversations by lazy {
         // GemmaSummarizer: English summaries once the Gemma model is imported (DECISIONS.md #111).
-        Conversations(this, voiceDir, database.conversationDao(), speechModels, VoiceprintStore(speakerDir(filesDir)), GemmaSummarizer(ai))
+        Conversations(this, voiceDir, database.conversationDao(), speechModels, VoiceprintStore(speakerDir(filesDir)), GemmaSummarizer(ai), database.correctionDao())
     }
 
     /** Screenshot notes: import, OCR, auto-import (screenshots/). */

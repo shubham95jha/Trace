@@ -9,7 +9,7 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import app.trace.android.lock.setLockedContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -51,12 +52,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.trace.android.R
+import app.trace.android.correction.LineCorrection
+import app.trace.android.data.Fix
 import app.trace.android.TraceApplication
 import app.trace.android.data.ConversationSegment
 import app.trace.android.data.Note
@@ -66,6 +73,8 @@ import app.trace.android.ui.formatDateTime
 import app.trace.android.ui.shareText
 import app.trace.android.voice.formatDuration
 import app.trace.speech.ConversationLanguage
+import app.trace.speech.HindiText
+import app.trace.speech.Romanizer
 import app.trace.speech.SpeakerLabels
 import java.io.File
 import kotlinx.coroutines.delay
@@ -107,6 +116,12 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     // The model's exact words instead of the tidied text (DECISIONS.md #84).
     var exact by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    // Correcting a line (decisions 161-164): the line being edited, and what the last save taught.
+    var editing by remember { mutableStateOf<ConversationSegment?>(null) }
+    var learned by remember { mutableStateOf<List<Conversations.Learned>>(emptyList()) }
+    var confirmRetranscribe by remember { mutableStateOf<ConversationLanguage?>(null) }
+    var retranscribeAsSame by remember { mutableStateOf(false) }
+    val correctedByYou = segments.count { it.correctedBy == ConversationSegment.BY_YOU }
 
     val current = note
     // Recording type (DECISIONS.md #145): an English meeting's text is already in Roman letters.
@@ -150,7 +165,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                                 enabled = current?.transcriptPending == false,
                                 onClick = {
                                     menu = false
-                                    scope.launch { conversations.retranscribe(noteId) }
+                                    if (correctedByYou > 0) retranscribeAsSame = true else scope.launch { conversations.retranscribe(noteId) }
                                 },
                             )
                             // Picked the wrong type when recording? Run it again as the other one (DECISIONS.md #148).
@@ -160,7 +175,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                                 enabled = current?.transcriptPending == false && !conversations.modelsMissing(other),
                                 onClick = {
                                     menu = false
-                                    scope.launch { conversations.retranscribe(noteId, other) }
+                                    if (correctedByYou > 0) confirmRetranscribe = other else scope.launch { conversations.retranscribe(noteId, other) }
                                 },
                             )
                             DropdownMenuItem(
@@ -179,6 +194,8 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                                     }
                                 },
                             )
+                            // Your fix list: view it, switch entries between automatic and suggestion, delete them (decision 163).
+                            DropdownMenuItem(text = { Text("My fixes") }, onClick = { menu = false; openFixList(context) })
                             DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; confirmDelete = true })
                         }
                     }
@@ -188,7 +205,23 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
         bottomBar = {
             if (current != null) {
                 Surface(tonalElevation = 3.dp) {
-                    PlayerBar(player, current.audioDurationMs ?: 0, Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(8.dp))
+                    Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
+                        if (learned.isNotEmpty()) {
+                            LearnedCard(
+                                learned,
+                                onAlways = { l ->
+                                    scope.launch { conversations.setFixMode(l.fixId, Fix.ALWAYS, noteId) }
+                                    learned = learned - l
+                                },
+                                onOnlyHere = { l ->
+                                    scope.launch { conversations.deleteFix(l.fixId, noteId) }
+                                    learned = learned - l
+                                },
+                                onClose = { learned = emptyList() },
+                            )
+                        }
+                        PlayerBar(player, current.audioDurationMs ?: 0, Modifier.padding(8.dp))
+                    }
                 }
             }
         },
@@ -202,10 +235,14 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                     onImportModels = { openSpeechModels(context) },
                 )
                 if (segments.isNotEmpty()) Text("The previous transcript stays below until the new one is ready.", Modifier.padding(top = 8.dp))
-                SegmentList(segments, roman, exact, player, PaddingValues(top = 8.dp))
+                SegmentList(segments, roman, exact, player, PaddingValues(top = 8.dp), onCorrect = null, onUndo = null)
             }
             segments.isEmpty() -> Text(current.text, modifier = Modifier.padding(padding).padding(16.dp))
-            else -> SegmentList(segments, roman, exact, player, padding) {
+            else -> SegmentList(
+                segments, roman, exact, player, padding,
+                onCorrect = { editing = it },
+                onUndo = { s -> scope.launch { conversations.undoCorrection(s) } },
+            ) {
                 SummaryCard(current, work.takeIf { it.noteId == noteId }, conversations.summariesAvailable(), onImportModels = { openSpeechModels(context) })
             }
         }
@@ -213,6 +250,41 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
 
     // A deleted conversation closes its screen (null before it was ever seen = still loading).
     LaunchedEffect(current) { if (current == null && seen) onBack() }
+
+    editing?.let { s ->
+        CorrectDialog(
+            segment = s,
+            player = player,
+            onDismiss = { player.pause(); editing = null },
+            onSave = { text ->
+                player.pause()
+                editing = null
+                scope.launch { learned = conversations.correctLine(s, text) }
+            },
+        )
+    }
+
+    if (retranscribeAsSame || confirmRetranscribe != null) {
+        val other = confirmRetranscribe
+        AlertDialog(
+            onDismissRequest = { retranscribeAsSame = false; confirmRetranscribe = null },
+            title = { Text("Transcribe again?") },
+            text = {
+                Text(
+                    "You corrected $correctedByYou line${if (correctedByYou == 1) "" else "s"} here. The new transcript replaces them. " +
+                        "Your fix list stays and is applied to the new transcript, and your corrections stay in the history.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    retranscribeAsSame = false
+                    confirmRetranscribe = null
+                    scope.launch { conversations.retranscribe(noteId, other) }
+                }) { Text("Transcribe again") }
+            },
+            dismissButton = { TextButton(onClick = { retranscribeAsSame = false; confirmRetranscribe = null }) { Text("Cancel") } },
+        )
+    }
 
     if (confirmDelete) {
         AlertDialog(
@@ -241,6 +313,8 @@ private fun SegmentList(
     exact: Boolean,
     player: SeekablePlayer,
     padding: PaddingValues,
+    onCorrect: ((ConversationSegment) -> Unit)?,
+    onUndo: ((ConversationSegment) -> Unit)?,
     header: @Composable () -> Unit = {},
 ) {
     val position by player.position.collectAsStateWithLifecycle(initialValue = 0L)
@@ -252,25 +326,164 @@ private fun SegmentList(
     ) {
         item(key = "header") { header() }
         items(segments, key = { it.id }) { s ->
-            val highlight = s.id == active?.id
-            Surface(
-                color = if (highlight) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.fillMaxWidth().clickable(enabled = !player.failed) { player.playFrom(s.startMs) },
-            ) {
-                Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SegmentRow(s, s.id == active?.id, roman, exact, player, onCorrect, onUndo)
+        }
+    }
+}
+
+/**
+ * One turn. Tap: play from here. Long-press: "Correct", "What the model heard",
+ * "Undo correction" (decisions 161, 162). A corrected line is marked
+ * "✎ corrected" (by you) or "✎ fixed" (by your fix list), with the changed
+ * words underlined.
+ */
+@Composable
+private fun SegmentRow(
+    s: ConversationSegment,
+    highlight: Boolean,
+    roman: Boolean,
+    exact: Boolean,
+    player: SeekablePlayer,
+    onCorrect: ((ConversationSegment) -> Unit)?,
+    onUndo: ((ConversationSegment) -> Unit)?,
+) {
+    var menu by remember { mutableStateOf(false) }
+    var showModel by remember(s.id) { mutableStateOf(false) }
+    val corrected = s.correctedText != null && !exact
+    Box {
+        Surface(
+            color = if (highlight) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier.fillMaxWidth().combinedClickable(
+                enabled = !player.failed || onCorrect != null,
+                onClick = { if (!player.failed) player.playFrom(s.startMs) },
+                onLongClick = if (onCorrect != null) ({ menu = true }) else null,
+            ),
+        ) {
+            Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        SpeakerLabels.name(s.speaker),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = speakerColor(s.speaker),
+                    )
+                    Text(ConversationText.clock(s.startMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (corrected) {
                         Text(
-                            SpeakerLabels.name(s.speaker),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = speakerColor(s.speaker),
+                            if (s.correctedBy == ConversationSegment.BY_YOU) "✎ corrected" else "✎ fixed",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
                         )
-                        Text(ConversationText.clock(s.startMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(ConversationText.displayText(s.text, roman = roman, exact = exact), style = MaterialTheme.typography.bodyLarge)
+                }
+                if (corrected) {
+                    val text = s.correctedText.orEmpty()
+                    val marked = remember(s.text, text) {
+                        val ranges = LineCorrection.changedRanges(Romanizer.romanize(HindiText.format(s.text)), text)
+                        buildAnnotatedString {
+                            append(text)
+                            ranges.forEach { addStyle(SpanStyle(textDecoration = TextDecoration.Underline), it.first, it.last + 1) }
+                        }
+                    }
+                    Text(marked, style = MaterialTheme.typography.bodyLarge)
+                    if (showModel) {
+                        Text(
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Model heard: ") }
+                                append(ConversationText.displayText(s.text, roman = roman, exact = false))
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                } else {
+                    Text(ConversationText.lineText(s, roman = roman, exact = exact), style = MaterialTheme.typography.bodyLarge)
                 }
             }
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text("Correct") }, onClick = { menu = false; onCorrect?.invoke(s) })
+            if (s.correctedText != null) {
+                DropdownMenuItem(
+                    text = { Text(if (showModel) "Hide what the model heard" else "What the model heard") },
+                    onClick = { menu = false; showModel = !showModel },
+                )
+            }
+            if (s.correctedBy == ConversationSegment.BY_YOU) {
+                DropdownMenuItem(text = { Text("Undo correction") }, onClick = { menu = false; onUndo?.invoke(s) })
+            }
+        }
+    }
+}
+
+/**
+ * The "Correct" box for one line: the line in Roman letters to edit, and ▶ to
+ * hear just that line (it stops at the line's end). You never pick words:
+ * Trace compares the old and new line itself (decision 162).
+ */
+@Composable
+private fun CorrectDialog(segment: ConversationSegment, player: SeekablePlayer, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var text by rememberSaveable(segment.id) { mutableStateOf(ConversationText.romanLine(segment)) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Correct ${SpeakerLabels.name(segment.speaker)} · ${ConversationText.clock(segment.startMs)}") },
+        text = {
+            Column {
+                if (!player.failed) {
+                    TextButton(onClick = { if (player.isPlaying) player.pause() else player.playRange(segment.startMs, segment.endMs) }) {
+                        Icon(painterResource(if (player.isPlaying) R.drawable.ic_pause else R.drawable.ic_play), contentDescription = null)
+                        Text(if (player.isPlaying) "Pause" else "Play this line", Modifier.padding(start = 4.dp))
+                    }
+                }
+                OutlinedTextField(value = text, onValueChange = { text = it }, modifier = Modifier.fillMaxWidth())
+                Text(
+                    "Write what was said, in Roman letters. English words in English; [unclear] where you can't tell.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(text) }, enabled = text.isNotBlank()) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/**
+ * After a save: what Trace learned, with a choice for each (decision 163).
+ * "Always fix this" makes it apply everywhere, even for common words;
+ * "Only here" removes it from the fix list (this line keeps your correction).
+ * Not answering keeps the default: uncommon words are fixed automatically,
+ * common ones are only remembered.
+ */
+@Composable
+private fun LearnedCard(
+    learned: List<Conversations.Learned>,
+    onAlways: (Conversations.Learned) -> Unit,
+    onOnlyHere: (Conversations.Learned) -> Unit,
+    onClose: () -> Unit,
+) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Learned from your correction", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                TextButton(onClick = onClose) { Text("Done") }
+            }
+            learned.take(3).forEach { l ->
+                Text("${l.fromText} → ${l.toText}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    if (l.mode == Fix.SUGGEST) "Common word: only remembered, not fixed by itself." else "Fixed by itself in new transcripts.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row {
+                    if (l.mode != Fix.ALWAYS) TextButton(onClick = { onAlways(l) }) { Text("Always fix this") }
+                    TextButton(onClick = { onOnlyHere(l) }) { Text("Only here") }
+                }
+            }
+            if (learned.size > 3) Text("…and ${learned.size - 3} more in My fixes.", style = MaterialTheme.typography.labelSmall)
         }
     }
 }
@@ -364,11 +577,14 @@ private class SeekablePlayer(private val file: File?) {
     var failed by mutableStateOf(file?.isFile != true)
         private set
     private val positionMs = mutableLongStateOf(0L)
+    /** Where [playRange] stops; -1 = play on. */
+    private var stopAtMs = -1L
 
     /** Current position, about 5 times a second while playing. */
     val position = kotlinx.coroutines.flow.flow {
         while (true) {
             player?.takeIf { isPlaying }?.let { positionMs.longValue = it.currentPosition.toLong() }
+            if (stopAtMs >= 0 && isPlaying && positionMs.longValue >= stopAtMs) pause()
             emit(positionMs.longValue)
             delay(200)
         }
@@ -389,12 +605,14 @@ private class SeekablePlayer(private val file: File?) {
     }
 
     fun toggle() {
+        stopAtMs = -1
         val p = ensure() ?: return
         if (isPlaying) p.pause() else p.start()
         isPlaying = !isPlaying
     }
 
     fun playFrom(ms: Long) {
+        stopAtMs = -1
         val p = ensure() ?: return
         // SEEK_CLOSEST: exactly there (WAV seeks are cheap), not the nearest "sync point".
         p.seekTo(ms, MediaPlayer.SEEK_CLOSEST)
@@ -405,6 +623,12 @@ private class SeekablePlayer(private val file: File?) {
         }
     }
 
+    /** Plays one line: from [fromMs], pausing by itself at [toMs]. */
+    fun playRange(fromMs: Long, toMs: Long) {
+        playFrom(fromMs)
+        stopAtMs = toMs
+    }
+
     fun seekTo(ms: Long) {
         ensure()?.seekTo(ms, MediaPlayer.SEEK_CLOSEST)
         positionMs.longValue = ms
@@ -413,6 +637,7 @@ private class SeekablePlayer(private val file: File?) {
     fun pause() {
         player?.pause()
         isPlaying = false
+        stopAtMs = -1
     }
 
     fun release() {
