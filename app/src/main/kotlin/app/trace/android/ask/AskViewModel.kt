@@ -20,6 +20,7 @@ import app.trace.android.TraceApplication
 import app.trace.android.ai.AiServices
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
+import app.trace.android.data.searchableText
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -67,6 +68,7 @@ class AskViewModel(private val ai: AiServices, private val appScope: CoroutineSc
     val state: StateFlow<AskState> = _state.asStateFlow()
 
     private var answerJob: Job? = null
+    private var holdingGemma = false
     private val promptDate = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
     init {
@@ -85,7 +87,13 @@ class AskViewModel(private val ai: AiServices, private val appScope: CoroutineSc
      * passes while you type (ask.md §5).
      */
     fun preload() {
-        if (!ai.llmInstalled.value || ai.llm.isLoaded) return
+        if (!ai.llmInstalled.value) return
+        // Hold Gemma while this screen is open (a background summary may hold it too).
+        if (!holdingGemma) {
+            holdingGemma = true
+            ai.acquireGemma()
+        }
+        if (ai.llm.isLoaded) return
         _state.update { it.copy(loadingModel = true) }
         appScope.launch {
             try {
@@ -102,7 +110,10 @@ class AskViewModel(private val ai: AiServices, private val appScope: CoroutineSc
     /** The screen went away (not a rotation): stop answering and free Gemma's memory (decision 102). */
     fun release() {
         answerJob?.cancel()
-        appScope.launch { ai.llm.close() }
+        if (holdingGemma) {
+            holdingGemma = false
+            appScope.launch { ai.releaseGemma() } // closes Gemma unless a summary is being written
+        }
     }
 
     fun stop() {
@@ -129,6 +140,11 @@ class AskViewModel(private val ai: AiServices, private val appScope: CoroutineSc
                 _state.update { it.copy(sources = sources, sourceNotes = byId) }
                 val system = AskPrompt.systemInstruction(LocalDate.now().format(promptDate))
                 val user = AskPrompt.userMessage(sources, question)
+                if (!holdingGemma) {
+                    // Normally taken in preload(); here too, so release() always frees what this screen used.
+                    holdingGemma = true
+                    ai.acquireGemma()
+                }
                 ai.answering.value = true
                 val answer = StringBuilder()
                 try {
@@ -161,7 +177,8 @@ class AskViewModel(private val ai: AiServices, private val appScope: CoroutineSc
         // Off the main thread: scanning every note's text for the keywords takes a moment with thousands of notes.
         val notes = (ai.allNotes.value ?: emptyList()).filter { !it.transcriptPending && it.text.isNotBlank() }
         val byId = notes.associateBy { it.id }
-        val retrievalNotes = notes.map { RetrievalNote(it.id, it.text, it.createdAt, kindOf(it)) }
+        // searchableText = text + summary after it, so excerpt positions inside the text stay valid.
+        val retrievalNotes = notes.map { RetrievalNote(it.id, it.searchableText, it.createdAt, kindOf(it)) }
         val hits = ai.embedder.value?.let { e ->
             ai.index.search(e.embed(question, EmbedKind.QUERY), SearchTuning.VECTOR_DEPTH, SearchTuning.SIMILARITY_FLOOR, SearchTuning.RELATIVE_WINDOW)
         }.orEmpty()

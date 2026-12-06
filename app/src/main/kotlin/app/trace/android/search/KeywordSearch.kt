@@ -93,10 +93,19 @@ object KeywordSearch {
     data class Sql(val sql: String, val args: List<String>)
 
     /**
+     * What each search word is looked for in: the note's text and a
+     * conversation's English summary (database version 6, DECISIONS.md #115),
+     * searched as one text. The space between them means no word can match
+     * across the seam; IFNULL because most notes have no summary (NULL, and
+     * NULL || anything is NULL in SQL).
+     */
+    const val SEARCHED = "(text || ' ' || IFNULL(summary, ''))"
+
+    /**
      * Builds the query for [words] (from [words]; must not be empty):
      *
      *     SELECT * FROM notes
-     *     WHERE text LIKE ? ESCAPE '\' AND text LIKE ? ESCAPE '\'
+     *     WHERE (text || ' ' || IFNULL(summary, '')) LIKE ? ESCAPE '\' AND ... (one per word)
      *     ORDER BY createdAt DESC, id DESC
      *
      * The words travel as parameters (`?`), never pasted into the SQL text,
@@ -105,7 +114,7 @@ object KeywordSearch {
      */
     fun sql(words: List<String>): Sql {
         require(words.isNotEmpty()) { "No words: show all notes instead of searching" }
-        val where = words.joinToString(" AND ") { "text LIKE ? ESCAPE '$ESCAPE'" }
+        val where = words.joinToString(" AND ") { "$SEARCHED LIKE ? ESCAPE '$ESCAPE'" }
         return Sql(
             sql = "SELECT * FROM notes WHERE $where ORDER BY createdAt DESC, id DESC",
             args = words.map(::containsPattern),

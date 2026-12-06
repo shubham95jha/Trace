@@ -14,6 +14,10 @@ fun cardText(note: Note): String = when {
     else -> note.text
 }
 
+/** A conversation's English summary for its card, or null (none yet, nothing to summarise, other kinds of note). */
+fun cardSummary(note: Note): String? =
+    note.summary?.takeIf { it.isNotBlank() && note.type == NoteType.CONVERSATION && !note.transcriptPending }
+
 /** The small line under a note: "Voice 0:42 · 5 Dec 2026, 10:15 · edited", "Screenshot · Chrome · …". */
 fun cardDetails(note: Note): String = buildList {
     if (note.type == NoteType.VOICE) add("Voice ${formatDuration(note.audioDurationMs ?: 0)}")

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import androidx.core.content.ContextCompat
+import app.trace.ai.summary.ConversationSummaryWriter
 import app.trace.android.data.ConversationDao
 import app.trace.android.data.ConversationSegment
 import app.trace.android.data.Note
@@ -36,7 +37,7 @@ data class ConversationWork(
     val noteId: Long? = null,
     val message: String? = null,
 ) {
-    enum class Phase { IDLE, IMPORTING, IMPORT_FAILED, LOADING_MODELS, TRANSCRIBING, MODELS_MISSING, MODEL_FAILED }
+    enum class Phase { IDLE, IMPORTING, IMPORT_FAILED, LOADING_MODELS, TRANSCRIBING, MODELS_MISSING, MODEL_FAILED, SUMMARIZING }
 }
 
 /**
@@ -83,6 +84,19 @@ class Conversations(
 
     fun enrollmentModelMissing(): Boolean = models.missingForEnrollment().isNotEmpty()
 
+    /** Whether English summaries can be written (the Gemma model is imported). */
+    fun summariesAvailable(): Boolean = summarizer.isAvailable()
+
+    /**
+     * Conversations whose summary failed in this run of the app: not tried again
+     * until the next start, so a model that keeps failing doesn't loop.
+     */
+    private val summaryFailed = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+
+    /** Transcribed conversations still waiting for a summary that can be written now. */
+    private suspend fun summariesWaiting(): Int =
+        if (!summarizer.isAvailable()) 0 else dao.unsummarizedCount(summaryFailed.toList())
+
     // ---- Commands from the screens: each starts the service, which does the work ----
 
     fun startRecording() = send(ConversationService.ACTION_RECORD)
@@ -120,10 +134,15 @@ class Conversations(
      */
     suspend fun kickIfPending() {
         if (_recording.value is ConversationRecording.Active) return
-        if (_work.value.phase in setOf(ConversationWork.Phase.TRANSCRIBING, ConversationWork.Phase.LOADING_MODELS, ConversationWork.Phase.IMPORTING)) return
-        if (dao.pendingCount() == 0) return
+        if (_work.value.phase in setOf(ConversationWork.Phase.TRANSCRIBING, ConversationWork.Phase.LOADING_MODELS, ConversationWork.Phase.IMPORTING, ConversationWork.Phase.SUMMARIZING)) return
+        if (dao.pendingCount() == 0) {
+            // Nothing to transcribe; maybe summaries to write (e.g. Gemma was just imported).
+            if (summariesWaiting() > 0) kick()
+            return
+        }
         if (modelsMissing()) {
             _work.value = ConversationWork(ConversationWork.Phase.MODELS_MISSING)
+            if (summariesWaiting() > 0) kick() // summaries don't need the speech models
             return
         }
         kick()
@@ -193,11 +212,27 @@ class Conversations(
     }
 
     /**
-     * Transcribes every waiting conversation, oldest first. Runs inside the
-     * service. The models are loaded once for all of them and closed at the end
-     * (they hold several hundred MB).
+     * The service's job: transcribe every waiting conversation, then write the
+     * English summaries still missing, one conversation at a time. Between two
+     * summaries, a conversation that started waiting meanwhile (a new recording,
+     * "Transcribe again") is transcribed first. Speech models and Gemma are never
+     * loaded at the same time by this (DECISIONS.md #111).
      */
     suspend fun transcribePending() {
+        transcribeWaiting()
+        var waiting = dao.pendingCount() // left after transcribing = models missing or failed
+        while (summarizeNext()) {
+            val now = dao.pendingCount()
+            if (now > waiting) transcribeWaiting()
+            waiting = dao.pendingCount()
+        }
+    }
+
+    /**
+     * Transcribes every waiting conversation, oldest first. The models are loaded
+     * once for all of them and closed at the end (they hold several hundred MB).
+     */
+    private suspend fun transcribeWaiting() {
         if (dao.pendingCount() == 0) return
         if (modelsMissing()) {
             _work.value = ConversationWork(ConversationWork.Phase.MODELS_MISSING)
@@ -225,8 +260,7 @@ class Conversations(
                     }
                     val rows = ConversationText.toRows(result.segments)
                     Log.i(TAG, "Conversation ${note.id}: ${result.audioSeconds.toInt()} s in ${result.processingMillis} ms, ${result.speakers} speakers")
-                    dao.finish(note.id, ConversationText.noteText(rows), rows)
-                    summarizer.summarize(rows) // DECISIONS.md #65: null until an LLM exists; nowhere to store it yet
+                    dao.finish(note.id, ConversationText.noteText(rows), rows) // the summary comes after all transcripts
                 } catch (e: CancellationException) {
                     throw e // service stopped (time limit, a new recording): stays pending, done again later
                 } catch (e: Exception) {
@@ -241,6 +275,47 @@ class Conversations(
                 _work.value = ConversationWork()
             }
         }
+    }
+
+    /**
+     * Writes the summary of the newest conversation that lacks one. Returns false
+     * when there's nothing (more) to do, or no Gemma.
+     *
+     * "" is stored for conversations with nothing to summarise (no speech, a
+     * failed transcript, under 30 words), so they aren't picked again.
+     */
+    private suspend fun summarizeNext(): Boolean {
+        if (!summarizer.isAvailable()) return false
+        val note = dao.newestUnsummarized(summaryFailed.toList()) ?: return false
+        val segments = dao.segments(note.id)
+        if (!ConversationSummaryWriter.worthSummarizing(ConversationSummaryText.turns(segments))) {
+            dao.setSummary(note.id, "")
+            return true
+        }
+        // Keep a failure message (speech models missing) on screen once the summary is done.
+        val before = _work.value.takeIf { it.phase == ConversationWork.Phase.MODELS_MISSING || it.phase == ConversationWork.Phase.MODEL_FAILED }
+        _work.value = ConversationWork(ConversationWork.Phase.SUMMARIZING, 0f, note.id)
+        try {
+            val started = System.currentTimeMillis()
+            val summary = summarizer.summarize(segments) { p ->
+                _work.value = ConversationWork(ConversationWork.Phase.SUMMARIZING, wholePercent(p), note.id)
+            }
+            if (summary.isNullOrBlank()) {
+                summaryFailed += note.id
+            } else {
+                dao.setSummary(note.id, summary)
+                Log.i(TAG, "Conversation ${note.id}: summary of ${summary.length} chars in ${System.currentTimeMillis() - started} ms")
+            }
+        } catch (e: CancellationException) {
+            throw e // service stopped: the summary is written at the next start
+        } catch (e: Throwable) {
+            // Throwable: a native model failure can surface as an Error; it must not crash Trace.
+            Log.e(TAG, "Summarizing conversation ${note.id} failed", e)
+            summaryFailed += note.id
+        } finally {
+            _work.value = before ?: ConversationWork()
+        }
+        return true
     }
 
     /** Runs the transcription again (e.g. after enrolling your voice). The old text stays until the new one is ready. */

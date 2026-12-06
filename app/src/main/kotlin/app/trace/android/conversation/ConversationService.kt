@@ -188,7 +188,7 @@ class ConversationService : Service() {
             ensureForeground(workNotification("Working…"), microphone = recordingJob != null)
             return
         }
-        if (!ensureForeground(workNotification("Transcribing conversation…"), microphone = false)) return stopIfIdle()
+        if (!ensureForeground(workNotification("Working on conversations…"), microphone = false)) return stopIfIdle()
         acquireWakeLock()
         processingJob = scope.launch { conversations.transcribePending() }
             .also { job -> job.invokeOnCompletion { onWorkDone(job) } }
@@ -204,6 +204,7 @@ class ConversationService : Service() {
                     ConversationWork.Phase.IMPORTING -> "Importing audio… ${percent(work.progress)}"
                     ConversationWork.Phase.LOADING_MODELS -> "Loading the speech models…"
                     ConversationWork.Phase.TRANSCRIBING -> "Transcribing conversation… ${percent(work.progress)}"
+                    ConversationWork.Phase.SUMMARIZING -> "Writing an English summary… ${percent(work.progress)}"
                     else -> return@collect
                 }
                 getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, workNotification(text))

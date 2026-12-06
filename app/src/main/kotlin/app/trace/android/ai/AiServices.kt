@@ -13,7 +13,13 @@ import app.trace.ai.VectorIndex
 import app.trace.ai.db.VectorDatabase
 import app.trace.android.data.Note
 import app.trace.android.data.NoteRepository
+import app.trace.android.data.searchableText
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -72,6 +78,39 @@ class AiServices(
      */
     val answering = MutableStateFlow(false)
 
+    /** true while Gemma writes part of a conversation summary: the indexer waits then too. */
+    val summarizing = MutableStateFlow(false)
+
+    /** How many users hold Gemma (the Ask screen, a summary being written); see [acquireGemma]. */
+    private val gemmaUsers = AtomicInteger()
+    private val gemmaUsersLock = Mutex()
+
+    /**
+     * Says "I need Gemma": it stays loaded until every holder has called
+     * [releaseGemma]. Before summaries (decision 111), the Ask screen closed Gemma
+     * when it left; now a summary running in the background keeps it alive, and
+     * the last of the two to finish frees the memory.
+     */
+    fun acquireGemma() {
+        gemmaUsers.incrementAndGet()
+    }
+
+    suspend fun releaseGemma() {
+        gemmaUsers.updateAndGet { (it - 1).coerceAtLeast(0) }
+        gemmaUsersLock.withLock { if (gemmaUsers.get() == 0) llm.close() }
+    }
+
+    /** Runs [block] with Gemma held (loaded on first use inside it), and lets go afterwards. */
+    suspend fun <T> withGemma(block: suspend (LiteRtLlm) -> T): T {
+        acquireGemma()
+        try {
+            return block(llm)
+        } finally {
+            // NonCancellable: the release must happen even when the work was cancelled.
+            withContext(NonCancellable) { releaseGemma() }
+        }
+    }
+
     private val _progress = MutableStateFlow(IndexProgress())
     val progress: StateFlow<IndexProgress> = _progress.asStateFlow()
 
@@ -99,9 +138,10 @@ class AiServices(
                         val job = appScope.launch { indexer.progress.collect { _progress.value = it } }
                         try {
                             indexer.sync(
-                                notes = list.filter { !it.transcriptPending }.map { IndexableNote(it.id, it.text, it.createdAt) },
+                                // searchableText: a conversation's summary is found by meaning too (decision 115).
+                                notes = list.filter { !it.transcriptPending }.map { IndexableNote(it.id, it.searchableText, it.createdAt) },
                                 embedder = e,
-                                beforeEachNote = { answering.first { !it } },
+                                beforeEachNote = { combine(answering, summarizing) { a, s -> a || s }.first { !it } },
                             )
                         } finally {
                             job.cancel()

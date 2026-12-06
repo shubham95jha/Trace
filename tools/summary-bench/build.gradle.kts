@@ -1,0 +1,17 @@
+// PC-only measuring tool for conversation summaries (docs/design/conversation-summary.md). Not part of the app build.
+plugins {
+    kotlin("jvm") version "2.5.0"
+    application
+}
+// The summariser code itself, straight from the :ai module (only its pure-Kotlin files).
+val wt = "$rootDir/../../ai/src/main/kotlin"
+kotlin {
+    jvmToolchain(25)
+    sourceSets["main"].kotlin.srcDir(wt)
+    sourceSets["main"].kotlin.include("app/trace/ai/Chunker.kt", "app/trace/ai/summary/**", "bench/**")
+}
+dependencies {
+    implementation("com.google.ai.edge.litertlm:litertlm-jvm:0.20.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+}
+application { mainClass.set("bench.MainKt"); applicationDefaultJvmArgs = listOf("-Xmx4g", "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8") }

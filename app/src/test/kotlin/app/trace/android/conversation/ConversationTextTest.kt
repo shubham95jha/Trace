@@ -4,7 +4,9 @@ import app.trace.android.data.ConversationSegment
 import app.trace.speech.LabelledSegment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import app.trace.ai.summary.SummaryTurn
 
 class ConversationTextTest {
 
@@ -80,7 +82,39 @@ class ConversationTextTest {
     }
 
     @Test
-    fun summaryHookReturnsNothingUntilAnLlmExists() = kotlinx.coroutines.runBlocking {
+    fun noSummaryIsNeverAvailableAndReturnsNothing() = kotlinx.coroutines.runBlocking {
+        assertEquals(false, NoSummary.isAvailable())
         assertNull(NoSummary.summarize(listOf(seg(1, 0, 1, 0, "a"))))
+    }
+
+    @Test
+    fun summaryTurnsAreTidiedDevanagariWithSpeakerNames() {
+        val turns = ConversationSummaryText.turns(listOf(seg(1, 0, 9_000, 0, "कल दस बजे आना"), seg(2, 9_000, 10_000, -1, "हाँ")))
+        assertEquals(listOf(SummaryTurn("Me", "कल 10 बजे आना।"), SummaryTurn("Someone", "हाँ।")), turns)
+    }
+
+    @Test
+    fun shareTextHasHeadingSummaryAndTranscriptInTheScreensScript() {
+        val segments = listOf(seg(1, 5_000, 8_000, 0, "कल मीटिंग है"), seg(2, 65_000, 70_000, 1, "हाँ ठीक"))
+        val roman = ConversationSummaryText.shareText(segments, "They planned a meeting.", "Conversation · 5 Dec", "fallback", roman = true, exact = false)
+        assertEquals(
+            "Conversation · 5 Dec\n\nSummary (English, written on my phone by Gemma):\nThey planned a meeting.\n\n" +
+                "Transcript (speech recognition, may contain mistakes):\n[0:05] Me: kal meeting hai.\n[1:05] Speaker 1: haan theek.",
+            roman,
+        )
+        val devanagari = ConversationSummaryText.shareText(segments, null, "Conversation", "fallback", roman = false, exact = false)
+        assertEquals("Conversation\n\n[0:05] Me: कल मीटिंग है।\n[1:05] Speaker 1: हाँ ठीक।", devanagari)
+        // No segments (no speech, failed transcript): the note's text instead.
+        assertEquals("Conversation\n\n(No speech)", ConversationSummaryText.shareText(emptyList(), "", "Conversation", "(No speech)", roman = true, exact = false))
+    }
+
+    @Test
+    fun veryLongShareTextIsCutAtALineEnd() {
+        val long = (1..20_000).joinToString("\n") { "[0:00] Me: line number $it" }
+        val cut = ConversationSummaryText.cutForSharing(long)
+        assertTrue(cut.length <= ConversationSummaryText.MAX_SHARE_CHARS + 50)
+        assertTrue(cut.endsWith("\n\n(Cut here: too long to share at once.)"))
+        assertTrue(cut.lines().dropLast(2).all { it.startsWith("[0:00] Me: line number ") })
+        assertEquals("short", ConversationSummaryText.cutForSharing("short"))
     }
 }

@@ -78,4 +78,18 @@ data class Note(
     // The app the screenshot was taken in, when the file name says so
     // ("Screenshot_20261206-011530_Chrome.png" -> "Chrome"); else null.
     val sourceApp: String? = null,
+    // ---- Added in database version 6 (DECISIONS.md #110) ----
+    // A conversation's English summary, written on the phone by Gemma after the
+    // transcript (conversation/Conversations.kt). null = not written yet (Gemma not
+    // imported, or still to do); "" = nothing to summarise (too short, no speech).
+    // Always null for other kinds of note.
+    val summary: String? = null,
 )
+
+/**
+ * The text that search reads: the note's text, then its summary if it has one.
+ * The summary goes AFTER the text, so positions inside the text (search
+ * highlights, Ask's excerpts) are the same as in [Note.text].
+ */
+val Note.searchableText: String
+    get() = if (summary.isNullOrBlank()) text else "$text\n\nSummary: $summary"

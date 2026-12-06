@@ -8,6 +8,7 @@ import app.trace.ai.VectorIndex
 import app.trace.ai.ask.AskRetrieval
 import app.trace.ai.ask.RetrievalNote
 import app.trace.android.data.Note
+import app.trace.android.data.searchableText
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -37,7 +38,7 @@ class HybridSearch(private val ai: AiServices) {
             }
             val vectorNotes = VectorIndex.notesOf(ai.index.search(vector, SearchTuning.VECTOR_DEPTH, SearchTuning.SIMILARITY_FLOOR, SearchTuning.RELATIVE_WINDOW))
             val keywordRanked = AskRetrieval.keywordRanking(
-                keywordHits.map { RetrievalNote(it.id, it.text, it.createdAt, "") },
+                keywordHits.map { RetrievalNote(it.id, it.searchableText, it.createdAt, "") },
                 words.map { it.lowercase() },
             )
             // Keyword hits that keywordRanking couldn't score (it is a little stricter

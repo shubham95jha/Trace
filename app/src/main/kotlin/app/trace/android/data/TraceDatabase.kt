@@ -23,6 +23,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  *   5 = + imageFile, imageHash, sourceApp (nullable TEXT) and an index on imageHash,
  *       and NoteType.SCREENSHOT: screenshot notes. A hand-written migration
  *       (MIGRATION_4_5 below), not an AutoMigration: see there. DECISIONS.md #88.
+ *   6 = + summary (nullable TEXT): a conversation's English summary. Hand-written
+ *       too (MIGRATION_5_6), one ADD COLUMN. DECISIONS.md #110.
  *
  * We will never use fallbackToDestructiveMigration(), which "fixes" a
  * version mismatch by deleting every note. Every version bump comes with a
@@ -36,7 +38,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  */
 @Database(
     entities = [Note::class, ConversationSegment::class],
-    version = 5,
+    version = 6,
     // A phone on version 1 runs 1->2->3->4; Room chains them by itself.
     // 3->4 (Conversation mode) only CREATEs the conversation_segments table and
     // its index; the notes table is untouched (DECISIONS.md #58, checked by
@@ -46,7 +48,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
-        // 4->5 is MIGRATION_4_5, added in create() below.
+        // 4->5 and 5->6 are MIGRATION_4_5 and MIGRATION_5_6, added in create() below.
     ],
 )
 abstract class TraceDatabase : RoomDatabase() {
@@ -64,7 +66,7 @@ abstract class TraceDatabase : RoomDatabase() {
             // File: /data/data/<applicationId>/databases/trace.db
             // (app-private; other apps cannot read it)
             Room.databaseBuilder(context, TraceDatabase::class.java, "trace.db")
-                .addMigrations(MIGRATION_4_5)
+                .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
                 .build()
 
         /**
@@ -90,6 +92,23 @@ abstract class TraceDatabase : RoomDatabase() {
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 MIGRATION_4_5_SQL.forEach(db::execSQL)
+            }
+        }
+
+        /**
+         * Version 5 -> 6 (conversation summaries): one new nullable column; every
+         * existing note gets NULL ("no summary yet"), and summaries are written
+         * afterwards in the background. Written by hand for the same reason as
+         * 4->5: one ALTER TABLE can't rebuild `notes`, so it can't trigger the
+         * CASCADE that would delete conversation segments. Tested in MigrationTest.
+         */
+        val MIGRATION_5_6_SQL = listOf(
+            "ALTER TABLE `notes` ADD COLUMN `summary` TEXT",
+        )
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_5_6_SQL.forEach(db::execSQL)
             }
         }
     }

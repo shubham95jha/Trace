@@ -58,6 +58,7 @@ class LiteRtLlm(
     private val maxTokens: Int = 4096,
 ) {
     private val mutex = Mutex()
+    private val generationLock = Mutex()
     private var engine: Engine? = null
     private var activeConversation: Conversation? = null
 
@@ -126,6 +127,13 @@ class LiteRtLlm(
      * creativity. "Thinking" mode off: it would spend seconds on hidden text.
      */
     fun generate(systemInstruction: String, userMessage: String, preferGpu: Boolean = true): Flow<String> = flow {
+        // One answer at a time: Ask and a background conversation summary share this
+        // engine (decision 111); the second waits for the first instead of running
+        // two native sessions side by side.
+        generationLock.withLock { generateNow(systemInstruction, userMessage, preferGpu) }
+    }.flowOn(Dispatchers.Default)
+
+    private suspend fun kotlinx.coroutines.flow.FlowCollector<String>.generateNow(systemInstruction: String, userMessage: String, preferGpu: Boolean) {
         load(preferGpu)
         val conversation = mutex.withLock {
             val e = engine ?: error("Model closed while starting")
@@ -173,7 +181,7 @@ class LiteRtLlm(
                 }
             }
         }
-    }.flowOn(Dispatchers.Default)
+    }
 
     /** Frees the model's memory. The next [generate] loads it again. */
     suspend fun close() = withContext(Dispatchers.Default) {

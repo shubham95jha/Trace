@@ -243,6 +243,7 @@ internal fun WorkStatus(work: ConversationWork, pending: Int, onImportModels: ()
             if (pending > 1) " (${pending - 1} more waiting)" else ""
         ConversationWork.Phase.MODELS_MISSING -> if (pending > 0) "${conversationsWord(pending)} waiting for the speech models" else null
         ConversationWork.Phase.MODEL_FAILED -> "The conversation models didn't load. Import them again?"
+        ConversationWork.Phase.SUMMARIZING -> "Writing an English summary… ${percent(work.progress)}"
         ConversationWork.Phase.IDLE -> if (pending > 0) "${conversationsWord(pending)} waiting to be transcribed" else null
     } ?: return
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium) {

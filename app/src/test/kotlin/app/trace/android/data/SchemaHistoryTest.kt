@@ -84,4 +84,24 @@ class SchemaHistoryTest {
         assertEquals(3, sql.count { it.startsWith("ALTER TABLE `notes` ADD COLUMN") })
         assertTrue(sql.none { "DROP" in it.uppercase() || "INSERT" in it.uppercase() })
     }
+
+    @Test
+    fun version6OnlyAddsANullableSummaryColumnToNotes() {
+        val f5 = entities(5).getValue("notes").getJSONArray("fields").let { a -> (0 until a.length()).map { a.getJSONObject(it).toString() } }
+        val v6 = entities(6).getValue("notes")
+        val f6 = v6.getJSONArray("fields").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+        assertEquals(f5, f6.take(f5.size).map { it.toString() })
+        val added = f6.drop(f5.size).single()
+        assertEquals("summary", added.getString("columnName"))
+        assertEquals("TEXT", added.getString("affinity"))
+        assertTrue(!added.optBoolean("notNull", false) && !added.has("defaultValue"))
+        assertEquals(entities(5).getValue("notes").getJSONArray("indices").toString(), v6.getJSONArray("indices").toString())
+        assertEquals(entities(5).getValue("conversation_segments").toString(), entities(6).getValue("conversation_segments").toString())
+        assertEquals(null, Note(text = "x", createdAt = 1, type = NoteType.TEXT).summary)
+    }
+
+    @Test
+    fun theHandWrittenMigrationToVersion6IsOneAddColumn() {
+        assertEquals(listOf("ALTER TABLE `notes` ADD COLUMN `summary` TEXT"), TraceDatabase.MIGRATION_5_6_SQL)
+    }
 }
