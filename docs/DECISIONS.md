@@ -2046,3 +2046,29 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   tagged notes in Trace dev can't change its counts.
 - **Revisit if:** an on-phone test ever opens the real `trace.db`. It should get its own database, as
   `NoteSearchTest` does.
+
+## 180. A number is checked against the notes its own sentence cites, not against all sources (decided while you were away; review)
+- **What QA found (main 9990511):**
+  - "Monday at 111 [1]" still showed, 4 of 4 times, and decision 159's check neither repaired nor flagged it.
+  - Cause: "111" really occurs once in the summary of the 42-minute conversation, which was also a source. Checking
+    against all sources counted "111" as known.
+  - Note [1], the one the sentence cites, says "11".
+- **Chose:** `NumberCheck` now works sentence by sentence:
+  - A sentence's `[n]` markers name the notes its numbers must come from. A marker just after the full stop still
+    counts.
+  - A sentence without a marker uses every note the answer cites. An answer with no markers uses all notes.
+  - Allowed numbers: those in the cited notes' text, their dates, today's date and the question.
+  - Repair and flag work as in decision 159.
+
+  QA's answer is now repaired to "Monday at 11 [1]".
+- **Over:**
+  - **Checking all sources** (decision 159): a number from another source passes even when the cited note says
+    something else. That was exactly this bug.
+  - **Removing the summary's numbers:** the summary is a real source, and its numbers are right in their own
+    sentences.
+- **Measured on the PC:** with a "111" added to the synthetic summary, Gemma on the CPU still answered "11" 8 of 8
+  times (prompts of 1,153 and 2,873 tokens). Copying from the summary alone doesn't trigger the slip on the CPU.
+  The phone's GPU run remains a likely factor, but this is still unproven.
+- **Revisit if:** the phone shows numbers flagged in answers that are correct. That would happen if Gemma often
+  cites the wrong note for a right number; if so, accept numbers found in any note of the same sentence's
+  neighbours.

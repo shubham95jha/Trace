@@ -35,7 +35,8 @@ object AskSynthetic {
         }
     }
 
-    const val SUMMARY = "The family discussed office work, a pending report and Monday plans. Vivek had called in the morning. " +
+    /** ASK_SUMMARY replaces it, e.g. to put a "111" in it like the phone's real summary had. */
+    val SUMMARY = System.getenv("ASK_SUMMARY") ?: "The family discussed office work, a pending report and Monday plans. Vivek had called in the morning. " +
         "Groceries were to be bought on the way home."
 
     fun sources(vivekNote: String, convoAsMain: Boolean, convoLines: Int = 40): List<AskSource> {
