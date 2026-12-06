@@ -1,5 +1,6 @@
 package app.trace.android.conversation
 
+import app.trace.ai.summary.SummaryTurn
 import app.trace.android.data.ConversationSegment
 import app.trace.speech.LabelledSegment
 import app.trace.speech.HindiText
@@ -77,20 +78,86 @@ object ConversationText {
 }
 
 /**
- * The hook for an English summary of each conversation (DECISIONS.md #65).
- *
- * A summary needs an on-device LLM (Gemma, DECISIONS.md #53), which isn't in
- * Trace yet, so the only implementation is [NoSummary]. When the LLM arrives:
- * implement this in the `:ai` module, pass it to ConversationQueue instead of
- * NoSummary, and give the result a home (a `summary` column, which is a schema
- * change: the next free database version).
+ * Writes an English summary of a conversation (the hook from DECISIONS.md #65,
+ * filled in #111). The real one is ai/GemmaSummarizer.kt: Gemma 4 E2B through
+ * the `:ai` module's ConversationSummaryWriter (chunk, then merge). Stored in
+ * the note's `summary` column (database version 6).
  */
-fun interface ConversationSummarizer {
-    /** An English summary of [segments], or null if none can be made. */
-    suspend fun summarize(segments: List<ConversationSegment>): String?
+interface ConversationSummarizer {
+    /** Whether a summary can be written right now (the Gemma model is imported). */
+    fun isAvailable(): Boolean
+
+    /**
+     * An English summary of [segments], or null if none could be made (the model
+     * is missing or failed; tried again at the next start). [onProgress] 0..1.
+     */
+    suspend fun summarize(segments: List<ConversationSegment>, onProgress: (Float) -> Unit = {}): String?
 }
 
-/** No LLM yet: no summary. */
+/** No model: no summary (tests, and an app built without AI). */
 object NoSummary : ConversationSummarizer {
-    override suspend fun summarize(segments: List<ConversationSegment>): String? = null
+    override fun isAvailable() = false
+    override suspend fun summarize(segments: List<ConversationSegment>, onProgress: (Float) -> Unit): String? = null
+}
+
+/** Pure text rules for summaries and sharing (no Android: ConversationTextTest). */
+object ConversationSummaryText {
+
+    /**
+     * What Gemma reads: one turn per segment, speaker by name, the tidied
+     * Devanagari text ([HindiText.format]). Devanagari, not the Roman letters of
+     * the note's text: romanising loses information (DECISIONS.md #113).
+     * An unrecognised speaker ("?") becomes "Someone".
+     */
+    fun turns(segments: List<ConversationSegment>): List<SummaryTurn> = segments.map {
+        SummaryTurn(
+            speaker = if (it.speaker == SpeakerLabels.UNKNOWN) "Someone" else SpeakerLabels.name(it.speaker),
+            text = HindiText.format(it.text),
+        )
+    }
+
+    /**
+     * The text handed to another app by Share (DECISIONS.md #117): a heading,
+     * the summary when there is one, then the transcript in the script the
+     * screen is showing ([roman], [exact] as on screen), one turn per line.
+     * Cut at [MAX_SHARE_CHARS] (Android can't pass more through an Intent).
+     */
+    fun shareText(
+        segments: List<ConversationSegment>,
+        summary: String?,
+        heading: String,
+        fallbackText: String,
+        roman: Boolean,
+        exact: Boolean,
+    ): String {
+        val text = buildString {
+            append(heading).append("\n\n")
+            if (!summary.isNullOrBlank()) {
+                append("Summary (English, written on my phone by Gemma):\n").append(summary).append("\n\n")
+                append("Transcript (speech recognition, may contain mistakes):\n")
+            }
+            if (segments.isEmpty()) {
+                append(fallbackText)
+            } else {
+                segments.forEach {
+                    append('[').append(ConversationText.clock(it.startMs)).append("] ")
+                    append(SpeakerLabels.name(it.speaker)).append(": ")
+                    append(ConversationText.displayText(it.text, roman = roman, exact = exact).replace('\n', ' '))
+                    append('\n')
+                }
+            }
+        }.trimEnd()
+        return cutForSharing(text)
+    }
+
+    /**
+     * An Intent's extras travel through a ~1 MB buffer shared by everything in
+     * flight; a bigger text crashes the share with TransactionTooLargeException.
+     * 200,000 characters (~400 KB) is about 3 hours of talk.
+     */
+    const val MAX_SHARE_CHARS = 200_000
+
+    fun cutForSharing(text: String): String =
+        if (text.length <= MAX_SHARE_CHARS) text
+        else text.take(MAX_SHARE_CHARS).substringBeforeLast('\n') + "\n\n(Cut here: too long to share at once.)"
 }

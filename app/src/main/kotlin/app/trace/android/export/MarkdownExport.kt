@@ -66,6 +66,16 @@ object MarkdownExport {
             if (note.type == NoteType.SCREENSHOT) append(" · screenshot").append(note.sourceApp?.let { " from $it" } ?: "")
             appendLine()
             appendLine()
+            // A conversation's English summary, above its transcript (DECISIONS.md #115).
+            val summary = note.summary
+            if (note.type == NoteType.CONVERSATION && !note.transcriptPending && !summary.isNullOrBlank()) {
+                appendLine("**Summary** (written on the phone by Gemma):")
+                appendLine()
+                appendLine(keepLineBreaks(summary))
+                appendLine()
+                appendLine("**Transcript:**")
+                appendLine()
+            }
             appendLine(
                 when {
                     note.transcriptPending -> "_(transcript not ready yet)_"

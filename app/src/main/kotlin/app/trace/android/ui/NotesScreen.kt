@@ -387,12 +387,18 @@ private fun NoteCard(note: Note, highlightWords: List<String>, onClick: () -> Un
         Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             note.imageFile?.let { ScreenshotThumbnail(it) }
             Column(modifier = Modifier.weight(1f)) {
-                // Long notes are cut after 8 lines with "…"; tap to read them in full.
+                // A conversation's English summary first, when it has one (DECISIONS.md #115).
+                val summary = cardSummary(note)
+                if (summary != null) {
+                    Text(highlightMatches(summary, highlightWords), style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                // Long notes are cut after 8 lines with "…" (4 under a summary); tap to read them in full.
                 Text(
                     // Transcript (or "Transcript pending…"), with search words marked.
                     text = highlightMatches(cardText(note), highlightWords),
                     style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 8,
+                    maxLines = if (summary != null) 4 else 8,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(8.dp))

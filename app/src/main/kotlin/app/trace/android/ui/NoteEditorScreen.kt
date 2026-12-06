@@ -41,6 +41,7 @@ import java.io.File
  * One note, full screen, editable in place.
  *
  * - ← or the back gesture: save and return to the list.
+ * - Share icon: send the text to another app through Android's share sheet.
  * - Bin icon: delete; the list then shows "Note deleted · Undo".
  * - Emptying the text and going back also deletes (with the same Undo).
  *
@@ -61,7 +62,15 @@ fun NoteEditorScreen(note: Note, onClose: (String) -> Unit, onDelete: () -> Unit
     BackHandler { onClose(draft) }
 
     Scaffold(
-        topBar = { EditorTopBar(onBack = { onClose(draft) }, onDelete = onDelete) },
+        topBar = {
+            val context = LocalContext.current
+            EditorTopBar(
+                onBack = { onClose(draft) },
+                onDelete = onDelete,
+                // What's on screen now, unsaved edits included (DECISIONS.md #116).
+                onShare = { shareText(context, draft, "Note") }.takeIf { draft.isNotBlank() },
+            )
+        },
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -125,7 +134,7 @@ private fun describeDates(note: Note): String {
 }
 
 @Composable
-private fun EditorTopBar(onBack: () -> Unit, onDelete: () -> Unit) {
+private fun EditorTopBar(onBack: () -> Unit, onDelete: () -> Unit, onShare: (() -> Unit)?) {
     Surface {
         Row(
             modifier = Modifier
@@ -139,6 +148,12 @@ private fun EditorTopBar(onBack: () -> Unit, onDelete: () -> Unit) {
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Save and go back")
             }
             Spacer(modifier = Modifier.weight(1f))
+            // Share the text with another app (Claude, ChatGPT, mail…). Hidden while there's no text.
+            if (onShare != null) {
+                IconButton(onClick = onShare) {
+                    Icon(painterResource(R.drawable.ic_share), contentDescription = "Share note")
+                }
+            }
             IconButton(onClick = onDelete) {
                 Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete note")
             }

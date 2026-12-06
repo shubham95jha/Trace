@@ -58,6 +58,8 @@ fun ConversationStatusLine() {
         work.phase == ConversationWork.Phase.TRANSCRIBING ->
             "Transcribing conversation… ${work.progress?.let { "${(it * 100).toInt()}%" } ?: ""}"
         work.phase == ConversationWork.Phase.LOADING_MODELS -> "Loading the speech models…"
+        work.phase == ConversationWork.Phase.SUMMARIZING ->
+            "Writing an English summary… ${work.progress?.let { "${(it * 100).toInt()}%" } ?: ""}"
         pending > 0 && work.phase == ConversationWork.Phase.MODELS_MISSING -> "${conversationsWord(pending)} waiting for the speech models"
         else -> null
     } ?: return

@@ -40,6 +40,27 @@ class MarkdownExportTest {
     }
 
     @Test
+    fun conversationsShowTheirSummaryAboveTheTranscript() {
+        val note = Note(
+            id = 1, text = "[0:05] Me: kal meeting hai.", createdAt = at, type = NoteType.CONVERSATION, audioDurationMs = 65_000,
+            summary = "They planned a meeting.\n\n- Tomorrow at 10",
+        )
+        val md = MarkdownExport.render(listOf(note), exportedAt)
+        assertTrue(
+            md,
+            md.contains(
+                "## 2026-12-05 10:00 · conversation 1:05\n\n**Summary** (written on the phone by Gemma):\n\n" +
+                    "They planned a meeting.\n\n- Tomorrow at 10\n\n**Transcript:**\n\n[0:05] Me: kal meeting hai.\n",
+            ),
+        )
+        // No summary yet, or nothing to summarise: just the transcript, as before.
+        for (summary in listOf(null, "")) {
+            val plain = MarkdownExport.render(listOf(note.copy(summary = summary)), exportedAt)
+            assertTrue(plain, plain.contains("conversation 1:05\n\n[0:05] Me: kal meeting hai.\n") && "Summary" !in plain)
+        }
+    }
+
+    @Test
     fun textNotesAreUnchanged() {
         val md = MarkdownExport.render(listOf(Note(id = 1, text = "milk\neggs", createdAt = at, type = NoteType.TEXT)), exportedAt)
         assertTrue(md, md.contains("## 2026-12-05 10:00\n\nmilk  \neggs\n"))

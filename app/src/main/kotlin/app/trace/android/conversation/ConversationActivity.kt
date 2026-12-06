@@ -29,6 +29,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -61,6 +62,7 @@ import app.trace.android.data.ConversationSegment
 import app.trace.android.data.Note
 import app.trace.android.models.openSpeechModels
 import app.trace.android.ui.formatDateTime
+import app.trace.android.ui.shareText
 import app.trace.android.voice.formatDuration
 import app.trace.speech.SpeakerLabels
 import java.io.File
@@ -149,6 +151,18 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                                 text = { Text(if (exact) "Show tidied text" else "Show exact model text") },
                                 onClick = { menu = false; exact = !exact },
                             )
+                            DropdownMenuItem(
+                                // Summary + transcript as text to another app, e.g. Claude or ChatGPT (DECISIONS.md #116, #117).
+                                text = { Text("Share") },
+                                enabled = current != null && !current.transcriptPending,
+                                onClick = {
+                                    menu = false
+                                    if (current != null) {
+                                        val heading = "Conversation · " + listOf(formatDateTime(current.createdAt), formatDuration(current.audioDurationMs ?: 0), ConversationText.speakersLine(segments)).joinToString(" · ")
+                                        shareText(context, ConversationSummaryText.shareText(segments, current.summary, heading, current.text, roman, exact), "Conversation")
+                                    }
+                                },
+                            )
                             DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; confirmDelete = true })
                         }
                     }
@@ -175,7 +189,9 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                 SegmentList(segments, roman, exact, player, PaddingValues(top = 8.dp))
             }
             segments.isEmpty() -> Text(current.text, modifier = Modifier.padding(padding).padding(16.dp))
-            else -> SegmentList(segments, roman, exact, player, padding)
+            else -> SegmentList(segments, roman, exact, player, padding) {
+                SummaryCard(current, work.takeIf { it.noteId == noteId }, conversations.summariesAvailable(), onImportModels = { openSpeechModels(context) })
+            }
         }
     }
 
@@ -203,7 +219,14 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
 }
 
 @Composable
-private fun SegmentList(segments: List<ConversationSegment>, roman: Boolean, exact: Boolean, player: SeekablePlayer, padding: PaddingValues) {
+private fun SegmentList(
+    segments: List<ConversationSegment>,
+    roman: Boolean,
+    exact: Boolean,
+    player: SeekablePlayer,
+    padding: PaddingValues,
+    header: @Composable () -> Unit = {},
+) {
     val position by player.position.collectAsStateWithLifecycle(initialValue = 0L)
     val playing = player.isPlaying
     val active = if (playing) ConversationText.segmentAt(segments, position) else null
@@ -211,6 +234,7 @@ private fun SegmentList(segments: List<ConversationSegment>, roman: Boolean, exa
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        item(key = "header") { header() }
         items(segments, key = { it.id }) { s ->
             val highlight = s.id == active?.id
             Surface(
@@ -229,6 +253,52 @@ private fun SegmentList(segments: List<ConversationSegment>, roman: Boolean, exa
                         Text(ConversationText.clock(s.startMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text(ConversationText.displayText(s.text, roman = roman, exact = exact), style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The English summary above the transcript (DECISIONS.md #111, #115), or what's
+ * happening with it: being written now, waiting, or Gemma not imported.
+ * Nothing for a conversation with nothing to summarise (summary = "").
+ */
+@Composable
+private fun SummaryCard(note: Note, work: ConversationWork?, available: Boolean, onImportModels: () -> Unit) {
+    val summary = note.summary
+    if (summary == "") return
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Text("Summary", style = MaterialTheme.typography.titleSmall)
+            when {
+                summary != null -> {
+                    Text(summary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+                    Text(
+                        "Written on this phone by Gemma from the transcript; it can contain mistakes.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+                work?.phase == ConversationWork.Phase.SUMMARIZING -> {
+                    Text("Writing an English summary…", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+                    work.progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) }
+                }
+                available -> Text(
+                    "An English summary will be written in the background.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                else -> {
+                    Text(
+                        "Import the Ask model (Gemma 4 E2B) to get an English summary of each conversation.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    TextButton(onClick = onImportModels) { Text("Import models") }
                 }
             }
         }

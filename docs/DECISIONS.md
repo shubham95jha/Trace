@@ -1280,3 +1280,130 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Chose:** models are imported by you (never downloaded by Trace, no INTERNET); vectors.db and LiteRT-LM's caches
   (in `cacheDir`, ~0.8 GB per backend) are derived data, excluded from Trace's backup and Android's backup rules like
   everything else. Note text is the only input; answers are never stored.
+
+## 110. Database version 6: one nullable `summary` column, hand-written migration (decided while you were away; review)
+- **Chose:** `notes.summary` (TEXT, nullable, no default). NULL = no summary yet (Gemma missing, or still to do);
+  `""` = nothing to summarise (no speech, failed transcript, under 30 words); text = the English summary. Other kinds
+  of note: always NULL. `app/schemas/.../6.json` committed. The migration `MIGRATION_5_6` is one
+  `ALTER TABLE notes ADD COLUMN summary TEXT`, written by hand.
+- **Over:** the AutoMigration the brief suggested. #88 found Room generating "copy table, DROP `notes`, rename" for
+  the 4→5 change, which with foreign keys on would CASCADE-delete every conversation's segments, and recommended
+  hand-written migrations from then on. One ADD COLUMN can't do that. `MigrationTest` runs it on real SQLite with a
+  conversation + segment and checks the result against `6.json`; `SchemaHistoryTest` pins that only this column changed.
+  Also over a separate `summaries` table (a join on every list row, for one column).
+- **Revisit if:** summaries need history or editing (then: a table with versions).
+
+## 111. Summaries written by Gemma inside the conversation service, after the transcripts; Gemma shared with Ask (decided while you were away; review)
+- **Chose:** the service's job is now "transcribe everything waiting, then write the missing summaries one conversation
+  at a time, newest first". Between summaries, a conversation that started waiting meanwhile (new recording,
+  "Transcribe again") is transcribed first. The speech models are closed before Gemma loads, so this path never holds
+  both (the #56 wish). When Gemma is imported later, opening Trace starts the service for conversations still without
+  a summary. Notification and status line: "Writing an English summary… N%".
+- **Code split:** the chunk-and-merge logic is pure Kotlin in `:ai` (`summary/ConversationSummaryWriter.kt`), tested on
+  the PC and runnable against the real model there (#119). The app keeps the `ConversationSummarizer` interface from
+  #65 (it takes the app's own segment rows, which `:ai` can't see) and implements it in `ai/GemmaSummarizer.kt`.
+- **Sharing Gemma:** `AiServices` counts holders (`acquireGemma`/`releaseGemma`). The Ask screen holds Gemma while open,
+  a summary while it runs, and the last to let go closes it. (#102 closed it when Ask left, which would now kill a
+  summary midway.) `LiteRtLlm.generate` runs one answer at a time: an Ask question waits for the current summary part
+  (~10–30 s) instead of two native sessions running at once. Background indexing pauses during summary calls too.
+- **Over:** summarising only while the Ask screen is open (you'd have to open Ask to get summaries); WorkManager (same
+  reasons as #98, and the foreground service with its wake lock already exists); loading Gemma while the speech models
+  are still loaded (two heavy models at once).
+- **Revisit if:** Android kills the service on the phone while Gemma loads (then: summarise only while charging), or a
+  long backlog hits Android 15's 6 h/day limit for media-processing services.
+
+## 112. Long conversations: chunks of ~2,500 estimated tokens, notes per chunk, then a merge (decided while you were away; review)
+- **Chose:** turns are packed into chunks of at most 2,500 tokens as `Chunker.estimateTokens` counts them (it
+  over-counts Devanagari). Turns stay whole when they fit, and consecutive turns by one speaker are joined. Chunks are
+  spread evenly, with no tiny last chunk. Each chunk → 3–8 English bullet notes; all notes → one final summary. If the
+  notes don't fit one prompt, they're merged in groups first (up to 3 rounds; one round already covers many hours of
+  talk). A conversation that fits one chunk takes a single call. Gemma's context stays at 4,096 tokens (the engine is
+  shared, so Ask's measured memory is unchanged).
+- **Measured (PC, #119):** 8,100 words (the brief's 42-minute case) → 7 chunks + 1 merge, every prompt inside the
+  context. Bigger chunks (~2,900 and ~2,050 estimated tokens with limits of 3,500/3,900) also fit; the limit itself
+  wasn't reached, because balancing makes chunks smaller than the limit (details in docs/design/conversation-summary.md).
+- **Over:** a larger context (8k/32k) for bigger chunks (more KV-cache memory on the phone for every Ask question too,
+  and slower calls); summarising only the first N minutes (misses the end); overlapping chunks (repeats facts that the
+  merge then has to remove).
+- **Revisit if:** summaries of long talks lose facts that short ones keep (then: smaller chunks), or are too slow.
+
+## 113. Gemma reads tidied Devanagari with speaker names, not the Roman note text (decided while you were away; review)
+- **Chose:** each turn as "Me: …" / "Speaker 1: …" with `HindiText.format` applied (sentence breaks, digits for times
+  and money, #83), in Devanagari. An unrecognised speaker ("?") becomes "Someone".
+- **Over:** the note's text (Roman letters with timestamps): romanising loses information (ambiguous vowels), the
+  timestamps cost tokens and add nothing to a summary, and Gemma reads Devanagari Hindi well (the PC run understood
+  every topic).
+
+## 114. Summary prompts and format (decided while you were away; review)
+- **Chose:** always English. The final format: one or two sentences on what the talk was about, then one bullet per topic
+  (at most 8) with the decisions, tasks (who does what), dates, times, amounts and names. The prompts say the text comes
+  from speech recognition (mistakes, little punctuation), name the speaker labels, forbid adding facts, and treat the
+  transcript as data (tag-like text inside it is defused, as in Ask). Same sampling as Ask: temperature 0.2, top-K 10,
+  thinking off. The answer is tidied (`SummaryPrompt.clean`: no "Summary:" heading, bullets as "- ", no bold) and capped
+  at 3,000 characters (a long talk's ~12 bullets measured ~1,900).
+- **Found on the PC:** with "up to 6 bullets", the merge step copied all ~23 part notes into the final answer;
+  "ONE bullet per topic, at most 8" brought it to ~12 combined bullets (the model doesn't count strictly).
+  It also called the phone's owner "the owner"; the prompts now say to write "you" for Me.
+- **Also found on the PC:** in 2 of 6 runs, a chunk's notes came back **in Hindi** and the merge copied them, so
+  half the "English" summary was Devanagari. Now every prompt starts with "WRITE ONLY IN ENGLISH … translate", and an
+  answer that is more than 10% Devanagari letters is asked for once more with an explicit reminder
+  (`ConversationSummaryWriter.write`); if it's still Hindi, it's kept rather than lost.
+- **Revisit if:** you want summaries in Hindi/Hinglish too (a setting; only the prompt's language line changes).
+
+## 115. Where the summary shows and counts (decided while you were away; review)
+- **Chose:**
+  - **Conversation screen:** a "Summary" box above the turns, with "written on this phone by Gemma; can contain
+    mistakes". Until a summary exists, the box shows its status: being written, waiting, or "Import the Ask model" with
+    a button.
+  - **Notes list:** the summary (≤ 4 lines) above the transcript (≤ 4 lines) on the card.
+  - **Keyword search:** each word may be in the text **or** the summary (`(text || ' ' || IFNULL(summary, '')) LIKE ?`,
+    checked on real SQLite in `MigrationTest`).
+  - **Search by meaning and Ask:** the indexed text is the note's text with "Summary: …" **appended**
+    (`Note.searchableText`), so positions inside the text (highlights, Ask's excerpts) don't move.
+  - **Markdown export:** **Summary**, then **Transcript:**.
+  - **Backups:** copied automatically, because they hold every column.
+- **Over:** replacing the transcript on the card with the summary (search hits in the transcript would be hidden);
+  editing summaries (not asked for; "Transcribe again" rewrites them).
+
+## 116. Share: Android's share sheet, plain text, no INTERNET (decided while you were away; review)
+- **Chose:** `ACTION_SEND` with `text/plain`, always through the chooser (never a remembered default app).
+  - **Conversations:** ⋮ → Share (disabled while the transcript is pending).
+  - **Notes:** a share icon in the editor's top bar, left of the bin. The editor had no ⋮ menu, and an icon is one tap
+    instead of two. It shares what's on screen, unsaved edits included, and is hidden while the note is empty.
+  - Trace sends nothing itself: the app you pick (Claude, ChatGPT, mail…) receives the text. Still no INTERNET
+    permission.
+- **Over:** a new ⋮ menu in the editor just for Share; Claude- or ChatGPT-specific buttons (they would depend on other
+  apps' package names, and the share sheet already lists those apps, with your recent targets first).
+
+## 117. What a conversation share contains (decided while you were away; review)
+- **Chose:**
+  - A heading: "Conversation · date · length · speakers".
+  - When there is a summary: "Summary (English, written on my phone by Gemma):" and the summary.
+  - Then "Transcript (speech recognition, may contain mistakes):" and one line per turn with time and speaker, in the
+    script the screen is showing (Roman toggle on → Roman letters; exact or tidied, as on screen).
+  - The labels tell the receiving AI what it's reading.
+  - Cut at 200,000 characters, with a note saying so (about 3 hours of talk fits). An Intent's data shares a ~1 MB
+    buffer, and more crashes the share with TransactionTooLargeException.
+- **Over:** always Roman (lossy, for an AI that reads Devanagari fine); sharing a `.txt`/`.md` file (needs a
+  FileProvider; chat apps take text more readily than attachments).
+
+## 118. Summary retries and edge cases (decided while you were away; review)
+- **Chose:**
+  - A failed summary (model error, empty answer) stays NULL and is skipped until Trace's next start, so a model that
+    keeps failing doesn't loop or drain the battery.
+  - "Transcribe again" clears the summary, because it described the old transcript. A summary that finishes after a
+    re-transcription was queued is not stored (`WHERE transcriptPending = 0`).
+  - Under 30 words, no speech, or a failed transcript: stored as `""` and never tried again.
+- **Revisit if:** QA sees summaries that never arrive (then: retry with smaller chunks before giving up).
+
+## 119. Measured on the PC through LiteRT-LM's desktop build; the phone is not measured yet (decided while you were away; review)
+- **Chose:** `tools/summary-bench/`, outside the app's Gradle build. It compiles the real summariser code from `:ai`
+  with `litertlm-jvm` 0.20.1 (the app's version; it includes a Windows x86-64 library) and runs Gemma 4 E2B on the CPU
+  over a synthetic Hindi conversation (six topics with facts, padded with small talk). It needs Java 25 (the library's
+  class files), so it ran with Microsoft's OpenJDK 25, unpacked into a temporary folder with its checksum verified. The
+  app still builds with Java 17. The phone was not used: another session is driving it.
+- **Measured:** docs/design/conversation-summary.md.
+- **Not measured:** speed on the phone (GPU inside a background service), memory on the phone, real transcripts with
+  recognition errors (the synthetic one is clean), and exact token counts (LiteRT-LM's counters aren't on in the desktop
+  build).
+- **Revisit if:** the phone numbers from S-summary-phone-checklist differ a lot from the PC's.

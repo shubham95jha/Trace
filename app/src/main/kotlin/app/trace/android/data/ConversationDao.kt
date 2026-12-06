@@ -39,7 +39,7 @@ interface ConversationDao {
     suspend fun deleteSegments(noteId: Long)
 
     /** Returns the number of rows changed: 0 if the note was deleted meanwhile or isn't waiting any more. */
-    @Query("UPDATE notes SET text = :text, transcriptPending = 0 WHERE id = :id AND transcriptPending = 1")
+    @Query("UPDATE notes SET text = :text, transcriptPending = 0, summary = NULL WHERE id = :id AND transcriptPending = 1")
     suspend fun setTranscript(id: Long, text: String): Int
 
     /**
@@ -55,9 +55,40 @@ interface ConversationDao {
         insertSegments(segments.map { it.copy(id = 0, noteId = noteId) })
     }
 
-    /** Queues a finished conversation to be transcribed again. */
-    @Query("UPDATE notes SET transcriptPending = 1 WHERE id = :noteId AND type = 'CONVERSATION'")
+    /**
+     * Queues a finished conversation to be transcribed again. Its summary goes
+     * too: it would describe the old transcript (a new one is written after).
+     */
+    @Query("UPDATE notes SET transcriptPending = 1, summary = NULL WHERE id = :noteId AND type = 'CONVERSATION'")
     suspend fun markPending(noteId: Long)
+
+    // ---- English summaries (database version 6, DECISIONS.md #110–#112) ----
+
+    /**
+     * The newest transcribed conversation without a summary yet, skipping [skip]
+     * (ones that failed in this run of the app). Newest first: after Gemma is
+     * imported, the conversations you're most likely to look at come first.
+     */
+    @Query(
+        "SELECT * FROM notes WHERE type = 'CONVERSATION' AND transcriptPending = 0 AND summary IS NULL " +
+            "AND id NOT IN (:skip) ORDER BY createdAt DESC, id DESC LIMIT 1",
+    )
+    suspend fun newestUnsummarized(skip: List<Long>): Note?
+
+    @Query("SELECT COUNT(*) FROM notes WHERE type = 'CONVERSATION' AND transcriptPending = 0 AND summary IS NULL AND id NOT IN (:skip)")
+    suspend fun unsummarizedCount(skip: List<Long>): Int
+
+    /** One conversation's segments, once (for the summary). */
+    @Query("SELECT * FROM conversation_segments WHERE noteId = :noteId ORDER BY startMs, id")
+    suspend fun segments(noteId: Long): List<ConversationSegment>
+
+    /**
+     * Stores a summary ("" = nothing to summarise). Only while the transcript it
+     * was made from is still current: if the conversation was queued for a new
+     * transcript meanwhile (or deleted), nothing changes.
+     */
+    @Query("UPDATE notes SET summary = :summary WHERE id = :id AND transcriptPending = 0")
+    suspend fun setSummary(id: Long, summary: String)
 
     @Query("DELETE FROM notes WHERE id = :noteId")
     suspend fun deleteNote(noteId: Long)

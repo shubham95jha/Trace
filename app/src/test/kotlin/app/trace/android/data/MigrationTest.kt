@@ -104,6 +104,54 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun version5To6_keepsEveryNoteAndSegment_addsAnEmptySummary_andMatchesSchema6() {
+        createVersion(5)
+        exec("PRAGMA foreign_keys = ON")
+        exec("INSERT INTO notes (id, text, createdAt, type, audioFile, transcriptPending) VALUES (7, 'family talk', 1, 'CONVERSATION', 'conv-1.wav', 0)")
+        exec("INSERT INTO notes (id, text, createdAt, type, imageFile, imageHash) VALUES (8, 'OTP 4821', 2, 'SCREENSHOT', 'shot-1.webp', 'ab')")
+        exec("INSERT INTO conversation_segments (noteId, startMs, endMs, speaker, text) VALUES (7, 0, 5000, 0, 'namaste')")
+
+        db.autoCommit = false
+        TraceDatabase.MIGRATION_5_6_SQL.forEach(::exec)
+        db.commit()
+
+        assertEquals(expected(6, "notes", "fields"), columns("notes"))
+        assertEquals(expected(6, "notes", "indices").toSet(), indices("notes"))
+        assertEquals(expected(6, "conversation_segments", "fields"), columns("conversation_segments"))
+        db.createStatement().use { s ->
+            s.executeQuery("SELECT text, imageHash, summary FROM notes ORDER BY id").use { r ->
+                r.next()
+                assertEquals("family talk", r.getString(1))
+                assertNull(r.getString(3)) // "no summary yet": written later in the background
+                r.next()
+                assertEquals("ab", r.getString(2))
+                assertNull(r.getString(3))
+            }
+            s.executeQuery("SELECT COUNT(*) FROM conversation_segments WHERE noteId = 7").use { r -> r.next(); assertEquals(1, r.getInt(1)) }
+        }
+    }
+
+    /** Keyword search's real SQL on a version 6 database: words in the summary count, NULL summaries don't break it. */
+    @Test
+    fun keywordSearchFindsWordsInTheSummary() {
+        createVersion(6)
+        exec("INSERT INTO notes (id, text, createdAt, type, summary) VALUES (1, '[0:01] Me: shaadi ki taiyari', 1, 'CONVERSATION', 'They planned the wedding hall booking.')")
+        exec("INSERT INTO notes (id, text, createdAt, type) VALUES (2, 'buy milk for the wedding', 2, 'TEXT')")
+        fun search(vararg words: String): List<Long> {
+            val q = app.trace.android.search.KeywordSearch.sql(words.toList())
+            return db.prepareStatement(q.sql).use { st ->
+                q.args.forEachIndexed { i, a -> st.setString(i + 1, a) }
+                st.executeQuery().use { r -> buildList { while (r.next()) add(r.getLong("id")) } }
+            }
+        }
+        assertEquals(listOf(1L), search("hall")) // only in the summary
+        assertEquals(listOf(2L, 1L), search("wedding")) // text of one, summary of the other; newest first
+        assertEquals(listOf(1L), search("shaadi", "BOOKING")) // one word in each part, any case
+        assertEquals(listOf(2L), search("milk")) // a note without summary (NULL) still matches
+        assertEquals(emptyList<Long>(), search("taiyariThey")) // no match across the seam
+    }
+
     /**
      * Why MIGRATION_4_5 is hand-written: the AutoMigration Room generated for
      * this change (copied here from build/generated) rebuilds `notes`, and with
