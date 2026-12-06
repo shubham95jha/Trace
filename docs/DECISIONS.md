@@ -1564,3 +1564,65 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   would only matter at diarization 0.8; at 0.9 the third main speaker talks 2.1 min and the minor ones under 10 s.
   Not adopted: no evidence needs it, and in an hour-long meeting it would hide a real quiet participant.
 - **Revisit if:** recordings show several "Speaker N" with well under a minute each.
+
+## 135. Search results in two tiers: exact matches first, meaning-only ones under "Related" (approved by the user)
+- **Chose:** with the search model imported, the notes list first shows every note containing all your words
+  (keyword hits, ordered by the RRF merge, so meaning still decides which exact match comes first), then a
+  "Related" heading ("Similar in meaning; they don't contain your words") and the notes found only by meaning,
+  best first. With no exact match the list says "No notes contain all of: …" and then shows the Related notes.
+  Without the model nothing changes (no heading). Logic: `SearchTiers.split` in `:ai`; UI: `ui/RelatedResults.kt`.
+- **Over:** one merged list (the current one: RRF can put a meaning-only note above an exact match, which is how
+  "documentation" came first for "doctor"); hiding meaning-only notes behind a "Show related" button (an extra tap
+  for the cross-language matches that work well, e.g. "milk" → दूध); a score-weighted mix (keyword and cosine
+  scores aren't on the same scale, the reason RRF was chosen in #52).
+- **Why:** an exact match is what you typed; it should never lose to a guess. The heading also explains why a
+  note without your words is there at all.
+- **Revisit if:** Related lists are long and still noisy after #136 (then cap them, e.g. at 10).
+
+## 136. Very short notes need similarity ≥ 0.75 to be "Related"; everything else keeps 0.60 (decided while you were away; review)
+- **Chose:** a chunk of at most 24 characters (`SearchTuning.SHORT_CHUNK_MAX_CHARS`; ~3–4 words) must score at least
+  0.75 (`SHORT_CHUNK_FLOOR`) to be a meaning match; longer chunks keep the 0.60 floor. The check is per chunk, so a
+  short trailing piece of a long note is held to it too. Short chunks under their bar are removed *before* the
+  "within 0.10 of the best" window is measured. Applies to the notes screen's search only; a short note that
+  contains your words is an exact match and always shown.
+- **Over:** raising the floor for everything (#99 measured relevant notes as low as 0.67: real matches would go);
+  a length penalty on the score (one more number to tune with no data to tune it); a hub correction that compares
+  each note with every other (CSLS: principled, but ~n² dot products at index time, too heavy for now).
+- **Why:** very short texts embed near the middle of the vector space and score ~0.70–0.74 against nearly any query
+  (phone QA: "documentation", "Quote to think about", "(No speech heard…)"). 0.75 is above the highest unrelated score
+  measured (0.73, #99) and below what short notes that really match reach (0.80–0.85 in #99's tests).
+- **Not measured on the phone yet:** the numbers come from #99's measurements, not from QA's notes. `:ai-bench` now
+  includes QA's short notes and queries (#139); run it to confirm.
+- **Revisit if:** a short note you expect (e.g. "Doodh lana hai" for "milk") goes missing: lower to ~0.72.
+
+## 137. Why "बैंक" came 9th for "bank", and what this changes (decided while you were away; review)
+- **Found (reasoning from the code; QA's scores weren't logged):** three things stacked up.
+  1. Hubs on top: the short notes of #136 scored above the screenshot, so they took the first places.
+  2. The window was anchored to a hub: "keep hits within 0.10 of the best" measured from the hub's score, so it
+     kept the hubs and pushed the real match down to the bottom of what was kept.
+  3. The screenshot is long Hindi OCR text. Its chunk (up to ~200 estimated tokens, ~400 Devanagari characters)
+     is mostly about other things, so its one mention of बैंक is diluted. Its cosine is lower than a short note
+     about the bank would get. Keyword search can't help either: "bank" (Latin) doesn't match "बैंक" (Devanagari).
+- **Chose:** fix 1 and 2 (#136; the window is now measured from the best hit that passed its bar). For 3,
+  no change now.
+- **Over:** smaller chunks for OCR text (re-embeds every screenshot, and changes Ask's excerpts too; measure first);
+  transliterating queries ("bank" → "बैंक") for keyword search (needs a transliteration table or model, and Hinglish
+  spelling is loose: a project of its own).
+- **Revisit if:** after #136, Hindi screenshots still rank low for English queries: measure with smaller chunks
+  (e.g. 100 tokens) for screenshot notes in `:ai-bench` before changing the index.
+
+## 138. Ask keeps its retrieval as it is (decided while you were away; review)
+- **Chose:** the short-note bar (#136) is a parameter of `VectorIndex.search`, used only by the notes screen. Ask's
+  retrieval and the bench's Ask run call it without, so they behave exactly as before.
+- **Over:** applying it to Ask too (QA found Ask's answers and citations correct; a short note in the context costs
+  a few tokens and doesn't change the answer; changing it unmeasured could only make things worse).
+- **Revisit if:** Ask cites a short unrelated note, or #136 proves itself on the phone (then use it in both).
+
+## 139. The search bench includes QA's noisy cases (decided while you were away; review)
+- **Chose:** `:ai-bench` gets QA's three short notes, a Hindi screenshot-style chat mentioning बैंक, and the queries
+  "doctor", "bank" and "medicine". For each query it logs the short notes' scores, which notes the bar removed, and
+  where the relevant notes rank among what is kept. Synthetic text only, never the user's notes.
+- **Over:** tuning on the PC (the model runs only on the phone through LiteRT); reading QA's real Trace dev notes
+  (they're test notes, but the bench must stay reproducible without them).
+- **Why:** #136's numbers can then be checked in one bench run, and every later change to the tuning can be too.
+- **Revisit if:** the bench's other numbers change: the extra notes make the old 26-note results not directly comparable.

@@ -76,14 +76,27 @@ class VectorIndex {
      * leaving out anything below [floor]: a search for nonsense then returns
      * nothing instead of "the least bad" notes. With [window], hits more than
      * that far below the best hit are dropped too (SearchTuning.RELATIVE_WINDOW).
+     *
+     * With [shortChunk], chunks of at most `shortChunk.maxChars` characters must
+     * reach the higher `shortChunk.floor` (decision 136). They are left out
+     * BEFORE the window is measured, so a short "hub" note can no longer be the
+     * best hit that the window is anchored to and push real matches out.
      */
-    @Synchronized fun search(query: FloatArray, limit: Int, floor: Float, window: Float? = null): List<ChunkHit> {
+    @Synchronized fun search(
+        query: FloatArray,
+        limit: Int,
+        floor: Float,
+        window: Float? = null,
+        shortChunk: ShortChunkBar? = null,
+    ): List<ChunkHit> {
         val hits = ArrayList<ChunkHit>()
         for (chunks in byNote.values) {
             for (c in chunks) {
                 if (c.vector.size != query.size) continue // a vector from another model size; never mixed in practice
                 val score = Vectors.dot(query, c.vector)
-                if (score >= floor) hits += ChunkHit(c.noteId, c.ordinal, c.start, c.end, score)
+                val isShort = shortChunk != null && c.end - c.start <= shortChunk.maxChars
+                val bar = if (isShort) maxOf(floor, shortChunk!!.floor) else floor
+                if (score >= bar) hits += ChunkHit(c.noteId, c.ordinal, c.start, c.end, score)
             }
         }
         // Sort by score, then by note and chunk so equal scores always come out in the same order.
@@ -98,6 +111,32 @@ class VectorIndex {
     companion object {
         /** Notes in the order of their best chunk (each note once). */
         fun notesOf(hits: List<ChunkHit>): List<Long> = hits.map { it.noteId }.distinct()
+    }
+}
+
+/**
+ * The notes screen's search results in two tiers (decision 135, approved by the user):
+ *
+ * - [exact]: notes containing every typed word (the keyword search), in the
+ *   fused order, so meaning still decides which exact match comes first;
+ * - [related]: notes found only by meaning, shown under a "Related" heading,
+ *   best first. They can never rank above an exact match.
+ */
+data class SearchTiers(val exact: List<Long>, val related: List<Long>) {
+    companion object {
+        /**
+         * Splits [fused] (e.g. Rrf.fuse's order) by whether a note is a keyword hit.
+         * Keyword hits missing from [fused] are appended in their own order: an
+         * exact match is never dropped.
+         */
+        fun split(fused: List<Long>, keywordHits: List<Long>): SearchTiers {
+            val keywordSet = keywordHits.toSet()
+            val ordered = fused.distinct()
+            val exact = ordered.filter { it in keywordSet }
+            val exactSet = exact.toSet()
+            val missing = keywordHits.distinct().filter { it !in exactSet }
+            return SearchTiers(exact = exact + missing, related = ordered.filter { it !in keywordSet })
+        }
     }
 }
 

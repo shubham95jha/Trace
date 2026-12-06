@@ -11,6 +11,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.trace.android.TraceApplication
 import app.trace.android.ai.HybridSearch
+import app.trace.android.ai.NoteResults
 import app.trace.android.data.Note
 import app.trace.android.data.NoteRepository
 import app.trace.android.export.MarkdownExport
@@ -96,7 +97,8 @@ class NotesViewModel(
 
     /**
      * The notes to show, newest first: every note, or only the ones matching
-     * the search. null = still loading, which is different from an empty list
+     * the search (exact matches, then "Related" ones found by meaning: see
+     * NoteResults, decision 135). null = still loading, which is different from an empty list
      * ("you have no notes").
      *
      * flatMapLatest: for each new list of words, switch to that search's
@@ -107,12 +109,12 @@ class NotesViewModel(
      * database 5 s after the screen goes away, but keeps listening through a rotation.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val notes: StateFlow<List<Note>?> = searchWords
+    val notes: StateFlow<NoteResults?> = searchWords
         .flatMapLatest { words ->
             // With the search model, notes similar in meaning are merged in (HybridSearch);
             // without it, this is exactly the keyword search.
             val query = _searchQuery.value.orEmpty().trim()
-            if (hybrid == null || words.isEmpty()) repository.search(words)
+            if (hybrid == null || words.isEmpty()) repository.search(words).map { NoteResults(it) }
             else repository.search(words).mapLatest { keywordHits -> hybrid.search(query, words, keywordHits) }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialValue = null)

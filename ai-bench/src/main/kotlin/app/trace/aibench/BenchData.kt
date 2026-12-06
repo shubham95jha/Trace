@@ -53,6 +53,14 @@ object BenchData {
             "Family dinner without phones at least four times a week. Let them help in the kitchen. " +
             "Boredom is useful: it leads to play and imagination. Sleep matters more than extra tuition. " +
             "Talk about your own mistakes so they learn that failing is normal. Make a weekly family meeting."),
+        // Very short notes that phone QA saw as "related" to almost every query (decision 136).
+        Note(27, 46, "text", "documentation"),
+        Note(28, 47, "text", "Quote to think about"),
+        Note(29, 48, "conversation", "(No speech heard…)"),
+        // A screenshot-style Hindi chat that mentions the bank (QA: "bank" ranked such a note 9th).
+        Note(30, 50, "screenshot",
+            "राजेश: कल सुबह बैंक जाना है, पासबुक अपडेट करवानी है\nमैं: ठीक है, चेक भी जमा कर देना\n" +
+                "राजेश: हाँ, और एफडी की ब्याज दर भी पूछ लूँगा\nमैं: शाम को सब्ज़ी भी लेते आना\nराजेश: 👍"),
     )
 
     val queries = listOf(
@@ -72,6 +80,10 @@ object BenchData {
         Query("Mehta order next month", setOf(25), "en→conversation"),
         Query("how to handle an upset child", setOf(26), "en→long note"),
         Query("qwxz blorft zzkj", emptySet(), "nonsense"),
+        // QA's noisy queries (decision 136): the short notes 27–29 should not be kept for these.
+        Query("doctor", setOf(1, 21), "en→hinglish+en, short query"),
+        Query("bank", setOf(9, 30), "en→en+hi screenshot"),
+        Query("medicine", emptySet(), "en, nothing about medicine"),
     )
 
     val questions = listOf(
