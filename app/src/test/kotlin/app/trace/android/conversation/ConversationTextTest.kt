@@ -72,6 +72,8 @@ class ConversationTextTest {
         assertEquals("Me and 1 other", ConversationText.speakersLine(listOf(seg(1, 0, 1, 0, "a"), seg(2, 1, 2, 1, "b"))))
         assertEquals("2 speakers", ConversationText.speakersLine(listOf(seg(1, 0, 1, 1, "a"), seg(2, 1, 2, 2, "b"), seg(3, 2, 3, -1, "?"))))
         assertEquals("No speakers", ConversationText.speakersLine(emptyList()))
+        // An English test file with one voice, enrolled as Me: not "Me and 0 others" (#107).
+        assertEquals("Only me", ConversationText.speakersLine(listOf(seg(1, 0, 1, 0, "a"), seg(2, 1, 2, 0, "b"))))
     }
 
     @Test

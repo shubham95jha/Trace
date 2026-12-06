@@ -65,13 +65,17 @@ object ConversationText {
     fun segmentAt(segments: List<ConversationSegment>, positionMs: Long): ConversationSegment? =
         segments.lastOrNull { it.startMs <= positionMs }?.takeIf { positionMs <= it.endMs + 1_500 }
 
-    /** "3 speakers" / "Me and 1 other" for the conversation's header. */
+    /** "3 speakers" / "Me and 1 other" / "Only me" for the conversation's header (#107). */
     fun speakersLine(segments: List<ConversationSegment>): String {
         val speakers = segments.map { it.speaker }.filter { it != SpeakerLabels.UNKNOWN }.toSet()
         val others = speakers.count { it != SpeakerLabels.ME }
         return when {
             speakers.isEmpty() -> "No speakers"
-            SpeakerLabels.ME in speakers -> if (others == 1) "Me and 1 other" else "Me and $others others"
+            SpeakerLabels.ME in speakers -> when (others) {
+                0 -> "Only me"
+                1 -> "Me and 1 other"
+                else -> "Me and $others others"
+            }
             else -> if (others == 1) "1 speaker" else "$others speakers"
         }
     }

@@ -61,6 +61,7 @@ import app.trace.android.TraceApplication
 import app.trace.android.data.ConversationSegment
 import app.trace.android.data.Note
 import app.trace.android.models.openSpeechModels
+import app.trace.android.ui.conversationName
 import app.trace.android.ui.formatDateTime
 import app.trace.android.ui.shareText
 import app.trace.android.voice.formatDuration
@@ -173,7 +174,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                                 onClick = {
                                     menu = false
                                     if (current != null) {
-                                        val heading = "Conversation · " + listOf(formatDateTime(current.createdAt), formatDuration(current.audioDurationMs ?: 0), ConversationText.speakersLine(segments)).joinToString(" · ")
+                                        val heading = conversationName(current) + " · " + listOf(formatDateTime(current.createdAt), formatDuration(current.audioDurationMs ?: 0), ConversationText.speakersLine(segments)).joinToString(" · ")
                                         shareText(context, ConversationSummaryText.shareText(segments, current.summary, heading, current.text, roman, exact), "Conversation")
                                     }
                                 },
