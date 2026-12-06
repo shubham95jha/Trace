@@ -8,12 +8,17 @@ import app.trace.android.voice.formatDuration
  * The words the list shows for a note. Text notes show their text; voice
  * notes show their transcript, or a placeholder while it isn't ready yet.
  */
-fun cardText(note: Note): String = if (note.transcriptPending) "Transcript pending…" else note.text
+fun cardText(note: Note): String = when {
+    note.transcriptPending -> "Transcript pending…"
+    note.type == NoteType.SCREENSHOT && note.text.isBlank() -> "No text found in this image"
+    else -> note.text
+}
 
-/** The small line under a note: "Voice 0:42 · 5 Dec 2026, 10:15 · edited". */
+/** The small line under a note: "Voice 0:42 · 5 Dec 2026, 10:15 · edited", "Screenshot · Chrome · …". */
 fun cardDetails(note: Note): String = buildList {
     if (note.type == NoteType.VOICE) add("Voice ${formatDuration(note.audioDurationMs ?: 0)}")
     if (note.type == NoteType.CONVERSATION) add("Conversation ${formatDuration(note.audioDurationMs ?: 0)}")
+    if (note.type == NoteType.SCREENSHOT) add(note.sourceApp?.let { "Screenshot · $it" } ?: "Screenshot")
     add(formatDateTime(note.createdAt))
     if (note.editedAt != null) add("edited")
 }.joinToString(" · ")

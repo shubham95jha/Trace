@@ -26,6 +26,20 @@ class MarkdownExportTest {
     }
 
     @Test
+    fun screenshotsSaySoWithTheirAppAndText() {
+        val note = Note(id = 1, text = "OTP 4821", createdAt = at, type = NoteType.SCREENSHOT, imageFile = "shot.webp", sourceApp = "Chrome")
+        val md = MarkdownExport.render(listOf(note), exportedAt)
+        assertTrue(md, md.contains("## 2026-12-05 10:00 · screenshot from Chrome\n\nOTP 4821\n"))
+    }
+
+    @Test
+    fun screenshotsWithoutTextSaySo() {
+        val note = Note(id = 1, text = "", createdAt = at, type = NoteType.SCREENSHOT, imageFile = "shot.webp")
+        val md = MarkdownExport.render(listOf(note), exportedAt)
+        assertTrue(md, md.contains("## 2026-12-05 10:00 · screenshot\n\n_(no text found in the image)_"))
+    }
+
+    @Test
     fun textNotesAreUnchanged() {
         val md = MarkdownExport.render(listOf(Note(id = 1, text = "milk\neggs", createdAt = at, type = NoteType.TEXT)), exportedAt)
         assertTrue(md, md.contains("## 2026-12-05 10:00\n\nmilk  \neggs\n"))

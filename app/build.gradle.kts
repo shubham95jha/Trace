@@ -34,6 +34,13 @@ android {
         versionCode = 1        // integer Android uses to tell which build is newer
         versionName = "0.1.0"  // human-readable version shown in Settings
 
+        // Only 64-bit ARM phones (every phone Trace targets, the Pixel 9 included). The speech
+        // engine's native library already exists only for arm64-v8a; without this filter ML Kit's
+        // OCR library would also ship for 3 other CPU types, ~30 MB for nothing (DECISIONS.md #119).
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
+
         // Runs the tests in src/androidTest/ on a phone (`./gradlew connectedDebugAndroidTest`).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -114,4 +121,12 @@ dependencies {
     // Android has org.json built in, but the PC test runner only sees empty
     // stand-ins for Android's classes, so the backup tests get the real library.
     testImplementation(libs.org.json)
+    // Real SQLite (with its native library for Windows/Linux/macOS) in PC tests only: runs the
+    // database migrations against an actual database (MigrationTest). Never part of the app.
+    testImplementation(libs.sqlite.jdbc)
+
+    // Screenshot OCR (screenshots/): Google's ML Kit text recognition, Latin and Devanagari
+    // scripts, with the models bundled in the APK (no download at run time; DECISIONS.md #111).
+    implementation(libs.mlkit.text.latin)
+    implementation(libs.mlkit.text.devanagari)
 }

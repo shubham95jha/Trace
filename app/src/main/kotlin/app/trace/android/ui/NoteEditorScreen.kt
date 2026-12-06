@@ -32,6 +32,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import app.trace.android.R
 import app.trace.android.data.Note
+import app.trace.android.data.NoteType
+import app.trace.android.screenshots.ScreenshotImage
 import app.trace.android.voice.VoicePlayer
 import java.io.File
 
@@ -81,6 +83,15 @@ fun NoteEditorScreen(note: Note, onClose: (String) -> Unit, onDelete: () -> Unit
             note.audioFile?.let { name ->
                 val voiceDir = File(LocalContext.current.filesDir, "voice")
                 VoicePlayer(File(voiceDir, name), note.audioDurationMs ?: 0, Modifier.padding(bottom = 12.dp))
+            }
+            // Screenshot notes: the image (tap to zoom) above the text read from it.
+            note.imageFile?.let { ScreenshotImage(it, Modifier.padding(bottom = 12.dp)) }
+            if (note.type == NoteType.SCREENSHOT && draft.isEmpty()) {
+                Text(
+                    "No text was found in this image. Tap below to add your own.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             if (note.transcriptPending) {
                 Text(

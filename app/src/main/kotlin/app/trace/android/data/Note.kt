@@ -21,6 +21,12 @@ enum class NoteType {
      * search and the Markdown export work on it like on any note.
      */
     CONVERSATION,
+    /**
+     * A screenshot or other image (database version 5). The image is in
+     * `files/screenshots/` ([Note.imageFile]); text = the words read from it
+     * on the phone (OCR), editable like a text note. May be empty.
+     */
+    SCREENSHOT,
 }
 
 /**
@@ -32,7 +38,7 @@ enum class NoteType {
  *
  * The index on createdAt keeps "newest first" fast as the table grows.
  */
-@Entity(tableName = "notes", indices = [Index("createdAt")])
+@Entity(tableName = "notes", indices = [Index("createdAt"), Index("imageHash")])
 data class Note(
     // 0 means "not saved yet"; SQLite assigns the real id on insert.
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -60,4 +66,16 @@ data class Note(
     // @ColumnInfo(defaultValue) = the SQL default, which the migration needs:
     // existing rows get 0 (false) when the column is added.
     @ColumnInfo(defaultValue = "0") val transcriptPending: Boolean = false,
+    // ---- Added in database version 5, for screenshot notes (all null for other notes) ----
+    // Name of the image inside the app's private `files/screenshots/` folder, e.g.
+    // "shot-1733450130000-3f2a9c1e.webp". A name, never a path (same reason as audioFile).
+    val imageFile: String? = null,
+    // SHA-256 of the ORIGINAL image's bytes (before Trace shrank it), as 64 hex
+    // digits. Recognises the same screenshot when it comes in a second time (auto-import
+    // and the photo picker hand out different links to one file). Indexed for that look-up.
+    // Not UNIQUE on purpose: a restore may legitimately bring back an older copy (DECISIONS.md #41).
+    val imageHash: String? = null,
+    // The app the screenshot was taken in, when the file name says so
+    // ("Screenshot_20261206-011530_Chrome.png" -> "Chrome"); else null.
+    val sourceApp: String? = null,
 )

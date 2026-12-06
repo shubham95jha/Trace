@@ -7,6 +7,7 @@ import app.trace.android.conversation.speakerDir
 import app.trace.android.data.NoteRepository
 import app.trace.android.data.TraceDatabase
 import app.trace.android.lock.AppLock
+import app.trace.android.screenshots.Screenshots
 import app.trace.android.voice.TranscriptionQueue
 import app.trace.android.voice.VoiceNotes
 import app.trace.speech.SpeechModels
@@ -65,6 +66,9 @@ class TraceApplication : Application() {
         Conversations(this, voiceDir, database.conversationDao(), speechModels, VoiceprintStore(speakerDir(filesDir)))
     }
 
+    /** Screenshot notes: import, OCR, auto-import (screenshots/). */
+    val screenshots: Screenshots by lazy { Screenshots(this, notes, appScope) }
+
     /**
      * The app lock (lock/AppLock.kt). Lazy because a Context isn't usable yet
      * while this object is being constructed; it's created in onCreate below.
@@ -88,5 +92,7 @@ class TraceApplication : Application() {
             voiceNotes.recoverAndClean()
             transcription.start()
         }
+        // Screenshots left waiting by a crash get read; images of deleted notes go.
+        appScope.launch { screenshots.recoverAndClean() }
     }
 }

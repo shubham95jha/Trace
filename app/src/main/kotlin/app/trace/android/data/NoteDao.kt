@@ -88,6 +88,14 @@ interface NoteDao {
     @Query("SELECT COUNT(*) FROM notes WHERE type = 'VOICE' AND transcriptPending = 1")
     fun observePendingTranscripts(): Flow<Int>
 
+    /** Whether a note already holds the image with this SHA-256 (screenshot duplicates). */
+    @Query("SELECT EXISTS(SELECT 1 FROM notes WHERE imageHash = :hash)")
+    suspend fun hasImageHash(hash: String): Boolean
+
+    /** Every image file name that a note refers to (for cleaning up unused files). */
+    @Query("SELECT imageFile FROM notes WHERE imageFile IS NOT NULL")
+    suspend fun allImageFiles(): List<String>
+
     /** Every audio file name that a note refers to (for cleaning up unused files). */
     @Query("SELECT audioFile FROM notes WHERE audioFile IS NOT NULL")
     suspend fun allAudioFiles(): List<String>

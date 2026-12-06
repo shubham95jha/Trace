@@ -1,0 +1,132 @@
+package app.trace.android.data
+
+import java.io.File
+import java.sql.Connection
+import java.sql.DriverManager
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/**
+ * Runs the hand-written 4 -> 5 migration (TraceDatabase.MIGRATION_4_5_SQL) on a
+ * real SQLite database on the PC: a version 4 database built from the committed
+ * schemas/4.json, with a note and a conversation segment in it, foreign keys ON
+ * (as on the phone). Afterwards the tables must match schemas/5.json, and
+ * nothing may be lost. DECISIONS.md #113.
+ */
+class MigrationTest {
+
+    private val dir = File("schemas/app.trace.android.data.TraceDatabase")
+    private val db: Connection = DriverManager.getConnection("jdbc:sqlite::memory:")
+
+    @After
+    fun close() = db.close()
+
+    private fun schema(version: Int) = JSONObject(File(dir, "$version.json").readText()).getJSONObject("database")
+
+    private fun exec(sql: String) = db.createStatement().use { it.execute(sql) }
+
+    /** Creates every table and index of [version] exactly as Room would. */
+    private fun createVersion(version: Int) {
+        val entities = schema(version).getJSONArray("entities")
+        for (i in 0 until entities.length()) {
+            val e = entities.getJSONObject(i)
+            val table = e.getString("tableName")
+            exec(e.getString("createSql").replace("\${TABLE_NAME}", table))
+            val indices = e.optJSONArray("indices") ?: continue
+            for (j in 0 until indices.length()) exec(indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", table))
+        }
+    }
+
+    private fun columns(table: String): List<String> =
+        db.createStatement().use { s -> s.executeQuery("PRAGMA table_info(`$table`)").use { r -> buildList { while (r.next()) add(r.getString("name")) } } }
+
+    private fun indices(table: String): Set<String> =
+        db.createStatement().use { s -> s.executeQuery("PRAGMA index_list(`$table`)").use { r -> buildSet { while (r.next()) add(r.getString("name")) } } }
+
+    private fun expected(version: Int, table: String, key: String): List<String> {
+        val entities = schema(version).getJSONArray("entities")
+        val e = (0 until entities.length()).map { entities.getJSONObject(it) }.single { it.getString("tableName") == table }
+        val array = e.getJSONArray(key)
+        return (0 until array.length()).map { array.getJSONObject(it).getString(if (key == "fields") "columnName" else "name") }
+    }
+
+    @Test
+    fun version4To5_keepsEveryNoteAndSegment_andMatchesSchema5() {
+        createVersion(4)
+        exec("PRAGMA foreign_keys = ON")
+        exec(
+            "INSERT INTO notes (id, text, createdAt, type, editedAt, audioFile, audioDurationMs, transcriptPending) " +
+                "VALUES (7, 'family talk', 1733450130000, 'CONVERSATION', NULL, 'conv-1.wav', 60000, 0)",
+        )
+        exec("INSERT INTO notes (id, text, createdAt, type) VALUES (8, 'milk', 1733450131000, 'TEXT')")
+        exec("INSERT INTO conversation_segments (noteId, startMs, endMs, speaker, text) VALUES (7, 0, 5000, 'Me', 'namaste')")
+
+        db.autoCommit = false // Room runs migrations inside one transaction
+        TraceDatabase.MIGRATION_4_5_SQL.forEach(::exec)
+        db.commit()
+
+        assertEquals(expected(5, "notes", "fields"), columns("notes"))
+        assertEquals(expected(5, "notes", "indices").toSet(), indices("notes"))
+        assertEquals(expected(5, "conversation_segments", "fields"), columns("conversation_segments"))
+
+        db.createStatement().use { s ->
+            s.executeQuery("SELECT * FROM notes WHERE id = 7").use { r ->
+                r.next()
+                assertEquals("family talk", r.getString("text"))
+                assertEquals("conv-1.wav", r.getString("audioFile"))
+                assertNull(r.getString("imageFile")) // old notes: "not a screenshot"
+                assertNull(r.getString("imageHash"))
+                assertNull(r.getString("sourceApp"))
+            }
+            s.executeQuery("SELECT COUNT(*) FROM notes").use { r -> r.next(); assertEquals(2, r.getInt(1)) }
+            // The reason this migration is hand-written: the segments must survive.
+            s.executeQuery("SELECT text FROM conversation_segments WHERE noteId = 7").use { r -> r.next(); assertEquals("namaste", r.getString(1)) }
+        }
+    }
+
+    @Test
+    fun version5_acceptsAScreenshotNote() {
+        createVersion(4)
+        TraceDatabase.MIGRATION_4_5_SQL.forEach(::exec)
+        exec(
+            "INSERT INTO notes (text, createdAt, type, imageFile, imageHash, sourceApp) " +
+                "VALUES ('OTP 4821', 1, 'SCREENSHOT', 'shot-1.webp', 'ab', 'Chrome')",
+        )
+        db.createStatement().use { s ->
+            s.executeQuery("SELECT transcriptPending, imageFile FROM notes").use { r ->
+                r.next()
+                assertEquals(0, r.getInt(1)) // default from version 3 still applies
+                assertEquals("shot-1.webp", r.getString(2))
+            }
+        }
+    }
+
+    /**
+     * Why MIGRATION_4_5 is hand-written: the AutoMigration Room generated for
+     * this change (copied here from build/generated) rebuilds `notes`, and with
+     * foreign keys on, its DROP TABLE cascades into conversation_segments.
+     */
+    @Test
+    fun roomsGeneratedRebuild_wouldHaveDeletedConversationSegments() {
+        createVersion(4)
+        exec("PRAGMA foreign_keys = ON")
+        exec("INSERT INTO notes (id, text, createdAt, type) VALUES (7, 'talk', 1, 'CONVERSATION')")
+        exec("INSERT INTO conversation_segments (noteId, startMs, endMs, speaker, text) VALUES (7, 0, 5000, 'Me', 'namaste')")
+        listOf(
+            "CREATE TABLE IF NOT EXISTS `_new_notes` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `text` TEXT NOT NULL, " +
+                "`createdAt` INTEGER NOT NULL, `type` TEXT NOT NULL, `editedAt` INTEGER, `audioFile` TEXT, `audioDurationMs` INTEGER, " +
+                "`transcriptPending` INTEGER NOT NULL DEFAULT 0, `imageFile` TEXT, `imageHash` TEXT, `sourceApp` TEXT)",
+            "INSERT INTO `_new_notes` (`id`,`text`,`createdAt`,`type`,`editedAt`,`audioFile`,`audioDurationMs`,`transcriptPending`) " +
+                "SELECT `id`,`text`,`createdAt`,`type`,`editedAt`,`audioFile`,`audioDurationMs`,`transcriptPending` FROM `notes`",
+            "DROP TABLE `notes`",
+            "ALTER TABLE `_new_notes` RENAME TO `notes`",
+        ).forEach(::exec)
+        db.createStatement().use { s ->
+            s.executeQuery("SELECT COUNT(*) FROM notes").use { r -> r.next(); assertEquals(1, r.getInt(1)) }
+            s.executeQuery("SELECT COUNT(*) FROM conversation_segments").use { r -> r.next(); assertEquals(0, r.getInt(1)) } // gone
+        }
+    }
+}

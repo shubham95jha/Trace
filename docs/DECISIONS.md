@@ -1027,3 +1027,141 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   digits in Roman letters; these rules are for IndicConformer's Devanagari only.
 - **Revisit if:** you miss finding numbers by their Hindi word (add the words as a hidden search-only field: a
   schema change).
+
+## 110. Screenshot auto-import: off until you turn it on; checked when Trace opens and by a background job (decided while you were away; review)
+- **Chose:** ⋮ → "Auto-import screenshots", a switch that is **off by default**. Turning it on asks Android for photo
+  access (`READ_MEDIA_IMAGES`, plus `READ_MEDIA_VISUAL_USER_SELECTED` so Android 14+'s "Select photos" choice is
+  understood rather than faked). From then on Trace imports new files in a `Screenshots` folder
+  (`Pictures/Screenshots/` on Pixels, `DCIM/Screenshots/` elsewhere), found through MediaStore:
+  - every time Trace comes on screen (a quick query for anything newer than the last scan), and
+  - in the background: a WorkManager job with a "content URI trigger", so Android itself wakes Trace a few
+    seconds after any image is added, even when Trace is closed. The job re-arms itself after each run.
+  Only screenshots taken **after** you turn it on are imported. Older ones: ⋮ → "Import images", Android's photo
+  picker, which needs no permission at all and gives Trace only the images you pick (up to 100 at a time).
+- **"Select photos" (partial access):** Trace then sees only the photos you chose, so new screenshots stay
+  invisible. The dialog says so in red, with a button to Trace's settings, instead of pretending it works.
+- **Over:** only on opening Trace (simplest, but a screenshot isn't searchable until you open Trace, and opening
+  after a busy day means waiting for many OCRs); a foreground service watching all the time (a permanent
+  notification, battery); importing all old screenshots when switched on (could be thousands of OCRs and gigabytes
+  you never meant to put in Trace); the photo picker for everything (no permission, but nothing automatic).
+- **Android 17 background rules, as far as known:** reading MediaStore in the background with `READ_MEDIA_IMAGES`
+  granted is allowed; the job is ordinary WorkManager work (no foreground service, no exact alarms). Android may
+  delay the job for an app you rarely open (standby buckets), which is why opening Trace also catches up.
+  *Not verified on the phone* (G-screenshots-phone-checklist.md §5).
+- **Cost:** the `READ_MEDIA_IMAGES` permission can see all your photos, not only screenshots (Android has no
+  "screenshots only" permission). Trace's query asks only for the Screenshots folder, and the switch is yours.
+- **Revisit if:** Android adds a screenshot-only access, or the background job turns out to be delayed for hours in
+  daily use.
+
+## 111. OCR: Google ML Kit text recognition, Latin + Devanagari, models bundled in the APK (decided while you were away; review)
+- **Chose:** `com.google.mlkit:text-recognition` and `text-recognition-devanagari`, both 16.0.1 (the newest on
+  Google's Maven). The "bundled" artifacts: the models are inside the APK, so the first OCR works offline and
+  nothing is fetched through Google Play services. Trace still has no INTERNET permission (the manifest strips it
+  even if a library asks).
+- **Libraries this brings in:** ML Kit's `vision-common`/`common`, and small parts of Google Play services
+  (`play-services-basement`, `-base`, `-tasks`) that ML Kit's API is built on. **APK size:** see #119.
+  ML Kit also includes Google's usage-logging library (`datatransport`); without INTERNET it can't send anything.
+  Its components were left in the manifest rather than ripped out: removing them could crash ML Kit, and that can't
+  be tested without the phone tonight.
+- **Over:** Tesseract (bigger, slower, much worse on phone screenshots, Hindi needs its own trained data); the
+  unbundled ML Kit (smaller APK, but the model is downloaded by Play services at install: a network step outside
+  Trace's control); Gemma 4 E2B reading images (not in the AI session's scope, far slower, still a decision for
+  later).
+- **Revisit if:** the AI session's on-device model can read screenshots well enough to replace OCR, or the APK size
+  matters.
+
+## 112. Two recognisers merged region by region; reading order top-to-bottom; tall screenshots read in slices (decided while you were away; review)
+- **Chose:** run both models on every image, then (`screenshots/OcrLayout.kt`, unit-tested):
+  1. keep every Devanagari-model block that contains Devanagari letters (the Latin model turns Hindi into gibberish);
+  2. keep every Latin-model block not in the same place as one of those (the Latin model reads English best);
+  3. keep any other Devanagari-model block where the Latin model found nothing.
+  "Same place" = boxes overlapping by more than half of the smaller one.
+  Then order blocks top to bottom; blocks side by side (vertically overlapping by half) go left to right, so a chat
+  time stays next to its message. Lines inside a block keep ML Kit's order; a blank line separates blocks.
+- **Tall screenshots** ("Capture more"): images taller than 2.5× their width are read in slices two widths tall,
+  overlapping by ~a fifth of the width; each line is kept only from the slice whose middle zone holds it, so a line
+  cut at one slice's edge is read whole from the next and never twice. (OCR models shrink very tall images until the
+  letters are unreadable.)
+- **Over:** one model only (Devanagari reads Latin too, but worse; Latin alone loses Hindi); per-line merging (loses
+  paragraphs); column detection (phone screenshots are almost always one column, and in chats row order is the
+  order things were said).
+- **Not measured:** real OCR quality on your screenshots. Checklist §3.
+
+## 113. Database version 5: three nullable columns on `notes`, with a hand-written migration (decided while you were away; review)
+- **Chose:** `NoteType.SCREENSHOT` (a new name in the existing `type` column) and three new `notes` columns, all
+  nullable TEXT, NULL for every existing note: `imageFile` (name in `files/screenshots/`), `imageHash` (SHA-256 of
+  the original image, for duplicates; indexed, **not** UNIQUE: a restore may bring back an older edited copy, #41,
+  and a UNIQUE clash would make the whole restore fail) and `sourceApp`. Text stays in `text`, so search and the
+  Markdown export work unchanged. `app/schemas/.../5.json` committed.
+- **Migration written by hand** (`TraceDatabase.MIGRATION_4_5`: three `ALTER TABLE notes ADD COLUMN` and one
+  `CREATE INDEX`), not an AutoMigration like 1→4. **Found tonight:** for this change Room generated "copy notes
+  into a new table, `DROP TABLE notes`, rename". With foreign keys on, SQLite deletes a table's rows before dropping
+  it, and `conversation_segments` is `ON DELETE CASCADE`: every conversation's transcript lines would be deleted.
+  `MigrationTest` shows exactly that happening with Room's generated SQL, and shows the hand-written one keeping
+  every note and segment and producing the tables `5.json` describes. Room still checks the result against `5.json`
+  on the phone.
+- **New test-only library:** `org.xerial:sqlite-jdbc` 3.54.1.0 (real SQLite with native code for the PC), so the
+  migration runs on an actual database in `./gradlew test`. Never part of the app.
+- **Over:** a separate `screenshots` table (a join for every list row, for three columns); the AutoMigration (see above).
+- **Revisit if:** a future AutoMigration again decides to rebuild `notes`: check the generated SQL in
+  `app/build/generated/ksp/` every time, or write migrations by hand from now on (suggested).
+
+## 114. Images kept as WebP at full size, quality 85; originals stay in Photos (decided while you were away; review)
+- **Chose:** Trace copies each image into app-private `files/screenshots/` as `shot-<date>-<hash8>.webp`, lossy WebP
+  quality 85, at the original size (only images over 12 megapixels, or over 16,383 px on a side, are shrunk). OCR
+  reads the full-quality image before compression. Your screenshot is never moved or deleted from Photos.
+  The list's thumbnails are decoded on the fly (only the top 4:3 of the image, kept in a 16 MB memory cache), not
+  stored as extra files.
+- **Why:** a Pixel screenshot is a 1–3 MB PNG; WebP q85 is roughly a tenth of that with text still sharp. With 7
+  nightly backups kept (#42), 1,000 screenshots are ~2 GB as PNG per backup versus ~0.2–0.4 GB as WebP.
+- **Over:** keeping the original bytes (exact, but ~10× the space, ×7 backups); shrinking to half size (small text
+  becomes unreadable when zoomed); stored thumbnail files (more files to back up and clean up for little gain).
+- **Revisit if:** you want pixel-exact copies (then PNG/lossless WebP, at the cost above).
+
+## 115. Duplicates: recognised by the SHA-256 of the image's bytes; an "inbox" makes imports crash-safe (decided while you were away; review)
+- **Chose:** every arriving image is first copied into `files/screenshots-inbox/<sha256>.img` (+ a small `.meta`
+  with its date and app), hashed on the way. If a note already has that hash, or it's already waiting, it's dropped.
+  The slow part (OCR, saving) then works through the inbox; an image is removed from it only after its note is saved.
+  The same screenshot picked twice, or picked and auto-imported, becomes one note: the photo picker and MediaStore
+  hand out different links to one file, but the bytes are the same.
+- **Auto-import bookkeeping:** Trace remembers the newest MediaStore "date added" it handled, and looks 2 minutes
+  further back each time, skipping MediaStore ids it already did: Android lists a screenshot a moment after adding
+  it, so a later one finishing first must not make Trace skip it. Kept in `shared_prefs/screenshots.xml`.
+- **Over:** MediaStore ids (differ between picker and MediaStore links, and change if the file is re-indexed); file
+  name + size (renames, collisions); a UNIQUE column (see #113).
+- **Cost:** an edited copy of the same screenshot (cropped, re-saved) is a different image and becomes a second note.
+
+## 116. Backups carry the images (decided while you were away; review)
+- **Chose:** each screenshot note's image goes into the encrypted backup as `files/images/<name>`, next to the
+  recordings, and restore follows the recordings' rules (#41): moved in before its note, never overwriting a
+  different file of the same name (renamed `…-restored-1.webp`), an identical one reused. The backup and restore
+  messages now count images. A version-5 backup opened by an older Trace is refused as "from a newer version" (as
+  designed); older backups restore into version 5 unchanged.
+- **Revisit if:** backups get too big (then a "back up without images" switch).
+
+## 117. Screenshot notes on screen (decided while you were away; review)
+- **Chose:** in the list, a 64 dp thumbnail (top of the image) left of the text, and "Screenshot · Chrome · date" under
+  it; "No text found in this image" when OCR found nothing. Tapping opens the usual note screen with the image on top
+  (whole, at most 280 dp tall) and the text below, editable like any note. Tapping the image opens a full-screen
+  viewer: pinch to zoom (up to 8×), drag, double-tap to zoom in at that point or back out (plain Compose gestures, no
+  library). Emptying a screenshot note's text keeps the note (the image is its content); the bin icon still deletes it,
+  with Undo. While images are being read, a line above the note box says "Reading text from 3 images…"; a picker
+  import ends with a short message ("Added 3 screenshot notes, 1 already in Trace").
+- **Over:** a separate screenshot screen (the note screen already does everything); an image-loading library like Coil
+  (one decoder call does the job).
+
+## 118. A screenshot note is dated when the screenshot was taken, with its app if the file name says (decided while you were away; review)
+- **Chose:** the note's date is MediaStore's "date taken" if it has one, else the time in the file name
+  (`Screenshot_20261206-011530…`), else when the file was added, else now. The app comes from the file name when the
+  phone writes it there (`…_Chrome.png` on newer Pixels, `…_WhatsApp.jpg` on Samsung, a package name on Xiaomi).
+  MediaStore's "owner" of a screenshot is the System UI, not the app, so it's useless here.
+- **Consequence:** old images imported with the picker land further down the list, at their own date, not at the top.
+  The import message says so.
+- **Not verified:** whether Android 17 on your Pixel writes the app name into screenshot file names (checklist §5).
+
+## 119. APK size, and what isn't built (decided while you were away; review)
+- **APK size:** release APK 28 MB → 42 MB, debug 61 → 79 MB. ML Kit's OCR native library is 11 MB per CPU type plus ~3 MB of models. Without a filter it shipped for 4 CPU types (release 72 MB), so the app is now built for **arm64-v8a only** (`ndk.abiFilters`). That costs nothing real: the speech engine's native library already exists only for arm64, so Trace never worked fully on other CPUs, and every phone Trace targets (the Pixel 9 included) is arm64. Revisit if Trace should ever run on an x86 emulator.
+- **Not built:** sharing an image *into* Trace from another app (Share → Save to Trace accepts text only); re-running
+  OCR on an existing note; deleting the original from Photos after import; OCR in languages other than English/Hindi
+  (Marathi/Nepali work too: same Devanagari script); semantic search over screenshot text (the AI session's index
+  sees it as ordinary note text once it indexes notes).

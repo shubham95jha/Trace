@@ -5,6 +5,8 @@ import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
  * The database: which tables exist (entities) and the schema version.
@@ -18,6 +20,9 @@ import androidx.room.RoomDatabase
  *       voice notes. Also auto-migrated: three ADD COLUMNs, old notes untouched.
  *   4 = + conversation_segments(id, noteId -> notes.id ON DELETE CASCADE, startMs,
  *       endMs, speaker, text) and NoteType.CONVERSATION: Conversation mode.
+ *   5 = + imageFile, imageHash, sourceApp (nullable TEXT) and an index on imageHash,
+ *       and NoteType.SCREENSHOT: screenshot notes. A hand-written migration
+ *       (MIGRATION_4_5 below), not an AutoMigration: see there. DECISIONS.md #113.
  *
  * We will never use fallbackToDestructiveMigration(), which "fixes" a
  * version mismatch by deleting every note. Every version bump comes with a
@@ -31,7 +36,7 @@ import androidx.room.RoomDatabase
  */
 @Database(
     entities = [Note::class, ConversationSegment::class],
-    version = 4,
+    version = 5,
     // A phone on version 1 runs 1->2->3->4; Room chains them by itself.
     // 3->4 (Conversation mode) only CREATEs the conversation_segments table and
     // its index; the notes table is untouched (DECISIONS.md #61, checked by
@@ -41,6 +46,7 @@ import androidx.room.RoomDatabase
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
+        // 4->5 is MIGRATION_4_5, added in create() below.
     ],
 )
 abstract class TraceDatabase : RoomDatabase() {
@@ -57,6 +63,34 @@ abstract class TraceDatabase : RoomDatabase() {
         fun create(context: Context): TraceDatabase =
             // File: /data/data/<applicationId>/databases/trace.db
             // (app-private; other apps cannot read it)
-            Room.databaseBuilder(context, TraceDatabase::class.java, "trace.db").build()
+            Room.databaseBuilder(context, TraceDatabase::class.java, "trace.db")
+                .addMigrations(MIGRATION_4_5)
+                .build()
+
+        /**
+         * Version 4 -> 5 (screenshot notes), written by hand: three new nullable
+         * columns (every existing note gets NULL = "not a screenshot") and an index.
+         * No existing row is copied or rewritten.
+         *
+         * Why not an AutoMigration like 1->4: for this change Room generated
+         * "copy notes into a new table, DROP TABLE notes, rename". Dropping `notes`
+         * while foreign keys are on deletes every row first, and
+         * conversation_segments is ON DELETE CASCADE: every conversation's
+         * transcript lines could vanish. These four statements can't do that.
+         * Room still checks the result against schemas/5.json after running them.
+         * Tested on real SQLite in MigrationTest.
+         */
+        val MIGRATION_4_5_SQL = listOf(
+            "ALTER TABLE `notes` ADD COLUMN `imageFile` TEXT",
+            "ALTER TABLE `notes` ADD COLUMN `imageHash` TEXT",
+            "ALTER TABLE `notes` ADD COLUMN `sourceApp` TEXT",
+            "CREATE INDEX IF NOT EXISTS `index_notes_imageHash` ON `notes` (`imageHash`)",
+        )
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_4_5_SQL.forEach(db::execSQL)
+            }
+        }
     }
 }
