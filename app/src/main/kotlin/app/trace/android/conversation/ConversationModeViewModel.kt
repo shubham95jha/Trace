@@ -69,7 +69,7 @@ class ConversationModeViewModel(
 
     /**
      * Records [ENROLL_MS] of your voice, makes its voiceprint (silences cut out),
-     * saves it, and deletes the recording. DECISIONS.md #65.
+     * saves it, and deletes the recording. DECISIONS.md #62.
      */
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
     fun enroll() {

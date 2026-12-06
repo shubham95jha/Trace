@@ -6,7 +6,7 @@ import android.content.Context
  * The three App lock settings, kept in a small private file
  * (shared_prefs/lock.xml, app-private like the database).
  *
- * SharedPreferences rather than DataStore (DECISIONS.md #73): it's built into
+ * SharedPreferences rather than DataStore (DECISIONS.md #70): it's built into
  * Android (no library), and the very first screen must know "locked or not?"
  * before it draws anything. SharedPreferences answers that straight away from
  * memory; DataStore only answers asynchronously, so the first frame would need

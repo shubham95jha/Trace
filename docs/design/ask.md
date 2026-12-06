@@ -1,6 +1,6 @@
 # Ask: design (proposed, 2026-12-05)
 
-Status: **built on 2026-12-06** (session AI, decisions #100–#109). The "Built" section below records what was
+Status: **built on 2026-12-06** (session AI, decisions #95–#104). The "Built" section below records what was
 measured and what changed; the original proposal follows it unchanged. Where they disagree, the built section wins.
 
 ## Built: measured on the Pixel 9, and what changed (2026-12-06)
@@ -44,22 +44,22 @@ All 6 correct, every citation pointing at a note that really says it, no invente
   (CPU run: English). Small drift from "answer in the language of the question"; to watch.
 
 ### Changes from the proposal
-- **The gate barely fires** (decision 106): EmbeddingGemma 2's similarity scores are bunched (see
+- **The gate barely fires** (decision 101): EmbeddingGemma 2's similarity scores are bunched (see
   semantic-search.md), so an unrelated question still retrieves "the closest" notes. The model's fixed
   "couldn't find" sentence is what refuses; it worked in every run. The gate still stops the model when no note
   passes the floor and no keyword matches (e.g. an empty or tiny notebook).
-- **Citation numbers are per note, not per chunk** (decision 106): up to 6 notes, each with its best 1–2 pieces
+- **Citation numbers are per note, not per chunk** (decision 101): up to 6 notes, each with its best 1–2 pieces
   (neighbouring pieces merged, joined with " … "), ~2,000 tokens in total. Tapping [n] opens that note in a
   dialog with the read parts highlighted (conversations get an "Open conversation" button) rather than jumping
   into the notes screen, so the answer stays on screen and NotesScreen didn't need a navigation change.
 - **Keywords for Ask**: a question is a sentence, so the notes screen's "every word must match" would find
   nothing. Ask strips filler words (English, Hinglish, Hindi) and ranks notes by how many of the remaining words
   they contain.
-- **Model lifetime** (decision 107): loaded when the Ask screen comes on screen, closed when it leaves (not after
+- **Model lifetime** (decision 102): loaded when the Ask screen comes on screen, closed when it leaves (not after
   60 s; simpler and frees 2 GB at once). Kept through a rotation. While Gemma answers, background indexing waits.
   Speech transcription is *not* blocked meanwhile (12 GB was enough in the bench); revisit if QA sees the system
   kill Trace while both run.
-- **Import** (decision 105): through the existing Models screen (renamed from "Speech models") and its checked
+- **Import** (decision 100): through the existing Models screen (renamed from "Speech models") and its checked
   installer: name + exact size match, SHA-256 while copying, rename into place, plus a Cancel button and
   "x of 2588 MB" progress. Not built: a foreground service for the copy (leaving the screen open is enough;
   ~1–2 min), and "use anyway" for unknown hashes.

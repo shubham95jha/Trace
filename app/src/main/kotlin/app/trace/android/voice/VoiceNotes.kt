@@ -80,13 +80,13 @@ class VoiceNotes(
         const val PART = ".part"
         const val MIN_DURATION_MS = 500L
 
-        /** "voice-<ms>.wav.part". DECISIONS.md #91: builds before 6 Dec 2026 left out ".wav". */
+        /** "voice-<ms>.wav.part". DECISIONS.md #81: builds before 6 Dec 2026 left out ".wav". */
         fun recordingName(startedAt: Long): String = "$PREFIX$startedAt.wav$PART"
 
         /**
          * A finished recording: any ".wav", or a voice note recorded by a build
          * before 6 Dec 2026, which named them "voice-<ms>" with no extension
-         * (DECISIONS.md #91). Those keep their names: notes refer to them.
+         * (DECISIONS.md #81). Those keep their names: notes refer to them.
          */
         fun isFinishedAudio(name: String): Boolean = name.endsWith(".wav") || LEGACY_NAME.matches(name)
 

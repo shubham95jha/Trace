@@ -4,7 +4,7 @@ import java.text.Normalizer
 
 /**
  * Makes IndicConformer's Devanagari easier to read, without another model.
- * DECISIONS.md #78.
+ * DECISIONS.md #83.
  *
  * The model writes words only: no punctuation, numbers as words ("साढ़े ग्यारह"),
  * and now and then a stray vowel sign glued to a word ("तोू") or standing alone.

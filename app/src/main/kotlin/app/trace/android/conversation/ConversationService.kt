@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The foreground service behind Conversation mode. DECISIONS.md #60.
+ * The foreground service behind Conversation mode. DECISIONS.md #57.
  *
  * A foreground service is Android's way of saying "the user knows this app is
  * working right now": it must show a notification the whole time, and in
@@ -260,7 +260,7 @@ class ConversationService : Service() {
         // and masks the type to those that existed in API 34. mediaProcessing came
         // in API 35, so it became 0 ("type none"), which Android refuses for
         // targetSdk 34+. Every import and transcription failed that way
-        // (DECISIONS.md #76). minSdk 33 has this three-argument form anyway.
+        // (DECISIONS.md #73). minSdk 33 has this three-argument form anyway.
         startForeground(NOTIFICATION_ID, notification, type)
         Log.i(TAG, "In the foreground (type $type)")
         true

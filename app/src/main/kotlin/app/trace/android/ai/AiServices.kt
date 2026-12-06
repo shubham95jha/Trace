@@ -32,7 +32,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
 
 /**
- * Trace's AI pieces, created once in TraceApplication (decision 103):
+ * Trace's AI pieces, created once in TraceApplication (decision 98):
  * the embedding model, the vectors database and in-memory index, the indexer
  * that keeps them in step with the notes, and Gemma for Ask.
  *
@@ -68,7 +68,7 @@ class AiServices(
 
     /**
      * true while Gemma is answering: the indexer waits meanwhile, so the two
-     * models never compete for the processor (decision 107).
+     * models never compete for the processor (decision 102).
      */
     val answering = MutableStateFlow(false)
 

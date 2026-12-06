@@ -85,7 +85,7 @@ class TraceApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         // Before any screen exists: from now on Android tells the lock about
-        // every Trace activity (DECISIONS.md #70). Background work doesn't
+        // every Trace activity (DECISIONS.md #67). Background work doesn't
         // pass through it, so backups and transcription run while locked.
         registerActivityLifecycleCallbacks(appLock)
         // At every start: save recordings cut off by a crash (voice notes and
@@ -102,7 +102,7 @@ class TraceApplication : Application() {
         // Screenshots left waiting by a crash get read; images of deleted notes go.
         appScope.launch { screenshots.recoverAndClean() }
         // Keeps search vectors up to date in the background whenever the search
-        // model is imported; does nothing otherwise (decision 103).
+        // model is imported; does nothing otherwise (decision 98).
         ai.start()
     }
 }

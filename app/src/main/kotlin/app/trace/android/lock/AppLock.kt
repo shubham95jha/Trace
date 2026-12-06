@@ -21,14 +21,14 @@ import java.util.WeakHashMap
 
 /**
  * Screens that never show your notes and so are never locked, e.g. the
- * "Save to Trace" popup (DECISIONS.md #72). Every other Trace activity is
+ * "Save to Trace" popup (DECISIONS.md #69). Every other Trace activity is
  * locked automatically, including ones added later.
  */
 interface LockExempt
 
 /**
  * The app lock, one for the whole app (created by TraceApplication).
- * Design: DECISIONS.md #70.
+ * Design: DECISIONS.md #67.
  *
  * How it knows what's on screen: Android calls [Application.ActivityLifecycleCallbacks]
  * for EVERY activity of the app (we register this object once, in
@@ -40,7 +40,7 @@ interface LockExempt
  * - counts it while it's started (visible). 1 → 0 = you left Trace;
  *   0 → 1 = you came back. Rotation stops and restarts the screen, but isn't leaving.
  * - sets its window flags before it draws: FLAG_SECURE (no screenshots,
- *   screen recording, or casting; #74) and no Recents preview picture.
+ *   screen recording, or casting; #71) and no Recents preview picture.
  *
  * Background work (nightly backup, transcription, recording service) never
  * goes through here: it uses the database directly and runs while locked.
@@ -116,7 +116,7 @@ class AppLock(private val app: Application) : Application.ActivityLifecycleCallb
      * Trace never sees your fingerprint or PIN; Android only tells it "yes".
      *
      * Android's built-in BiometricPrompt, not the androidx.biometric library
-     * (DECISIONS.md #70): with minSdk 33 the library would only add a layer.
+     * (DECISIONS.md #67): with minSdk 33 the library would only add a layer.
      */
     fun authenticate(activity: Activity) {
         if (promptShowing) return

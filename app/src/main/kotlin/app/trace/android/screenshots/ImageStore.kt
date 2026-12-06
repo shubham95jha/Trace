@@ -17,7 +17,7 @@ import java.io.IOException
  *
  * Stored as WebP, quality 85, at the original size (only images over 12
  * megapixels are shrunk): about a tenth of a PNG screenshot's size, and text
- * stays sharp (DECISIONS.md #114). OCR reads the full-quality decoded image,
+ * stays sharp (DECISIONS.md #89). OCR reads the full-quality decoded image,
  * before compression.
  */
 class ImageStore(val dir: File) {

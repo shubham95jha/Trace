@@ -18,7 +18,7 @@ data class IndexProgress(val done: Int = 0, val total: Int = 0) {
 
 /**
  * Keeps vectors.db and the in-memory [VectorIndex] in step with the notes
- * (decision 103). The app calls [sync] with the full notes list whenever it
+ * (decision 98). The app calls [sync] with the full notes list whenever it
  * changes (Room re-emits the list after every write), and the indexer works
  * out the difference itself:
  *
@@ -61,7 +61,7 @@ class NoteIndexer(
      * and the next run continues where this one stopped.
      *
      * [beforeEachNote] runs before every embedding, e.g. to wait while Gemma is
-     * answering (decision 107).
+     * answering (decision 102).
      */
     suspend fun sync(notes: List<IndexableNote>, embedder: Embedder, beforeEachNote: suspend () -> Unit = {}) {
         loadIndex(embedder.modelTag)

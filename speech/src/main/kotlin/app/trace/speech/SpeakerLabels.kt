@@ -7,7 +7,7 @@ import kotlin.math.sqrt
  * rule here is unit-tested on the PC (SpeakerLabelsTest). The model half is in
  * [ConversationTranscriber].
  *
- * How a conversation gets its labels (DECISIONS.md #63):
+ * How a conversation gets its labels (DECISIONS.md #60):
  *  1. The recording is handled in windows of 10 minutes. In each window,
  *     sherpa-onnx's speaker diarization says "speaker 0 talks 0:03-0:09,
  *     speaker 1 talks 0:09-0:15, ...". Those numbers only mean something inside
@@ -39,7 +39,7 @@ object SpeakerLabels {
      * are averages over up to 30 s per window-speaker, which hold up much better
      * in far-field audio. Lowering this would merge the similar-voice pair (0.69)
      * class of mistakes. Lower it only if one person still shows up as several
-     * speakers across windows (DECISIONS.md #63).
+     * speakers across windows (DECISIONS.md #60).
      */
     const val LINK_THRESHOLD = 0.6f
 
@@ -48,7 +48,7 @@ object SpeakerLabels {
 
     /**
      * A speaker who talks less than this in the whole conversation is a "minor"
-     * speaker (see [foldMinor])... DECISIONS.md #77.
+     * speaker (see [foldMinor])... DECISIONS.md #74.
      */
     const val MIN_TALK_SECONDS = 20.0
 

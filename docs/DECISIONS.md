@@ -696,7 +696,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Why:** background work only gets slow cores (#29); 12 GB is plenty for one model, wasteful for three.
 - **Measure:** battery and temperature over 20 back-to-back questions, GPU vs CPU energy.
 
-## 60. Conversation mode: its own screen, a foreground service, up to 3 hours (decided while you were away; review)
+## 57. Conversation mode: its own screen, a foreground service, up to 3 hours (decided while you were away; review)
 - **Chose:** ⋮ → "Conversation mode" opens its own screen (Start recording, Import an audio file, Your voice).
   Recording runs in `ConversationService`, a foreground service of type `microphone`, so it carries on with the
   screen off or in other apps. Its notification shows a running clock and a **Stop** button; while it runs, a line
@@ -714,7 +714,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** 230 MB per 2 hours matters (compress to Opus after transcription), or you want to start recording
   from a quick-settings tile.
 
-## 61. Database version 4: a `conversation_segments` table, auto-migrated (decided while you were away; review)
+## 58. Database version 4: a `conversation_segments` table, auto-migrated (decided while you were away; review)
 - **Chose:** `NoteType.CONVERSATION` (a new value in the existing TEXT column: no SQL) and a new table
   `conversation_segments(id, noteId → notes.id ON DELETE CASCADE, startMs, endMs, speaker, text)` with an index on
   noteId. Room's AutoMigration(3, 4) creates the table; `app/schemas/.../4.json` is committed. The note's `text`
@@ -733,7 +733,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   with Undo-delete.
 - **Revisit if:** we want Undo for conversations (then soft delete, the Trash from #19).
 
-## 62. Hindi transcript with IndicConformer only, in 10-minute windows (decided while you were away; review)
+## 59. Hindi transcript with IndicConformer only, in 10-minute windows (decided while you were away; review)
 - **Chose:** `ConversationTranscriber` in `:speech`: IndicConformer Hindi (NeMo CTC, loaded exactly like the PC
   test's `from_nemo_ctc`), Silero VAD cutting each window at pauses into pieces of at most 20 s. The WAV is read
   10 minutes at a time (`WavReader.locate/readRange`), so memory is the same for 5 minutes or 3 hours (38 MB of
@@ -746,21 +746,21 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   Hindi (#7); English sentences come out badly.
 - **Text:** stored exactly as the model writes it (Devanagari) in `conversation_segments.text`; the note's text is the
   Roman version (`Romanizer`, a Kotlin copy of the PC test's rules, checked against the PC's output in
-  RomanizerTest), because you search with an English keyboard. The conversation screen shows either (#67).
+  RomanizerTest), because you search with an English keyboard. The conversation screen shows either (#64).
 - **Known limits:** Android lets mediaProcessing services run 6 hours a day (`onTimeout` stops; the rest waits).
   Speed on the phone with diarization isn't measured (#7 measured IndicConformer alone at ~8x real time). If Android
   refuses to switch the service from "microphone" to "mediaProcessing" right after Stop while Trace is in the
   background, the conversation waits until Trace is next opened (phone checklist item).
 - **Revisit if:** English-heavy conversations come out badly (add Swift per piece with a language detector).
 
-## 63. Speaker labels: sherpa-onnx diarization per window, linked across windows by voiceprints (decided while you were away; review)
+## 60. Speaker labels: sherpa-onnx diarization per window, linked across windows by voiceprints (decided while you were away; review)
 - **Chose:** in each 10-minute window, sherpa-onnx's offline speaker diarization (pyannote segmentation 3.0 + CAM++,
   the same models as the PC test; clustering threshold 0.9 (see "Changed" below), min on 0.3 s, min off 0.5 s) says who speaks
   when. Each VAD piece gets the speaker who talks most during it (the PC test's rule). Each window-speaker gets one
   voiceprint from up to 30 s of their speech. `SpeakerLabels.link` (pure Kotlin, unit-tested) joins window-speakers
   across windows by average-linkage clustering of voiceprints (cosine ≥ 0.6), and never joins two speakers that
   diarization separated in the same window. Pieces diarization missed get a voiceprint of their own and join
-  whoever matches. Labels: "Me" (#65), then "Speaker 1, 2, …" in the order they first speak.
+  whoever matches. Labels: "Me" (#62), then "Speaker 1, 2, …" in the order they first speak.
 - **Over:** diarization over the whole recording at once (the whole file in memory: 460 MB for 2 hours, plus a native
   copy); the fallback of only embedding each VAD piece and clustering. Tested on the PC: worse. On the public 5-voice
   clip two different voices scored 0.69 against each other, so per-piece clustering mixes them up, while diarization,
@@ -778,14 +778,14 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** the phone shows people merged (raise 0.6) or one person split (lower it), or a window boundary
   splits a sentence badly (overlapping windows).
 
-## 64. Four more vendored sherpa-onnx Kotlin files (decided while you were away; review)
+## 61. Four more vendored sherpa-onnx Kotlin files (decided while you were away; review)
 - **Chose:** `OfflineSpeakerDiarization.kt`, `Speaker.kt`, `SpeakerEmbeddingExtractorConfig.kt` and `OnlineStream.kt`
   (Speaker.kt needs it), copied unchanged from the same tag v2.0.3 (commit 38016c6), SHA-256 added to that folder's
   README. Their native functions were checked to exist in the pinned `libsherpa-onnx-jni.so`. No new library or
   native code; the existing R8 keep rule covers them.
 - **Why:** the rules of #26: byte-identical, so the JNI field names match the `.so`.
 
-## 65. "Enroll my voice": 12 seconds once, only a voiceprint kept (decided while you were away; review)
+## 62. "Enroll my voice": 12 seconds once, only a voiceprint kept (decided while you were away; review)
 - **Chose:** Conversation mode → Your voice → "Enroll my voice" records 12 s on screen, cuts out silences with the
   VAD, needs at least 6 s of speech, and saves only the CAM++ voiceprint (512 numbers, 2 KB) to
   `files/speaker/me.voiceprint`; the audio is deleted. In each conversation, the speaker group whose average
@@ -798,7 +798,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   can't be turned back into audio, but it is biometric-ish, so it stays in private storage only.
 - **Revisit if:** "Me" is missed in noisy places (enroll where you usually record, or lower 0.5).
 
-## 66. Importing an audio file: Android's picker and decoders, our own resampler (decided while you were away; review)
+## 63. Importing an audio file: Android's picker and decoders, our own resampler (decided while you were away; review)
 - **Chose:** "Import an audio file" opens the system picker (`ACTION_OPEN_DOCUMENT`, `audio/*` and mp4; no storage
   permission, access to that one file). The service decodes it with `MediaExtractor` + `MediaCodec` (m4a/aac, mp3,
   ogg/opus, flac, amr, wav, mp4 audio: whatever the phone's decoders handle), mixes to mono and converts to 16 kHz with
@@ -808,12 +808,12 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** a decoding library (FFmpeg: large native code); Android's internal resampler (not open to apps).
 - **Revisit if:** you want the recording's own date (file metadata is unreliable across apps).
 
-## 67. Conversation screen: turns with speaker and time, tap to play from there (decided while you were away; review)
+## 64. Conversation screen: turns with speaker and time, tap to play from there (decided while you were away; review)
 - **Chose:** tapping a conversation in the list opens its own screen (an Activity, like Speech models): title line
   "date · length · Me and 2 others", the turns (speaker name in a colour, start time, text), a player bar at the
   bottom. Tap a turn to play from its start (exact seek; WAV seeks cheaply); while playing, the current turn is
   highlighted. "Roman"/"देवनागरी" switches the script. ⋮ → "Transcribe again" (after enrolling or a model update)
-  and "Delete" (asks first, #61). While a conversation waits, the screen shows the queue status and an Import button
+  and "Delete" (asks first, #58). While a conversation waits, the screen shows the queue status and an Import button
   if models are missing.
 - **Neighbouring turns** of the same speaker with at most 1.5 s pause are merged (capped at 60 s, so a tap never
   starts minutes early); pieces with no words are dropped (`SpeakerLabels.merge`, tested).
@@ -821,13 +821,13 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   joined text would drift from the segments).
 - **Revisit if:** you want to rename speakers ("Speaker 1" → "Mom"): a small speaker → name table per conversation.
 
-## 68. English summary: a hook, not built (decided while you were away; review)
+## 65. English summary: a hook, not built (decided while you were away; review)
 - **Chose:** `ConversationSummarizer` (one method: segments → English summary or null), called after each
   transcription; the only implementation, `NoSummary`, returns null. When the on-device LLM (#53) exists: implement it
   in `:ai`, pass it to `Conversations`, and add a `summary` column (a schema change: the next free version).
 - **Why:** #6 says search leans on an English summary, and that needs an LLM Trace doesn't have yet.
 
-## 69. Model catalog: three more packs (decided while you were away; review)
+## 66. Model catalog: three more packs (decided while you were away; review)
 - **Chose:** IndicConformer Hindi (`indicconformer-hi/`: model.int8.onnx 197,595,593 bytes + tokens.txt 67,605),
   speaker segmentation (`speaker-segmentation/model.onnx`, 5,992,913) and speaker voiceprints
   (`speaker-embedding/campplus_en_voxceleb.onnx`, 29,596,979), with the SHA-256 of the files in `speech-test/models`.
@@ -835,7 +835,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   with Note mode's models). The two `tokens.txt` files are told apart by size (the importer matches name + size, #34).
 - **Revisit if:** model versions change (new numbers; ModelCatalogTest checks catalog and engine agree).
 
-## 70. App lock: Android's own BiometricPrompt, one `AppLock` watching every screen (decided while you were away; review)
+## 67. App lock: Android's own BiometricPrompt, one `AppLock` watching every screen (decided while you were away; review)
 - **Chose:** Android's built-in `android.hardware.biometrics.BiometricPrompt` with "strong fingerprint/face OR the
   phone's PIN/pattern/password" (`BIOMETRIC_STRONG | DEVICE_CREDENTIAL`). Trace never sees the finger or the PIN,
   only Android's "yes". One `AppLock` object (in `TraceApplication`) is told by Android about every Trace activity
@@ -856,7 +856,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   want the database itself encrypted with a key that needs the fingerprint (a much bigger change: background
   backup and transcription could no longer read notes while locked).
 
-## 71. When Trace locks: at start, and after 1 minute away (decided while you were away; review)
+## 68. When Trace locks: at start, and after 1 minute away (decided while you were away; review)
 - **Chose:** locked whenever the app process starts, and again when you come back after being away (no Trace screen
   visible) for at least the timeout. Choices: Immediately, 30 s, **1 minute (default)**, 5 min, 15 min, 1 hour.
   Time is measured with `elapsedRealtime` (time since boot), so changing the phone's clock can't skip it. Rotating
@@ -871,7 +871,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Why:** one minute survives a file pick, a share or a quick look at another app, and is short enough to matter.
 - **Revisit if:** it asks too often or not often enough in daily use.
 
-## 72. "Save to Trace" works while locked; so does the Speech lab (decided while you were away; review)
+## 69. "Save to Trace" works while locked; so does the Speech lab (decided while you were away; review)
 - **Chose:** the capture popup is `LockExempt`: sharing text into Trace saves it without a fingerprint. The popup only
   ever shows the text you just shared (already visible in the app you shared from), and its Undo/Edit touch only
   that new note; it can't list, open or search other notes, and it doesn't count as "Trace on screen" for the
@@ -882,7 +882,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   anything. Notes are already treated as untrusted text (#22).
 - **Revisit if:** the popup ever shows existing notes (e.g. "add to an existing note"): then that part must unlock.
 
-## 73. Lock settings: a small "App lock" screen, stored in SharedPreferences (decided while you were away; review)
+## 70. Lock settings: a small "App lock" screen, stored in SharedPreferences (decided while you were away; review)
 - **Chose:** ⋮ → App lock: "Lock Trace" (on by default), the timeout, "Block screenshots" (on by default). Saved in
   `shared_prefs/lock.xml` (app-private; not in Trace backups, which hold notes and recordings only). The settings screen is itself
   locked, so turning the lock off needs an unlock first.
@@ -890,7 +890,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   "locked or not" to avoid flashing notes or waiting); a menu with toggles (a timeout list doesn't fit a menu).
 - **Why:** built into Android, three values, read once at start.
 
-## 74. Screenshots blocked by default (a setting); Recents never shows notes while the lock is on (decided while you were away; review)
+## 71. Screenshots blocked by default (a setting); Recents never shows notes while the lock is on (decided while you were away; review)
 - **Chose:** `FLAG_SECURE` on every locked Trace screen (notes list, editor, Speech models, App lock), on by default,
   switchable under "Block screenshots". It blocks screenshots, screen recording and casting. Separately, whenever
   the lock is on, Recents shows the app icon instead of a picture of the last screen
@@ -901,14 +901,14 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   editor shows a whole note).
 - **Why:** private by default, one switch when you need a screenshot.
 
-## 75. Background work runs while locked (decided while you were away; review)
+## 72. Background work runs while locked (decided while you were away; review)
 - **Chose:** the lock guards screens only. The nightly backup (WorkManager), voice-note transcription and the
   conversation recording service use the database directly and never wait for an unlock. The lock is a privacy
   screen, not encryption: the data on disk is protected by Android's own file encryption and app sandbox, as before.
 - **Why:** backups at 02:00 and transcripts finishing in your pocket are the point; nobody is there to unlock.
-- **Revisit if:** you want notes unreadable without your fingerprint even to Trace itself (see #70's "Revisit").
+- **Revisit if:** you want notes unreadable without your fingerprint even to Trace itself (see #67's "Revisit").
 
-## 76. Conversation service: Android's own `startForeground`, and import failures shown on the screen (found on the Pixel)
+## 73. Conversation service: Android's own `startForeground`, and import failures shown on the screen (found on the Pixel)
 - **Problem:** on the Pixel (Android API 37, targetSdk 37), every import (and every transcription) did nothing.
   Android threw `InvalidForegroundServiceTypeException: Starting FGS with type none`. `ServiceCompat.startForeground`
   in our androidx.core version takes its API-34 path even on newer Android, and that path keeps only the service types
@@ -928,8 +928,8 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** androidx.core's `ServiceCompat` learns API 35+ types (it would be fine to use again, but nothing
   requires it).
 
-## 77. Tiny speakers folded into the main ones, or shown as "?" (decided while you were away; review)
-- **Problem:** at clustering 0.9 (#63), the user's 42-min family recording (4-5 people) gave 18 speaker numbers.
+## 74. Tiny speakers folded into the main ones, or shown as "?" (decided while you were away; review)
+- **Problem:** at clustering 0.9 (#60), the user's 42-min family recording (4-5 people) gave 18 speaker numbers.
   Paragraphs per speaker: 29, 29, 17, 14, then 5, 4, 3, 2, 2, 1… The tail is the same people in noisy or overlapping
   moments, and "Speaker 11" with one line only makes the transcript harder to read.
 - **Chose:** `SpeakerLabels.foldMinor`, after linking. A speaker who talks less than 20 s in total (or less than 10 %
@@ -943,8 +943,8 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   untuned on real room audio. Check the 42-min recording on the phone: if "?" lines are mostly a known person, lower
   0.4; if lines land on the wrong person, raise it.
 
-## 80. Google's on-device recognizer is not Trace's transcription engine (proposed; decided while you were away; review)
-- **Chose:** keep IndicConformer (#62) for conversation transcripts. Don't route Trace's audio through Android's
+## 75. Google's on-device recognizer is not Trace's transcription engine (proposed; decided while you were away; review)
+- **Chose:** keep IndicConformer (#59) for conversation transcripts. Don't route Trace's audio through Android's
   `SpeechRecognizer` (Google's offline SODA engine in "Speech Services by Google", the engine family behind Pixel
   Recorder). Measured with the probe app on the 42.6-min family recording: `docs/design/android-recognizer.md`.
 - **Over:** switching to it (best-reading text: punctuation, digits); running both and merging.
@@ -958,7 +958,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** Google exposes a file-transcription API that runs faster than real time, or Recorder-level
   completeness becomes available to third-party apps.
 
-## 81. `:recognizer-probe`: a separate debug-only test app (proposed; decided while you were away; review)
+## 76. `:recognizer-probe`: a separate debug-only test app (proposed; decided while you were away; review)
 - **Chose:** keep the probe ("Trace probe", `app.trace.probe`, no INTERNET, no Trace code) in the repo as a
   measuring tool. It's driven from the PC by `adb shell am start-foreground-service` (see `ProbeService.kt`), so it
   runs while Trace is on screen. Never part of a Trace build.
@@ -966,7 +966,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   be testing, and it would mix Google-engine code into Trace.
 - **Revisit if:** it goes unused for a few months; delete the module.
 
-## 82. If ever used: an opt-in live transcript while recording, on phones that have it (proposed; decided while you were away; review)
+## 77. If ever used: an opt-in live transcript while recording, on phones that have it (proposed; decided while you were away; review)
 - **Chose (not built):** the only way Google's engine fits Trace. While Conversation mode records, with the user's
   opt-in ("Use Google's on-device recognizer for a live transcript"), Trace feeds the same audio to the engine and
   shows the text live. It runs only if `checkRecognitionSupport` reports hi-IN *installed*; Trace never triggers a
@@ -976,21 +976,21 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   service is already running.
 - **Revisit if:** you decide the live text is wanted at all; until then nothing is built.
 
-## 83. Joining Google's words to Trace's speakers: by word timestamp (proposed; decided while you were away; review)
+## 78. Joining Google's words to Trace's speakers: by word timestamp (proposed; decided while you were away; review)
 - **Chose (not built):** the recognizer gives no speaker labels but gives one timestamp per word
   (`EXTRA_REQUEST_WORD_TIMING` → `RECOGNITION_PARTS`; in the test they matched our times within about a second).
-  Each word goes to the diarization turn (#63) that covers its timestamp, and a new line starts when the speaker
+  Each word goes to the diarization turn (#60) that covers its timestamp, and a new line starts when the speaker
   changes. Diarization runs independently, on the same audio.
 - **Over:** cutting audio per speaker turn and recognizing each piece (many short sessions, each one slow to start).
 
-## 84. Trace's offline promise does not extend to other apps (proposed; decided while you were away; review)
-- **Chose:** anything that hands audio to another app's service (#82) is off by default and labelled as Google's
+## 79. Trace's offline promise does not extend to other apps (proposed; decided while you were away; review)
+- **Chose:** anything that hands audio to another app's service (#77) is off by default and labelled as Google's
   engine, not Trace's. "No INTERNET permission" proves Trace can't send data; it says nothing about Speech Services,
   which has network access. The test showed no network use during a 42-minute run, but that's an observation, not a
   guarantee.
 - **Why:** the reason Trace exists is that you don't have to trust anyone else with your recordings (#2).
 
-## 90. Back-gesture library pinned to 1.2.0: swiping back with a ⋮ menu open crashed Trace (found on the Pixel; decided while you were away; review)
+## 80. Back-gesture library pinned to 1.2.0: swiping back with a ⋮ menu open crashed Trace (found on the Pixel; decided while you were away; review)
 - **Problem:** on the Pixel (Android 17), swiping back while any ⋮ menu was open (notes list or a conversation)
   closed the app with `IllegalStateException: This input is not added to any dispatcher`. It happened at least once
   for real before QA (01:15) and every time in QA. The menu's popup removes its back listener when it closes, but
@@ -1002,7 +1002,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** turning off predictive back (not possible when targeting Android 16+), or replacing DropdownMenu.
 - **Revisit if:** activity/Compose themselves depend on 1.2.0 or later; then the two lines can go.
 
-## 91. Voice-note recordings get their ".wav" back; old extension-less ones are still cleaned up (found on the Pixel; decided while you were away; review)
+## 81. Voice-note recordings get their ".wav" back; old extension-less ones are still cleaned up (found on the Pixel; decided while you were away; review)
 - **Problem:** voice notes were recorded into `voice-<ms>.part` and renamed to `voice-<ms>`, with no ".wav" (the code
   comment and the checklist said `voice-<ms>.wav`). Playback, transcription and backups don't care (they use the
   stored name), but the start-up clean-up only deletes unreferenced `*.wav` files, so the audio of every deleted voice
@@ -1012,13 +1012,13 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   `voice-<digits>-restored-<n>`. JVM-tested; on the Pixel a new note's file is `voice-….wav`.
 - **Over:** renaming old files (needs a database update for each note; no gain).
 
-## 92. A new note scrolls into view (found on the Pixel; decided while you were away; review)
+## 82. A new note scrolls into view (found on the Pixel; decided while you were away; review)
 - **Problem:** with the list at the top, a newly saved note (typed, voice, or Save to Trace) went in above the first
   visible row and stayed hidden: Compose's list keeps the row you were looking at in place.
 - **Chose:** when the newest note changes and you were at the top (first or second row visible), the list scrolls up
   to show it. If you had scrolled down, it stays where you are.
 
-## 78. Conversation transcripts tidied by rules: sentence breaks, "?", digits for times and money, stray marks (decided while you were away; review)
+## 83. Conversation transcripts tidied by rules: sentence breaks, "?", digits for times and money, stray marks (decided while you were away; review)
 - **Problem:** next to Google's on-device recognizer, IndicConformer's text is hard to read: no punctuation at all,
   numbers as words ("साढ़े ग्यारह", "पाँच रूपए"), and now and then a stray vowel sign ("तोू", a lone "ूँ"). Its words are
   otherwise the better ones (local-audio/recognizer-comparison.md), so no new model: rules.
@@ -1036,12 +1036,12 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   - **Stray marks:** a vowel sign or mark at the start of a word is dropped, and so is a second vowel sign right
     after another. Neither is ever valid Hindi spelling.
 - **Over:** a punctuation model (a download, and none found for Hindi ASR output that runs in sherpa-onnx); switching
-  to Google's recognizer (#80-84 discuss it: drops more speech, real-time only).
+  to Google's recognizer (#75-79 discuss it: drops more speech, real-time only).
 - **Not done:** commas, English words, the long-vowel slips. Conversations transcribed before this get a full stop
   at the end of each turn only (their pauses weren't kept); "Transcribe again" gives the full treatment.
 - **Revisit if:** "?" turns up on statements (tighten the 4-word rule) or digits appear where words were meant.
 
-## 79. Exact model words kept in the segments; the tidied text is what you read and search (decided while you were away; review)
+## 84. Exact model words kept in the segments; the tidied text is what you read and search (decided while you were away; review)
 - **Chose:** `conversation_segments.text` keeps exactly what the model wrote (pieces separated by line breaks). The
   tidied form is made from it whenever needed: on the conversation screen, and in the note's Roman text, which is
   what keyword search, the list card and the Markdown export read. The conversation screen's ⋮ menu has "Show exact
@@ -1056,7 +1056,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** you miss finding numbers by their Hindi word (add the words as a hidden search-only field: a
   schema change).
 
-## 110. Screenshot auto-import: off until you turn it on; checked when Trace opens and by a background job (decided while you were away; review)
+## 85. Screenshot auto-import: off until you turn it on; checked when Trace opens and by a background job (decided while you were away; review)
 - **Chose:** ⋮ → "Auto-import screenshots", a switch that is **off by default**. Turning it on asks Android for photo
   access (`READ_MEDIA_IMAGES`, plus `READ_MEDIA_VISUAL_USER_SELECTED` so Android 14+'s "Select photos" choice is
   understood rather than faked). From then on Trace imports new files in a `Screenshots` folder
@@ -1081,13 +1081,13 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** Android adds a screenshot-only access, or the background job turns out to be delayed for hours in
   daily use.
 
-## 111. OCR: Google ML Kit text recognition, Latin + Devanagari, models bundled in the APK (decided while you were away; review)
+## 86. OCR: Google ML Kit text recognition, Latin + Devanagari, models bundled in the APK (decided while you were away; review)
 - **Chose:** `com.google.mlkit:text-recognition` and `text-recognition-devanagari`, both 16.0.1 (the newest on
   Google's Maven). The "bundled" artifacts: the models are inside the APK, so the first OCR works offline and
   nothing is fetched through Google Play services. Trace still has no INTERNET permission (the manifest strips it
   even if a library asks).
 - **Libraries this brings in:** ML Kit's `vision-common`/`common`, and small parts of Google Play services
-  (`play-services-basement`, `-base`, `-tasks`) that ML Kit's API is built on. **APK size:** see #119.
+  (`play-services-basement`, `-base`, `-tasks`) that ML Kit's API is built on. **APK size:** see #94.
   ML Kit also includes Google's usage-logging library (`datatransport`); without INTERNET it can't send anything.
   Its components were left in the manifest rather than ripped out: removing them could crash ML Kit, and that can't
   be tested without the phone tonight.
@@ -1098,7 +1098,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** the AI session's on-device model can read screenshots well enough to replace OCR, or the APK size
   matters.
 
-## 112. Two recognisers merged region by region; reading order top-to-bottom; tall screenshots read in slices (decided while you were away; review)
+## 87. Two recognisers merged region by region; reading order top-to-bottom; tall screenshots read in slices (decided while you were away; review)
 - **Chose:** run both models on every image, then (`screenshots/OcrLayout.kt`, unit-tested):
   1. keep every Devanagari-model block that contains Devanagari letters (the Latin model turns Hindi into gibberish);
   2. keep every Latin-model block not in the same place as one of those (the Latin model reads English best);
@@ -1115,7 +1115,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   order things were said).
 - **Not measured:** real OCR quality on your screenshots. Checklist §3.
 
-## 113. Database version 5: three nullable columns on `notes`, with a hand-written migration (decided while you were away; review)
+## 88. Database version 5: three nullable columns on `notes`, with a hand-written migration (decided while you were away; review)
 - **Chose:** `NoteType.SCREENSHOT` (a new name in the existing `type` column) and three new `notes` columns, all
   nullable TEXT, NULL for every existing note: `imageFile` (name in `files/screenshots/`), `imageHash` (SHA-256 of
   the original image, for duplicates; indexed, **not** UNIQUE: a restore may bring back an older edited copy, #41,
@@ -1134,7 +1134,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** a future AutoMigration again decides to rebuild `notes`: check the generated SQL in
   `app/build/generated/ksp/` every time, or write migrations by hand from now on (suggested).
 
-## 114. Images kept as WebP at full size, quality 85; originals stay in Photos (decided while you were away; review)
+## 89. Images kept as WebP at full size, quality 85; originals stay in Photos (decided while you were away; review)
 - **Chose:** Trace copies each image into app-private `files/screenshots/` as `shot-<date>-<hash8>.webp`, lossy WebP
   quality 85, at the original size (only images over 12 megapixels, or over 16,383 px on a side, are shrunk). OCR
   reads the full-quality image before compression. Your screenshot is never moved or deleted from Photos.
@@ -1146,7 +1146,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   becomes unreadable when zoomed); stored thumbnail files (more files to back up and clean up for little gain).
 - **Revisit if:** you want pixel-exact copies (then PNG/lossless WebP, at the cost above).
 
-## 115. Duplicates: recognised by the SHA-256 of the image's bytes; an "inbox" makes imports crash-safe (decided while you were away; review)
+## 90. Duplicates: recognised by the SHA-256 of the image's bytes; an "inbox" makes imports crash-safe (decided while you were away; review)
 - **Chose:** every arriving image is first copied into `files/screenshots-inbox/<sha256>.img` (+ a small `.meta`
   with its date and app), hashed on the way. If a note already has that hash, or it's already waiting, it's dropped.
   The slow part (OCR, saving) then works through the inbox; an image is removed from it only after its note is saved.
@@ -1156,10 +1156,10 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   further back each time, skipping MediaStore ids it already did: Android lists a screenshot a moment after adding
   it, so a later one finishing first must not make Trace skip it. Kept in `shared_prefs/screenshots.xml`.
 - **Over:** MediaStore ids (differ between picker and MediaStore links, and change if the file is re-indexed); file
-  name + size (renames, collisions); a UNIQUE column (see #113).
+  name + size (renames, collisions); a UNIQUE column (see #88).
 - **Cost:** an edited copy of the same screenshot (cropped, re-saved) is a different image and becomes a second note.
 
-## 116. Backups carry the images (decided while you were away; review)
+## 91. Backups carry the images (decided while you were away; review)
 - **Chose:** each screenshot note's image goes into the encrypted backup as `files/images/<name>`, next to the
   recordings, and restore follows the recordings' rules (#41): moved in before its note, never overwriting a
   different file of the same name (renamed `…-restored-1.webp`), an identical one reused. The backup and restore
@@ -1167,7 +1167,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   designed); older backups restore into version 5 unchanged.
 - **Revisit if:** backups get too big (then a "back up without images" switch).
 
-## 117. Screenshot notes on screen (decided while you were away; review)
+## 92. Screenshot notes on screen (decided while you were away; review)
 - **Chose:** in the list, a 64 dp thumbnail (top of the image) left of the text, and "Screenshot · Chrome · date" under
   it; "No text found in this image" when OCR found nothing. Tapping opens the usual note screen with the image on top
   (whole, at most 280 dp tall) and the text below, editable like any note. Tapping the image opens a full-screen
@@ -1178,7 +1178,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** a separate screenshot screen (the note screen already does everything); an image-loading library like Coil
   (one decoder call does the job).
 
-## 118. A screenshot note is dated when the screenshot was taken, with its app if the file name says (decided while you were away; review)
+## 93. A screenshot note is dated when the screenshot was taken, with its app if the file name says (decided while you were away; review)
 - **Chose:** the note's date is MediaStore's "date taken" if it has one, else the time in the file name
   (`Screenshot_20261206-011530…`), else when the file was added, else now. The app comes from the file name when the
   phone writes it there (`…_Chrome.png` on newer Pixels, `…_WhatsApp.jpg` on Samsung, a package name on Xiaomi).
@@ -1187,14 +1187,14 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   The import message says so.
 - **Not verified:** whether Android 17 on your Pixel writes the app name into screenshot file names (checklist §5).
 
-## 119. APK size, and what isn't built (decided while you were away; review)
+## 94. APK size, and what isn't built (decided while you were away; review)
 - **APK size:** release APK 28 MB → 42 MB, debug 61 → 79 MB. ML Kit's OCR native library is 11 MB per CPU type plus ~3 MB of models. Without a filter it shipped for 4 CPU types (release 72 MB), so the app is now built for **arm64-v8a only** (`ndk.abiFilters`). That costs nothing real: the speech engine's native library already exists only for arm64, so Trace never worked fully on other CPUs, and every phone Trace targets (the Pixel 9 included) is arm64. Revisit if Trace should ever run on an x86 emulator.
 - **Not built:** sharing an image *into* Trace from another app (Share → Save to Trace accepts text only); re-running
   OCR on an existing note; deleting the original from Photos after import; OCR in languages other than English/Hindi
   (Marathi/Nepali work too: same Devanagari script); semantic search over screenshot text (the AI session's index
   sees it as ordinary note text once it indexes notes).
 
-## 100. LiteRT-LM 0.20.1, pinned, in `:ai`; arm64-only APKs (decided while you were away; review)
+## 95. LiteRT-LM 0.20.1, pinned, in `:ai`; arm64-only APKs (decided while you were away; review)
 - **Chose:** `com.google.ai.edge.litertlm:litertlm-android:0.20.1` (latest on Google Maven, 3 Dec 2026), pinned in
   `libs.versions.toml`, used only by the new `:ai` module (confirms proposal #49). It brings LiteRT 2.4.1 + its GPU
   delegate, Gson, kotlin-reflect and coroutines 1.11. Its manifest asks for no permissions; Trace's merged manifest
@@ -1203,7 +1203,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   (sherpa-onnx is arm64-only anyway). Release APK is now ~50 MB (models are never inside it).
 - **Revisit if:** a newer LiteRT-LM fixes something we need; upgrade deliberately and re-run `:ai-bench`.
 
-## 101. The two model files, verified (decided while you were away; review)
+## 96. The two model files, verified (decided while you were away; review)
 - **Chose:** `embeddinggemma-2-text-270m.litertlm` (164,626,432 bytes, SHA-256
   `2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb`, litert-community commit 9be6e8b) and
   `gemma-4-E2B-it.litertlm` (2,588,147,712 bytes, SHA-256
@@ -1213,7 +1213,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** the `_Google_Tensor_G5` variants (made for the Pixel 10's chip; none exists for the Pixel 9's G4);
   the "-web" and NPU builds.
 
-## 102. Vectors in a separate, rebuildable `vectors.db`, keyed by note id + text fingerprint (decided while you were away; review)
+## 97. Vectors in a separate, rebuildable `vectors.db`, keyed by note id + text fingerprint (decided while you were away; review)
 - **Chose:** Room database `vectors.db` in `:ai` with one `chunks` table (note id, ordinal, start/end char, 768 float32
   BLOB, model tag, 64-bit FNV fingerprint of the note's text). trace.db's schema is untouched (another session owns v5).
   Not in Trace's encrypted backup (backup reads trace.db's tables only); after a restore the indexer rebuilds it.
@@ -1222,7 +1222,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   `editedAt ?: createdAt`, because a transcript arriving changes a voice note's text without setting `editedAt`.
 - **Schema changes later:** delete the file and rebuild (explicit code; never `fallbackToDestructiveMigration`).
 
-## 103. Indexing: watch the notes list in the app scope, no WorkManager (decided while you were away; review)
+## 98. Indexing: watch the notes list in the app scope, no WorkManager (decided while you were away; review)
 - **Chose:** `AiServices` (started from `TraceApplication.onCreate`) observes all notes; after every change the
   `NoteIndexer` diffs the list against vectors.db: embeds new or changed notes newest first, drops deleted ones. A newer
   list cancels the older run; each note is saved in one transaction, so nothing is half-written. Does nothing while
@@ -1233,7 +1233,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** the first index of a large notebook is cut short by Android killing the process (then: a foreground
   service while charging).
 
-## 104. Search: hybrid by RRF; embedder on CPU; floor 0.60 + "within 0.10 of the best" (decided while you were away; review)
+## 99. Search: hybrid by RRF; embedder on CPU; floor 0.60 + "within 0.10 of the best" (decided while you were away; review)
 - **Chose:** with the search model imported, the notes screen's search merges keyword matches (all kept) and up to 30
   notes found by meaning, ordered by Reciprocal Rank Fusion (k = 60). Without it: unchanged keyword search.
   EmbeddingGemma runs on the CPU: the GPU is only ~15 ms faster per note but loads 3 s slower and uses ~2.1 GB vs ~0.4 GB.
@@ -1243,14 +1243,14 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   English, Devanagari and Hinglish.
 - **Revisit if:** your real notes show noisy "related" results; tune `SearchTuning` with QA's examples.
 
-## 105. AI model import: the Models screen, same checked installer (decided while you were away; review)
+## 100. AI model import: the Models screen, same checked installer (decided while you were away; review)
 - **Chose:** "Speech models" becomes "Models" and also lists the two AI models; each `.litertlm` file is treated as a
   one-file pack, so the existing installer does name + size matching, SHA-256 while copying and an atomic rename.
   Added: "x of N MB" progress and a Cancel button.
 - **Changed from #55:** no foreground service for the copy (the screen's scope survives leaving the app briefly; the
   2.6 GB copy takes ~1–2 min); no "use anyway" for unknown hashes yet (a newer model = a catalog update).
 
-## 106. Ask retrieval and gate as built (decided while you were away; review)
+## 101. Ask retrieval and gate as built (decided while you were away; review)
 - **Chose:** hybrid retrieval (question keywords minus English/Hinglish/Hindi filler words, ranked by how many match;
   vector hits with the same floor and window) → RRF → up to 6 notes, each with its best 1–2 pieces, ≤ ~2,000 tokens →
   numbered per note → the prompt from ask.md §3 (#54) unchanged → streamed answer → citations checked (invented
@@ -1261,7 +1261,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Honest limit:** with bunched scores, the "nothing relevant" gate rarely stops the model; the model's refusal
   sentence does that job.
 
-## 107. Gemma's lifetime: the Ask screen; GPU first, CPU fallback (decided while you were away; review)
+## 102. Gemma's lifetime: the Ask screen; GPU first, CPU fallback (decided while you were away; review)
 - **Chose:** Gemma loads when the Ask screen comes on screen (GPU, falling back to the CPU if the GPU backend fails) and
   is closed when the screen leaves (kept through rotation). A `cacheDir` makes later loads ~5 s instead of ~45 s.
   Background indexing pauses while Gemma answers.
@@ -1270,13 +1270,13 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Not done:** blocking speech transcription while Gemma is loaded (#56 asked for one heavy model at a time); memory
   allowed both in the bench. Revisit if QA sees Trace killed while both run.
 
-## 108. `:ai-bench`: a separate debug-only measuring app (decided while you were away; review)
-- **Chose:** `app.trace.aibench`, its own applicationId (like `:recognizer-probe`, #81), no INTERNET, driven over adb
+## 103. `:ai-bench`: a separate debug-only measuring app (decided while you were away; review)
+- **Chose:** `app.trace.aibench`, its own applicationId (like `:recognizer-probe`, #76), no INTERNET, driven over adb
   as a foreground service so it never takes the screen from QA. Models are streamed into its private storage with
   `run-as` (files adb pushed into its `Android/data` folder were invisible to the app). Synthetic notes only.
   Uninstalled from the phone after measuring (frees ~4.4 GB of models and caches).
 
-## 109. Search vectors and Ask stay offline and out of backups (decided while you were away; review)
+## 104. Search vectors and Ask stay offline and out of backups (decided while you were away; review)
 - **Chose:** models are imported by you (never downloaded by Trace, no INTERNET); vectors.db and LiteRT-LM's caches
   (in `cacheDir`, ~0.8 GB per backend) are derived data, excluded from Trace's backup and Android's backup rules like
   everything else. Note text is the only input; answers are never stored.

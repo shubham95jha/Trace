@@ -9,7 +9,7 @@ import androidx.core.content.ContextCompat
 /**
  * The auto-import switch and how far the last scan got, in
  * `shared_prefs/screenshots.xml` (app-private; not in Trace backups, like the
- * lock settings, #73). Off until you turn it on: Trace reads nothing from
+ * lock settings, #70). Off until you turn it on: Trace reads nothing from
  * your photos without that.
  */
 class ScreenshotSettings(context: Context) {

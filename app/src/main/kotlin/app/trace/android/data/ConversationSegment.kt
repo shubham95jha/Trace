@@ -7,7 +7,7 @@ import androidx.room.PrimaryKey
 
 /**
  * One turn of a conversation: who spoke, from when to when, and what they said.
- * Table `conversation_segments`, added in database version 4 (DECISIONS.md #61).
+ * Table `conversation_segments`, added in database version 4 (DECISIONS.md #58).
  *
  * `foreignKeys`: [noteId] must be the id of an existing note, and deleting that
  * note deletes its segments with it (CASCADE). SQLite enforces this itself, so

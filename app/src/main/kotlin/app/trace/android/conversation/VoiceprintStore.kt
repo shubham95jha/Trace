@@ -7,7 +7,7 @@ import java.nio.ByteOrder
 
 /**
  * Your enrolled voiceprint ("this is my voice"), kept in the app's private
- * storage as `files/speaker/me.voiceprint`. DECISIONS.md #65.
+ * storage as `files/speaker/me.voiceprint`. DECISIONS.md #62.
  *
  * Format: "TVP1", the number count (Int), then the numbers (Float),
  * little-endian. 512 numbers = 2 KB. It describes how your voice sounds to

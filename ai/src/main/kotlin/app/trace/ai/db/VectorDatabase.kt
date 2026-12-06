@@ -15,7 +15,7 @@ import androidx.room.Transaction
 
 /**
  * One piece of a note with its vector (semantic-search.md §7, moved to its own
- * database by decision 102).
+ * database by decision 97).
  *
  * No foreign key to `notes`: that table lives in another database (trace.db).
  * Instead, the indexer compares this table with the notes list after every
@@ -37,7 +37,7 @@ data class ChunkEntity(
     /**
      * A 64-bit fingerprint of the note's text when this chunk was made. If the
      * note's text changes (an edit, a transcript arriving), the fingerprint no
-     * longer matches and the note is embedded again (decision 102).
+     * longer matches and the note is embedded again (decision 97).
      */
     val textHash: Long,
 )
@@ -74,7 +74,7 @@ interface ChunkDao {
 }
 
 /**
- * vectors.db: search vectors, kept apart from trace.db (decision 102).
+ * vectors.db: search vectors, kept apart from trace.db (decision 97).
  *
  * - Everything in it can be recomputed from the notes, so it is NOT in Trace's
  *   encrypted backup: after a restore the indexer simply rebuilds it.

@@ -17,7 +17,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * Makes voiceprints: a few seconds of someone's voice -> 512 numbers (CAM++).
- * Used for "enroll my voice" (DECISIONS.md #65) and inside
+ * Used for "enroll my voice" (DECISIONS.md #62) and inside
  * [ConversationTranscriber]. Small (~30 MB file), loads in well under a second.
  */
 class Voiceprints private constructor(

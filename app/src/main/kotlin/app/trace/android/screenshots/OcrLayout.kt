@@ -42,7 +42,7 @@ data class OcrBlock(val lines: List<OcrLine>) {
  *
  * Why two recognisers: ML Kit has one model per script. The Devanagari model
  * also reads Latin letters, but the Latin model is better at English; neither
- * alone is best for a Hindi + English screenshot (DECISIONS.md #112).
+ * alone is best for a Hindi + English screenshot (DECISIONS.md #87).
  */
 object OcrLayout {
 

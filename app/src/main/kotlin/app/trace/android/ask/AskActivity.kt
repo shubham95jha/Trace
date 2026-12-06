@@ -76,7 +76,7 @@ fun openAsk(context: Context) {
 /**
  * "Ask your notes": its own Activity (like the Models screen) so the notes
  * screen stays almost untouched, and so Gemma's lifetime is simply this
- * screen's: loaded when it opens, freed when you leave (decision 107).
+ * screen's: loaded when it opens, freed when you leave (decision 102).
  */
 class AskActivity : ComponentActivity() {
 

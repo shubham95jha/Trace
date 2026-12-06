@@ -14,7 +14,7 @@ import org.junit.Test
  * real SQLite database on the PC: a version 4 database built from the committed
  * schemas/4.json, with a note and a conversation segment in it, foreign keys ON
  * (as on the phone). Afterwards the tables must match schemas/5.json, and
- * nothing may be lost. DECISIONS.md #113.
+ * nothing may be lost. DECISIONS.md #88.
  */
 class MigrationTest {
 

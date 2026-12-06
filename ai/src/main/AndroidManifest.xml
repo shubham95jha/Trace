@@ -5,7 +5,7 @@
   must declare vendor libraries it loads. required="false": Trace still installs and
   runs on phones without them; the engine then falls back to the CPU
   (docs/design/ask.md section 2).
-  No permissions: LiteRT-LM's own manifest asks for none (checked, decision 100),
+  No permissions: LiteRT-LM's own manifest asks for none (checked, decision 95),
   and the app's manifest strips INTERNET anyway.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">

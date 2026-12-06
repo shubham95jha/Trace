@@ -45,7 +45,7 @@ data class ModelsState(
 
 /**
  * Every model the screen can import: the speech packs, then the two AI models
- * (decision 105). An AI model is one `.litertlm` file, described as a one-file
+ * (decision 100). An AI model is one `.litertlm` file, described as a one-file
  * pack so the same checked, hash-while-copying installer handles it.
  */
 val importablePacks: List<ModelPack> = ModelCatalog.all + AiModels.all.map { model ->

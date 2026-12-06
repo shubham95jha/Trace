@@ -24,7 +24,7 @@ import app.trace.android.ui.theme.TraceTheme
  * stays visible. We save the text immediately, then show a small card at the
  * bottom with Undo and Edit, which closes by itself after a few seconds.
  *
- * LockExempt: works while Trace is locked (DECISIONS.md #72). It only ever
+ * LockExempt: works while Trace is locked (DECISIONS.md #69). It only ever
  * shows the text you just shared, never your other notes.
  */
 class CaptureActivity : ComponentActivity(), LockExempt {

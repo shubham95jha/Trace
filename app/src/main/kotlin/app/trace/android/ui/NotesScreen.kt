@@ -243,7 +243,7 @@ fun NotesScreen(
         // A new note goes in above the first row. LazyColumn keeps the row you
         // were looking at in place, so the new note would sit just above the
         // screen's top edge, unseen. If you were at the top, follow it up.
-        // DECISIONS.md #92.
+        // DECISIONS.md #82.
         val listState = rememberLazyListState()
         val topId = notes?.firstOrNull()?.id
         var lastTopId by remember { mutableStateOf(topId) }

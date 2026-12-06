@@ -25,7 +25,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * Turns a recorded conversation (a 16 kHz mono WAV, up to hours long) into
- * Hindi text with speaker labels, entirely on the phone. DECISIONS.md #62-#63.
+ * Hindi text with speaker labels, entirely on the phone. DECISIONS.md #59-#60.
  *
  * The recording is handled in windows of [WINDOW_SECONDS], so memory stays the
  * same for a 5-minute chat and a 2-hour meeting (one window = 38 MB of
@@ -229,7 +229,7 @@ class ConversationTranscriber private constructor(
                     // hugely over-split real family audio (room, far-field phone mic): on a
                     // 42-min recording with 4-5 people, the first 10 minutes gave 46
                     // speakers at 0.5, 17 at 0.7, 11 at 0.8, 6 at 0.9, 4 at 1.0
-                    // (DECISIONS.md #63).
+                    // (DECISIONS.md #60).
                     clustering = FastClusteringConfig(numClusters = -1, threshold = 0.9f),
                     minDurationOn = 0.3f,
                     minDurationOff = 0.5f,

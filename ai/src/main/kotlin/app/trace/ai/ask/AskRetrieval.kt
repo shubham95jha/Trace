@@ -10,7 +10,7 @@ import java.text.Normalizer
 data class RetrievalNote(val id: Long, val text: String, val createdAt: Long, val kind: String)
 
 /**
- * Picks the notes (and the pieces of them) that Gemma gets to read (decision 106):
+ * Picks the notes (and the pieces of them) that Gemma gets to read (decision 101):
  * hybrid retrieval as in ask.md §3, at most [MAX_SOURCES] notes and about
  * [TOKEN_BUDGET] tokens of note text, so the prompt is read in a few seconds.
  * Pure Kotlin: AskRetrievalTest.

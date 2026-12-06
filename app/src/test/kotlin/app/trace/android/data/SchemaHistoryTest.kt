@@ -8,7 +8,7 @@ import org.junit.Test
 
 /**
  * Guards the database upgrade without a phone, by reading the schema files
- * Room exports at every build (app/schemas/, committed). DECISIONS.md #61.
+ * Room exports at every build (app/schemas/, committed). DECISIONS.md #58.
  *
  * Room's AutoMigration 3 -> 4 is generated from the difference between 3.json
  * and 4.json; these checks pin down that the difference is only "a new table",

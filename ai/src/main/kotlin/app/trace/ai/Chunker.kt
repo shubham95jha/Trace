@@ -11,7 +11,7 @@ data class TextChunk(val ordinal: Int, val start: Int, val end: Int) {
 
 /**
  * Splits a note into pieces of at most ~[DEFAULT_MAX_TOKENS] tokens for the
- * embedding model (decision 51, adjusted in decision 103):
+ * embedding model (decision 51, adjusted in decision 98):
  *
  * - Most notes are short: one note = one chunk.
  * - Longer ones are cut at line breaks and sentence ends (`.` `?` `!` `।` `॥`),

@@ -1,6 +1,6 @@
 # Semantic search: design (proposed, 2026-12-05)
 
-Status: **built on 2026-12-06** (session AI, decisions #100–#109), with the changes listed in "What changed
+Status: **built on 2026-12-06** (session AI, decisions #95–#104), with the changes listed in "What changed
 while building" below. The original proposal follows unchanged after that section; where it and the
 "built" section disagree, the built section wins.
 
@@ -22,7 +22,7 @@ everything else keeps its old mark.
 | Memory (PSS) with the model loaded | **~410–450 MB** | **~2,100 MB** |
 
 The GPU saves ~15 ms per short note but costs 3 s more to load and five times the memory, so the
-embedder runs on the CPU (decision 104). The design's estimate (0.1–0.3 s per short note) held; the S26 Ultra's
+embedder runs on the CPU (decision 99). The design's estimate (0.1–0.3 s per short note) held; the S26 Ultra's
 published 27 ms is 4x faster than the Pixel 9 here. Thermal status stayed 0 (none) throughout.
 Rough first-index time: 1,000 short notes ≈ 2–3 minutes.
 
@@ -38,7 +38,7 @@ query "डॉक्टर के पास कब जाना है" finds the
 26 notes is far too small to call this a quality result; it shows the pipeline works across scripts. The
 real test is QA with the user's own notes (`AI-phone-checklist.md`).
 
-### Similarity scores are bunched together [measured] → the floor changed (decision 104)
+### Similarity scores are bunched together [measured] → the floor changed (decision 99)
 EmbeddingGemma 2's cosine scores sit in a narrow band: every note scores 0.55–0.73 against an unrelated query,
 relevant notes 0.67–0.85. A nonsense query ("qwxz blorft zzkj") still had a top hit of 0.73, and one relevant
 note ("who owes me money" → the Hinglish loan note) scored only 0.67. **No fixed floor separates them**, so the
@@ -48,12 +48,12 @@ how many "related" notes are added; for Ask, the gate on "nothing relevant" can 
 model's fixed "I couldn't find that in your notes" sentence carries that weight (measured in ask.md).
 
 ### Other changes from the proposal
-- **Vectors live in their own database, `vectors.db`** (decision 102), not a `chunks` table in trace.db: another
+- **Vectors live in their own database, `vectors.db`** (decision 97), not a `chunks` table in trace.db: another
   session owns trace.db's schema (v5), and vectors are a rebuildable cache. Same columns as §7, except the
   "note version" is a **64-bit fingerprint of the note's text** instead of `editedAt ?: createdAt`, because a
   voice note's transcript arriving changes the text but not `editedAt`. No foreign key (different database): the
   indexer removes rows of deleted notes itself. **Not in Trace's backup**: after a restore it is rebuilt.
-- **When embeddings are computed** (decision 103): not by hooking each save path. The app watches the notes list
+- **When embeddings are computed** (decision 98): not by hooking each save path. The app watches the notes list
   (Room re-emits it after every write) and the indexer diffs it against vectors.db: new, edited, transcribed,
   restored or un-deleted notes get embedded, deleted ones removed, newest first. No WorkManager.
 - **Chunker** as proposed (~200 tokens, sentence ends incl. `।` `॥`, one sentence of overlap, long run-on

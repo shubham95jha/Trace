@@ -13,7 +13,7 @@ import app.trace.android.TraceApplication
 import java.time.Duration
 
 /**
- * The background half of auto-import (DECISIONS.md #110): Android runs
+ * The background half of auto-import (DECISIONS.md #85): Android runs
  * [ScreenshotWatchWorker] a few seconds after anything is added to the phone's
  * images, even when Trace is closed. It scans for new screenshots and reads them,
  * then sets itself up for the next change.

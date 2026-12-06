@@ -23,7 +23,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!--
-      Conversation mode (docs/DECISIONS.md #60): a foreground service records with the
+      Conversation mode (docs/DECISIONS.md #57): a foreground service records with the
       screen off and transcribes afterwards. Each foreground-service type needs its own
       permission; all are "normal" permissions (granted at install, no dialog).
       MEDIA_PROCESSING is for Android 15+, DATA_SYNC is what Android 13-14 use instead.
@@ -41,12 +41,12 @@
     <!--
       App lock: lets Trace show Android's fingerprint / screen-lock sheet.
       A "normal" permission: granted at install, no question asked. Trace never
-      sees the fingerprint or PIN, only Android's "yes" (docs/DECISIONS.md #70).
+      sees the fingerprint or PIN, only Android's "yes" (docs/DECISIONS.md #67).
     -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <!--
-      Screenshot auto-import (docs/DECISIONS.md #110): read new images in the
+      Screenshot auto-import (docs/DECISIONS.md #85): read new images in the
       Screenshots folder. Asked only when you turn auto-import on (it's off by
       default); "Import images" uses Android's photo picker and needs neither.
       READ_MEDIA_VISUAL_USER_SELECTED (Android 14+) tells Android that Trace

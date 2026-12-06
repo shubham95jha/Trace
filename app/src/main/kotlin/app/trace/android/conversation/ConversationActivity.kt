@@ -78,7 +78,7 @@ private const val EXTRA_NOTE_ID = "noteId"
  * One conversation: a player on top, then the turns with speaker and time.
  * Tap a turn to play from there; while playing, the current turn is
  * highlighted. "Roman" switches the text between the model's Devanagari and
- * Roman letters. DECISIONS.md #67.
+ * Roman letters. DECISIONS.md #64.
  */
 class ConversationActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -100,7 +100,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     val work by conversations.work.collectAsStateWithLifecycle()
     val pending by remember { conversations.observePending() }.collectAsStateWithLifecycle(initialValue = 0)
     var roman by rememberSaveable { mutableStateOf(false) }
-    // The model's exact words instead of the tidied text (DECISIONS.md #79).
+    // The model's exact words instead of the tidied text (DECISIONS.md #84).
     var exact by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 

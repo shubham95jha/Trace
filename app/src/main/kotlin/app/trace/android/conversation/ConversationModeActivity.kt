@@ -58,7 +58,7 @@ fun openConversationMode(context: Context) {
 
 /**
  * "Conversation mode": record a conversation (with the screen off if you like),
- * import an audio file as one, and teach Trace your voice. DECISIONS.md #60.
+ * import an audio file as one, and teach Trace your voice. DECISIONS.md #57.
  * Its own Activity, like the Speech models screen, so the shared notes screen
  * only gets a menu item and a status line.
  */

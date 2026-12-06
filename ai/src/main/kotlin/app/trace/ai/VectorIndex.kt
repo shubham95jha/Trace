@@ -22,7 +22,7 @@ object Vectors {
         return sum
     }
 
-    /** 4 bytes per number, little-endian (the BLOB format in vectors.db, decision 102). */
+    /** 4 bytes per number, little-endian (the BLOB format in vectors.db, decision 97). */
     fun toBytes(v: FloatArray): ByteArray {
         val buffer = ByteBuffer.allocate(v.size * 4).order(ByteOrder.LITTLE_ENDIAN)
         buffer.asFloatBuffer().put(v)

@@ -7,7 +7,7 @@ import java.io.File
  * tokenizer in a single file), installed into `files/models/<folder>/<fileName>`.
  *
  * `sha256` is lowercase hex, as `sha256sum` prints it. The import screen copies a
- * file in only if it matches byte for byte (decision 105).
+ * file in only if it matches byte for byte (decision 100).
  */
 data class AiModel(
     val folder: String,
@@ -20,7 +20,7 @@ data class AiModel(
 ) {
     /**
      * A short, stable name of this exact file, stored next to every vector
-     * (decision 102). If the model file ever changes, old vectors no longer
+     * (decision 97). If the model file ever changes, old vectors no longer
      * match and get recomputed.
      */
     val versionTag: String get() = "$folder@${sha256.take(12)}"
@@ -28,7 +28,7 @@ data class AiModel(
 
 /**
  * The exact AI model files this version of Trace works with.
- * Downloaded on 2026-12-06 (decision 101); sizes and hashes verified on the PC.
+ * Downloaded on 2026-12-06 (decision 96); sizes and hashes verified on the PC.
  */
 object AiModels {
 

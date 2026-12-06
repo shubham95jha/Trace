@@ -42,7 +42,7 @@ interface Embedder {
  *   while searching or indexing.
  * - One call at a time (Mutex): the engine isn't documented as thread-safe.
  * - CPU backend by default: for short texts the GPU's start-up cost outweighs its
- *   speed (decision 104, measured on the Pixel 9).
+ *   speed (decision 99, measured on the Pixel 9).
  */
 class LiteRtEmbedder(
     private val modelFile: File,

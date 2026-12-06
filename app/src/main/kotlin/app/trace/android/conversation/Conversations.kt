@@ -53,7 +53,7 @@ internal fun wholePercent(p: Float): Float = (p.coerceIn(0f, 1f) * 100).toInt() 
  * your voiceprint, and the state the screens show. One per app process
  * (TraceApplication.conversations). The long-running parts happen inside
  * [ConversationService], a foreground service, so they carry on with the
- * screen off (DECISIONS.md #60, #62).
+ * screen off (DECISIONS.md #57, #59).
  *
  * Files: `files/voice/conv-<start ms>.wav` (same folder as voice notes, so the
  * existing backup and unused-file clean-up cover them), `.part` while recording.
@@ -226,7 +226,7 @@ class Conversations(
                     val rows = ConversationText.toRows(result.segments)
                     Log.i(TAG, "Conversation ${note.id}: ${result.audioSeconds.toInt()} s in ${result.processingMillis} ms, ${result.speakers} speakers")
                     dao.finish(note.id, ConversationText.noteText(rows), rows)
-                    summarizer.summarize(rows) // DECISIONS.md #68: null until an LLM exists; nowhere to store it yet
+                    summarizer.summarize(rows) // DECISIONS.md #65: null until an LLM exists; nowhere to store it yet
                 } catch (e: CancellationException) {
                     throw e // service stopped (time limit, a new recording): stays pending, done again later
                 } catch (e: Exception) {

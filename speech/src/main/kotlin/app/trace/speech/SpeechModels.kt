@@ -30,7 +30,7 @@ class SpeechModels(val root: File) {
     /** Files Note mode needs that aren't there yet. Empty list = ready to load. */
     fun missingForNoteMode(): List<File> = (hinglishSwift.files + sileroVad).filterNot { it.isFile }
 
-    // ---- Conversation mode (Hindi with people, speaker labels; DECISIONS.md #60-#69) ----
+    // ---- Conversation mode (Hindi with people, speaker labels; DECISIONS.md #57-#66) ----
 
     /**
      * IndicConformer Hindi (AI4Bharat, NeMo CTC, ~200 MB): the most accurate on

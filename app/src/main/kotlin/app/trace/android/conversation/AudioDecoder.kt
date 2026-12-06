@@ -16,7 +16,7 @@ import kotlinx.coroutines.ensureActive
 /**
  * Decodes an audio file you picked (m4a, mp3, aac, ogg/opus, flac, amr, wav,
  * the audio of an mp4...) into a 16 kHz mono WAV, the one format the speech
- * models read. DECISIONS.md #66.
+ * models read. DECISIONS.md #63.
  *
  * Uses Android's own decoders: MediaExtractor splits the file into compressed
  * packets, MediaCodec turns them into raw samples (often in hardware). Then

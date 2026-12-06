@@ -99,7 +99,7 @@ class AskViewModel(private val ai: AiServices, private val appScope: CoroutineSc
         }
     }
 
-    /** The screen went away (not a rotation): stop answering and free Gemma's memory (decision 107). */
+    /** The screen went away (not a rotation): stop answering and free Gemma's memory (decision 102). */
     fun release() {
         answerJob?.cancel()
         appScope.launch { ai.llm.close() }

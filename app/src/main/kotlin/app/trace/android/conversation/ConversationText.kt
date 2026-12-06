@@ -77,7 +77,7 @@ object ConversationText {
 }
 
 /**
- * The hook for an English summary of each conversation (DECISIONS.md #68).
+ * The hook for an English summary of each conversation (DECISIONS.md #65).
  *
  * A summary needs an on-device LLM (Gemma, DECISIONS.md #53), which isn't in
  * Trace yet, so the only implementation is [NoSummary]. When the LLM arrives:

@@ -22,7 +22,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  *       endMs, speaker, text) and NoteType.CONVERSATION: Conversation mode.
  *   5 = + imageFile, imageHash, sourceApp (nullable TEXT) and an index on imageHash,
  *       and NoteType.SCREENSHOT: screenshot notes. A hand-written migration
- *       (MIGRATION_4_5 below), not an AutoMigration: see there. DECISIONS.md #113.
+ *       (MIGRATION_4_5 below), not an AutoMigration: see there. DECISIONS.md #88.
  *
  * We will never use fallbackToDestructiveMigration(), which "fixes" a
  * version mismatch by deleting every note. Every version bump comes with a
@@ -39,7 +39,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     version = 5,
     // A phone on version 1 runs 1->2->3->4; Room chains them by itself.
     // 3->4 (Conversation mode) only CREATEs the conversation_segments table and
-    // its index; the notes table is untouched (DECISIONS.md #61, checked by
+    // its index; the notes table is untouched (DECISIONS.md #58, checked by
     // SchemaHistoryTest). CONVERSATION is a new value in the existing `type`
     // TEXT column, so it needs no SQL at all.
     autoMigrations = [

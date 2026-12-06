@@ -13,7 +13,7 @@ import java.io.Closeable
  * Reads the text in an image, on the phone, with Google's ML Kit: one model for
  * Latin letters (English, Hinglish) and one for Devanagari (Hindi), both bundled
  * in the APK. Nothing is downloaded and nothing leaves the phone (Trace has no
- * INTERNET permission at all). DECISIONS.md #111.
+ * INTERNET permission at all). DECISIONS.md #86.
  *
  * Holds both models in memory (tens of MB) until [close]; the importer makes
  * one per batch of images and closes it when the batch is done.

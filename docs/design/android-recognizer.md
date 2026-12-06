@@ -1,6 +1,6 @@
 # Android's own speech recognizer (Google's on-device engine): can Trace use it?
 
-Status: measured with a probe app on the Pixel 9 (Android 17), 6 Dec 2026. Proposed decisions #80–#84 in
+Status: measured with a probe app on the Pixel 9 (Android 17), 6 Dec 2026. Proposed decisions #75–#79 in
 `docs/DECISIONS.md`. No change to Trace yet.
 
 Why this exists: Pixel Recorder transcribes Hindi + English on the phone very well. Recorder has no API, but Android's
@@ -102,20 +102,20 @@ Compared at 7 moments against Pixel Recorder's transcript and Trace's IndicConfo
 - **Recorder's speaker labels** come from Google's own on-device diarization model ("Turn-to-Diarize"). It isn't
   available to other apps.
 - **Background.** Only with a microphone-type foreground service started while Trace is on screen. Trace's
-  conversation recording already is one; transcription after Stop currently switches to `mediaProcessing` (#62),
+  conversation recording already is one; transcription after Stop currently switches to `mediaProcessing` (#59),
   which this engine refuses. Imports would have to be started from the screen.
 - **Speed.** Real time only: an hour of audio takes an hour, and the phone's one recognizer session is busy that
   whole time (other apps' voice typing would get "recognizer busy").
-- **Speaker labels.** Keep Trace's diarization (#63) and join by time: each word has a timestamp, each diarization
+- **Speaker labels.** Keep Trace's diarization (#60) and join by time: each word has a timestamp, each diarization
   turn has a start and end, so each word goes to the speaker talking at its timestamp, and a new line starts when the
   speaker changes. The two run independently (diarization doesn't need the transcript).
 
 ## Recommendation
 
-Don't replace IndicConformer with Google's engine (decision #80). It's the best to read, but it drops more speech,
+Don't replace IndicConformer with Google's engine (decision #75). It's the best to read, but it drops more speech,
 takes as long as the recording, only runs in a microphone-type service, isn't on every phone, and its offline
 behaviour is Google's promise, not Trace's.
 
-If it is ever added, it should be an opt-in live transcript while recording (#82): real time costs nothing then, the
+If it is ever added, it should be an opt-in live transcript while recording (#77): real time costs nothing then, the
 microphone service is already running, and Trace's own transcript would still be made afterwards. The higher-value
 work is on Trace's side: the speaker labels and punctuation.

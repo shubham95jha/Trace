@@ -3,7 +3,7 @@ package app.trace.ai
 /**
  * The numbers that decide what counts as "relevant", in one place so the
  * bench (:ai-bench) and the app use the same values. Tuned on the Pixel 9
- * with synthetic notes (decision 104; numbers in semantic-search.md).
+ * with synthetic notes (decision 99; numbers in semantic-search.md).
  */
 object SearchTuning {
     /**

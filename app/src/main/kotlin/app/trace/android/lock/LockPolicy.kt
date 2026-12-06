@@ -2,7 +2,7 @@ package app.trace.android.lock
 
 /**
  * The app lock's rules, with no Android code in them, so they can be tested
- * on the PC with a fake clock (LockPolicyTest). Design: DECISIONS.md #70.
+ * on the PC with a fake clock (LockPolicyTest). Design: DECISIONS.md #67.
  *
  * What it tracks:
  * - [locked]: "you'd have to unlock before seeing notes". True when the
@@ -123,7 +123,7 @@ enum class LockTimeout(val millis: Long, val label: String) {
 
     // `companion object` = Java's static members.
     companion object {
-        /** See DECISIONS.md #71 for why one minute. */
+        /** See DECISIONS.md #68 for why one minute. */
         val DEFAULT = MINUTE_1
 
         /** The stored milliseconds back to a choice; anything unknown becomes the default. */

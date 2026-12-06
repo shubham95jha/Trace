@@ -63,7 +63,7 @@ class NotesViewModel(
     private val repository: NoteRepository,
     // Android's gateway to other apps' files; needed to write the export file.
     private val contentResolver: ContentResolver,
-    // Keyword + meaning search when the search model is imported (decision 104).
+    // Keyword + meaning search when the search model is imported (decision 99).
     private val hybrid: HybridSearch? = null,
 ) : ViewModel() {
 

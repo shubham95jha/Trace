@@ -222,7 +222,7 @@ class Bench(private val context: Context, private val scope: CoroutineScope, pri
     private fun thermal(): Int = context.getSystemService(PowerManager::class.java).currentThermalStatus
 
     companion object {
-        /** Similarity floor for vector hits (decision 104; start value from semantic-search.md §6, tuned here). */
+        /** Similarity floor for vector hits (decision 99; start value from semantic-search.md §6, tuned here). */
         const val FLOOR = app.trace.ai.SearchTuning.SIMILARITY_FLOOR
         const val TAG = "AiBench"
 

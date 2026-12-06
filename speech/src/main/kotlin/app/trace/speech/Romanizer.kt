@@ -13,7 +13,7 @@ import java.text.Normalizer
  *
  * Why it exists: you type searches on an English keyboard, so the searchable
  * copy of a conversation (the note's text) is in Roman letters. The
- * conversation screen shows the exact Devanagari too (DECISIONS.md #64).
+ * conversation screen shows the exact Devanagari too (DECISIONS.md #61).
  */
 object Romanizer {
 

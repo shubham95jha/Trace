@@ -8,7 +8,7 @@ These Kotlin files are copied **unchanged** from sherpa-onnx, so the native libr
 - License: Apache-2.0 (`LICENSE` in this folder), copyright Xiaomi Corporation and contributors.
 
 Only the files for offline (whole-clip) speech recognition, voice-activity detection
-and (since Conversation mode, DECISIONS.md #62) speaker diarization and speaker voiceprints
+and (since Conversation mode, DECISIONS.md #59) speaker diarization and speaker voiceprints
 are here. Trace's own code (`app.trace.speech`) is the only thing that uses them.
 `Speaker.kt` needs `OnlineStream.kt` (the voiceprint extractor feeds audio through an
 "online" stream); Trace uses no live recognition.
