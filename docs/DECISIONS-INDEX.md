@@ -109,6 +109,8 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 102 | Gemma's lifetime: the Ask screen; GPU first, CPU fallback | review |
 | 103 | `:ai-bench`: a separate debug-only measuring app | review |
 | 104 | Search vectors and Ask stay offline and out of backups | review |
+| 105 | Search results and closing search start at the top (found on the Pixel; decided while you were away; review) | review |
+| 106 | Manual image import: the photo picker hides the file name, so no app name (found on the Pixel; decided while you were away; review) | review |
 | 110 | Database version 6: one nullable `summary` column, hand-written migration | review |
 | 111 | Summaries written by Gemma inside the conversation service, after the transcripts; Gemma shared with Ask | review |
 | 112 | Long conversations: chunks of ~2,500 estimated tokens, notes per chunk, then a merge | review |

@@ -1281,6 +1281,28 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   (in `cacheDir`, ~0.8 GB per backend) are derived data, excluded from Trace's backup and Android's backup rules like
   everything else. Note text is the only input; answers are never stored.
 
+## 105. Search results and closing search start at the top (found on the Pixel; decided while you were away; review)
+- **Found:** LazyColumn keeps the row you were looking at in place by its key. Typing "milk" goes through "m", "mi",
+  "mil"; the list stayed anchored on a row from one of those, so the real top results ("Buy milk…", the दूध note) sat
+  above the screen. Closing search did the same: the full list opened in the middle, anchored on the last result.
+- **Chose:** while searching, and when search opens or closes, every change of the list jumps to the first row
+  (instantly, no animation). Outside search the #82 rule stays: follow a new note up only if you were at the top.
+  The rule is a pure function, `shouldScrollToTop` in `NotesScreen.kt`, with JVM tests (`ListScrollTest`).
+- **Not chosen:** removing the item keys (would lose the slide-in animation of new/restored notes).
+
+## 106. Manual image import: the photo picker hides the file name, so no app name (found on the Pixel; decided while you were away; review)
+- **Found:** through the photo picker (⋮ → Import images) Trace gets `DISPLAY_NAME` = "<media id>.png" (e.g.
+  "88257.png"), never "Screenshot_…_Chrome.png", and `DATE_TAKEN` = the file's modified time when the image has no
+  real date taken. So manual imports never show "Screenshot · Chrome · …", and the file-name time (#93) is never used.
+  Auto-import is not affected: it reads MediaStore directly and gets the real name.
+- **Chose:** leave the code as it is. For screenshots taken on the phone the modified time is the capture time, so the
+  date is right in practice; only the app name is lost. Getting the real name would mean either the storage-access
+  file picker (worse for choosing photos) or asking for photo permission just to read names, which is what the
+  photo picker exists to avoid.
+- **Not chosen:** looking the picker's id up in MediaStore when the auto-import permission happens to be granted
+  (works only for some users, and the picker's id matching MediaStore's `_id` is not a documented guarantee).
+
+
 ## 110. Database version 6: one nullable `summary` column, hand-written migration (decided while you were away; review)
 - **Chose:** `notes.summary` (TEXT, nullable, no default). NULL = no summary yet (Gemma missing, or still to do);
   `""` = nothing to summarise (no speech, failed transcript, under 30 words); text = the English summary. Other kinds
