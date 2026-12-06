@@ -43,6 +43,8 @@ Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and
 - [ ] Damaged-backup / non-backup-file restore messages (JVM-tested only)
 
 ## Needs the user
+- **Back up the release key** `%USERPROFILE%\.android\trace-release.jks` and its password somewhere off this PC
+  (decision #18). Not done yet as of 2026-12-06. Without it, updates to the real Trace can't be installed over it.
 - Turn Trace dev's app lock back on (it was off overnight).
 - Review decisions marked "review" in the index (they plan to tonight).
 - Change Trace dev's QA backup password when convenient; delete `Download/TraceDevQA` after testing.
