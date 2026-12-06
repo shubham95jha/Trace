@@ -163,6 +163,17 @@ question ─┬─> keyword search (top 30) ─┐
 
 ### Prompt template (decision #54)
 
+> **Updated by decisions 140–144.** These changes are in `AskPrompt.kt` and `AnswerStyle.kt`, which are the source
+> of truth:
+> - **Script:** the user message ends with a line naming the answer's language and script.
+> - **Length:** the length rule is "1–4 sentences" or, for detail questions, "up to about 12 sentences or a short
+>   list".
+> - **Several notes:** the rule asks Gemma to use every note that answers.
+> - **Conversations:** a conversation can arrive as "Summary: … | Excerpts: …".
+> - **Retrieval:** the 2-pieces-per-note cap is gone. Each note gets its best piece, then the top notes get their
+>   summary, then more pieces, within 2,000 or 2,400 tokens.
+> - **Answer cap:** 350 or 700 tokens.
+
 System instruction (`ConversationConfig.systemInstruction`):
 ```
 You answer questions using ONLY the user's own notes given below.

@@ -125,15 +125,18 @@ class LiteRtLlm(
      *
      * Sampling (ask.md §3): temperature 0.2, top-K 10: faithful reading, not
      * creativity. "Thinking" mode off: it would spend seconds on hidden text.
+     *
+     * [maxOutputTokens] caps the answer (null = up to the end of the context window);
+     * Ask sets it so prompt + answer stay inside the 4,096-token context (decision 142).
      */
-    fun generate(systemInstruction: String, userMessage: String, preferGpu: Boolean = true): Flow<String> = flow {
+    fun generate(systemInstruction: String, userMessage: String, preferGpu: Boolean = true, maxOutputTokens: Int? = null): Flow<String> = flow {
         // One answer at a time: Ask and a background conversation summary share this
         // engine (decision 111); the second waits for the first instead of running
         // two native sessions side by side.
-        generationLock.withLock { generateNow(systemInstruction, userMessage, preferGpu) }
+        generationLock.withLock { generateNow(systemInstruction, userMessage, preferGpu, maxOutputTokens) }
     }.flowOn(Dispatchers.Default)
 
-    private suspend fun kotlinx.coroutines.flow.FlowCollector<String>.generateNow(systemInstruction: String, userMessage: String, preferGpu: Boolean) {
+    private suspend fun kotlinx.coroutines.flow.FlowCollector<String>.generateNow(systemInstruction: String, userMessage: String, preferGpu: Boolean, maxOutputTokens: Int?) {
         load(preferGpu)
         val conversation = mutex.withLock {
             val e = engine ?: error("Model closed while starting")
@@ -142,6 +145,7 @@ class LiteRtLlm(
                     systemInstruction = Contents.of(systemInstruction),
                     samplerConfig = SamplerConfig(topK = 10, topP = 0.95, temperature = 0.2),
                     thinkingConfig = ThinkingConfig(enableThinking = false),
+                    maxOutputToken = maxOutputTokens,
                 ),
             ).also { activeConversation = it }
         }

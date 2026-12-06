@@ -6,23 +6,51 @@ import app.trace.ai.Rrf
 import app.trace.ai.VectorIndex
 import java.text.Normalizer
 
-/** A note as retrieval sees it. */
-data class RetrievalNote(val id: Long, val text: String, val createdAt: Long, val kind: String)
+/**
+ * A note as retrieval sees it. [text] is the note itself; [summary] is a conversation's English
+ * summary (DB v6, decision 110), or null.
+ */
+data class RetrievalNote(
+    val id: Long,
+    val text: String,
+    val createdAt: Long,
+    val kind: String,
+    val summary: String? = null,
+) {
+    /**
+     * What search vectors were made from: the text, then the summary (the app's Note.searchableText;
+     * the two must stay the same). A vector chunk that starts at or after text.length lies in the summary.
+     */
+    val searchable: String get() = if (summary.isNullOrBlank()) text else "$text\n\nSummary: $summary"
+}
 
 /**
- * Picks the notes (and the pieces of them) that Gemma gets to read (decision 101):
+ * Picks the notes (and the pieces of them) that Gemma gets to read (decisions 101, 143):
  * hybrid retrieval as in ask.md §3, at most [MAX_SOURCES] notes and about
- * [TOKEN_BUDGET] tokens of note text, so the prompt is read in a few seconds.
- * Pure Kotlin: AskRetrievalTest.
+ * `tokenBudget` tokens of note text. Pure Kotlin: AskRetrievalTest.
+ *
+ * How the budget is filled, in three rounds:
+ * 1. Breadth: every chosen note gets its best piece (the chunk closest to the question).
+ * 2. Overview: the top [SUMMARY_NOTES] notes that have a summary get it (cut to [SUMMARY_MAX_TOKENS]).
+ *    For a 40-minute conversation this is the only way Gemma sees the whole of it.
+ * 3. Depth: the rest of the budget goes to more pieces of the same notes, best note first, each
+ *    piece close to the question (within [EXTRA_WINDOW] of the note's best) or containing a keyword.
+ *    Before decision 143 a note gave at most 2 pieces (~400 words of a 10,000-word conversation).
  */
 object AskRetrieval {
 
     const val MAX_SOURCES = 6
-    const val TOKEN_BUDGET = 2000
-    /** Vector hits per note shown to the model (its best pieces). */
-    const val MAX_EXCERPTS_PER_NOTE = 2
+    const val TOKEN_BUDGET = AnswerStyle.SHORT_NOTE_BUDGET
     /** How many keyword-ranked notes take part in the fusion. */
     const val KEYWORD_DEPTH = 30
+    /** A summary may take at most this many tokens of the budget (a summary is ≤ 3,000 characters ≈ 750). */
+    const val SUMMARY_MAX_TOKENS = 500
+    /** How many of the top notes get their summary in round 2. */
+    const val SUMMARY_NOTES = 2
+    /** Round 3 takes a piece if its similarity is within this of the note's best piece (or it has a keyword). */
+    const val EXTRA_WINDOW = 0.10f
+    /** A round-1 piece is cut to fit the budget, but not to less than this. */
+    private const val MIN_PIECE_TOKENS = 30
 
     /**
      * Words of the question worth looking for literally: lower-cased, NFC, without
@@ -38,12 +66,12 @@ object AskRetrieval {
             .filter { it.isNotEmpty() && it !in STOP_WORDS && (it.length >= 3 || it.any { c -> c.code >= 0x900 }) }
             .distinct()
 
-    /** Notes containing any of [words], most distinct words first, then most hits, then newest. */
+    /** Notes containing any of [words] (in text or summary), most distinct words first, then most hits, then newest. */
     fun keywordRanking(notes: List<RetrievalNote>, words: List<String>): List<Long> {
         if (words.isEmpty()) return emptyList()
         data class Scored(val id: Long, val distinct: Int, val hits: Int, val createdAt: Long)
         return notes.mapNotNull { note ->
-            val text = Normalizer.normalize(note.text, Normalizer.Form.NFC)
+            val text = Normalizer.normalize(note.searchable, Normalizer.Form.NFC)
             var distinct = 0
             var hits = 0
             for (w in words) {
@@ -61,8 +89,11 @@ object AskRetrieval {
      * Builds the numbered sources. Empty result = nothing relevant: the app then
      * answers "I couldn't find anything about that" without running the model (the gate).
      *
-     * [vectorHits]: chunk hits above the similarity floor, best first.
+     * [vectorHits]: chunk hits above the similarity floor, best first (they choose the notes).
      * [keywordRanking]: from [keywordRanking].
+     * [chunkScores]: every chunk of one note scored against the question (VectorIndex.chunksOf +
+     *   a dot product), so a long note's pieces beyond the top 30 global hits can be picked too.
+     *   Empty when the embedding model is missing; then [vectorHits] or keywords choose the pieces.
      */
     fun select(
         notes: Map<Long, RetrievalNote>,
@@ -72,35 +103,117 @@ object AskRetrieval {
         formatDate: (Long) -> String,
         maxSources: Int = MAX_SOURCES,
         tokenBudget: Int = TOKEN_BUDGET,
+        chunkScores: (Long) -> List<ChunkHit> = { emptyList() },
     ): List<AskSource> {
         val fused = Rrf.fuse(listOf(keywordRanking.take(KEYWORD_DEPTH), VectorIndex.notesOf(vectorHits)))
-        val sources = mutableListOf<AskSource>()
-        var budget = tokenBudget
+        val picks = mutableListOf<Pick>()
+        var left = tokenBudget
+
+        // Round 1: breadth.
         for (f in fused) {
-            if (sources.size >= maxSources || budget <= 0) break
+            if (picks.size >= maxSources || left < MIN_PIECE_TOKENS) break
             val note = notes[f.id] ?: continue
-            val ranges = excerptRanges(note, vectorHits.filter { it.noteId == note.id }, keywords)
-            if (ranges.isEmpty()) continue
-            val (text, used) = excerptText(note.text, ranges, budget)
-            if (text.isBlank()) continue
-            budget -= Chunker.estimateTokens(text)
-            sources += AskSource(sources.size + 1, note.id, formatDate(note.createdAt), note.kind, text, used)
+            val scored = chunkScores(note.id).ifEmpty { vectorHits.filter { it.noteId == note.id } }
+            val pieces = pieces(note, scored, keywords)
+            val pick = Pick(note, pieces)
+            val best = pieces.firstOrNull()
+            if (best != null) {
+                val end = cutToFit(note.text, best.range.first, best.range.last + 1, left)
+                if (end <= best.range.first) continue
+                pick.ranges += best.range.first until end
+                pick.taken += best
+            } else if (!note.summary.isNullOrBlank() && summaryMatches(note, scored, keywords)) {
+                // Only the summary matched (e.g. an English question about a Hindi conversation).
+                pick.summary = cutSummary(note.summary, minOf(SUMMARY_MAX_TOKENS, left)) ?: continue
+            } else {
+                continue
+            }
+            left -= pick.cost()
+            picks += pick
         }
-        return sources
+
+        // Round 2: overview.
+        for (pick in picks.filter { !it.note.summary.isNullOrBlank() }.take(SUMMARY_NOTES)) {
+            if (pick.summary != null || left < MIN_PIECE_TOKENS) continue
+            val before = pick.cost()
+            pick.summary = cutSummary(pick.note.summary!!, minOf(SUMMARY_MAX_TOKENS, left)) ?: continue
+            left -= pick.cost() - before
+        }
+
+        // Round 3: depth, best note first.
+        for (pick in picks) {
+            val bestScore = pick.pieces.firstOrNull()?.score ?: continue
+            for (piece in pick.pieces) {
+                if (left <= 0) break
+                if (piece in pick.taken) continue
+                if (piece.score < bestScore - EXTRA_WINDOW && piece.keywordHits == 0) continue
+                val before = pick.cost()
+                pick.ranges += piece.range
+                val added = pick.cost() - before
+                if (added > left) {
+                    pick.ranges.removeAt(pick.ranges.lastIndex) // doesn't fit; a shorter piece might
+                } else {
+                    pick.taken += piece
+                    left -= added
+                }
+            }
+        }
+
+        return picks.mapIndexed { i, p ->
+            val ranges = mergeRanges(p.ranges, p.note.text.length)
+            AskSource(i + 1, p.note.id, formatDate(p.note.createdAt), p.note.kind, p.text(ranges), ranges)
+        }
     }
 
-    /** Which parts of a note to show: its best vector chunks, or the chunk with the most keywords. */
-    internal fun excerptRanges(note: RetrievalNote, hits: List<ChunkHit>, keywords: List<String>): List<IntRange> {
-        val raw: List<IntRange> = if (hits.isNotEmpty()) {
-            hits.sortedByDescending { it.score }.take(MAX_EXCERPTS_PER_NOTE).map { it.start until it.end }
-        } else {
-            val chunks = Chunker.chunk(note.text)
-            val best = chunks.maxByOrNull { c -> keywords.sumOf { countOccurrences(c.textOf(note.text), it) } }
-            listOfNotNull(best?.let { it.start until it.end })
+    /** A candidate piece of a note's text, with its similarity to the question and its keyword count. */
+    internal data class Piece(val range: IntRange, val score: Float, val keywordHits: Int)
+
+    private class Pick(val note: RetrievalNote, val pieces: List<Piece>) {
+        val ranges = mutableListOf<IntRange>()
+        val taken = mutableSetOf<Piece>()
+        var summary: String? = null
+
+        fun text(merged: List<IntRange> = mergeRanges(ranges, note.text.length)): String {
+            val excerpts = merged.joinToString(" … ") { note.text.substring(it.first, it.last + 1).trim() }
+            return when {
+                summary == null -> excerpts
+                excerpts.isEmpty() -> "Summary: $summary"
+                else -> "Summary: $summary | Excerpts: $excerpts"
+            }
         }
-        // Merge overlapping or touching ranges (neighbouring chunks overlap by a sentence), in text order.
+
+        /** Estimated tokens of what this note shows the model (overlapping pieces counted once). */
+        fun cost(): Int = Chunker.estimateTokens(text())
+    }
+
+    /**
+     * The pieces of a note's own text, best first. With vectors: every scored chunk inside the text
+     * (chunks in the summary part are dropped; the summary is shown whole instead), by similarity plus
+     * a small bonus for keywords. Without: the chunks that contain a keyword, most keywords first.
+     */
+    internal fun pieces(note: RetrievalNote, scored: List<ChunkHit>, keywords: List<String>): List<Piece> {
+        val textLength = note.text.length
+        fun hitsIn(range: IntRange) = keywords.count { w -> countOccurrences(note.text.substring(range.first, range.last + 1), w) > 0 }
+        return if (scored.isNotEmpty()) {
+            scored.filter { it.start < textLength && it.end > it.start }
+                .map { val r = it.start until minOf(it.end, textLength); Piece(r, it.score, hitsIn(r)) }
+                .sortedByDescending { it.score + KEYWORD_BONUS * minOf(it.keywordHits, 3) }
+        } else {
+            Chunker.chunk(note.text).map { val r = it.start until it.end; Piece(r, 0f, hitsIn(r)) }
+                .filter { it.keywordHits > 0 }
+                .sortedByDescending { it.keywordHits }
+        }
+    }
+
+    private const val KEYWORD_BONUS = 0.02f
+
+    private fun summaryMatches(note: RetrievalNote, scored: List<ChunkHit>, keywords: List<String>): Boolean =
+        scored.any { it.end > note.text.length } || keywords.any { countOccurrences(note.summary.orEmpty(), it) > 0 }
+
+    /** Merges overlapping or touching ranges (neighbouring chunks overlap by a sentence), in text order. */
+    internal fun mergeRanges(ranges: List<IntRange>, textLength: Int): List<IntRange> {
         val merged = mutableListOf<IntRange>()
-        for (r in raw.filter { !it.isEmpty() && it.last < note.text.length }.sortedBy { it.first }) {
+        for (r in ranges.filter { !it.isEmpty() && it.last < textLength }.sortedBy { it.first }) {
             val last = merged.lastOrNull()
             if (last != null && r.first <= last.last + 1) merged[merged.lastIndex] = last.first..maxOf(last.last, r.last)
             else merged += r
@@ -108,23 +221,19 @@ object AskRetrieval {
         return merged
     }
 
-    /** The excerpts joined with " … ", cut to fit [budget] tokens; returns the text and the ranges actually used. */
-    private fun excerptText(noteText: String, ranges: List<IntRange>, budget: Int): Pair<String, List<IntRange>> {
-        val parts = mutableListOf<String>()
-        val used = mutableListOf<IntRange>()
-        var left = budget
-        for (r in ranges) {
-            if (left <= 0) break
-            var end = r.last + 1
-            while (end > r.first && Chunker.estimateTokens(noteText, r.first, end) > left) {
-                end = noteText.lastIndexOf(' ', end - 1).takeIf { it > r.first } ?: r.first
-            }
-            if (end <= r.first) break
-            parts += noteText.substring(r.first, end).trim()
-            used += r.first until end
-            left -= Chunker.estimateTokens(noteText, r.first, end)
+    /** The largest end ≤ [end] (at a word boundary) so that text[start, end) fits [budget] tokens; ≤ start if nothing useful fits. */
+    private fun cutToFit(text: String, start: Int, end: Int, budget: Int): Int {
+        var e = end
+        while (e > start && Chunker.estimateTokens(text, start, e) > budget) {
+            e = text.lastIndexOf(' ', e - 1).takeIf { it > start } ?: start
         }
-        return parts.joinToString(" … ") to used
+        return if (e > start && Chunker.estimateTokens(text, start, e) >= minOf(MIN_PIECE_TOKENS, Chunker.estimateTokens(text, start, end))) e else start
+    }
+
+    private fun cutSummary(summary: String, budget: Int): String? {
+        val s = summary.trim().replace('\n', ' ')
+        val end = cutToFit(s, 0, s.length, budget)
+        return if (end <= 0) null else s.substring(0, end).trim() + if (end < s.length) " …" else ""
     }
 
     private fun countOccurrences(text: String, word: String): Int {

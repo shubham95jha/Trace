@@ -1565,6 +1565,118 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   Not adopted: no evidence needs it, and in an hour-long meeting it would hide a real quiet participant.
 - **Revisit if:** recordings show several "Speaker N" with well under a minute each.
 
+## 140. Ask answers in the question's language, always in Roman letters, told on the prompt's last line (decided while you were away; review)
+- **Chose:** `AnswerStyle.languageOf` sorts each question as Roman Hinglish or English:
+  - **Roman Hinglish:** two or more common Hindi words ("kya", "hai", "ne", "kab"…), or one in a question of at most
+    4 words.
+  - **English:** everything else.
+
+  A question that contains Devanagari (only possible by pasting) counts as Hinglish. The user message ends with one
+  explicit line, for example "Answer in Hinglish written in Roman (English) letters … Do NOT use Devanagari script."
+  The system rule says "in the language of the question, always in Roman (English) letters, never in Devanagari
+  script".
+- **Over:**
+  - Matching Devanagari questions with Devanagari answers. The user said they never type Devanagari ("it will
+    always be 'tamatar' or I'll search 'tomato'"), so Devanagari answers are never wanted.
+  - Only rewording the system rule. It already said "language of the question", and Gemma still answered
+    "mujhe market se kya kya laana hai" in Devanagari.
+  - Asking Gemma to detect the language. It's the step that failed.
+- **Why:**
+  - Small models follow the nearest instruction best, so the instruction goes right after the question.
+  - A single borrowed word ("…manager kal?") keeps an English question English.
+- **Revisit if:** the phone still shows wrong-language answers, or the user writes English with many Hindi words and
+  wants English back.
+
+## 141. Any answer written in Devanagari anyway is shown romanized (decided while you were away; review)
+- **Chose:** if the answer contains Devanagari, the app shows `Romanizer.romanize(answer)`.
+  - It's the same Romanizer used for transcripts (`:speech`).
+  - It runs while the answer streams, and before citations are checked.
+  - Only Devanagari runs change. English words, digits and `[n]` stay as they are (RomanizerTest), and Devanagari
+    digits become 0–9.
+- **Over:**
+  - Asking Gemma again. That costs another 3–8 s and may fail again.
+  - Showing Devanagari. The user wants Roman.
+- **Why:** a safety net that costs nothing. The Romanizer's spelling is rough ("laana" may come out "lana"), but it's
+  readable and matches how transcripts look.
+- **Revisit if:** romanized answers read badly often. That would mean the prompt line in decision 140 isn't working
+  and needs fixing.
+
+## 142. Longer answers only when the question asks for detail; the context stays 4,096 tokens (decided while you were away; review)
+- **Chose:** `AnswerStyle.wantsDetail` checks the question:
+  - **Detail words:** explain, describe, summarize, everything, all, list, points, discussed, sab, poori, vistar,
+    "kya kya", "what all", विस्तार, "सब कुछ", "क्या क्या"…
+  - **Normal questions:**
+    - The prompt says 1–4 sentences.
+    - Answer cap: 350 tokens.
+    - Note text: 2,000 tokens.
+  - **Detailed questions:**
+    - The prompt says "complete answer … up to about 12 sentences, or a short list … Cite each point".
+    - Answer cap: 700 tokens.
+    - Note text: 2,400 tokens.
+  - **How the cap is applied:** through LiteRT-LM's `ConversationConfig.maxOutputToken`, a new optional parameter of
+    `LiteRtLlm.generate`. The summarizer passes nothing, so its behaviour is unchanged.
+- **Budget:** system ~250 + notes × 1.25 (our token estimate can be ~25 % low for Roman Hinglish) + question ~60 +
+  answer:
+  - normal: 3,160 tokens;
+  - detailed: 4,010 tokens.
+
+  Both are within 4,096. A test checks this, and another checks the system instruction's size.
+- **Over:**
+  - Raising the context to 8k. More KV-cache memory on top of the 2.5–2.7 GB QA measured, and longer prefill. Not
+    without a phone measurement.
+  - Always allowing long answers. At ~14 tokens/s decode, a 700-token answer takes ~50 s; simple facts should stay
+    quick.
+- **Why:** detail questions were capped at 4 sentences even when the notes had more. A list of phrases is crude but
+  predictable, and when it misfires the cost is only a longer allowance.
+- **Revisit if:** the phone shows detailed answers cut off mid-sentence (raise the cap or lower the notes budget), or
+  memory has room for a bigger context.
+
+## 143. A long conversation gets its summary plus as many good pieces as the budget holds (decided while you were away; review)
+- **Chose:** `AskRetrieval.select` fills the budget in three rounds:
+  1. **Breadth:** each chosen note (up to 6) gets its best piece.
+  2. **Overview:** the top 2 notes that have a summary (the English conversation summary, DB v6) get it, cut to
+     500 tokens. The note is shown as "Summary: … | Excerpts: …".
+  3. **Depth:** the remaining budget goes to more pieces, best note first. A piece qualifies if its similarity is
+     within 0.10 of that note's best piece or it contains a keyword. Pieces are shown in text order.
+
+  For the chosen notes, every chunk is scored against the question (`VectorIndex.chunksOf` plus a dot product), not
+  only the 30 best chunks overall.
+
+  The summary now reaches retrieval separately (`RetrievalNote.summary`). Vector chunks lying in the summary part of
+  the searchable text are dropped as excerpts, because the summary is shown whole instead. A note that matched only
+  through its summary is shown with just the summary.
+- **Over:**
+  - The old fixed cap of 2 pieces per note. QA measured it: ~300 words of an 8,100-word conversation (3.7 %).
+  - Sending the whole transcript. ~10k tokens, far over the 4k context.
+  - Map-reduce over the transcript at question time. That means several Gemma calls, so tens of seconds per question.
+- **Why:**
+  - With 2,000–2,400 tokens, a 42-minute conversation now gives roughly 1,500–1,800 words of excerpts plus its
+    summary, 5–6× more than before.
+  - The summary answers "what was it about"; the excerpts answer details.
+  - Round 1 still lets a short second note in, so a long note can't crowd out everything else.
+- **Revisit if:** answers about one long conversation still miss things the transcript has (try a larger depth
+  window, or more summary), or other notes get squeezed out.
+
+## 144. How sure this is, and what the phone check must measure (decided while you were away; review)
+- **Tested on the PC:** JVM tests (AnswerStyleTest, AskPromptTest, AskRetrievalTest, RomanizerTest) cover:
+  - language and detail detection on QA's real questions (Roman and English only, as the user asked);
+  - the context arithmetic;
+  - a ~10,000-word conversation filling 1,700–2,000 tokens with its summary first;
+  - the depth window;
+  - summary-part chunks;
+  - keyword-only mode;
+  - romanized answers keeping `[n]`.
+- **Not measured:** Gemma itself. LiteRT-LM runs only on the phone, and QA owns the phone.
+- **Expected on the phone:** prompts grow from ~1,000 to ~2,500–3,300 tokens. At the 150–630 tok/s prefill measured
+  on GPU, that adds ~2–10 s. A 700-token detailed answer adds up to ~50 s of decoding. Memory should barely move,
+  because the context size is unchanged.
+- **Confidence:** medium. The script line is a well-known fix for small models, but untested with Gemma 4 E2B on
+  these questions. The Romanizer fallback is certain.
+- **Phone check after merging:**
+  - "mujhe market se kya kya laana hai" (Roman) and an English question: answer script and time.
+  - A detail question about the 42-min conversation: answer length, time, PSS.
+  - "kitaabon ke baare mein maine kya likha hai": does it now cite both book notes?
+
 ## 145. "English meeting": a second recording type in Conversation mode, chosen by button, written by Hinglish Swift (decided while you were away; review)
 - **Chose:** two chips above Start recording and Import: "Hindi conversation" (default, IndicConformer, as before)
   and "English meeting" (Hinglish Swift for the whole recording). The choice applies to both recording and import
