@@ -92,7 +92,7 @@ class Bench(private val context: Context, private val scope: CoroutineScope, pri
             "short EN (~8 tok)" to "Buy milk and eggs on the way home.",
             "short Hinglish (~20 tok)" to BenchData.notes[0].text,
             "Devanagari (~40 tok)" to BenchData.notes[4].text,
-            "~200 tok EN" to BenchData.notes.last().text,
+            "~200 tok EN" to BenchData.notes.first { it.id == 26L }.text, // the long parenting note
         )
         for ((label, text) in samples) {
             val times = (1..5).map {
@@ -126,7 +126,11 @@ class Bench(private val context: Context, private val scope: CoroutineScope, pri
             val all = index.search(qv, 50, floor = -1f)
             val vecNotes = VectorIndex.notesOf(all).take(5)
             val kw = AskRetrieval.keywordRanking(retrievalNotes, AskRetrieval.keywords(q.text))
-            val floored = VectorIndex.notesOf(index.search(qv, 30, FLOOR, app.trace.ai.SearchTuning.RELATIVE_WINDOW))
+            val floored = VectorIndex.notesOf(
+                index.search(qv, 30, FLOOR, app.trace.ai.SearchTuning.RELATIVE_WINDOW, app.trace.ai.SearchTuning.SHORT_CHUNK_BAR),
+            )
+            // The same without the short-note bar (decision 136), to see what it removed.
+            val unbarred = VectorIndex.notesOf(index.search(qv, 30, FLOOR, app.trace.ai.SearchTuning.RELATIVE_WINDOW))
             val hybrid = Rrf.fuse(listOf(kw.take(30), floored.take(30))).map { it.id }.take(5)
             val top = all.distinctBy { it.noteId }.take(3).joinToString { "#${it.noteId}=${"%.3f".format(it.score)}" }
             val relevantScores = q.relevant.joinToString { id -> "#$id=${"%.3f".format(all.firstOrNull { it.noteId == id }?.score ?: Float.NaN)}" }
@@ -137,6 +141,8 @@ class Bench(private val context: Context, private val scope: CoroutineScope, pri
                 if (hybrid.any { it in q.relevant }) hybHit++
             }
             log("q [${q.language}] \"${q.text}\": kept ${floored.size} vec ${vecNotes} kw ${kw.take(5)} hybrid ${hybrid} | top $top | relevant $relevantScores")
+            val shortScores = listOf(27L, 28L, 29L).joinToString { id -> "#$id=${"%.3f".format(all.firstOrNull { it.noteId == id }?.score ?: Float.NaN)}" }
+            log("   short notes $shortScores | bar removed ${unbarred - floored.toSet()} | kept-rank of relevant ${q.relevant.map { floored.indexOf(it) + 1 }}")
             // Score spread over every note (best chunk per note): how far do hits stand out?
             val perNote = all.distinctBy { it.noteId }.map { it.score }
             val mean = perNote.average()

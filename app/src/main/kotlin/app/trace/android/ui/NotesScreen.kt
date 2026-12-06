@@ -85,7 +85,8 @@ import java.time.LocalDate
 fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Factory)) {
     // `by` = property delegation: `notes` reads the StateFlow's current value,
     // and Compose redraws whenever that value changes.
-    val notes by viewModel.notes.collectAsStateWithLifecycle()
+    val results by viewModel.notes.collectAsStateWithLifecycle()
+    val notes = results?.notes
     val message by viewModel.message.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchWords by viewModel.searchWords.collectAsStateWithLifecycle()
@@ -132,6 +133,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
         NotesScreen(
             title = appName,
             notes = notes,
+            relatedIds = results?.relatedIds.orEmpty(),
             message = message,
             searchQuery = searchQuery,
             searchWords = searchWords,
@@ -169,6 +171,8 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
 fun NotesScreen(
     title: String,
     notes: List<Note>?,
+    // Notes in [notes] found only by meaning: listed under "Related" (RelatedResults.kt).
+    relatedIds: Set<Long>,
     message: UserMessage?,
     searchQuery: String?,
     searchWords: List<String>,
@@ -278,12 +282,7 @@ fun NotesScreen(
             // ("smart cast"), so notes.isEmpty() needs no extra check.
             when {
                 notes == null -> Unit // still loading (a few ms): show nothing rather than "No notes"
-                notes.isEmpty() && searchWords.isNotEmpty() -> item {
-                    Text(
-                        text = "No notes contain all of: ${searchWords.joinToString(" ")}",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                notes.isEmpty() && searchWords.isNotEmpty() -> item { NoExactMatches(searchWords) }
                 notes.isEmpty() -> item {
                     Text(
                         text = "No notes yet. Type one below.",
@@ -292,8 +291,15 @@ fun NotesScreen(
                 }
                 // key = id lets Compose track each row, so a new or restored note
                 // slides into place without rebuilding every other row.
-                else -> items(notes, key = { it.id }) { note ->
-                    NoteCard(note = note, highlightWords = searchWords, onClick = { onOpenNote(note) })
+                else -> {
+                    val exact = if (relatedIds.isEmpty()) notes else notes.filter { it.id !in relatedIds }
+                    if (exact.isEmpty()) item { NoExactMatches(searchWords) }
+                    items(exact, key = { it.id }) { note ->
+                        NoteCard(note = note, highlightWords = searchWords, onClick = { onOpenNote(note) })
+                    }
+                    relatedResults(notes.filter { it.id in relatedIds }) { note ->
+                        NoteCard(note = note, highlightWords = searchWords, onClick = { onOpenNote(note) })
+                    }
                 }
             }
         }

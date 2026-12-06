@@ -11,10 +11,12 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.trace.android.TraceApplication
 import app.trace.android.ai.HybridSearch
+import app.trace.android.ai.NoteResults
 import app.trace.android.data.Note
 import app.trace.android.data.NoteRepository
 import app.trace.android.export.MarkdownExport
 import app.trace.android.search.KeywordSearch
+import app.trace.android.search.NoteMatcher
 import java.io.IOException
 import java.time.ZonedDateTime
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -72,6 +75,9 @@ class NotesViewModel(
      * Changed by the screen through [setSearchQuery].
      */
     private val _searchQuery = MutableStateFlow<String?>(null)
+
+    // Caches each note's loose Roman key between searches (decision 151).
+    private val matcher = NoteMatcher()
     val searchQuery: StateFlow<String?> = _searchQuery.asStateFlow()
 
     /**
@@ -96,7 +102,8 @@ class NotesViewModel(
 
     /**
      * The notes to show, newest first: every note, or only the ones matching
-     * the search. null = still loading, which is different from an empty list
+     * the search (exact matches, then "Related" ones found by meaning: see
+     * NoteResults, decision 135). null = still loading, which is different from an empty list
      * ("you have no notes").
      *
      * flatMapLatest: for each new list of words, switch to that search's
@@ -107,13 +114,17 @@ class NotesViewModel(
      * database 5 s after the screen goes away, but keeps listening through a rotation.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val notes: StateFlow<List<Note>?> = searchWords
+    val notes: StateFlow<NoteResults?> = searchWords
         .flatMapLatest { words ->
             // With the search model, notes similar in meaning are merged in (HybridSearch);
             // without it, this is exactly the keyword search.
             val query = _searchQuery.value.orEmpty().trim()
-            if (hybrid == null || words.isEmpty()) repository.search(words)
-            else repository.search(words).mapLatest { keywordHits -> hybrid.search(query, words, keywordHits) }
+            // Keyword matches are found in memory (NoteMatcher), so "tamatar" also finds
+            // टमाटर and "tamaatar" (decision 150). Off the main thread: flowOn.
+            val keywordHits = if (words.isEmpty()) repository.observeAll()
+            else repository.observeAll().map { all -> matcher.search(all, words) }.flowOn(Dispatchers.Default)
+            if (hybrid == null || words.isEmpty()) keywordHits.map { NoteResults(it) }
+            else keywordHits.mapLatest { hits -> hybrid.search(query, words, hits) }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialValue = null)
 

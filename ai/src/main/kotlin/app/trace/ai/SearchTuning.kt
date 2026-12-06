@@ -23,4 +23,28 @@ object SearchTuning {
 
     /** How many vector hits (chunks) take part in the hybrid merge. */
     const val VECTOR_DEPTH = 30
+
+    /**
+     * Very short pieces of text ("documentation", "Quote to think about",
+     * "(No speech heard…)") score ~0.70–0.75 against almost ANY query: with so
+     * few words, their vector sits near the middle of the space, close to
+     * everything (a "hub"). Phone QA saw them as "related" for nearly every
+     * search, sometimes first (decision 136). So a chunk this short must reach
+     * [SHORT_CHUNK_FLOOR] instead of [SIMILARITY_FLOOR]. Longer text keeps the
+     * normal bar. Characters, not words: the index only knows each chunk's
+     * start and end, and 24 characters is ~3–4 words in English, Hinglish or Hindi.
+     */
+    const val SHORT_CHUNK_MAX_CHARS = 24
+
+    /**
+     * Above the highest unrelated score measured (0.73), below what a short note
+     * that really matches gets (e.g. "मम्मी का जन्मदिन" for "mom's birthday": 0.85).
+     */
+    const val SHORT_CHUNK_FLOOR = 0.75f
+
+    /** The two numbers above, as VectorIndex.search takes them. */
+    val SHORT_CHUNK_BAR = ShortChunkBar(SHORT_CHUNK_MAX_CHARS, SHORT_CHUNK_FLOOR)
 }
+
+/** A stricter floor for chunks of at most [maxChars] characters (see SearchTuning.SHORT_CHUNK_FLOOR). */
+data class ShortChunkBar(val maxChars: Int, val floor: Float)

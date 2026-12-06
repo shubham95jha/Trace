@@ -1565,6 +1565,68 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   Not adopted: no evidence needs it, and in an hour-long meeting it would hide a real quiet participant.
 - **Revisit if:** recordings show several "Speaker N" with well under a minute each.
 
+## 135. Search results in two tiers: exact matches first, meaning-only ones under "Related" (approved by the user)
+- **Chose:** with the search model imported, the notes list first shows every note containing all your words
+  (keyword hits, ordered by the RRF merge, so meaning still decides which exact match comes first), then a
+  "Related" heading ("Similar in meaning; they don't contain your words") and the notes found only by meaning,
+  best first. With no exact match the list says "No notes contain all of: …" and then shows the Related notes.
+  Without the model nothing changes (no heading). Logic: `SearchTiers.split` in `:ai`; UI: `ui/RelatedResults.kt`.
+- **Over:** one merged list (the current one: RRF can put a meaning-only note above an exact match, which is how
+  "documentation" came first for "doctor"); hiding meaning-only notes behind a "Show related" button (an extra tap
+  for the cross-language matches that work well, e.g. "milk" → दूध); a score-weighted mix (keyword and cosine
+  scores aren't on the same scale, the reason RRF was chosen in #52).
+- **Why:** an exact match is what you typed; it should never lose to a guess. The heading also explains why a
+  note without your words is there at all.
+- **Revisit if:** Related lists are long and still noisy after #136 (then cap them, e.g. at 10).
+
+## 136. Very short notes need similarity ≥ 0.75 to be "Related"; everything else keeps 0.60 (decided while you were away; review)
+- **Chose:** a chunk of at most 24 characters (`SearchTuning.SHORT_CHUNK_MAX_CHARS`; ~3–4 words) must score at least
+  0.75 (`SHORT_CHUNK_FLOOR`) to be a meaning match; longer chunks keep the 0.60 floor. The check is per chunk, so a
+  short trailing piece of a long note is held to it too. Short chunks under their bar are removed *before* the
+  "within 0.10 of the best" window is measured. Applies to the notes screen's search only; a short note that
+  contains your words is an exact match and always shown.
+- **Over:** raising the floor for everything (#99 measured relevant notes as low as 0.67: real matches would go);
+  a length penalty on the score (one more number to tune with no data to tune it); a hub correction that compares
+  each note with every other (CSLS: principled, but ~n² dot products at index time, too heavy for now).
+- **Why:** very short texts embed near the middle of the vector space and score ~0.70–0.74 against nearly any query
+  (phone QA: "documentation", "Quote to think about", "(No speech heard…)"). 0.75 is above the highest unrelated score
+  measured (0.73, #99) and below what short notes that really match reach (0.80–0.85 in #99's tests).
+- **Not measured on the phone yet:** the numbers come from #99's measurements, not from QA's notes. `:ai-bench` now
+  includes QA's short notes and queries (#139); run it to confirm.
+- **Revisit if:** a short note you expect (e.g. "Doodh lana hai" for "milk") goes missing: lower to ~0.72.
+
+## 137. Why "बैंक" came 9th for "bank", and what this changes (decided while you were away; review)
+- **Found (reasoning from the code; QA's scores weren't logged):** three things stacked up.
+  1. Hubs on top: the short notes of #136 scored above the screenshot, so they took the first places.
+  2. The window was anchored to a hub: "keep hits within 0.10 of the best" measured from the hub's score, so it
+     kept the hubs and pushed the real match down to the bottom of what was kept.
+  3. The screenshot is long Hindi OCR text. Its chunk (up to ~200 estimated tokens, ~400 Devanagari characters)
+     is mostly about other things, so its one mention of बैंक is diluted. Its cosine is lower than a short note
+     about the bank would get. Keyword search can't help either: "bank" (Latin) doesn't match "बैंक" (Devanagari).
+- **Chose:** fix 1 and 2 (#136; the window is now measured from the best hit that passed its bar). For 3,
+  no change now.
+- **Over:** smaller chunks for OCR text (re-embeds every screenshot, and changes Ask's excerpts too; measure first);
+  transliterating queries ("bank" → "बैंक") for keyword search (needs a transliteration table or model, and Hinglish
+  spelling is loose: a project of its own).
+- **Revisit if:** after #136, Hindi screenshots still rank low for English queries: measure with smaller chunks
+  (e.g. 100 tokens) for screenshot notes in `:ai-bench` before changing the index.
+
+## 138. Ask keeps its retrieval as it is (decided while you were away; review)
+- **Chose:** the short-note bar (#136) is a parameter of `VectorIndex.search`, used only by the notes screen. Ask's
+  retrieval and the bench's Ask run call it without, so they behave exactly as before.
+- **Over:** applying it to Ask too (QA found Ask's answers and citations correct; a short note in the context costs
+  a few tokens and doesn't change the answer; changing it unmeasured could only make things worse).
+- **Revisit if:** Ask cites a short unrelated note, or #136 proves itself on the phone (then use it in both).
+
+## 139. The search bench includes QA's noisy cases (decided while you were away; review)
+- **Chose:** `:ai-bench` gets QA's three short notes, a Hindi screenshot-style chat mentioning बैंक, and the queries
+  "doctor", "bank" and "medicine". For each query it logs the short notes' scores, which notes the bar removed, and
+  where the relevant notes rank among what is kept. Synthetic text only, never the user's notes.
+- **Over:** tuning on the PC (the model runs only on the phone through LiteRT); reading QA's real Trace dev notes
+  (they're test notes, but the bench must stay reproducible without them).
+- **Why:** #136's numbers can then be checked in one bench run, and every later change to the tuning can be too.
+- **Revisit if:** the bench's other numbers change: the extra notes make the old 26-note results not directly comparable.
+
 ## 140. Ask answers in the question's language, always in Roman letters, told on the prompt's last line (decided while you were away; review)
 - **Chose:** `AnswerStyle.languageOf` sorts each question as Roman Hinglish or English:
   - **Roman Hinglish:** two or more common Hindi words ("kya", "hai", "ne", "kab"…), or one in a question of at most
@@ -1735,3 +1797,61 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   loaded at once (memory), and a wrong guess per piece is worse than a consistent transcript. The button covers the
   real cases: family talk in Hindi, work meetings in English.
 - **Revisit if:** many recordings are genuinely half and half, or a model that handles both scripts well appears.
+
+## 150. Keyword search matches loose Roman spellings and Devanagari (decided while you were away; review)
+- **Chose:** each search word matches a note if it appears as typed (as before) **or** if its "loose key" appears
+  in the note's loose key. The key is made the same way for notes and queries: Devanagari words romanized with the
+  conversation `Romanizer` (टमाटर → tamaatar), lower case, then spellings folded: ee→i, oo→u, chh→ch, ph→f,
+  w→v, z→j, q→k, c→k (not in "ch"; "cch"→"ch"), "ain"+consonant→"an" (बैंक → bank), and doubled letters → one.
+  So "tamatar" finds टमाटर (screenshot OCR) and "tamaatar" (romanized conversation), "doodh" finds दूध, "zaroor"
+  finds "jarur", "bank" finds बैंक. Every word must still match; per word, either way. Code: `search/LooseRoman.kt`,
+  `search/NoteMatcher.kt`.
+- **Over:** only folding Roman text (wouldn't reach Devanagari OCR, the main ask); fuzzy edit distance (slow over
+  every note, and it matches unrelated short words: "kal" ~ "kam"); a full transliteration library such as ICU's
+  Devanagari-Latin (gives scholarly spellings like "ṭamāṭara", not what you type, and is a large dependency);
+  aspirate folding (th→t, dh→d, more false matches; not needed for the examples so far).
+- **Why:** you type Roman Hinglish or English on an English keyboard. Notes hold the same words in Devanagari or
+  another Roman spelling, and keyword search missed all of them.
+- **Revisit if:** loose matches bring in clearly wrong notes (then drop the riskiest fold, likely c→k or ain→an), or
+  a common spelling still doesn't match (add its fold with a test).
+
+## 151. Loose matching runs in memory; no romanized column, no side index (decided while you were away; review)
+- **Chose:** keyword search now filters the notes list in memory (`NoteMatcher`) instead of the SQL `LIKE` query.
+  Each note's loose key is cached by note id and rebuilt only when its text or summary changes. The work runs off
+  the main thread (`flowOn(Dispatchers.Default)`). The SQL search (`NoteRepository.search`, #44) stays in the code,
+  unused by the notes screen.
+- **Over:** a stored romanized column (a schema change; trace-conversation may own database v7, and it would need a
+  migration, backfill and backup changes); a rebuildable side database like `vectors.db` (a second copy of every
+  note on disk to keep in sync, for something that takes milliseconds to compute); romanizing on every keystroke
+  without a cache (wasteful once there are thousands of notes).
+- **Why:** nothing to migrate or back up, and nothing on disk that can drift out of step. A personal notes
+  collection fits in memory easily: the keys are about the size of the text. The first search after opening the
+  app romanizes every note once (expected well under a second for thousands of notes; not measured on the phone).
+- **Revisit if:** the first search feels slow with a large collection (then move the keys into a side index), or
+  notes grow past ~50k.
+
+## 152. Known limits of loose matching (decided while you were away; review)
+- **Different words, not spellings:** "tomato" ≠ टमाटर, "milk" ≠ दूध. That's meaning search's job (#153).
+- **English written in Devanagari** comes back in Hindi spelling: डॉक्टर → "doktar", so "doctor" ("doktor") doesn't
+  match; "meeting", "bank" and "tank" do.
+- **More matches than before, never fewer:** folding makes different words share a key ("kal" also finds "kaal").
+  The typed-as-is match still works exactly as before, so nothing that was found is lost.
+- **Highlighting:** a loose match in Devanagari lights up the whole word (the key can't point inside a word);
+  in Roman text it lights up exactly the matched letters.
+- **Revisit if:** "doctor"-style loanwords matter: a small table of common English loanwords would fix the most
+  frequent ones.
+
+## 153. Meaning search and टमाटर for "tomato": not measured yet; bench case added (decided while you were away; review)
+- **Found:** this couldn't be checked from the PC: EmbeddingGemma runs only on the phone. QA's earlier run is the
+  closest evidence: "milk" found दूध and "Doodh", and "doctor" found "Dr. ke paas" (#99 tests: Hindi ↔ English
+  scores 0.80–0.85).
+- **Chose:** `:ai-bench` now has a Devanagari vegetable list with टमाटर (OCR style), a romanized conversation with
+  "tamaatar", and the queries "tomato" and "tamatar". One bench run shows their scores and ranks.
+- **Revisit if:** the bench shows टमाटर below the bar for "tomato" (then look at the chunking of OCR lists, #137).
+
+## 154. Loose keyword matches count as exact matches, above "Related" (decided while you were away; review)
+- **Chose:** a note found by a loose match (टमाटर for "tamatar") is in the exact tier of #135 and is highlighted.
+- **Over:** a third tier "Other spellings" (one more heading for what you think of as the same word).
+- **Why:** you typed that word; the note contains it, just spelled differently. "Related" stays for notes that
+  only mean something similar.
+- **Revisit if:** loose matches turn out noisy (#152); then they could move down to Related.

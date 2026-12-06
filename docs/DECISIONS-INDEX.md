@@ -133,8 +133,23 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 132 | Diarization clustering stays at 0.9 | review |
 | 133 | How sure this is, and how it was measured | review |
 | 134 | The "main speaker" cutoff stays min(20 s, 10 % of all talk) | review |
+| 135 | Search results in two tiers: exact matches first, meaning-only ones under "Related" (approved by the user) | chosen |
+| 136 | Very short notes need similarity ≥ 0.75 to be "Related"; everything else keeps 0.60 | review |
+| 137 | Why "बैंक" came 9th for "bank", and what this changes | review |
+| 138 | Ask keeps its retrieval as it is | review |
+| 139 | The search bench includes QA's noisy cases | review |
+| 140 | Ask answers in the question's language, always in Roman letters, told on the prompt's last line | review |
+| 141 | Any answer written in Devanagari anyway is shown romanized | review |
+| 142 | Longer answers only when the question asks for detail; the context stays 4,096 tokens | review |
+| 143 | A long conversation gets its summary plus as many good pieces as the budget holds | review |
+| 144 | How sure this is, and what the phone check must measure | review |
 | 145 | "English meeting": a second recording type in Conversation mode, chosen by button, written by Hinglish Swift | review |
 | 146 | The recording type is stored per conversation: schema v7 `notes.language`, and a tag in the file name | review |
 | 147 | Transcript tidying picks its rules by script, not by recording type | review |
 | 148 | "Transcribe again as …" switches the type, and the queue loads one model per type | review |
 | 149 | Automatic per-piece language switching is deferred | review |
+| 150 | Keyword search matches loose Roman spellings and Devanagari | review |
+| 151 | Loose matching runs in memory; no romanized column, no side index | review |
+| 152 | Known limits of loose matching | review |
+| 153 | Meaning search and टमाटर for "tomato": not measured yet; bench case added | review |
+| 154 | Loose keyword matches count as exact matches, above "Related" | review |
