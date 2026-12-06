@@ -3,7 +3,7 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-06 evening, main at the merge of search, Ask and English-meeting work.
+Last updated: 2026-12-07, main at e234f54 (Ask round-2 fixes merged).
 
 ## On main
 - **Notes:** text notes, edit, delete with Undo, "Save to Trace" in the text-selection menu and share sheet.
@@ -67,7 +67,7 @@ Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and
 
 ## Next
 - Tonight: user reviews decisions with `docs/REVIEW-GUIDE.md`.
-- Tonight: user hand-corrects `local-audio/transcript-excerpt-for-correction.md` (00:00–04:36 of the car recording).
+- Tomorrow morning: user hand-corrects `local-audio/transcript-excerpt-for-correction.md` (00:00–04:36 of the car recording).
 - Better transcripts (My words + Gemma clean-up): proposed as its own chat, waiting for the user to start it.
 1. Summaries + watcher on the phone (S and W checklists) after app lock testing; QA can drive the parts that need no voice.
 2. Optional: live transcript with Google's recognizer as opt-in (decisions 75–79), only if wanted.

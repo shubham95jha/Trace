@@ -153,3 +153,7 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 152 | Known limits of loose matching | review |
 | 153 | Meaning search and टमाटर for "tomato": not measured yet; bench case added | review |
 | 154 | Loose keyword matches count as exact matches, above "Related" | review |
+| 155 | In Ask's prompt, square brackets are for citations only; the summary label is no longer "Summary:" | review |
+| 156 | Gemma reads Devanagari notes romanized | review |
+| 157 | The Hinglish line no longer says "English"; short questions read at most 1,500 tokens of notes | review |
+| 158 | Two smaller fixes, and what's still unmeasured | review |
