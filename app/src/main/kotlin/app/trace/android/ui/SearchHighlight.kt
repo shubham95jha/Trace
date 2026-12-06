@@ -7,6 +7,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import app.trace.android.search.KeywordSearch
+import app.trace.android.search.LooseRoman
 
 /**
  * [text] with every occurrence of [words] highlighted, for the notes list
@@ -26,7 +27,9 @@ fun highlightMatches(text: String, words: List<String>): AnnotatedString {
         val style = SpanStyle(background = background, color = foreground)
         buildAnnotatedString {
             append(text)
-            for (range in KeywordSearch.matchRanges(text, words)) {
+            // Exact matches plus loose ones (टमाटर for "tamatar", decision 150), merged.
+            val ranges = KeywordSearch.mergeRanges(KeywordSearch.matchRanges(text, words) + LooseRoman.matchRanges(text, words))
+            for (range in ranges) {
                 addStyle(style, start = range.first, end = range.last + 1) // end is exclusive here
             }
         }

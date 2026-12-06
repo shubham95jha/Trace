@@ -61,6 +61,9 @@ object BenchData {
         Note(30, 50, "screenshot",
             "राजेश: कल सुबह बैंक जाना है, पासबुक अपडेट करवानी है\nमैं: ठीक है, चेक भी जमा कर देना\n" +
                 "राजेश: हाँ, और एफडी की ब्याज दर भी पूछ लूँगा\nमैं: शाम को सब्ज़ी भी लेते आना\nराजेश: 👍"),
+        // Vegetables in Devanagari (OCR style) and in the conversation Romanizer's spelling (decision 153).
+        Note(31, 52, "screenshot", "सब्ज़ी की लिस्ट: टमाटर 2 किलो, प्याज़ 1 किलो, आलू 3 किलो, धनिया"),
+        Note(32, 53, "conversation", "[00:12] Me: kal mandi se tamaatar aur aaloo le aana\n[00:18] Sunita: theek hai"),
     )
 
     val queries = listOf(
@@ -84,6 +87,9 @@ object BenchData {
         Query("doctor", setOf(1, 21), "en→hinglish+en, short query"),
         Query("bank", setOf(9, 30), "en→en+hi screenshot"),
         Query("medicine", emptySet(), "en, nothing about medicine"),
+        // Does meaning search find टमाटर for the English word? (decision 153)
+        Query("tomato", setOf(31, 32), "en→hi OCR + romanized"),
+        Query("tamatar", setOf(31, 32), "hinglish→hi OCR + romanized"),
     )
 
     val questions = listOf(

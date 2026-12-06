@@ -1626,3 +1626,61 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   (they're test notes, but the bench must stay reproducible without them).
 - **Why:** #136's numbers can then be checked in one bench run, and every later change to the tuning can be too.
 - **Revisit if:** the bench's other numbers change: the extra notes make the old 26-note results not directly comparable.
+
+## 150. Keyword search matches loose Roman spellings and Devanagari (decided while you were away; review)
+- **Chose:** each search word matches a note if it appears as typed (as before) **or** if its "loose key" appears
+  in the note's loose key. The key is made the same way for notes and queries: Devanagari words romanized with the
+  conversation `Romanizer` (टमाटर → tamaatar), lower case, then spellings folded: ee→i, oo→u, chh→ch, ph→f,
+  w→v, z→j, q→k, c→k (not in "ch"; "cch"→"ch"), "ain"+consonant→"an" (बैंक → bank), and doubled letters → one.
+  So "tamatar" finds टमाटर (screenshot OCR) and "tamaatar" (romanized conversation), "doodh" finds दूध, "zaroor"
+  finds "jarur", "bank" finds बैंक. Every word must still match; per word, either way. Code: `search/LooseRoman.kt`,
+  `search/NoteMatcher.kt`.
+- **Over:** only folding Roman text (wouldn't reach Devanagari OCR, the main ask); fuzzy edit distance (slow over
+  every note, and it matches unrelated short words: "kal" ~ "kam"); a full transliteration library such as ICU's
+  Devanagari-Latin (gives scholarly spellings like "ṭamāṭara", not what you type, and is a large dependency);
+  aspirate folding (th→t, dh→d, more false matches; not needed for the examples so far).
+- **Why:** you type Roman Hinglish or English on an English keyboard. Notes hold the same words in Devanagari or
+  another Roman spelling, and keyword search missed all of them.
+- **Revisit if:** loose matches bring in clearly wrong notes (then drop the riskiest fold, likely c→k or ain→an), or
+  a common spelling still doesn't match (add its fold with a test).
+
+## 151. Loose matching runs in memory; no romanized column, no side index (decided while you were away; review)
+- **Chose:** keyword search now filters the notes list in memory (`NoteMatcher`) instead of the SQL `LIKE` query.
+  Each note's loose key is cached by note id and rebuilt only when its text or summary changes. The work runs off
+  the main thread (`flowOn(Dispatchers.Default)`). The SQL search (`NoteRepository.search`, #44) stays in the code,
+  unused by the notes screen.
+- **Over:** a stored romanized column (a schema change; trace-conversation may own database v7, and it would need a
+  migration, backfill and backup changes); a rebuildable side database like `vectors.db` (a second copy of every
+  note on disk to keep in sync, for something that takes milliseconds to compute); romanizing on every keystroke
+  without a cache (wasteful once there are thousands of notes).
+- **Why:** nothing to migrate or back up, and nothing on disk that can drift out of step. A personal notes
+  collection fits in memory easily: the keys are about the size of the text. The first search after opening the
+  app romanizes every note once (expected well under a second for thousands of notes; not measured on the phone).
+- **Revisit if:** the first search feels slow with a large collection (then move the keys into a side index), or
+  notes grow past ~50k.
+
+## 152. Known limits of loose matching (decided while you were away; review)
+- **Different words, not spellings:** "tomato" ≠ टमाटर, "milk" ≠ दूध. That's meaning search's job (#153).
+- **English written in Devanagari** comes back in Hindi spelling: डॉक्टर → "doktar", so "doctor" ("doktor") doesn't
+  match; "meeting", "bank" and "tank" do.
+- **More matches than before, never fewer:** folding makes different words share a key ("kal" also finds "kaal").
+  The typed-as-is match still works exactly as before, so nothing that was found is lost.
+- **Highlighting:** a loose match in Devanagari lights up the whole word (the key can't point inside a word);
+  in Roman text it lights up exactly the matched letters.
+- **Revisit if:** "doctor"-style loanwords matter: a small table of common English loanwords would fix the most
+  frequent ones.
+
+## 153. Meaning search and टमाटर for "tomato": not measured yet; bench case added (decided while you were away; review)
+- **Found:** this couldn't be checked from the PC: EmbeddingGemma runs only on the phone. QA's earlier run is the
+  closest evidence: "milk" found दूध and "Doodh", and "doctor" found "Dr. ke paas" (#99 tests: Hindi ↔ English
+  scores 0.80–0.85).
+- **Chose:** `:ai-bench` now has a Devanagari vegetable list with टमाटर (OCR style), a romanized conversation with
+  "tamaatar", and the queries "tomato" and "tamatar". One bench run shows their scores and ranks.
+- **Revisit if:** the bench shows टमाटर below the bar for "tomato" (then look at the chunking of OCR lists, #137).
+
+## 154. Loose keyword matches count as exact matches, above "Related" (decided while you were away; review)
+- **Chose:** a note found by a loose match (टमाटर for "tamatar") is in the exact tier of #135 and is highlighted.
+- **Over:** a third tier "Other spellings" (one more heading for what you think of as the same word).
+- **Why:** you typed that word; the note contains it, just spelled differently. "Related" stays for notes that
+  only mean something similar.
+- **Revisit if:** loose matches turn out noisy (#152); then they could move down to Related.

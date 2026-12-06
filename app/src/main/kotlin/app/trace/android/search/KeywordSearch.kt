@@ -144,7 +144,12 @@ object KeywordSearch {
                 from = at + 1 // +1, not +len: "aa" in "aaa" also matches at 1 (merged below)
             }
         }
-        found.sortBy { it.first }
+        return mergeRanges(found)
+    }
+
+    /** Sorts [ranges] and merges overlapping or touching ones (also used by LooseRoman). */
+    fun mergeRanges(ranges: List<IntRange>): List<IntRange> {
+        val found = ranges.filter { !it.isEmpty() }.sortedBy { it.first }
         val merged = mutableListOf<IntRange>()
         for (range in found) {
             val last = merged.lastOrNull()
