@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.trace.android.R
+import app.trace.android.ask.openAsk
 import app.trace.android.backup.ui.BackupHost
 import app.trace.android.backup.ui.BackupMenuItems
 import app.trace.android.backup.ui.backupViewModel
@@ -358,7 +359,14 @@ private fun NotesTopBar(
                     )
                     val context = LocalContext.current
                     DropdownMenuItem(
-                        text = { Text("Speech models") },
+                        text = { Text("Ask your notes") },
+                        onClick = {
+                            menuOpen = false
+                            openAsk(context)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Models") },
                         onClick = {
                             menuOpen = false
                             openSpeechModels(context)

@@ -1,7 +1,70 @@
 # Semantic search: design (proposed, 2026-12-05)
 
-Status: **proposal, nothing built.** Written while you were away; every choice here is logged as a
-"proposed" decision in `docs/DECISIONS.md` (#48–#52) for you to review.
+Status: **built on 2026-12-06** (session AI, decisions #100–#109), with the changes listed in "What changed
+while building" below. The original proposal follows unchanged after that section; where it and the
+"built" section disagree, the built section wins.
+
+## Built: what changed while building, and what was measured (2026-12-06)
+
+Measured on the Pixel 9 (Tensor G4, Android 17) with the separate `:ai-bench` app
+(`app.trace.aibench`), synthetic notes in `ai-bench/.../BenchData.kt` (26 notes: English, Devanagari Hindi,
+Roman Hinglish, one conversation, one long note, one prompt-injection note; never the user's notes),
+run as a foreground service with the screen off or showing another app. **[measured]** = these runs;
+everything else keeps its old mark.
+
+### Embedding speed and memory [measured]
+| | CPU (chosen) | GPU |
+|---|---|---|
+| Model load | **1.46 s** | 4.7 s |
+| Short note (~8–25 tokens) | **~120 ms** | ~105 ms |
+| ~140-token note | **~290 ms** | ~175 ms |
+| Indexing the 26 notes (26 chunks) | 3.3 s (128 ms/chunk) | 2.8 s |
+| Memory (PSS) with the model loaded | **~410–450 MB** | **~2,100 MB** |
+
+The GPU saves ~15 ms per short note but costs 3 s more to load and five times the memory, so the
+embedder runs on the CPU (decision 104). The design's estimate (0.1–0.3 s per short note) held; the S26 Ultra's
+published 27 ms is 4x faster than the Pixel 9 here. Thermal status stayed 0 (none) throughout.
+Rough first-index time: 1,000 short notes ≈ 2–3 minutes.
+
+### Search speed [measured]
+Brute force over random 768-number vectors: 1,000 chunks ~11 ms, 10,000 ~32 ms, 50,000 ~131 ms. Slower than the
+"under 10 ms" arithmetic (plain Kotlin, no SIMD), still far below the ~120 ms it takes to embed the query.
+
+### Quality on the synthetic set [measured]
+Top-5 hit rate over 15 queries: **vector 15/15, keyword 11/15, hybrid (RRF) 15/15**. Cross-language works:
+"doctor appointment" finds the Hinglish note "Kal Dr. Mehta ke paas jaana hai" first (cos 0.80); the Devanagari
+query "डॉक्टर के पास कब जाना है" finds the same note first (0.81); "mom's birthday" finds the Devanagari
+"मम्मी का जन्मदिन" note (0.85); "bijli bill" finds both the English and the Hindi electricity notes.
+26 notes is far too small to call this a quality result; it shows the pipeline works across scripts. The
+real test is QA with the user's own notes (`AI-phone-checklist.md`).
+
+### Similarity scores are bunched together [measured] → the floor changed (decision 104)
+EmbeddingGemma 2's cosine scores sit in a narrow band: every note scores 0.55–0.73 against an unrelated query,
+relevant notes 0.67–0.85. A nonsense query ("qwxz blorft zzkj") still had a top hit of 0.73, and one relevant
+note ("who owes me money" → the Hinglish loan note) scored only 0.67. **No fixed floor separates them**, so the
+design's 0.3 floor does nothing. Built instead: floor **0.60** (drops only the clearly unrelated) plus a
+**relative window**: keep vector hits within **0.10** of the best one. In the notes screen this mainly limits
+how many "related" notes are added; for Ask, the gate on "nothing relevant" can no longer rely on scores, so the
+model's fixed "I couldn't find that in your notes" sentence carries that weight (measured in ask.md).
+
+### Other changes from the proposal
+- **Vectors live in their own database, `vectors.db`** (decision 102), not a `chunks` table in trace.db: another
+  session owns trace.db's schema (v5), and vectors are a rebuildable cache. Same columns as §7, except the
+  "note version" is a **64-bit fingerprint of the note's text** instead of `editedAt ?: createdAt`, because a
+  voice note's transcript arriving changes the text but not `editedAt`. No foreign key (different database): the
+  indexer removes rows of deleted notes itself. **Not in Trace's backup**: after a restore it is rebuilt.
+- **When embeddings are computed** (decision 103): not by hooking each save path. The app watches the notes list
+  (Room re-emits it after every write) and the indexer diffs it against vectors.db: new, edited, transcribed,
+  restored or un-deleted notes get embedded, deleted ones removed, newest first. No WorkManager.
+- **Chunker** as proposed (~200 tokens, sentence ends incl. `।` `॥`, one sentence of overlap, long run-on
+  transcripts cut between words). Voice notes don't use the speech detector's pieces (the transcript has no
+  timing left in it); sentence ends are good enough.
+- The model file is `embeddinggemma-2-text-270m.litertlm` from `litert-community/embeddinggemma-2-text-270m-litert-lm`
+  (164,626,432 bytes, SHA-256 `2d079ee2…ab286fb`), Apache 2.0. There is a `_Google_Tensor_G5` variant but none
+  for the Pixel 9's G4, so the generic file is used.
+- Output size: the full 768 numbers are stored (LiteRT-LM's `EmbeddingOptions(outputSize)` could cut them;
+  not needed at this scale).
+
 
 ## What it is, in one paragraph
 

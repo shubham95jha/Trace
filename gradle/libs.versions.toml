@@ -20,6 +20,7 @@ work = "2.12.0"            # WorkManager: runs the nightly backup in the backgro
 orgJson = "20260814"       # org.json for PC unit tests only; on the phone Android has it built in
 sqliteJdbc = "3.54.1.0"    # real SQLite on the PC, for the database migration test only (decision 113)
 mlkitText = "16.0.1"       # ML Kit text recognition, models bundled in the APK (screenshots OCR, decision 111)
+litertlm = "0.20.1"        # LiteRT-LM: runs EmbeddingGemma 2 and Gemma 4 on the phone (:ai module, decision 100). Pinned, never "latest".
 # sherpa-onnx (speech engine) is not here: it isn't on Maven Central. Its version and
 # checksums live in speech/sherpa-onnx.sha256; scripts/get-sherpa-onnx.sh fetches it.
 
@@ -44,6 +45,7 @@ sqlite-jdbc = { group = "org.xerial", name = "sqlite-jdbc", version.ref = "sqlit
 # The "bundled" ML Kit artifacts: the OCR models ship inside the APK, so nothing is downloaded through Google Play services.
 mlkit-text-latin = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitText" }
 mlkit-text-devanagari = { group = "com.google.mlkit", name = "text-recognition-devanagari", version.ref = "mlkitText" }
+litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

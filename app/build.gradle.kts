@@ -43,6 +43,11 @@ android {
 
         // Runs the tests in src/androidTest/ on a phone (`./gradlew connectedDebugAndroidTest`).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Only the phone's processor type. sherpa-onnx (:speech) is arm64-only already;
+        // LiteRT-LM also ships x86_64 libraries (emulators), which would add ~12 MB
+        // to an APK no emulator can run anyway (decision 100).
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     signingConfigs {
@@ -113,6 +118,11 @@ dependencies {
     // Speech-to-text module: voice notes (and, in debug builds, the Speech lab).
     // Adds its 25 MB native library to every build, release included.
     implementation(project(":speech"))
+
+    // Semantic search and "Ask your notes" (LiteRT-LM, EmbeddingGemma 2, Gemma 4 E2B).
+    // Adds LiteRT-LM's native libraries (~25 MB for arm64). The models themselves are
+    // imported by the user, never part of the APK (decision 105).
+    implementation(project(":ai"))
 
     // Unit tests that run on the PC's JVM, without a phone (src/test/).
     testImplementation(libs.junit)

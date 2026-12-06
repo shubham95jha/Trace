@@ -44,3 +44,12 @@ include(":speech")
 //           that measures Android's own on-device speech recognizer. Not part of
 //           Trace; see docs/design/android-recognizer.md.
 include(":recognizer-probe")
+// - ai:     semantic search + "Ask your notes": LiteRT-LM running EmbeddingGemma 2 and
+//           Gemma 4 E2B, chunking, the separate vectors database. No UI.
+//           Its own module for the same reason as :speech (small public API; the
+//           native engine stays in one place). docs/design/semantic-search.md, ask.md.
+include(":ai")
+// - ai-bench: a separate debug-only test app ("Trace AI bench", app.trace.aibench)
+//           that measures the :ai engines on the phone with synthetic notes.
+//           Never touches Trace's data. See docs/design/semantic-search.md.
+include(":ai-bench")

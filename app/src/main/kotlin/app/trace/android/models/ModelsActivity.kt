@@ -80,11 +80,12 @@ private fun ModelsRoute(onBack: () -> Unit, viewModel: ModelsViewModel = viewMod
         onBack = onBack,
         onPickFolder = { folderPicker.launch(null) }, // null = let the picker choose where to start
         onPickFiles = { filesPicker.launch(arrayOf("*/*")) }, // .onnx files have no standard type, so allow all
+        onCancel = viewModel::cancelImport,
     )
 }
 
 @Composable
-private fun ModelsScreen(state: ModelsState, onBack: () -> Unit, onPickFolder: () -> Unit, onPickFiles: () -> Unit) {
+private fun ModelsScreen(state: ModelsState, onBack: () -> Unit, onPickFolder: () -> Unit, onPickFiles: () -> Unit, onCancel: () -> Unit) {
     Scaffold(
         topBar = {
             Surface {
@@ -98,7 +99,7 @@ private fun ModelsScreen(state: ModelsState, onBack: () -> Unit, onPickFolder: (
                     IconButton(onClick = onBack) {
                         Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
                     }
-                    Text("Speech models", style = MaterialTheme.typography.titleLarge)
+                    Text("Models", style = MaterialTheme.typography.titleLarge)
                 }
             }
         },
@@ -117,6 +118,12 @@ private fun ModelsScreen(state: ModelsState, onBack: () -> Unit, onPickFolder: (
                     "copy the model folders from your PC to the phone over USB, into a folder of their own " +
                     "(e.g. Download/trace-models), then choose that folder below. Trace checks every file " +
                     "byte for byte and copies it into its private storage.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                "The last two are AI models: EmbeddingGemma 2 lets search find notes by meaning (also across " +
+                    "Hindi and English), and Gemma 4 E2B answers questions in \"Ask your notes\". Each is one " +
+                    ".litertlm file; pick it with \"Choose files\". Gemma is 2.6 GB: the copy takes a minute or two.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             for (status in state.packs) {
@@ -151,6 +158,7 @@ private fun ModelsScreen(state: ModelsState, onBack: () -> Unit, onPickFolder: (
                 } else {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) // moving bar: no known end
                 }
+                OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancel import") }
             }
             for (line in state.report) {
                 Text(line, style = MaterialTheme.typography.bodyMedium)

@@ -1193,3 +1193,90 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   OCR on an existing note; deleting the original from Photos after import; OCR in languages other than English/Hindi
   (Marathi/Nepali work too: same Devanagari script); semantic search over screenshot text (the AI session's index
   sees it as ordinary note text once it indexes notes).
+
+## 100. LiteRT-LM 0.20.1, pinned, in `:ai`; arm64-only APKs (decided while you were away; review)
+- **Chose:** `com.google.ai.edge.litertlm:litertlm-android:0.20.1` (latest on Google Maven, 3 Dec 2026), pinned in
+  `libs.versions.toml`, used only by the new `:ai` module (confirms proposal #49). It brings LiteRT 2.4.1 + its GPU
+  delegate, Gson, kotlin-reflect and coroutines 1.11. Its manifest asks for no permissions; Trace's merged manifest
+  still has no INTERNET. R8 keep rules for its classes travel in `ai/consumer-rules.pro` (it calls Kotlin from native code).
+- **Also:** `ndk { abiFilters += "arm64-v8a" }` in the app: LiteRT-LM ships x86_64 libraries too, useless on a phone
+  (sherpa-onnx is arm64-only anyway). Release APK is now ~50 MB (models are never inside it).
+- **Revisit if:** a newer LiteRT-LM fixes something we need; upgrade deliberately and re-run `:ai-bench`.
+
+## 101. The two model files, verified (decided while you were away; review)
+- **Chose:** `embeddinggemma-2-text-270m.litertlm` (164,626,432 bytes, SHA-256
+  `2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb`, litert-community commit 9be6e8b) and
+  `gemma-4-E2B-it.litertlm` (2,588,147,712 bytes, SHA-256
+  `181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c`, commit 2e12bfd). Both Apache 2.0, no login or
+  licence click needed. Hashes = Hugging Face's LFS ids, re-checked on the PC and on the phone. Built into
+  `AiModels` in `:ai`. Stored on the PC in `local-models/` (gitignored).
+- **Over:** the `_Google_Tensor_G5` variants (made for the Pixel 10's chip; none exists for the Pixel 9's G4);
+  the "-web" and NPU builds.
+
+## 102. Vectors in a separate, rebuildable `vectors.db`, keyed by note id + text fingerprint (decided while you were away; review)
+- **Chose:** Room database `vectors.db` in `:ai` with one `chunks` table (note id, ordinal, start/end char, 768 float32
+  BLOB, model tag, 64-bit FNV fingerprint of the note's text). trace.db's schema is untouched (another session owns v5).
+  Not in Trace's encrypted backup (backup reads trace.db's tables only); after a restore the indexer rebuilds it.
+  No foreign key (different database): the indexer deletes rows of notes that are gone.
+- **Changed from #50:** separate database instead of a table in trace.db; a fingerprint instead of
+  `editedAt ?: createdAt`, because a transcript arriving changes a voice note's text without setting `editedAt`.
+- **Schema changes later:** delete the file and rebuild (explicit code; never `fallbackToDestructiveMigration`).
+
+## 103. Indexing: watch the notes list in the app scope, no WorkManager (decided while you were away; review)
+- **Chose:** `AiServices` (started from `TraceApplication.onCreate`) observes all notes; after every change the
+  `NoteIndexer` diffs the list against vectors.db: embeds new or changed notes newest first, drops deleted ones. A newer
+  list cancels the older run; each note is saved in one transaction, so nothing is half-written. Does nothing while
+  the search model isn't imported.
+- **Over:** hooking every write path (typing, edits, transcripts, conversations, restore, undo: easy to miss one);
+  WorkManager (scheduling delays and a job per change for ~0.13 s of work per note).
+- **Measured:** ~128 ms per short chunk on the CPU; 1,000 notes ≈ 2–3 minutes for the first index.
+- **Revisit if:** the first index of a large notebook is cut short by Android killing the process (then: a foreground
+  service while charging).
+
+## 104. Search: hybrid by RRF; embedder on CPU; floor 0.60 + "within 0.10 of the best" (decided while you were away; review)
+- **Chose:** with the search model imported, the notes screen's search merges keyword matches (all kept) and up to 30
+  notes found by meaning, ordered by Reciprocal Rank Fusion (k = 60). Without it: unchanged keyword search.
+  EmbeddingGemma runs on the CPU: the GPU is only ~15 ms faster per note but loads 3 s slower and uses ~2.1 GB vs ~0.4 GB.
+- **Changed from #52:** EmbeddingGemma 2's scores are bunched (unrelated 0.55–0.73, relevant 0.67–0.85, measured), so
+  the 0.3 floor did nothing; now 0.60 plus a relative window of 0.10 below the best hit (`SearchTuning`).
+- **Measured (synthetic 26 notes, 15 queries):** top-5 hit rate vector 15/15, keyword 11/15, hybrid 15/15, across
+  English, Devanagari and Hinglish.
+- **Revisit if:** your real notes show noisy "related" results; tune `SearchTuning` with QA's examples.
+
+## 105. AI model import: the Models screen, same checked installer (decided while you were away; review)
+- **Chose:** "Speech models" becomes "Models" and also lists the two AI models; each `.litertlm` file is treated as a
+  one-file pack, so the existing installer does name + size matching, SHA-256 while copying and an atomic rename.
+  Added: "x of N MB" progress and a Cancel button.
+- **Changed from #55:** no foreground service for the copy (the screen's scope survives leaving the app briefly; the
+  2.6 GB copy takes ~1–2 min); no "use anyway" for unknown hashes yet (a newer model = a catalog update).
+
+## 106. Ask retrieval and gate as built (decided while you were away; review)
+- **Chose:** hybrid retrieval (question keywords minus English/Hinglish/Hindi filler words, ranked by how many match;
+  vector hits with the same floor and window) → RRF → up to 6 notes, each with its best 1–2 pieces, ≤ ~2,000 tokens →
+  numbered per note → the prompt from ask.md §3 (#54) unchanged → streamed answer → citations checked (invented
+  numbers removed, "[1, 3]" split, uncited answers flagged). Tapping [n] opens the note in a dialog with the read parts
+  highlighted.
+- **Measured:** 6/6 synthetic questions right with valid citations, incl. Hindi and Hinglish; the off-topic question
+  got the fixed "couldn't find" sentence; a prompt-injection note was ignored.
+- **Honest limit:** with bunched scores, the "nothing relevant" gate rarely stops the model; the model's refusal
+  sentence does that job.
+
+## 107. Gemma's lifetime: the Ask screen; GPU first, CPU fallback (decided while you were away; review)
+- **Chose:** Gemma loads when the Ask screen comes on screen (GPU, falling back to the CPU if the GPU backend fails) and
+  is closed when the screen leaves (kept through rotation). A `cacheDir` makes later loads ~5 s instead of ~45 s.
+  Background indexing pauses while Gemma answers.
+- **Measured (GPU):** decode ~13–16 tok/s, first word ~0.6–3 s, whole answers 1.5–4.6 s, ~2.3 GB PSS. CPU: same decode
+  speed, slower first word, ~1.45 GB.
+- **Not done:** blocking speech transcription while Gemma is loaded (#56 asked for one heavy model at a time); memory
+  allowed both in the bench. Revisit if QA sees Trace killed while both run.
+
+## 108. `:ai-bench`: a separate debug-only measuring app (decided while you were away; review)
+- **Chose:** `app.trace.aibench`, its own applicationId (like `:recognizer-probe`, #81), no INTERNET, driven over adb
+  as a foreground service so it never takes the screen from QA. Models are streamed into its private storage with
+  `run-as` (files adb pushed into its `Android/data` folder were invisible to the app). Synthetic notes only.
+  Uninstalled from the phone after measuring (frees ~4.4 GB of models and caches).
+
+## 109. Search vectors and Ask stay offline and out of backups (decided while you were away; review)
+- **Chose:** models are imported by you (never downloaded by Trace, no INTERNET); vectors.db and LiteRT-LM's caches
+  (in `cacheDir`, ~0.8 GB per backend) are derived data, excluded from Trace's backup and Android's backup rules like
+  everything else. Note text is the only input; answers are never stored.

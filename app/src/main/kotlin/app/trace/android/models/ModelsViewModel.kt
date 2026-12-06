@@ -11,14 +11,18 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.trace.ai.AiModels
 import app.trace.android.TraceApplication
+import app.trace.android.ai.AiServices
 import app.trace.android.conversation.Conversations
 import app.trace.android.voice.TranscriptionQueue
 import app.trace.speech.ModelCatalog
+import app.trace.speech.ModelFile
 import app.trace.speech.ModelPack
 import java.io.FileNotFoundException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,6 +44,15 @@ data class ModelsState(
 )
 
 /**
+ * Every model the screen can import: the speech packs, then the two AI models
+ * (decision 105). An AI model is one `.litertlm` file, described as a one-file
+ * pack so the same checked, hash-while-copying installer handles it.
+ */
+val importablePacks: List<ModelPack> = ModelCatalog.all + AiModels.all.map { model ->
+    ModelPack(model.folder, model.title, listOf(ModelFile(model.fileName, model.sizeBytes, model.sha256)))
+}
+
+/**
  * The Speech models screen's logic: shows which models are installed, and
  * imports picked files. The file-picking happens on the screen (Android's
  * picker returns `content://` links, Uris); this class turns them into
@@ -50,14 +63,17 @@ class ModelsViewModel(
     private val contentResolver: ContentResolver,
     private val transcription: TranscriptionQueue,
     private val conversations: Conversations,
+    private val ai: AiServices,
 ) : ViewModel() {
+
+    private var importJob: Job? = null
 
     private val _state = MutableStateFlow(ModelsState())
     val state: StateFlow<ModelsState> = _state.asStateFlow()
 
     init {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { ModelCatalog.all.forEach(installer::recover) }
+            withContext(Dispatchers.IO) { importablePacks.forEach(installer::recover) }
             refresh()
         }
     }
@@ -71,21 +87,22 @@ class ModelsViewModel(
     private fun runImport(findFiles: () -> List<PickedFile>) {
         if (_state.value.busy != null) return
         _state.update { it.copy(busy = "Looking at the files…", report = emptyList()) }
-        viewModelScope.launch {
+        importJob = viewModelScope.launch {
             val report = mutableListOf<String>()
             try {
                 val picked = withContext(Dispatchers.IO) { findFiles() }
-                val plan = installer.match(ModelCatalog.all, picked)
+                val plan = installer.match(importablePacks, picked)
                 if (plan.complete.isEmpty() && plan.incomplete.isEmpty()) {
                     report += "No model files found there. Trace looks for: " +
-                        ModelCatalog.all.flatMap { pack -> pack.files.map { it.name } }.joinToString()
+                        importablePacks.flatMap { pack -> pack.files.map { it.name } }.joinToString()
                 }
                 for ((pack, sources) in plan.complete) {
                     try {
                         withContext(Dispatchers.IO) {
                             installer.install(pack, sources) { copied ->
+                                val mb = "${ModelInstaller.megabytes(copied)} of ${ModelInstaller.megabytes(pack.totalBytes)} MB"
                                 _state.update {
-                                    it.copy(busy = "Copying and checking ${pack.title}…", progress = copied.toFloat() / pack.totalBytes)
+                                    it.copy(busy = "Copying and checking ${pack.title}… $mb", progress = copied.toFloat() / pack.totalBytes)
                                 }
                             }
                         }
@@ -104,9 +121,13 @@ class ModelsViewModel(
                     report += "You can now delete the copy you imported from (e.g. in Download)."
                     transcription.modelsChanged() // waiting voice notes get transcribed now
                     conversations.kickIfPending() // and waiting conversations (this screen is on top, so the service may start)
+                    ai.modelsChanged() // search starts indexing; Ask finds Gemma
                 }
             } catch (e: CancellationException) {
-                throw e // screen closed: stop quietly (the installer cleans up its temporary folder)
+                // Cancel button or screen closed: the installer has already removed its
+                // half-copied temporary folder; the previous model (if any) is untouched.
+                report += "Import cancelled. Nothing was changed."
+                throw e
             } catch (e: Exception) {
                 // IOException (storage), SecurityException (access to the picked file withdrawn)...
                 Log.e(TAG, "Import failed", e)
@@ -120,7 +141,7 @@ class ModelsViewModel(
 
     private suspend fun refresh() {
         val packs = withContext(Dispatchers.IO) {
-            ModelCatalog.all.map { PackStatus(it, installer.isInstalled(it)) }
+            importablePacks.map { PackStatus(it, installer.isInstalled(it)) }
         }
         _state.update { it.copy(packs = packs) }
     }
@@ -170,6 +191,11 @@ class ModelsViewModel(
         return found
     }
 
+    /** Stops a running import (a 2.6 GB copy takes a minute or more). */
+    fun cancelImport() {
+        importJob?.cancel()
+    }
+
     private fun open(uri: Uri) = contentResolver.openInputStream(uri) ?: throw FileNotFoundException("Can't open $uri")
 
     companion object {
@@ -178,7 +204,7 @@ class ModelsViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as TraceApplication
-                ModelsViewModel(ModelInstaller(app.speechModels.root), app.contentResolver, app.transcription, app.conversations)
+                ModelsViewModel(ModelInstaller(app.speechModels.root), app.contentResolver, app.transcription, app.conversations, app.ai)
             }
         }
     }

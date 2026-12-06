@@ -47,3 +47,7 @@ desktop.ini
 
 # Personal recordings used for testing (family conversations etc.). Never commit.
 local-audio/
+
+# AI models (EmbeddingGemma 2, Gemma 4 E2B: 165 MB and 2.6 GB) downloaded on the PC
+# for the phone tests. Big, and imported into the phone by the user; never in git.
+local-models/
