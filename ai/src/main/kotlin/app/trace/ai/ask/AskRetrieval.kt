@@ -53,6 +53,13 @@ object AskRetrieval {
     private const val MIN_PIECE_TOKENS = 30
 
     /**
+     * Labels for a conversation's summary and its transcript parts in the prompt. Not "Summary:":
+     * Gemma copied that word to the start of its answers (phone QA on main 19b2b4f).
+     */
+    const val OVERVIEW = "Overview written by the app:"
+    const val TRANSCRIPT = "Transcript parts:"
+
+    /**
      * Words of the question worth looking for literally: lower-cased, NFC, without
      * punctuation and without common English / Hinglish / Hindi filler words
      * ("what", "kya", "hai", "का"). Questions are full sentences, so the notes
@@ -177,8 +184,8 @@ object AskRetrieval {
             val excerpts = merged.joinToString(" … ") { note.text.substring(it.first, it.last + 1).trim() }
             return when {
                 summary == null -> excerpts
-                excerpts.isEmpty() -> "Summary: $summary"
-                else -> "Summary: $summary | Excerpts: $excerpts"
+                excerpts.isEmpty() -> "$OVERVIEW $summary"
+                else -> "$OVERVIEW $summary — $TRANSCRIPT $excerpts"
             }
         }
 

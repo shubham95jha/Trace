@@ -144,7 +144,11 @@ class AskViewModel(private val ai: AiServices, private val appScope: CoroutineSc
                 }
                 _state.update { it.copy(sources = sources, sourceNotes = byId) }
                 val system = AskPrompt.systemInstruction(LocalDate.now().format(promptDate), style)
-                val user = AskPrompt.userMessage(sources, question, style.language)
+                // Gemma reads every note in a-z letters (decision 156): a Devanagari note ("किताबें वापस
+                // करनी हैं") next to a Roman question ("kitaabon…") and a "never Devanagari" rule was
+                // answered "couldn't find". The screen still shows the notes as written.
+                val forModel = sources.map { s -> if (s.text.any { it in 'ऀ'..'ॿ' }) s.copy(text = Romanizer.romanize(s.text)) else s }
+                val user = AskPrompt.userMessage(forModel, question, style.language)
                 if (!holdingGemma) {
                     // Normally taken in preload(); here too, so release() always frees what this screen used.
                     holdingGemma = true

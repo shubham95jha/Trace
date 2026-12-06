@@ -84,7 +84,7 @@ class AskRetrievalTest {
         val s = sources.single()
         val tokens = Chunker.estimateTokens(s.text)
         assertTrue("used $tokens", tokens in 1700..2000) // before: 2 chunks ≈ 400 tokens
-        assertTrue(s.text.startsWith("Summary: $summary | Excerpts: "))
+        assertTrue(s.text.startsWith("${AskRetrieval.OVERVIEW} $summary — ${AskRetrieval.TRANSCRIPT} "))
         assertTrue(s.ranges.size >= 1)
         assertEquals(s.ranges.sortedBy { it.first }, s.ranges)
         val shown = s.ranges.sumOf { it.last - it.first + 1 }
@@ -116,7 +116,7 @@ class AskRetrievalTest {
         assertTrue(searchable.substring(summaryStart).startsWith("Summary: "))
         val hits = listOf(ChunkHit(12, 99, summaryStart, searchable.length, 0.9f))
         val s = AskRetrieval.select(mapOf(12L to convo), hits, emptyList(), emptyList(), date).single()
-        assertEquals("Summary: $summary", s.text)
+        assertEquals("${AskRetrieval.OVERVIEW} $summary", s.text)
         assertTrue(s.ranges.isEmpty())
     }
 

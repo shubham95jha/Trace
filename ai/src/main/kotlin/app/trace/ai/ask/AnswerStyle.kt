@@ -6,9 +6,11 @@ package app.trace.ai.ask
  */
 enum class QuestionLanguage(val instruction: String) {
     ENGLISH("Answer in English."),
+    // No word "English" in this line: with it, Gemma answered "mujhe market se kya kya laana hai"
+    // in English (phone QA on main 19b2b4f).
     HINGLISH(
-        "Answer in Hinglish written in Roman (English) letters, the way the question is written, " +
-            "e.g. \"Unhone bola payment Monday tak ho jayega [1].\" Do NOT use Devanagari script.",
+        "Answer in Hinglish, the way the question is written: Hindi sentences typed in a-z letters, e.g. " +
+            "\"Aapko market se tamatar aur pyaaz laane hain [2].\" Not a translation, and not Devanagari script.",
     ),
 }
 
@@ -40,11 +42,13 @@ data class AnswerStyle(val language: QuestionLanguage, val detailed: Boolean) {
          * QA measured at 2.5–2.7 GB already). Our token estimate (Chunker.estimateTokens) can be ~25 % low
          * for Roman Hinglish, so note text is counted ×1.25 below:
          *   system ~250 + notes ×1.25 + question ~60 + answer  ≤ 4,096
-         *   short:    250 + 2,000×1.25 + 60 + 350 = 3,160
+         *   short:    250 + 1,500×1.25 + 60 + 350 = 2,535
          *   detailed: 250 + 2,400×1.25 + 60 + 700 = 4,010
+         * Short questions were 2,000 until phone QA (decision 157): filling 2,000 tokens with transcript
+         * gave a simple question so much noise that Gemma missed a note it was shown.
          */
         const val CONTEXT_TOKENS = 4096
-        const val SHORT_NOTE_BUDGET = 2000
+        const val SHORT_NOTE_BUDGET = 1500
         const val DETAILED_NOTE_BUDGET = 2400
         const val SHORT_ANSWER_TOKENS = 350
         const val DETAILED_ANSWER_TOKENS = 700
@@ -81,8 +85,14 @@ data class AnswerStyle(val language: QuestionLanguage, val detailed: Boolean) {
          * shown through [romanize] (Trace's Romanizer, from :speech). Only Devanagari runs change; English
          * words, numbers and the [n] citations stay as they are.
          */
-        fun displayText(answer: String, romanize: (String) -> String): String =
-            if (answer.any { isDevanagari(it) }) romanize(answer) else answer
+        fun displayText(answer: String, romanize: (String) -> String): String {
+            // A label copied from the prompt to the answer's start ("Summary: The notes mention…").
+            val text = LEADING_LABEL.replaceFirst(answer, "")
+            return if (text.any { isDevanagari(it) }) romanize(text) else text
+        }
+
+        private val LEADING_LABEL =
+            Regex("""^\s*(?:summary|overview(?: written by the app)?|answer|transcript(?: parts)?)\s*:\s*""", RegexOption.IGNORE_CASE)
 
         private fun isDevanagari(c: Char) = c in 'ऀ'..'ॿ'
 

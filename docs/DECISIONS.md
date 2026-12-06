@@ -1855,3 +1855,73 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Why:** you typed that word; the note contains it, just spelled differently. "Related" stays for notes that
   only mean something similar.
 - **Revisit if:** loose matches turn out noisy (#152); then they could move down to Related.
+
+## 155. In Ask's prompt, square brackets are for citations only; the summary label is no longer "Summary:" (decided while you were away; review)
+- **What QA saw (main 19b2b4f):**
+  - Wrong numbers:
+    - "Monday at 111 AM" for a note saying "Monday at 11";
+    - "109 on the 9th" for a summary saying "10 AM on the 9th".
+  - An answer that began "Summary: The notes mention…".
+  - On 6cc5524 the same Vivek question gave "11 AM".
+  - The display code can't add digits: the Romanizer only runs on Devanagari, and Citations only removes markers. So
+    the model wrote these.
+- **Chose:**
+  - In the prompt, `[` and `]` inside note text become `(` and `)`. Since decision 143, a conversation sends about
+    10 transcript pieces, each line starting "[12:34] Speaker 1:", right beside citations like [1]. A small model
+    can blend the two.
+  - A summary is labelled "Overview written by the app:" and transcript parts "Transcript parts:", not "Summary: … |
+    Excerpts: …".
+  - The system rule explains (12:34) and adds "Copy numbers and times exactly".
+  - As a safety net, a label copied to the start of an answer ("Summary:", "Overview…:", "Answer:") is removed
+    before it's shown.
+- **Over:** going back to 2 pieces per note. That would bring back the thin answers decision 143 fixed.
+- **Confidence:** low to medium. The bracket mix-up is the likeliest cause I can see, but I couldn't run Gemma on
+  the PC (see 158). The cut to the short-question budget (157) also lowers the noise.
+- **Revisit if:** the phone still shows changed numbers. Then compare the logged prompt sizes (158), and try fewer
+  transcript pieces for questions that aren't about a conversation.
+
+## 156. Gemma reads Devanagari notes romanized (decided while you were away; review)
+- **Chose:** before the prompt is built, any source text containing Devanagari goes through `Romanizer.romanize`.
+  The screen's "Notes given to the model" and the source dialog still show the note as written.
+- **Why:**
+  - "kitaabon ke baare mein maine kya likha hai" was answered "I couldn't find that". Its source [4] was "QA test:
+    किताबें वापस करनी हैं".
+  - Gemma had a Roman question, a rule saying "never Devanagari", and an answer that existed only in Devanagari.
+  - Romanized, the note reads "kitaben vapas karni hain", close to the question's words, with nothing to translate.
+  - Romanized text also costs Gemma fewer tokens.
+  - The user only ever types Roman (decision 140), and conversation notes are already stored romanized.
+- **Over:** telling Gemma to transliterate. It's the step that failed.
+- **Revisit if:** romanized spellings confuse answers (names, rare words). Then show both forms for short notes.
+
+## 157. The Hinglish line no longer says "English"; short questions read at most 1,500 tokens of notes (decided while you were away; review)
+- **Chose:**
+  - **The Hinglish line now says:** "Answer in Hinglish, the way the question is written: Hindi sentences typed in a-z
+    letters, e.g. "Aapko market se tamatar aur pyaaz laane hain [2]." Not a translation, and not Devanagari script."
+    The system rule says "typed in a-z letters" instead of "Roman (English) letters".
+  - **The short-question note budget drops from 2,000 to 1,500 tokens.** Detailed questions keep 2,400.
+- **Why:**
+  - "mujhe market se kya kya laana hai" was answered in English. The instruction said "Roman (English) letters", and
+    the notes it read included English summaries. "English" was the word Gemma followed.
+  - Filling 2,000 tokens with transcript gave simple questions much more noise than before. The books question
+    missed a note it was shown.
+  - 1,500 tokens still lets in a conversation's summary plus several pieces. The old fixed cap gave about 400 tokens.
+- **Revisit if:** Hinglish questions still get English answers. If so, also add one Hinglish example answer to the
+  system instruction, or try a Hinglish system instruction.
+
+## 158. Two smaller fixes, and what's still unmeasured (decided while you were away; review)
+- **Indexing line:** the Ask screen showed "Indexing notes for search: 0 of 1" for good.
+  - Cause: after a sync, the job copying the indexer's progress was cancelled at once, often before it saw the final
+    "1 of 1".
+  - Fix: the final state is now copied directly when a sync ends, and progress is cleared after a failure.
+- **Token counts in logcat:** every Gemma answer now logs the real prefill and decode token counts, speeds and the
+  first-token time (tag TraceAi, "Generated in … ms: prefill N tok…"). Our token estimates are rough, so the phone
+  check can now see the true prompt size against the 4,096-token context.
+- **Not measured:** Gemma on the PC. `tools/summary-bench` can run it on the CPU, but it needs a JDK 25, which is no
+  longer on this PC. Downloading it (~200 MB) needs the user's OK.
+- **Phone check after merging (Roman and English questions only):**
+  - the Vivek and mehndi questions: are the numbers right, and is there no "Summary:" at the start?
+  - "kitaabon ke baare mein maine kya likha hai": does it cite the किताबें note?
+  - "mujhe market se kya kya laana hai": is the answer in Roman Hinglish?
+  - an English question: is the answer in English?
+  - the indexing line disappears once indexing ends;
+  - the logged prefill counts.

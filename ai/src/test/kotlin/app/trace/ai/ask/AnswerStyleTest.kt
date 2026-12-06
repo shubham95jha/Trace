@@ -63,9 +63,17 @@ class AnswerStyleTest {
         assertEquals("Doodh aur bread [2].", AnswerStyle.displayText("Doodh aur bread [2].", fake))
     }
 
+    @Test fun `a label copied from the prompt to the answer's start is removed`() {
+        val same: (String) -> String = { it }
+        assertEquals("The meeting is on Monday at 11 [1].", AnswerStyle.displayText("Summary: The meeting is on Monday at 11 [1].", same))
+        assertEquals("Mehndi 9th ko hai [1].", AnswerStyle.displayText("Overview written by the app: Mehndi 9th ko hai [1].", same))
+        assertEquals("The summary says 10 AM [1].", AnswerStyle.displayText("The summary says 10 AM [1].", same))
+    }
+
     @Test fun `each language has its own instruction line`() {
-        assertTrue(HINGLISH.instruction.contains("Roman"))
-        assertTrue(HINGLISH.instruction.contains("Do NOT use Devanagari"))
+        assertTrue(HINGLISH.instruction.contains("a-z letters"))
+        assertTrue(HINGLISH.instruction.contains("not Devanagari"))
+        assertFalse(HINGLISH.instruction.contains("English")) // with it, Gemma answered in English
         assertEquals("Answer in English.", ENGLISH.instruction)
     }
 }

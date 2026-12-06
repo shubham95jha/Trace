@@ -172,6 +172,10 @@ class LiteRtLlm(
                 decodeTokens = bench?.lastDecodeTokenCount,
                 decodeTokensPerSecond = bench?.lastDecodeTokensPerSecond,
             )
+            // Real token counts (our estimates are rough): phone QA reads them from logcat.
+            lastStats?.let { s ->
+                Log.i(TAG, "Generated in ${s.totalMs} ms: prefill ${s.prefillTokens} tok @ ${s.prefillTokensPerSecond?.toInt()} tok/s, decode ${s.decodeTokens} tok @ ${s.decodeTokensPerSecond?.toInt()} tok/s, first token ${s.timeToFirstTokenMs} ms")
+            }
             finished = true
         } finally {
             // Stopped early (screen closed, new question): stop the native generation

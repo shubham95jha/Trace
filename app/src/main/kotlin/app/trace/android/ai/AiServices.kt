@@ -145,12 +145,16 @@ class AiServices(
                             )
                         } finally {
                             job.cancel()
+                            // The collector may be cancelled before it saw the last value ("1 of 1"),
+                            // which left "Indexing… 0 of 1" on screen for good: copy the final state over.
+                            _progress.value = indexer.progress.value
                         }
                     } catch (c: CancellationException) {
                         throw c
                     } catch (t: Throwable) {
                         // A model that won't load must not crash Trace: search stays keyword-only.
                         Log.e(TAG, "Indexing failed", t)
+                        _progress.value = IndexProgress() // not "indexing" forever after a failure
                     }
                 }
         }
