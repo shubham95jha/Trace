@@ -56,6 +56,18 @@ object SpeakerLabels {
     const val MIN_TALK_SHARE = 0.1
 
     /**
+     * In long recordings the bar rises to this share of all talk, at most
+     * [LONG_TALK_CAP_SECONDS] (see [mainSpeakerCutoff]). With diarization at 0.8,
+     * the 42-min car recording had two fragments of 25 and 30 s split off a main
+     * speaker; 2 % (45 s there) folds them back, and a 3-min recording is not
+     * affected at all (2 % = 4 s, below the 20 s bar). DECISIONS.md #216.
+     */
+    const val LONG_TALK_SHARE = 0.02
+
+    /** The long-recording bar never exceeds 1 minute, so a quiet participant in a 3-hour meeting still counts. */
+    const val LONG_TALK_CAP_SECONDS = 60.0
+
+    /**
      * A minor speaker joins the most similar main speaker if their voiceprints
      * are at least this similar; otherwise they become "?". Different people
      * scored 0.10-0.33 on the clean PC clip and 0.25-0.40 in the 42-min car
@@ -211,8 +223,7 @@ object SpeakerLabels {
      * speaker numbers had 1-5 paragraphs each: the same people in noisy
      * moments, not new people.
      *
-     * Every speaker (except [ME]) who talks less than min([minTalkSeconds],
-     * [minShare] × all talk) is folded into the main speaker whose voiceprint is
+     * Every speaker (except [ME]) who talks less than [mainSpeakerCutoff] is folded into the main speaker whose voiceprint is
      * most similar, if at least [foldThreshold]; otherwise labelled [UNKNOWN] ("?"),
      * because a wrong name is worse than "?". The remaining speakers are then
      * numbered 1, 2, 3... again in the order they are first heard, with no gaps.
@@ -230,7 +241,7 @@ object SpeakerLabels {
     ): List<LabelledSegment> {
         val talk = HashMap<Int, Double>()
         for (s in segments) if (s.speaker != UNKNOWN) talk[s.speaker] = (talk[s.speaker] ?: 0.0) + (s.end - s.start)
-        val cutoff = minOf(minTalkSeconds, minShare * talk.values.sum())
+        val cutoff = mainSpeakerCutoff(talk.values.sum(), minTalkSeconds, minShare)
         val main = talk.filter { (speaker, seconds) -> speaker == ME || seconds >= cutoff }.keys
         if (main.none { it != ME }) return segments // nobody talks enough to count as a main speaker
 
@@ -249,6 +260,22 @@ object SpeakerLabels {
         val number = order.withIndex().associate { (i, speaker) -> speaker to i + 1 }
         return folded.map { s -> number[s.speaker]?.let { s.copy(speaker = it) } ?: s }
     }
+
+    /**
+     * Seconds of talk a speaker needs to count as a main speaker, given all the
+     * talk in the conversation ([totalTalk] seconds):
+     *  - short recordings: [minShare] (10 %) of all talk, so a 3-min chat keeps both people;
+     *  - otherwise [minTalkSeconds] (20 s)...
+     *  - ...rising in long recordings to [longShare] (2 %) of all talk, at most [longCap] (60 s).
+     * Examples: 3 min of talk -> 18 s; 10 min -> 20 s; 37 min -> 45 s; 2 h -> 60 s.
+     */
+    fun mainSpeakerCutoff(
+        totalTalk: Double,
+        minTalkSeconds: Double = MIN_TALK_SECONDS,
+        minShare: Double = MIN_TALK_SHARE,
+        longShare: Double = LONG_TALK_SHARE,
+        longCap: Double = LONG_TALK_CAP_SECONDS,
+    ): Double = minOf(minShare * totalTalk, maxOf(minTalkSeconds, minOf(longShare * totalTalk, longCap)))
 
     /**
      * Which diarization speaker talks most during [start]..[end] (seconds).

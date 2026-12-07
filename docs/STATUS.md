@@ -53,7 +53,7 @@ Last updated: 2026-12-07, main at dd63d39+ (DB v9: "Who said this?"); installed 
 ## On branches (not merged yet)
 | Branch / session | Work | Decisions | Schema |
 |---|---|---|---|
-| (conversation chat) | Fix: user and Subhash both labelled "Me" (QA voice test, 7 Dec) | 215–219 | none |
+| (none) | | | |
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
@@ -64,7 +64,9 @@ Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and
 - [ ] App lock settings, F checklist 1–16, incl. Ask screen locked — **user** (QA is walking you through it)
 - [ ] Ask: rotate while an answer streams; screenshot zoom, auto-import, 10-image crash safety — **user**
 - [x] Voice tests (QA, 7 Dec): Hinglish voice note works, ~25 % words wrong (names, English words); enrollment passes;
-  correcting saves and teaches the fix list. **Bug:** user and Subhash both labelled "Me" (conversation chat fixing).
+  correcting saves and teaches the fix list. **Bug:** user and Subhash both labelled "Me": fixed on the PC (#215–219, clustering
+  back to 0.8 + a main-speaker bar for long recordings; narrow margin). Installs at the next plug-in; then re-import
+  `qa-subhash-talk.wav` and the car recording on the phone. Stronger voiceprint model = download, needs the user's OK (#219).
 - [ ] Live recording in Conversation mode, 1–2 min with someone — **user**
 - [ ] Speaker labels: re-run the 42-min recording on the phone to confirm 3 main speakers (PC replay matches)
 - [ ] Summaries on the phone: speed, memory, quality on a real conversation (`S-summary-phone-checklist.md`)
