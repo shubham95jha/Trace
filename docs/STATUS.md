@@ -23,7 +23,8 @@ Last updated: 2026-12-07, main at dd63d39+ (DB v9: "Who said this?"); installed 
 - **App lock:** fingerprint/screen lock, lock after a timeout, FLAG_SECURE.
 - **Conversation summaries (DB v6):** Gemma writes an English summary after transcription (chunk, then merge);
   shown on the card and screen, searchable, exported, backed up. Empty until the Gemma model is imported.
-- **Share:** ⋮ → Share sends a note or conversation (summary + transcript) to any app, e.g. Claude/ChatGPT.
+- **Share:** ⋮ → Share sends a note or conversation (summary + transcript) to any app, e.g. Claude/ChatGPT; starts
+  with a short context block and ends with an empty "Ask:" line (#210–214). Merged 7 Dec, not on the phone yet.
 - **Notification watcher:** off by default (group chats included once on, #127); catches requests in allowed messaging apps with an offline rule-based
   detector, stores them in its own `inbox.db` (not backed up), evening reminder opens "Requests to review".
 - **Search tiers + loose Roman matching:** exact keyword matches first, meaning-only under "Related"; very short
@@ -48,7 +49,7 @@ Last updated: 2026-12-07, main at dd63d39+ (DB v9: "Who said this?"); installed 
 ## On branches (not merged yet)
 | Branch / session | Work | Decisions | Schema |
 |---|---|---|---|
-| (summary chat) | Share adds a short context block for ChatGPT/Claude (user's #117 review) | 210–214 | none |
+| (none) | | | |
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
