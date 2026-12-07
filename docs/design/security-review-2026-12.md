@@ -26,7 +26,7 @@ services, which the no-INTERNET rule doesn't block (finding 2).
 | 8 | Accessibility apps can read every Trace screen, FLAG_SECURE or not | Low | open (phone check) |
 | 9 | Markdown export writes every note as plain text, without saying so | Low | **fixed** (#204) |
 | 10 | The app lock stays open if Android reports an unusual fingerprint state | Low | by design (#68) |
-| 11 | LiteRT-LM brings Play Store delivery code Trace never uses | Low | open |
+| 11 | LiteRT-LM brings Play Store delivery code Trace never uses | Low | **fixed** (#262); phone check |
 | 12 | The debug Speech lab can be opened by any app, even over the lock screen | Info | debug only |
 
 ### 1. Trace dev holds private notes, but its backups' password is written down on the PC (Medium; your action)
@@ -171,14 +171,15 @@ services, which the no-INTERNET rule doesn't block (finding 2).
   phone has no screen lock at all, which the lock settings screen already explains.
 - **Fix:** none now. Revisit only if a rare Android error is ever seen to open the lock.
 
-### 11. LiteRT-LM brings Play Store delivery code Trace never uses (Low; open)
+### 11. LiteRT-LM brings Play Store delivery code Trace never uses (Low; fixed, #262; needs a phone check)
 - **What:** LiteRT-LM depends on Play's "AI delivery" and "asset delivery" libraries, for models downloaded through
   the Play Store. Trace imports models from files, so this code never runs. They still add three components:
   - `AssetPackExtractionService`: exported but disabled;
   - `SessionStateBroadcastReceiver`: needs INSTALL_PACKAGES, so only the Play Store can reach it;
   - a dialog activity, not exported.
-- **Fix:** later, strip them with `tools:node="remove"` in the manifest. That needs a phone run of Ask and search
-  afterwards, in case LiteRT touches them at startup.
+- **Fix (done, #262):** stripped with `tools:node="remove"` in the manifest, together with a 4th, disabled
+  `ExtractionForegroundService` from the same library. The release APK lists none of them and is 16 KB smaller.
+  Still needs a phone run of Ask and search, in case LiteRT touches them at startup.
 
 ### 12. The debug Speech lab can be opened by any app, even over the lock screen (Info; debug only)
 - **What:** in Trace dev, the Speech lab is exported (it has a launcher icon) and exempt from the app lock. With the
@@ -216,8 +217,8 @@ Release app (`app.trace.android`):
 | `watcher.RequestListenerService` | yes | `BIND_NOTIFICATION_LISTENER_SERVICE`: only Android can connect |
 | WorkManager `SystemJobService` | yes | `BIND_JOB_SERVICE`: only Android |
 | WorkManager `DiagnosticsReceiver`, `ProfileInstallReceiver` | yes | DUMP |
-| Play `SessionStateBroadcastReceiver` | yes | INSTALL_PACKAGES (finding 11) |
-| Play `AssetPackExtractionService` | yes, but disabled | (finding 11) |
+| Play `SessionStateBroadcastReceiver` | removed (#262) | was INSTALL_PACKAGES (finding 11) |
+| Play `AssetPackExtractionService` | removed (#262) | was disabled (finding 11) |
 | everything else (Ask, conversations, review list, settings, models, recording service, ML Kit, Room…) | no | |
 
 Trace dev adds `speechlab.SpeechLabActivity` (finding 12) and `review.ReviewSyncReceiver`.

@@ -204,5 +204,26 @@
         <activity
             android:name=".watcher.WatcherSettingsActivity"
             android:exported="false" />
+
+        <!--
+          Strip Play Store model delivery (security review finding 11, docs/DECISIONS.md #262).
+          LiteRT can download models through the Play Store ("AI packs"), and its Play
+          libraries add these 4 components during the merge. Trace imports models from
+          files and never uses that code path, so the lines below delete them from the
+          finished manifest: one exported receiver, one exported (but disabled) service,
+          one more disabled service and an invisible dialog screen.
+        -->
+        <service
+            android:name="com.google.android.play.core.assetpacks.AssetPackExtractionService"
+            tools:node="remove" />
+        <service
+            android:name="com.google.android.play.core.assetpacks.ExtractionForegroundService"
+            tools:node="remove" />
+        <receiver
+            android:name="com.google.android.play.core.assetpacks.SessionStateBroadcastReceiver"
+            tools:node="remove" />
+        <activity
+            android:name="com.google.android.play.core.common.PlayCoreDialogWrapperActivity"
+            tools:node="remove" />
     </application>
 </manifest>

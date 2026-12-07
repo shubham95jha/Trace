@@ -211,3 +211,4 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 245 | Word boosting for names (decision 166) not tested: names are 4 % of the errors | review |
 | 260 | Trace asks the keyboard not to learn from any of its text boxes (security review finding 7; decided while you were away; review) | review |
 | 261 | The no-learning flag is set in one place, TraceTheme, through Compose's text-input interceptor (security review finding 7; decided while you were away; review) | review |
+| 262 | Play Store model delivery is stripped from Trace's manifest (security review finding 11; decided while you were away; review) | review |

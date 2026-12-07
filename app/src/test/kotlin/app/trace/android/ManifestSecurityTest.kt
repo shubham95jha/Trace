@@ -14,6 +14,7 @@ import org.w3c.dom.Element
  *
  * - no INTERNET, and the rule that strips it from libraries is still there (#4, #13);
  * - only the components we chose are reachable by other apps, each with its guard;
+ * - the unused Play delivery components LiteRT brings stay stripped (#262);
  * - the debug-only review-inbox door (#175) and the Speech lab stay out of the
  *   release app's manifest and code folders;
  * - every screen draws through setLockedContent, or is one of the two known
@@ -44,10 +45,15 @@ class ManifestSecurityTest {
 
     private fun Element.android(attr: String): String? = getAttributeNS(android, attr).ifEmpty { null }
 
+    /** A `tools:node="remove"` line: strips a library's component at merge time, declares nothing. */
+    private fun Element.isRemoveRule(): Boolean = getAttributeNS(tools, "node") == "remove"
+
+    private val componentTags = listOf("activity", "activity-alias", "service", "receiver", "provider")
+
     /** The components (activity, service, receiver, provider) declared in [manifest]'s application. */
     private fun components(manifest: Element): List<Element> {
         val app = manifest.children("application").single()
-        return listOf("activity", "activity-alias", "service", "receiver", "provider").flatMap { app.children(it) }
+        return componentTags.flatMap { app.children(it) }.filterNot { it.isRemoveRule() }
     }
 
     /** ".MainActivity" → "app.trace.android.MainActivity"; full names stay as they are. */
@@ -96,6 +102,27 @@ class ManifestSecurityTest {
     fun onlyTheChosenComponentsAreExportedWithTheirGuards() {
         assertEquals(expectedExportedMain, exported(parse(mainManifest)))
         assertEquals(expectedExportedDebug, exported(parse(debugManifest)))
+    }
+
+    /**
+     * LiteRT brings Play's model-delivery libraries (for models downloaded through the Play
+     * Store), and with them 4 components Trace never uses (security review finding 11,
+     * DECISIONS.md #262). The main manifest strips them at merge time.
+     */
+    private val removedPlayComponents = mapOf(
+        "com.google.android.play.core.assetpacks.AssetPackExtractionService" to "service",
+        "com.google.android.play.core.assetpacks.ExtractionForegroundService" to "service",
+        "com.google.android.play.core.assetpacks.SessionStateBroadcastReceiver" to "receiver",
+        "com.google.android.play.core.common.PlayCoreDialogWrapperActivity" to "activity",
+    )
+
+    @Test
+    fun playDeliveryComponentsAreStripped() {
+        val app = parse(mainManifest).children("application").single()
+        val removed = componentTags.flatMap { tag ->
+            app.children(tag).filter { it.isRemoveRule() }.map { it.android("name")!! to tag }
+        }.toMap()
+        assertEquals(removedPlayComponents, removed)
     }
 
     @Test
@@ -150,7 +177,7 @@ class ManifestSecurityTest {
     @Test
     fun everyScreenIsBehindTheLockOrAKnownExemption() {
         val activities = listOf(mainManifest, debugManifest).flatMap { file ->
-            parse(file).children("application").single().children("activity").map(::className)
+            parse(file).children("application").single().children("activity").filterNot { it.isRemoveRule() }.map(::className)
         }
         assertTrue("the manifests should list Trace's screens", activities.size >= 9)
 

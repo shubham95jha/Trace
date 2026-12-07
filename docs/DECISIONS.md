@@ -2929,3 +2929,33 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   `imeOptions` including `0x1000000` (the flag). Also check one Ask and one search, and the Correct box.
 - **Revisit if:** a future Compose adds a direct `KeyboardOptions` switch for this flag. Then use it and delete the
   helper.
+
+## 262. Play Store model delivery is stripped from Trace's manifest (security review finding 11; decided while you were away; review)
+- **Background:** LiteRT (under LiteRT-LM) can download models through the Play Store ("AI packs"). For that it
+  depends on Play's asset-delivery and core-common libraries, and their manifests add 4 components to Trace's at
+  build time:
+  - `AssetPackExtractionService`: exported, but disabled;
+  - `ExtractionForegroundService`: disabled, not exported (the review listed 3 components; this is the 4th, from
+    the same library);
+  - `SessionStateBroadcastReceiver`: exported, guarded by INSTALL_PACKAGES, so only the Play Store can reach it;
+  - `PlayCoreDialogWrapperActivity`: an invisible dialog screen, not exported.
+  In the code, only LiteRT's `AiPackModelProvider` calls these libraries. Neither LiteRT-LM nor Trace uses that
+  class: Trace imports models from files (decision 105).
+- **Chose:** 4 `tools:node="remove"` lines in `app/src/main/AndroidManifest.xml`, the same mechanism that already
+  strips INTERNET. `ManifestSecurityTest` checks that exactly these 4 stay stripped.
+- **Over:**
+  - **Leaving them.** Harmless today: each is disabled, guarded or private. But they are doors Trace doesn't need,
+    and the receiver is exported.
+  - **Excluding the Play libraries from the build entirely.** That also drops their code, but then
+    `AiPackModelProvider` refers to classes that don't exist. R8 would need rules to ignore that, and if LiteRT ever
+    touched it, the app would crash instead of the call simply failing. More risk for no privacy gain.
+- **Checked on the PC:**
+  - Release build (R8 included) passes. The merged release manifest and the APK's own manifest (`aapt2 dump
+    xmltree`) list 0 Play components, against 4 before.
+  - Release APK: 64,501,586 → 64,484,798 bytes, 16.4 KB smaller. The code (classes.dex) is 10 KB smaller: with the
+    components gone, R8 also removed most of their classes.
+  - The Play receiver and service also disappear from the review's exported-components table.
+- **Needs the phone:** one Ask and one search on Trace dev, in case LiteRT touches these at startup (the code says
+  it doesn't).
+- **Revisit if:** a LiteRT-LM upgrade adds new Play components (the test will list only these 4; check the merged
+  manifest after upgrading), or Trace ever wants Play Store model delivery, which would also need INTERNET.
