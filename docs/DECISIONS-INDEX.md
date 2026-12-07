@@ -196,3 +196,9 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 203 | A failed audio import never shows the file's name outside the locked screen (security review; decided while you were away; review) | review |
 | 204 | Markdown export says the file isn't encrypted (security review; decided while you were away; review) | review |
 | 205 | "No INTERNET" doesn't cover Play services: ML Kit's usage statistics need a phone check, then your choice (security review; decided while you were away; review) | review |
+| 230 | Where you paused is kept apart from the player, so the lock screen doesn't send audio back to 0:00 | review |
+| 231 | The screen stays on while a recording plays | review |
+| 232 | Tapping Trace's icon never stacks a second notes list on top | review |
+| 233 | No playback with the screen off, for now | review |
+| 234 | The notes list keeps its place while a note is open | review |
+| 235 | While searching, only a new search jumps to the top | review |

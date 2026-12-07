@@ -1,5 +1,6 @@
 package app.trace.android
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
@@ -19,6 +20,13 @@ class MainActivity : ComponentActivity() {
     // (it's null on a fresh start, non-null when Android recreates the screen).
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Tapping Trace's icon while Trace is already open behind other screens: show what was open
+        // (the conversation you were in, the list where you left it), not a second, fresh list on top.
+        if (isRepeatLauncherStart(isTaskRoot, intent?.action, intent?.categories)) {
+            finish() // Android then shows the screen underneath, unchanged
+            return
+        }
 
         // Draw behind the status bar and gesture bar; the screen adds its own
         // padding where needed. Android 15+ requires this for targetSdk 35+.
@@ -42,3 +50,20 @@ class MainActivity : ComponentActivity() {
         (application as TraceApplication).screenshots.onAppVisible()
     }
 }
+
+/**
+ * Whether this MainActivity is an extra copy that Android stacked on top of a Trace that was
+ * already open, because the icon was tapped (decision 232).
+ *
+ * How that happens: Android remembers how Trace's window stack ("task") was first opened. When
+ * the icon is tapped later and that first opening wasn't the icon (installing from the PC over USB
+ * and starting Trace with `adb shell am start -n …`, which is what the nightly install does), Android
+ * doesn't just bring Trace back: it puts a brand-new notes list on top of whatever was open. So you
+ * lost the conversation you were in and landed on the top note. A long-standing Android behaviour;
+ * the usual fix is this check: a copy that isn't the bottom of the stack ([isTaskRoot] false) and
+ * was started by the icon (ACTION_MAIN + CATEGORY_LAUNCHER) closes itself at once.
+ *
+ * Plain values in, so a JVM test can check it (LauncherStartTest).
+ */
+internal fun isRepeatLauncherStart(isTaskRoot: Boolean, action: String?, categories: Set<String>?): Boolean =
+    !isTaskRoot && action == Intent.ACTION_MAIN && categories.orEmpty().contains(Intent.CATEGORY_LAUNCHER)

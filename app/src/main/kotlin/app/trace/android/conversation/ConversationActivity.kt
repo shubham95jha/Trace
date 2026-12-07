@@ -2,10 +2,7 @@ package app.trace.android.conversation
 
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
-import android.media.MediaPlayer
 import android.os.Bundle
-import android.util.Log
 import androidx.activity.ComponentActivity
 import app.trace.android.lock.setLockedContent
 import androidx.activity.enableEdgeToEdge
@@ -23,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -38,10 +37,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,8 +61,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.trace.android.R
 import app.trace.android.correction.LineCorrection
@@ -78,13 +73,14 @@ import app.trace.android.ui.conversationName
 import app.trace.android.ui.formatDateTime
 import app.trace.android.ui.ShareText
 import app.trace.android.ui.shareText
+import app.trace.android.voice.Playback
 import app.trace.android.voice.formatDuration
+import app.trace.android.voice.rememberPlayback
 import app.trace.speech.ConversationLanguage
 import app.trace.speech.HindiText
 import app.trace.speech.Romanizer
 import app.trace.speech.SpeakerLabels
 import java.io.File
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Opens one conversation (from the notes list). */
@@ -124,7 +120,10 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     var exact by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     // Correcting a line (decisions 161-164): the line being edited, and what the last save taught.
-    var editing by remember { mutableStateOf<ConversationSegment?>(null) }
+    // Saved by id (rememberSaveable), so the Correct box, with what you typed, is still open after Trace's
+    // lock screen (decision 230); the line itself comes from the database again.
+    var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val editing = editingId?.let { id -> segments.find { it.id == id } }
     var learned by remember { mutableStateOf<List<Conversations.Learned>>(emptyList()) }
     var alwaysPreview by remember { mutableStateOf<Conversations.FixPreview?>(null) }
     var confirmRetranscribe by remember { mutableStateOf<ConversationLanguage?>(null) }
@@ -138,9 +137,12 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     val language = ConversationLanguage.fromCode(current?.language)
     val file = current?.audioFile?.let { File(conversations.audioDir, it) }
     // Always a player object (a missing file just shows "missing"), so the screen's structure never changes.
-    val player = remember(file) { SeekablePlayer(file) }
-    DisposableEffect(player) { onDispose { player.release() } }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
+    // It keeps where you paused through the lock screen, and the screen on while playing (Playback.kt, decisions 230, 231).
+    // Keyed on the conversation, not its file: the file is only known once the note has loaded.
+    val player = rememberPlayback(file, key = noteId)
+    // The transcript's scroll position, here rather than inside SegmentList: one place for both of its uses below,
+    // saved through the lock screen like everything rememberSaveable.
+    val listState = rememberLazyListState()
     var seen by remember { mutableStateOf(false) }
     if (current != null) seen = true
 
@@ -261,12 +263,12 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                     onImportModels = { openSpeechModels(context) },
                 )
                 if (segments.isNotEmpty()) Text("The previous transcript stays below until the new one is ready.", Modifier.padding(top = 8.dp))
-                SegmentList(segments, roman, exact, player, PaddingValues(top = 8.dp), onCorrect = null, onUndo = null)
+                SegmentList(segments, roman, exact, player, listState, PaddingValues(top = 8.dp), onCorrect = null, onUndo = null)
             }
             segments.isEmpty() -> Text(current.text, modifier = Modifier.padding(padding).padding(16.dp))
             else -> SegmentList(
-                segments, roman, exact, player, padding,
-                onCorrect = { editing = it },
+                segments, roman, exact, player, listState, padding,
+                onCorrect = { editingId = it.id },
                 onUndo = { s -> scope.launch { conversations.undoCorrection(s) } },
             ) {
                 SummaryCard(current, work.takeIf { it.noteId == noteId }, conversations.summariesAvailable(), onImportModels = { openSpeechModels(context) })
@@ -282,10 +284,10 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
             segment = s,
             speakers = speakerChoices(segments),
             player = player,
-            onDismiss = { player.pause(); editing = null },
+            onDismiss = { player.pause(); editingId = null },
             onSave = { text, speaker ->
                 player.pause()
-                editing = null
+                editingId = null
                 scope.launch { learned = conversations.correctLine(s, text, speaker) }
             },
         )
@@ -351,16 +353,16 @@ private fun SegmentList(
     segments: List<ConversationSegment>,
     roman: Boolean,
     exact: Boolean,
-    player: SeekablePlayer,
+    player: Playback,
+    listState: LazyListState,
     padding: PaddingValues,
     onCorrect: ((ConversationSegment) -> Unit)?,
     onUndo: ((ConversationSegment) -> Unit)?,
     header: @Composable () -> Unit = {},
 ) {
-    val position by player.position.collectAsStateWithLifecycle(initialValue = 0L)
-    val playing = player.isPlaying
-    val active = if (playing) ConversationText.segmentAt(segments, position) else null
+    val active = if (player.isPlaying) ConversationText.segmentAt(segments, player.positionMs) else null
     LazyColumn(
+        state = listState,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -383,7 +385,7 @@ private fun SegmentRow(
     highlight: Boolean,
     roman: Boolean,
     exact: Boolean,
-    player: SeekablePlayer,
+    player: Playback,
     onCorrect: ((ConversationSegment) -> Unit)?,
     onUndo: ((ConversationSegment) -> Unit)?,
 ) {
@@ -467,15 +469,17 @@ private fun SegmentRow(
  * Trace compares the old and new line itself (decision 162).
  */
 @Composable
-private fun CorrectDialog(segment: ConversationSegment, speakers: List<Int>, player: SeekablePlayer, onDismiss: () -> Unit, onSave: (String, Int) -> Unit) {
+private fun CorrectDialog(segment: ConversationSegment, speakers: List<Int>, player: Playback, onDismiss: () -> Unit, onSave: (String, Int) -> Unit) {
     var speaker by rememberSaveable(segment.id) { mutableStateOf(ConversationText.speakerOf(segment)) }
     // A long turn is shown as several short boxes, cut at sentence ends (decision 169); saved as one line.
     val start = remember(segment.id) { LineCorrection.pieces(ConversationText.romanLine(segment)) }
     val pieces = rememberSaveable(segment.id, saver = listSaver<SnapshotStateList<String>, String>(save = { it.toList() }, restore = { it.toMutableStateList() })) { start.toMutableStateList() }
     val times = remember(segment.id) { LineCorrection.pieceTimes(start, segment.startMs, segment.endMs) }
-    var playing by remember { mutableStateOf(-1) } // which ▶ started the player: -1 = the whole line
-    fun play(index: Int, range: LongRange) {
-        if (player.isPlaying && playing == index) player.pause() else { playing = index; player.playRange(range.first, range.last) }
+    // A ▶ that is playing shows ⏸. Paused (also by leaving the app or the lock screen), the same ▶
+    // continues where it stopped; it starts the line over once it has played to the end (decision 230).
+    fun playingNow(range: LongRange) = player.isPlayingRange(range.first, range.last)
+    fun play(range: LongRange) {
+        if (playingNow(range)) player.pause() else player.playRange(range.first, range.last)
     }
     val joined = pieces.joinToString(" ") { it.trim() }.trim()
     AlertDialog(
@@ -500,16 +504,16 @@ private fun CorrectDialog(segment: ConversationSegment, speakers: List<Int>, pla
                     if (speaker != next) TextButton(onClick = { speaker = next }) { Text("+ New speaker") }
                 }
                 if (!player.failed) {
-                    val on = player.isPlaying && playing == -1
-                    TextButton(onClick = { play(-1, segment.startMs..segment.endMs) }) {
+                    val on = playingNow(segment.startMs..segment.endMs)
+                    TextButton(onClick = { play(segment.startMs..segment.endMs) }) {
                         Icon(painterResource(if (on) R.drawable.ic_pause else R.drawable.ic_play), contentDescription = null)
                         Text(if (on) "Pause" else "Play this line", Modifier.padding(start = 4.dp))
                     }
                 }
                 pieces.forEachIndexed { index, piece ->
                     if (pieces.size > 1 && !player.failed) {
-                        val on = player.isPlaying && playing == index
-                        TextButton(onClick = { play(index, times[index]) }) {
+                        val on = playingNow(times[index])
+                        TextButton(onClick = { play(times[index]) }) {
                             Icon(painterResource(if (on) R.drawable.ic_pause else R.drawable.ic_play), contentDescription = null)
                             Text("Part ${index + 1} of ${pieces.size} (about ${ConversationText.clock(times[index].first)})", Modifier.padding(start = 4.dp))
                         }
@@ -646,8 +650,8 @@ private fun speakerColor(speaker: Int): Color = when (speaker) {
 }
 
 @Composable
-private fun PlayerBar(player: SeekablePlayer, durationMs: Long, modifier: Modifier) {
-    val position by player.position.collectAsStateWithLifecycle(initialValue = 0L)
+private fun PlayerBar(player: Playback, durationMs: Long, modifier: Modifier) {
+    val position = player.positionMs
     if (player.failed) {
         Text("The recording is missing or unreadable.", color = MaterialTheme.colorScheme.error, modifier = modifier)
         return
@@ -665,87 +669,5 @@ private fun PlayerBar(player: SeekablePlayer, durationMs: Long, modifier: Modifi
             modifier = Modifier.weight(1f),
         )
         Text("${formatDuration(position)} / ${formatDuration(durationMs)}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 8.dp))
-    }
-}
-
-/**
- * MediaPlayer on the conversation's private WAV file, with "play from here".
- * Created on first use, released when the screen closes. Like voice notes'
- * player (DECISIONS.md #36), other apps can't capture what it plays.
- */
-private class SeekablePlayer(private val file: File?) {
-    private var player: MediaPlayer? = null
-    var isPlaying by mutableStateOf(false)
-        private set
-    var failed by mutableStateOf(file?.isFile != true)
-        private set
-    private val positionMs = mutableLongStateOf(0L)
-    /** Where [playRange] stops; -1 = play on. */
-    private var stopAtMs = -1L
-
-    /** Current position, about 5 times a second while playing. */
-    val position = kotlinx.coroutines.flow.flow {
-        while (true) {
-            player?.takeIf { isPlaying }?.let { positionMs.longValue = it.currentPosition.toLong() }
-            if (stopAtMs >= 0 && isPlaying && positionMs.longValue >= stopAtMs) pause()
-            emit(positionMs.longValue)
-            delay(200)
-        }
-    }
-
-    private fun ensure(): MediaPlayer? = player ?: try {
-        MediaPlayer().apply {
-            setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-            setDataSource(checkNotNull(file).path)
-            prepare()
-            // this@SeekablePlayer: inside apply{}, plain `isPlaying` would mean MediaPlayer's own.
-            setOnCompletionListener { this@SeekablePlayer.isPlaying = false }
-        }.also { player = it }
-    } catch (e: Exception) {
-        Log.e("Trace", "Can't play $file", e)
-        failed = true
-        null
-    }
-
-    fun toggle() {
-        stopAtMs = -1
-        val p = ensure() ?: return
-        if (isPlaying) p.pause() else p.start()
-        isPlaying = !isPlaying
-    }
-
-    fun playFrom(ms: Long) {
-        stopAtMs = -1
-        val p = ensure() ?: return
-        // SEEK_CLOSEST: exactly there (WAV seeks are cheap), not the nearest "sync point".
-        p.seekTo(ms, MediaPlayer.SEEK_CLOSEST)
-        positionMs.longValue = ms
-        if (!isPlaying) {
-            p.start()
-            isPlaying = true
-        }
-    }
-
-    /** Plays one line: from [fromMs], pausing by itself at [toMs]. */
-    fun playRange(fromMs: Long, toMs: Long) {
-        playFrom(fromMs)
-        stopAtMs = toMs
-    }
-
-    fun seekTo(ms: Long) {
-        ensure()?.seekTo(ms, MediaPlayer.SEEK_CLOSEST)
-        positionMs.longValue = ms
-    }
-
-    fun pause() {
-        player?.pause()
-        isPlaying = false
-        stopAtMs = -1
-    }
-
-    fun release() {
-        player?.release()
-        player = null
-        isPlaying = false
     }
 }

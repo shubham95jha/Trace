@@ -172,7 +172,8 @@ class AppLock(private val app: Application) : Application.ActivityLifecycleCallb
 
     /** After onCreate: by now a protected screen must have called setLockedContent. */
     override fun onActivityPostCreated(activity: Activity, savedInstanceState: Bundle?) {
-        if (activity is LockExempt || activity in gated) return
+        // isFinishing: a screen that closed itself in onCreate never draws (MainActivity's repeat icon start, #232).
+        if (activity is LockExempt || activity in gated || activity.isFinishing) return
         if (!activity.javaClass.name.startsWith("app.trace.android")) return // not ours (e.g. a library's)
         val problem = "${activity.javaClass.name} draws without the app lock: " +
             "use setLockedContent { } instead of setContent { }, or mark it LockExempt if it never shows notes."

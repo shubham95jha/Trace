@@ -2644,3 +2644,98 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   exists.
 - **Revisit if:** Google's description of ML Kit's data ever includes content, or Trace goes to the Play Store,
   where the data-safety form must declare this.
+
+## 230. Where you paused is kept apart from the player, so the lock screen doesn't send audio back to 0:00 (decided while you were away; review)
+- **The cause:** when Trace's lock screen comes up, the screen underneath is taken down completely (nothing of the
+  note is drawn behind the lock, #67). The conversation's MediaPlayer went with it, and so did the spot it was at,
+  because that spot lived only inside the player. After unlocking, a brand-new player started at 0:00. The Correct
+  box closed too: which line was open was remembered with plain `remember`, which doesn't survive that.
+- **Chose:** one small class, `voice/Playback.kt`, used by both conversations and voice notes. It holds the spot
+  and the line being played (from–to) next to the player, and `rememberPlayback` saves those three numbers with the
+  screen (`rememberSaveable`), so they come back after unlocking, after rotation, and even after Android closes the
+  app in the background. The player itself is still freed when the screen goes and opened again on the next ▶,
+  which then seeks to the saved spot. Also:
+  - ⏸ records the exact spot (not the last slider update, up to 0.2 s earlier).
+  - A line's own ▶ in the Correct box continues inside that line when it was paused there (by ⏸, leaving the app or
+    the lock screen), still stopping at the line's end. Played to the end, or a different line: from the line's start.
+    Before, ▶ after ⏸ always started the line over.
+  - Played to the end of the recording: the next ▶ starts from the beginning (what MediaPlayer did anyway; the
+    conversation's slider now shows 0:00 instead of staying near the end, like voice notes already did).
+  - The Correct box is remembered by the line's id, so it is still open after unlocking, with what you typed.
+  - The transcript's scroll position is kept one level up, shared by the "transcribing again" view and the normal one.
+  - The slider without a player only remembers the spot; no player is opened just for dragging.
+  `PlaybackTest` (JVM tests with a fake player) covers the lock screen, the line ▶ and the end of the recording.
+- **Over:**
+  - Keeping the player alive in a ViewModel, so it survives the lock screen. That works for the conversation screen
+    (one recording per screen), but voice notes open inside the notes screen, where every voice note you played would
+    keep a player until the app closes. It also keeps a loaded player behind the lock screen. Remembering three
+    numbers is simpler and gives the same result when you press ▶.
+  - Fixing only the conversation screen. The voice-note player had the same bug and its own copy of the code; one
+    shared class removes the copy.
+- **Revisit if:** you want playback to keep going while the screen is off (that's #233), or a pause point should
+  survive closing the conversation and opening it again later (today, closing it forgets the spot, as before).
+
+## 231. The screen stays on while a recording plays (decided while you were away; review)
+- **Chose:** while a conversation or voice note is playing, Trace asks Android to keep the screen on
+  (`view.keepScreenOn`), the same way it already does while recording a voice note. It goes back to normal as soon
+  as playback pauses, a line's ▶ reaches the line's end, or the recording ends. Built into `rememberPlayback`.
+- **Over:** leaving the 60-second timeout alone. You listen to a line and then type the correction; a long line or a
+  few replays easily pass a minute, and the phone locked itself mid-line.
+- **Revisit if:** you find the screen staying on wastes battery in a way you notice. It only applies while sound is
+  actually playing.
+
+## 232. Tapping Trace's icon never stacks a second notes list on top (decided while you were away; review)
+- **The cause** (of "it doesn't remember which chat was open and pushes me back to the top note"): Android remembers
+  how Trace's stack of screens (its "task") was first opened. After each install from the PC, QA starts Trace dev
+  with `adb shell am start -n …MainActivity`, which isn't the same as the icon (it has no "launcher" category; the
+  QA log shows `Starting: Intent { cmp=…MainActivity }`). From then on, every tap on the icon makes Android put a
+  brand-new notes list on top of whatever was open: the conversation you were in disappears behind it, and the new
+  list starts at the top note. Back would even return to the old conversation. This is an old Android behaviour,
+  not something in Trace's code. Going back from a conversation with ← or the back gesture already kept the list's
+  place, because the list screen stays alive underneath.
+- **Chose:** the usual fix, in `MainActivity.onCreate`: a notes list that was started by the icon but isn't the
+  bottom screen of the stack closes itself at once, so Android shows what was already open, unchanged. The app
+  lock's "every screen must be locked" check skips a screen that closed itself before drawing. `LauncherStartTest`.
+- **Over:**
+  - Only changing how QA starts the app (with the launcher category). Worth doing too, but any other odd start
+    (a future tool, Android Studio) would bring the bug back; the in-app check covers all of them.
+  - `launchMode="singleTask"` on the notes list: the icon would then close every screen above the list, i.e. close
+    your conversation every time. The opposite of what you want.
+- **Not confirmed on the phone yet** (no phone work in this chat). The check: with Trace dev open on a conversation,
+  `adb shell dumpsys activity activities` lists Trace dev's task; before this fix, its `intent=` line has no
+  `act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER]`, and after an icon tap it holds two
+  `MainActivity` entries.
+- **Revisit if:** the icon ever opens Trace on a screen you didn't expect (for example after a notification).
+
+## 233. No playback with the screen off, for now (decided while you were away; review)
+- **Chose:** not built. When the screen goes off or you leave Trace, playback pauses (as before) and continues from
+  the same spot (#230). With the screen kept on while playing (#231), you shouldn't hit this while correcting.
+- **Over:** a "media service": a notification with play/pause, so a long conversation can play like a podcast with
+  the screen off. It needs a foreground service and a media session, and a Trace notification (also on the lock
+  screen) would show what is playing, which needs its own privacy look.
+- **My opinion:** worth it only if you start *listening back* to whole conversations (in the car, while walking),
+  not for correcting, where you look at the text anyway. Say so if that's how you'd use it; it's about a day's work.
+- **Revisit if:** you want to listen to recordings with the phone in your pocket.
+
+## 234. The notes list keeps its place while a note is open (decided while you were away; review)
+- **The cause:** opening a text or voice note swaps the list for the editor, and the list's screen is then not drawn
+  at all. Compose throws away what a screen remembered once it stops being drawn, including where the list was
+  scrolled to, so closing the note always showed the top note. (Conversations open in their own screen, so this
+  part only hit notes; #232 is the conversation case.)
+- **Chose:** the list's scroll position is created one level up (`NotesRoute`), which stays on screen the whole
+  time, and it keeps its place by note, not by row number: if a note was added above meanwhile, you still land on
+  the same note. The list's other saved things (the note you were typing in the box) are kept in a "state holder"
+  while a note is open, the same tool the lock screen uses (#67).
+- **Over:** saving only the row number. Simpler, but a note added meanwhile shifts you by one.
+- **Revisit if:** you'd rather the list jump to the note you just edited when it was edited elsewhere.
+
+## 235. While searching, only a new search jumps to the top (decided while you were away; review)
+- **Chose:** the list jumps to the top for a new search (other words, or closing the search), as #105 wants, but not
+  when the results of the same search change while you are reading one of them: you corrected a conversation, its
+  summary was redone, or its meaning-based ("Related") place changed. For those, the normal rule applies (follow a
+  new result on top only if you were at the top, #82). To tell the two apart, the results now carry the words they
+  were found with (`NoteResults.words`). `ListScrollTest` covers both.
+- **Over:** jumping on every change while searching (before). Coming back from a conversation found by search could
+  land you at the top for no visible reason.
+- **Revisit if:** a search's results ever feel stale after you change a note (they still update, they just don't move
+  the list).
