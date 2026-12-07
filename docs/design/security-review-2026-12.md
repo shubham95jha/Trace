@@ -74,6 +74,14 @@ services, which the no-INTERNET rule doesn't block (finding 2).
   - Decision #4's wording is corrected.
   - The phone check is checklist P1 (`P-privacy-phone-checklist.md` in the coordinator's notes).
   - The choice, with effort and a recommendation (accept, if it shows up), is decision #205.
+- **Phone check, 8 Dec (night lead, Trace dev):** the direct-upload path is confirmed blocked. Trace dev's
+  `databases/com.google.android.datatransport.events` (48 KB, last written 6 Dec 11:32) holds 18 queued ML Kit
+  events and 2 transport contexts, both backend "cct" (an HTTP upload from Trace's own process), waiting to be
+  sent. They never leave, because Trace has no INTERNET permission. This doesn't answer P1: whether Trace hands
+  anything to Play services still needs the `dumpsys` check.
+  - Not done (possible next step): switching that logging off, e.g. by removing datatransport's "cct" backend
+    entry in the manifest so events are dropped instead of queued. Low value, since nothing leaves; needs a phone
+    check that OCR still works.
 
 ### 3. A failed audio import can show the file's name on the lock screen and in logcat (Low–medium; open)
 - **What:** when importing an audio file fails, Trace does two things:
