@@ -18,6 +18,7 @@ import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.ExperimentalApi
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
 import java.io.File
@@ -34,6 +35,14 @@ object CleanupPrompt {
         - Answer with the corrected line only: no speaker name, no time, no explanation.
     """.trimIndent()
 
+    /** CLEANUP_VARIANT=careful: a second wording, for "does Gemma make the same change both ways?" */
+    val CAREFUL = """
+        Below is one line from an automatic transcript of a Hindi family conversation. Most lines are already right.
+        If a word was clearly mis-heard (a similar-sounding wrong word, or an English word spelled oddly), replace just that word.
+        Never add or delete words, never change names or numbers, never fix grammar or style.
+        Reply with the whole line, in the same script, and nothing else. If nothing is wrong, reply with the line unchanged.
+    """.trimIndent()
+
     fun user(before: List<String>, line: String, after: List<String>): String = buildString {
         if (before.isNotEmpty()) { appendLine("Earlier lines (context only):"); before.forEach { appendLine(it) }; appendLine() }
         if (after.isNotEmpty()) { appendLine("Next line (context only):"); after.forEach { appendLine(it) }; appendLine() }
@@ -44,6 +53,7 @@ object CleanupPrompt {
 
 private val TURN = Regex("""^(\[[0-9:]+]\s*[^:]+:\s)(.*)$""")
 
+@OptIn(ExperimentalApi::class)
 fun cleanupBench(args: List<String>) {
     require(args.size == 3) { "cleanup <model> <in.md> <out.md>" }
     val (modelPath, inPath, outPath) = args
@@ -56,13 +66,20 @@ fun cleanupBench(args: List<String>) {
     out.writeText("")
     val started = System.currentTimeMillis()
     var changedLines = 0
+    // CLEANUP_VARIANT: "" = default; "careful" = the other wording; "wide" = 4 lines before and 2 after as context.
+    val variant = System.getenv("CLEANUP_VARIANT").orEmpty()
+    val system = if (variant == "careful") CleanupPrompt.CAREFUL else CleanupPrompt.SYSTEM
+    val (back, ahead) = if (variant == "wide") 4 to 2 else 2 to 1
+    com.google.ai.edge.litertlm.ExperimentalFlags.enableBenchmark = true
+    var prefillTokens = 0L
+    var decodeTokens = 0L
     try {
         parsed.forEachIndexed { i, (head, text) ->
-            val before = parsed.subList(maxOf(0, i - 2), i).map { it.second }
-            val after = parsed.subList(i + 1, minOf(parsed.size, i + 2)).map { it.second }
+            val before = parsed.subList(maxOf(0, i - back), i).map { it.second }
+            val after = parsed.subList(i + 1, minOf(parsed.size, i + 1 + ahead)).map { it.second }
             val conversation = engine.createConversation(
                 ConversationConfig(
-                    systemInstruction = Contents.of(CleanupPrompt.SYSTEM),
+                    systemInstruction = Contents.of(system),
                     samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0), // greedy: the same answer every run
                     thinkingConfig = ThinkingConfig(enableThinking = false),
                     maxOutputToken = 1024,
@@ -75,6 +92,10 @@ fun cleanupBench(args: List<String>) {
                     conversation.sendMessageAsync(CleanupPrompt.user(before, text, after)).collect { m ->
                         raw.append(m.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text })
                     }
+                }
+                runCatching { conversation.getBenchmarkInfo() }.getOrNull()?.let {
+                    prefillTokens += it.lastPrefillTokenCount
+                    decodeTokens += it.lastDecodeTokenCount
                 }
             } finally {
                 conversation.close()
@@ -89,5 +110,6 @@ fun cleanupBench(args: List<String>) {
     } finally {
         engine.close()
     }
+    println("tokens: prefill $prefillTokens, decode $decodeTokens (variant '${variant.ifEmpty { "default" }}')")
     println("done: $changedLines of ${parsed.size} lines changed in ${(System.currentTimeMillis() - started) / 1000} s -> $outPath")
 }
