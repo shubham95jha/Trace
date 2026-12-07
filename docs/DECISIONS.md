@@ -2239,6 +2239,21 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   - **Refreshing the summary after corrections.**
 - **Why:** the brief says to measure first and build only what passes. The excerpt scores come first.
 - **Revisit if:** the measured excerpt says any of these is worth it.
+- **Measured 7 Dec: Gemma clean-up does not pass, so it isn't built.**
+  - **How:** Gemma 4 E2B on the PC (`tools/summary-bench` `cleanup` mode) corrected each line of 00:00–07:00 of the
+    car conversation, with the two lines before and the next as context. Greedy decoding, told to change only clear
+    mishearings and keep word count, names and numbers. Scored with `tools/transcript-score` against your
+    corrections. Results are in `local-audio/gemma-cleanup-2026-12-07/` (private).
+  - **Results (word error rate, 00:00–07:00):** Trace 31.5 %, Trace + Gemma 33.7 %, Trace + fix list 30.9 %, fix list
+    + Gemma 33.2 %.
+  - **Against the bar** (at least 3 fixes per new error): Gemma fixed 18 of your words and broke 41 (0.4 : 1). The fix
+    list fixed 7 and broke none. But the fix list was learned from this same stretch, so it flatters itself.
+  - **What Gemma did:** it changed about 10 % of the words. Mostly it "tidied" the grammar (plural to singular,
+    feminine to masculine), dropped half-words and added small words nobody said. It invented no numbers.
+  - **Why it can't help much:** most of Trace's remaining errors are small words the recognizer dropped ("he", "ka",
+    "to"), which Gemma can't hear either.
+  - **Revisit if** a bigger on-phone model arrives, or if Gemma is only asked about lines that contain words outside
+    a dictionary.
 
 ## 168. "Transcribe again" keeps your corrections: they move to the new line covering the same stretch (decided while you were away; review)
 - **Chose:** when a conversation is transcribed again (for example new speaker labels after enrolling your voice),

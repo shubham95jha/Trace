@@ -109,6 +109,7 @@ object Synthetic {
 @OptIn(ExperimentalApi::class)
 fun main(args: Array<String>) {
     if (args.firstOrNull() == "ask") return askBench(args.drop(1)) // Ask replays: AskBench.kt
+    if (args.firstOrNull() == "cleanup") return cleanupBench(args.drop(1)) // transcript clean-up: CleanupBench.kt (private input)
     summaryBench(args)
 }
 
