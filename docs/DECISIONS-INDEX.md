@@ -104,7 +104,7 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 97 | Vectors in a separate, rebuildable `vectors.db`, keyed by note id + text fingerprint | review |
 | 98 | Indexing: watch the notes list in the app scope, no WorkManager | review |
 | 99 | Search: hybrid by RRF; embedder on CPU; floor 0.60 + "within 0.10 of the best" | review |
-| 100 | AI model import: the Models screen, same checked installer | review |
+| 100 | AI model import: the Models screen, same checked installer (you reviewed it: OK, 8 Dec) | chosen |
 | 101 | Ask retrieval and gate as built | review |
 | 102 | Gemma's lifetime: the Ask screen; GPU first, CPU fallback | review |
 | 103 | `:ai-bench`: a separate debug-only measuring app | review |

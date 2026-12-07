@@ -46,7 +46,7 @@ Last updated: 2026-12-07, main at dd63d39+ (DB v9: "Who said this?"); installed 
   Play services matters; if it talks, #205 recommends accepting). Findings 7 and 11 later. Finding 1 (QA's
   backup password written on the PC) is the user's action.
 - **Keep your place (#230–235):** the note list position and the audio spot survive the lock screen and an icon
-  tap. Merged 7 Dec night; installs at the next plug-in (phone checks: `lost-place-handover.md`).
+  tap. On Trace dev since 8 Dec (phone checks: `lost-place-handover.md`).
 - **Extra modules:** `:ai-bench` (`app.trace.aibench`, measuring app), `:recognizer-probe` (`app.trace.probe`,
   Google recognizer test; not adopted).
 
@@ -65,7 +65,7 @@ Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and
 - [ ] Ask: rotate while an answer streams; screenshot zoom, auto-import, 10-image crash safety — **user**
 - [x] Voice tests (QA, 7 Dec): Hinglish voice note works, ~25 % words wrong (names, English words); enrollment passes;
   correcting saves and teaches the fix list. **Bug:** user and Subhash both labelled "Me": fixed on the PC (#215–219, clustering
-  back to 0.8 + a main-speaker bar for long recordings; narrow margin). Installs at the next plug-in; then re-import
+  back to 0.8 + a main-speaker bar for long recordings; narrow margin). On Trace dev since 8 Dec; check: re-import
   `qa-subhash-talk.wav` and the car recording on the phone. Stronger voiceprint model = download, needs the user's OK (#219).
 - [ ] Live recording in Conversation mode, 1–2 min with someone — **user**
 - [ ] Speaker labels: re-run the 42-min recording on the phone to confirm 3 main speakers (PC replay matches)
@@ -121,8 +121,10 @@ Goal: **usable day to day, then upgrade the real Trace** (user, 6 Dec). Roadmap,
    if editing notes proves clumsy; per-piece language switching if the English meeting button isn't enough.
 
 ## Night routine (phone review inbox, approved 7 Dec)
-**At the next "plugged in":** push `local-audio/review-outbox/2026-12-07-day-summary/` (3 `#result` notes: what was
-built and measured on 7 Dec; the user asked for it). Update note 3/3 first if the speaker fix has landed.
+**Done 8 Dec ~01:00:** pulled 3 answers (voice tests done, #100 OK, "say when to upgrade" marked done without an
+explicit go-ahead, so the real Trace stays put), cleared them, DB backup `trace-dev-db-backup-2026-12-08-night/`,
+waited for the screen to sleep, installed main 88b83ac (keep-your-place, speaker fix, Share context, privacy;
+v9 intact), pushed the day summary (notes 81–83) and 2 checks (84 speaker fix, 85 keep-your-place).
 **Installed 7 Dec ~21:15:** Share context, groups on, privacy fixes (backup `trace-dev-db-backup-2026-12-07c/`).
 **Done 7 Dec (evening):** pulled 12 answers (8 decisions OK, groups wanted → #127, Share context → summary chat,
 no live transcript, `Download/TraceDevQA` deleted), cleared them, DB backup `trace-dev-db-backup-2026-12-07b/`,

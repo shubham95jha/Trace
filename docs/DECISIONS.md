@@ -1248,7 +1248,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   English, Devanagari and Hinglish.
 - **Revisit if:** your real notes show noisy "related" results; tune `SearchTuning` with QA's examples.
 
-## 100. AI model import: the Models screen, same checked installer (decided while you were away; review)
+## 100. AI model import: the Models screen, same checked installer (you reviewed it: OK, 8 Dec)
 - **Chose:** "Speech models" becomes "Models" and also lists the two AI models; each `.litertlm` file is treated as a
   one-file pack, so the existing installer does name + size matching, SHA-256 while copying and an atomic rename.
   Added: "x of N MB" progress and a Cancel button.
