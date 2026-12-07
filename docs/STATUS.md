@@ -3,7 +3,7 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-08 ~01:30, main at ae18b34 (DB v9); installed on Trace dev 01:12. Tonight the night lead
+Last updated: 2026-12-08 ~01:15, main at ae18b34 (DB v9); installed on Trace dev 01:12. Tonight the night lead
 ("Overnight work plan") owns merges and Trace dev installs; the coordinator keeps only the real-Trace upgrade.
 Night log: `NIGHT-PLAN.md` (local, not in git).
 
