@@ -124,6 +124,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     // Correcting a line (decisions 161-164): the line being edited, and what the last save taught.
     var editing by remember { mutableStateOf<ConversationSegment?>(null) }
     var learned by remember { mutableStateOf<List<Conversations.Learned>>(emptyList()) }
+    var alwaysPreview by remember { mutableStateOf<Conversations.FixPreview?>(null) }
     var confirmRetranscribe by remember { mutableStateOf<ConversationLanguage?>(null) }
     var retranscribeAsSame by remember { mutableStateOf(false) }
     val correctedByYou = segments.count { it.correctedBy == ConversationSegment.BY_YOU }
@@ -217,8 +218,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                             LearnedCard(
                                 learned,
                                 onAlways = { l ->
-                                    scope.launch { conversations.setFixMode(l.fixId, Fix.ALWAYS, noteId) }
-                                    learned = learned - l
+                                    scope.launch { alwaysPreview = conversations.previewAlways(l.fixId) }
                                 },
                                 onOnlyHere = { l ->
                                     scope.launch { conversations.deleteFix(l.fixId, noteId) }
@@ -268,6 +268,18 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                 editing = null
                 scope.launch { learned = conversations.correctLine(s, text) }
             },
+        )
+    }
+
+    alwaysPreview?.let { p ->
+        AlwaysFixDialog(
+            p,
+            onConfirm = {
+                alwaysPreview = null
+                learned = learned.filterNot { it.fixId == p.fixId }
+                scope.launch { conversations.setFixMode(p.fixId, Fix.ALWAYS, noteId) }
+            },
+            onDismiss = { alwaysPreview = null },
         )
     }
 
@@ -501,7 +513,12 @@ private fun LearnedCard(
             learned.take(3).forEach { l ->
                 Text("${l.fromText} → ${l.toText}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    if (l.mode == Fix.SUGGEST) "Common word: only remembered, not fixed by itself." else "Fixed by itself in new transcripts.",
+                    when {
+                        l.mode != Fix.SUGGEST -> "Fixed by itself in new transcripts."
+                        l.seenElsewhere >= Conversations.REAL_WORD_LINES ->
+                            "\"${l.fromText}\" is in ${l.seenElsewhere} other lines, so it's probably a real word: only remembered."
+                        else -> "Common word: only remembered, not fixed by itself."
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -80,6 +80,9 @@ interface CorrectionDao {
     @Query("SELECT * FROM fixes")
     suspend fun fixes(): List<Fix>
 
+    @Query("SELECT * FROM fixes WHERE id = :id")
+    suspend fun fix(id: Long): Fix?
+
     @Query("SELECT * FROM fixes WHERE fromKey = :fromKey")
     suspend fun fixByKey(fromKey: String): Fix?
 
