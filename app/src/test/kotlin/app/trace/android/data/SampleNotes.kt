@@ -89,7 +89,12 @@ object SampleNotes {
         // Version 8: a line you corrected, a fix-list entry and the correction's history (decisions 161-165).
         segment(
             8, "id" to 4L, "noteId" to 13L, "startMs" to 12_500L, "endMs" to 15_000L, "speaker" to 1L, "text" to "दिवाली का पेमेंट",
-            "correctedText" to "mehndi ka payment", "correctedBy" to 1L,
+            "correctedText" to "mehndi ka payment", "correctedBy" to 1L, "correctedSpeaker" to 2L,
+        ),
+        // Version 9: only the speaker corrected ("Who said this?", decision 174).
+        segment(
+            9, "id" to 5L, "noteId" to 13L, "startMs" to 15_000L, "endMs" to 18_000L, "speaker" to 2L, "text" to "हाँ भैया",
+            "correctedSpeaker" to 0L,
         ),
         Fixture(
             8, "fixes",

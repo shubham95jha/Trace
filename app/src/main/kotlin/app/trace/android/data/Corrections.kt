@@ -122,6 +122,16 @@ interface CorrectionDao {
      * text from all its lines, in one transaction. [noteText] builds it.
      */
     @Transaction
+    @Query("UPDATE conversation_segments SET correctedSpeaker = :speaker WHERE id = :id")
+    suspend fun setCorrectedSpeaker(id: Long, speaker: Int?)
+
+    /** "Who said this?": one line's speaker, and the note's searchable text rewritten (it names speakers). */
+    @Transaction
+    suspend fun updateSpeaker(noteId: Long, id: Long, speaker: Int?, noteText: (List<ConversationSegment>) -> String) {
+        setCorrectedSpeaker(id, speaker)
+        setNoteText(noteId, noteText(segments(noteId)))
+    }
+
     suspend fun updateLines(noteId: Long, changes: List<Triple<Long, String?, Int?>>, noteText: (List<ConversationSegment>) -> String) {
         for ((id, text, by) in changes) setCorrected(id, text, by)
         setNoteText(noteId, noteText(segments(noteId)))

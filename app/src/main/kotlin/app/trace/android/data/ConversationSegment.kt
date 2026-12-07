@@ -40,6 +40,11 @@ data class ConversationSegment(
     val correctedText: String? = null,
     /** Who corrected it: [BY_YOU] or [BY_FIX_LIST]; null when [correctedText] is null. */
     val correctedBy: Int? = null,
+    /**
+     * "Who said this?": the speaker you chose, or null if you didn't change it
+     * (database version 9, decision 174). [speaker] still holds the model's label.
+     */
+    val correctedSpeaker: Int? = null,
 ) {
     companion object {
         /** You edited the line yourself ("Correct"). */

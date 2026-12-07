@@ -137,6 +137,24 @@ class LineCorrectionTest {
         assertEquals(2, lost)
     }
 
+    /** Decision 174: "Who said this?" moves too. "Me" always; another number only if the model kept the same label. */
+    @Test
+    fun yourSpeakerMovesWhenItStillMeansTheSameVoice() {
+        val old = listOf(
+            line(1, 0, 4_000, speaker = 2).copy(correctedSpeaker = 0),   // you said it
+            line(2, 4_000, 8_000, speaker = 1).copy(correctedSpeaker = 2), // a voice number
+            line(3, 8_000, 12_000, speaker = 1).copy(correctedSpeaker = 3),
+        )
+        // The new run labels voices differently for the last line (1 -> 2).
+        val new = listOf(line(0, 0, 4_000, speaker = 1), line(0, 4_000, 8_000, speaker = 1), line(0, 8_000, 12_000, speaker = 2))
+        val (rows, lost) = LineCorrection.carryOver(old, new)
+        assertEquals(0, lost)
+        assertEquals(0, rows[0].correctedSpeaker)
+        assertEquals(2, rows[1].correctedSpeaker)
+        assertNull(rows[2].correctedSpeaker) // "Speaker 3" may be a different voice now: not moved
+        assertNull(rows[0].correctedText)
+    }
+
     @Test
     fun fixListLinesAreNotCarried_theNewRunHasItsOwn() {
         val old = listOf(line(1, 0, 4_000, corrected = "mehndi", by = ConversationSegment.BY_FIX_LIST))

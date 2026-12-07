@@ -51,6 +51,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -269,12 +270,13 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     editing?.let { s ->
         CorrectDialog(
             segment = s,
+            speakers = speakerChoices(segments),
             player = player,
             onDismiss = { player.pause(); editing = null },
-            onSave = { text ->
+            onSave = { text, speaker ->
                 player.pause()
                 editing = null
-                scope.launch { learned = conversations.correctLine(s, text) }
+                scope.launch { learned = conversations.correctLine(s, text, speaker) }
             },
         )
     }
@@ -378,6 +380,7 @@ private fun SegmentRow(
     var menu by remember { mutableStateOf(false) }
     var showModel by remember(s.id) { mutableStateOf(false) }
     val corrected = s.correctedText != null && !exact
+    val speaker = if (exact) s.speaker else ConversationText.speakerOf(s)
     Box {
         Surface(
             color = if (highlight) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
@@ -391,15 +394,15 @@ private fun SegmentRow(
             Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        SpeakerLabels.name(s.speaker),
+                        SpeakerLabels.name(speaker),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = speakerColor(s.speaker),
+                        color = speakerColor(speaker),
                     )
                     Text(ConversationText.clock(s.startMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (corrected) {
+                    if (corrected || (s.correctedSpeaker != null && !exact)) {
                         Text(
-                            if (s.correctedBy == ConversationSegment.BY_YOU) "✎ corrected" else "✎ fixed",
+                            if (s.correctedBy == ConversationSegment.BY_YOU || !corrected) "✎ corrected" else "✎ fixed",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -415,6 +418,7 @@ private fun SegmentRow(
                         }
                     }
                     Text(marked, style = MaterialTheme.typography.bodyLarge)
+                    if (showModel && s.correctedSpeaker != null) ModelSpeakerLine(s.speaker)
                     if (showModel) {
                         Text(
                             buildAnnotatedString {
@@ -428,18 +432,19 @@ private fun SegmentRow(
                     }
                 } else {
                     Text(ConversationText.lineText(s, roman = roman, exact = exact), style = MaterialTheme.typography.bodyLarge)
+                    if (showModel && s.correctedSpeaker != null && !exact) ModelSpeakerLine(s.speaker)
                 }
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("Correct") }, onClick = { menu = false; onCorrect?.invoke(s) })
-            if (s.correctedText != null) {
+            if (s.correctedText != null || s.correctedSpeaker != null) {
                 DropdownMenuItem(
                     text = { Text(if (showModel) "Hide what the model heard" else "What the model heard") },
                     onClick = { menu = false; showModel = !showModel },
                 )
             }
-            if (s.correctedBy == ConversationSegment.BY_YOU) {
+            if (s.correctedBy == ConversationSegment.BY_YOU || s.correctedSpeaker != null) {
                 DropdownMenuItem(text = { Text("Undo correction") }, onClick = { menu = false; onUndo?.invoke(s) })
             }
         }
@@ -452,7 +457,8 @@ private fun SegmentRow(
  * Trace compares the old and new line itself (decision 162).
  */
 @Composable
-private fun CorrectDialog(segment: ConversationSegment, player: SeekablePlayer, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+private fun CorrectDialog(segment: ConversationSegment, speakers: List<Int>, player: SeekablePlayer, onDismiss: () -> Unit, onSave: (String, Int) -> Unit) {
+    var speaker by rememberSaveable(segment.id) { mutableStateOf(ConversationText.speakerOf(segment)) }
     // A long turn is shown as several short boxes, cut at sentence ends (decision 169); saved as one line.
     val start = remember(segment.id) { LineCorrection.pieces(ConversationText.romanLine(segment)) }
     val pieces = rememberSaveable(segment.id, saver = listSaver<SnapshotStateList<String>, String>(save = { it.toList() }, restore = { it.toMutableStateList() })) { start.toMutableStateList() }
@@ -464,9 +470,25 @@ private fun CorrectDialog(segment: ConversationSegment, player: SeekablePlayer, 
     val joined = pieces.joinToString(" ") { it.trim() }.trim()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Correct ${SpeakerLabels.name(segment.speaker)} · ${ConversationText.clock(segment.startMs)}") },
+        title = { Text("Correct ${SpeakerLabels.name(ConversationText.speakerOf(segment))} · ${ConversationText.clock(segment.startMs)}") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                // "Who said this?" (decision 174): the voices of this conversation, and one more.
+                Text("Who said this?", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    (speakers + listOf(speaker)).distinct().sorted().forEach { choice ->
+                        val chosen = choice == speaker
+                        TextButton(onClick = { speaker = choice }) {
+                            Text(
+                                (if (chosen) "✓ " else "") + SpeakerLabels.name(choice),
+                                fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
+                                color = speakerColor(choice),
+                            )
+                        }
+                    }
+                    val next = (speakers.maxOrNull() ?: 0) + 1
+                    if (speaker != next) TextButton(onClick = { speaker = next }) { Text("+ New speaker") }
+                }
                 if (!player.failed) {
                     val on = player.isPlaying && playing == -1
                     TextButton(onClick = { play(-1, segment.startMs..segment.endMs) }) {
@@ -493,7 +515,7 @@ private fun CorrectDialog(segment: ConversationSegment, player: SeekablePlayer, 
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(joined) }, enabled = joined.isNotBlank()) { Text("Save") } },
+        confirmButton = { TextButton(onClick = { onSave(joined, speaker) }, enabled = joined.isNotBlank()) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
@@ -584,6 +606,25 @@ private fun SummaryCard(note: Note, work: ConversationWork?, available: Boolean,
             }
         }
     }
+}
+
+/** The speakers to choose from in "Who said this?": you, and every voice heard in this conversation. */
+private fun speakerChoices(segments: List<ConversationSegment>): List<Int> =
+    (listOf(0) + segments.flatMap { listOf(it.speaker, ConversationText.speakerOf(it)) })
+        .filter { it != SpeakerLabels.UNKNOWN }.distinct().sorted()
+
+/** Under a line whose speaker you changed, with "What the model heard" open. */
+@Composable
+private fun ModelSpeakerLine(modelSpeaker: Int) {
+    Text(
+        buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Model's speaker: ") }
+            append(SpeakerLabels.name(modelSpeaker))
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 2.dp),
+    )
 }
 
 /** "Me" in the theme's main colour; others cycle through a few distinct colours. */

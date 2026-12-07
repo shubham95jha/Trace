@@ -186,4 +186,4 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 171 | Deleting or switching a fix redoes every conversation, and each conversation catches up when opened | chosen |
 | 172 | Learning: a spot where you added a word teaches nothing; "he" = "hai" and "nhi" = "nahi" | chosen |
 | 173 | "Always fix this" shows the lines it would change first; words the model writes often are only remembered | chosen |
-| 174 | "Redo summary" after correcting, and the Markdown export asks which text to use | chosen |
+| 174 | "Who said this?" in the Correct box (schema v9), "Redo summary", and the export asks which text to use | chosen |

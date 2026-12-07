@@ -193,7 +193,7 @@ object LineCorrection {
      * many corrections couldn't be placed.
      */
     fun carryOver(old: List<ConversationSegment>, new: List<ConversationSegment>): Pair<List<ConversationSegment>, Int> {
-        val yours = old.filter { it.correctedBy == ConversationSegment.BY_YOU && it.correctedText != null }
+        val yours = old.filter { (it.correctedBy == ConversationSegment.BY_YOU && it.correctedText != null) || it.correctedSpeaker != null }
         if (yours.isEmpty()) return new to 0
         val out = new.toMutableList()
         val taken = HashSet<Int>()
@@ -203,10 +203,22 @@ object LineCorrection {
                 ?.takeIf { sameStretch(o, out[it]) }
             if (match == null) { lost++; continue }
             taken += match
-            out[match] = out[match].copy(correctedText = o.correctedText, correctedBy = ConversationSegment.BY_YOU)
+            var line = out[match]
+            if (o.correctedBy == ConversationSegment.BY_YOU && o.correctedText != null) {
+                line = line.copy(correctedText = o.correctedText, correctedBy = ConversationSegment.BY_YOU)
+            }
+            // Your "Who said this?" (decision 174). Speaker numbers are only names for voices within one run,
+            // so a number moves only if the model gave both lines the same label; "Me" (0) always moves.
+            val speaker = o.correctedSpeaker
+            if (speaker != null && (speaker == ME || o.speaker == line.speaker)) {
+                line = line.copy(correctedSpeaker = speaker.takeIf { it != line.speaker })
+            }
+            out[match] = line
         }
         return out to lost
     }
+
+    private const val ME = 0
 
     private fun overlap(a: ConversationSegment, b: ConversationSegment): Long =
         (minOf(a.endMs, b.endMs) - maxOf(a.startMs, b.startMs)).coerceAtLeast(0)

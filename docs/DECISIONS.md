@@ -2448,13 +2448,28 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** the preview often shows lines you want only some of. Then each line gets a tick box and the fix
   remembers its exceptions.
 
-## 174. "Redo summary" after correcting, and the Markdown export asks which text to use
+## 174. "Who said this?" in the Correct box (schema v9), "Redo summary", and the export asks which text to use
 - **Chose:**
+  - **Who said this?** The Correct box lists Me and every speaker of this conversation, plus "+ New speaker". Your
+    choice goes into a new column, `conversation_segments.correctedSpeaker` (database version 9, hand-written
+    MIGRATION_8_9, one nullable column). The model's label stays in `speaker`, like the text (#84). The screen,
+    search, Ask, the summary and Share use your choice. "What the model heard" shows the model's speaker, and "Undo
+    correction" puts it back.
+    - On "Transcribe again" (#168) your choice moves too, but only if it still means the same voice. "Me" always
+      moves. Another number moves only if the model gave the old and new line the same label, because speaker
+      numbers are only names within one run.
+    - `scripts/corrections-export.py` writes your speakers into `reference.md`. The scorer's speaker table then
+      measures the model's labels against yours.
+    - An old backup (before version 9) restores with no speaker changed.
   - ⋮ → **Redo summary** (when Gemma is imported): the summary is written again in the background from the lines as
     they are now, with your corrections. Not after every save, because Gemma takes a while.
   - **Export as Markdown** asks first: "My corrections" or "What the model heard". The second puts each corrected
     conversation's text back to the model's words; the file name ends in "(model text)". Other notes are the same
     either way.
-- **Over:** redoing the summary automatically, or exporting only one version. You asked for both choices.
-- **Why:** your corrections are the text you trust. The model's words stay available, as #84 promises.
+- **Over:**
+  - Redoing the summary automatically, or exporting only one version. You asked for both choices.
+  - Overwriting `speaker` instead of a new column: a re-run would wipe your choice, and the model's label would be
+    lost for measuring speaker labels.
+- **Why:** your corrections are the text and speakers you trust. The model's words and labels stay available, as #84
+  promises.
 - **Revisit if:** you always pick the same export answer. Then drop the question.

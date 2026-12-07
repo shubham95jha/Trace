@@ -378,8 +378,8 @@ class Conversations(
      */
     suspend fun modelNoteText(noteId: Long): String? {
         val segments = dao.segments(noteId)
-        if (segments.none { it.correctedText != null }) return null
-        return ConversationText.noteText(segments.map { it.copy(correctedText = null, correctedBy = null) })
+        if (segments.none { it.correctedText != null || it.correctedSpeaker != null }) return null
+        return ConversationText.noteText(segments.map { it.copy(correctedText = null, correctedBy = null, correctedSpeaker = null) })
     }
 
     /**
@@ -455,8 +455,12 @@ class Conversations(
      *   ones as [Fix.SUGGEST]. The rest of this conversation gets the fixes too.
      * Saving exactly what the model wrote removes the correction.
      */
-    suspend fun correctLine(segment: ConversationSegment, newText: String): List<Learned> {
+    suspend fun correctLine(segment: ConversationSegment, newText: String, newSpeaker: Int? = null): List<Learned> {
         val dao = corrections ?: return emptyList()
+        // "Who said this?" (decision 174): stored apart from the model's label; choosing the model's label clears it.
+        if (newSpeaker != null && newSpeaker != ConversationText.speakerOf(segment)) {
+            dao.updateSpeaker(segment.noteId, segment.id, newSpeaker.takeIf { it != segment.speaker }, ConversationText::noteText)
+        }
         val before = ConversationText.romanLine(segment)
         val after = newText.trim().replace(WHITESPACE, " ")
         if (after.isEmpty() || after == before) return emptyList()
@@ -485,11 +489,12 @@ class Conversations(
         return learned
     }
 
-    /** Takes your correction off a line: it shows what the model heard again (plus any automatic fixes). */
+    /** Takes your correction off a line: it shows what the model heard again (plus any automatic fixes), and the model's speaker. */
     suspend fun undoCorrection(segment: ConversationSegment) {
         val dao = corrections ?: return
-        if (segment.correctedText == null) return
-        dao.insertEvent(CorrectionEvent(noteId = segment.noteId, startMs = segment.startMs, endMs = segment.endMs, modelText = segment.text, beforeText = segment.correctedText, afterText = modelRoman(segment), createdAt = System.currentTimeMillis()))
+        if (segment.correctedSpeaker != null) dao.updateSpeaker(segment.noteId, segment.id, null, ConversationText::noteText)
+        val yours = segment.correctedText?.takeIf { segment.correctedBy == ConversationSegment.BY_YOU } ?: return
+        dao.insertEvent(CorrectionEvent(noteId = segment.noteId, startMs = segment.startMs, endMs = segment.endMs, modelText = segment.text, beforeText = yours, afterText = modelRoman(segment), createdAt = System.currentTimeMillis()))
         dao.updateLines(segment.noteId, listOf(Triple(segment.id, null, null)), ConversationText::noteText)
         applyFixes(segment.noteId)
     }

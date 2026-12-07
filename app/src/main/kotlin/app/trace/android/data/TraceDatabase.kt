@@ -31,6 +31,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  *   8 = + conversation_segments.correctedText, correctedBy (nullable) and two new tables,
  *       fixes (your fix list) and correction_events (history of corrections, CASCADE with
  *       the note): correcting transcripts. Hand-written (MIGRATION_7_8). Decision 161.
+ *   9 = + conversation_segments.correctedSpeaker (nullable INTEGER): "Who said this?" in the
+ *       Correct box. Hand-written (MIGRATION_8_9), one ADD COLUMN. Decision 174.
  *
  * We will never use fallbackToDestructiveMigration(), which "fixes" a
  * version mismatch by deleting every note. Every version bump comes with a
@@ -44,7 +46,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  */
 @Database(
     entities = [Note::class, ConversationSegment::class, Fix::class, CorrectionEvent::class],
-    version = 8,
+    version = 9,
     // A phone on version 1 runs 1->2->3->4; Room chains them by itself.
     // 3->4 (Conversation mode) only CREATEs the conversation_segments table and
     // its index; the notes table is untouched (DECISIONS.md #58, checked by
@@ -74,7 +76,7 @@ abstract class TraceDatabase : RoomDatabase() {
             // File: /data/data/<applicationId>/databases/trace.db
             // (app-private; other apps cannot read it)
             Room.databaseBuilder(context, TraceDatabase::class.java, "trace.db")
-                .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                 .build()
 
         /**
@@ -156,6 +158,15 @@ abstract class TraceDatabase : RoomDatabase() {
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 MIGRATION_7_8_SQL.forEach(db::execSQL)
+            }
+        }
+
+        /** 8 -> 9: "Who said this?" (decision 174). One nullable column: every existing line reads "not changed". */
+        const val MIGRATION_8_9_SQL = "ALTER TABLE `conversation_segments` ADD COLUMN `correctedSpeaker` INTEGER"
+
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(MIGRATION_8_9_SQL)
             }
         }
     }

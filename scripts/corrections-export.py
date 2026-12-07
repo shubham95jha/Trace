@@ -145,18 +145,26 @@ def export(args):
     out = Path(args.out) if args.out else LOCAL / f"corrections-note{args.note}"
     out.mkdir(parents=True, exist_ok=True)
 
-    def write(name, text_of):
-        lines = [f"[{clock(s['startMs'])}] {label(s['speaker'])}: {one_line(text_of(s))}" for s in segments]
+    has_speaker = "correctedSpeaker" in segments[0].keys()  # database version 9 ("Who said this?", decision 174)
+
+    def your_speaker(s):
+        return s["correctedSpeaker"] if has_speaker and s["correctedSpeaker"] is not None else s["speaker"]
+
+    def write(name, text_of, speaker_of=lambda s: s["speaker"]):
+        lines = [f"[{clock(s['startMs'])}] {label(speaker_of(s))}: {one_line(text_of(s))}" for s in segments]
         (out / name).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    write("reference.md", lambda s: s["correctedText"] or s["text"])
+    # The reference has your speakers, so the scorer's speaker table measures the model's labels against yours.
+    write("reference.md", lambda s: s["correctedText"] or s["text"], your_speaker)
     write("trace-model.md", lambda s: s["text"])
     write("trace-with-fixes.md", lambda s: s["correctedText"] if s["correctedBy"] == BY_FIX_LIST else s["text"])
 
     yours = [s for s in segments if s["correctedBy"] == BY_YOU]
     fixed = sum(1 for s in segments if s["correctedBy"] == BY_FIX_LIST)
     last = con.execute("SELECT MAX(createdAt) FROM correction_events WHERE noteId = ?", (args.note,)).fetchone()[0]
-    print(f"{len(segments)} lines from {args.start} to {args.end}: {len(yours)} corrected by you, {fixed} by the fix list.")
+    speakers = sum(1 for s in segments if has_speaker and s["correctedSpeaker"] is not None)
+    print(f"{len(segments)} lines from {args.start} to {args.end}: {len(yours)} corrected by you, {fixed} by the fix list, "
+          f"{speakers} with the speaker changed.")
     if last:
         print(f"Last correction: {datetime.datetime.fromtimestamp(last / 1000):%Y-%m-%d %H:%M}.")
     if yours:
