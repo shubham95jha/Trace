@@ -37,7 +37,7 @@ fun errorRows(reference: List<Turn>, engine: List<Turn>, same: Map<String, Strin
         when (s.op) {
             Op.NEAR, Op.CHANGED -> rows += ErrorRow(s.op, refLine[s.to], hypWords[s.from], refWords[s.to], around(s.to))
             Op.ADDED -> rows += ErrorRow(s.op, refLine[s.to], "", refWords[s.to], around(s.to))
-            Op.LEFT_OUT -> rows += ErrorRow(s.op, hypLine[s.from], hypWords[s.from], "", around(lastTo))
+            Op.LEFT_OUT -> rows += ErrorRow(s.op, refLine.getOrElse(lastTo) { 0 }, hypWords[s.from], "", around(lastTo)) // your line nearby: the engine may have more lines
             else -> {}
         }
     }
