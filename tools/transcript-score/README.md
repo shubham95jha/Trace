@@ -17,6 +17,16 @@ Standard library only, Java 17, and it builds offline from Gradle's cache.
     ./gradlew --offline -q -p tools/transcript-score run --args="<reference> <out.md> <Name>=<file>[@mm:ss-mm:ss][:plain] ..."
 
 - **reference:** your corrections, in any of these forms:
+  - **(main way, decision 170)** `reference.md` from `scripts/corrections-export.py`. It holds the lines you
+    corrected in Trace dev with long-press → Correct, and the rest as shown. Score `trace-model.md` (and
+    `trace-with-fixes.md`) from the same folder against it:
+
+        python scripts/corrections-export.py pull          # phone plugged in; read-only
+        python scripts/corrections-export.py list
+        python scripts/corrections-export.py export --note <id> --from 00:00 --to 04:36
+        D=C:/Users/Shubham/Desktop/second/local-audio/corrections-note<id>
+        ./gradlew --offline -q -p tools/transcript-score run --args="$D/reference.md $D/scores.md           Trace=$D/trace-model.md Trace+fixes=$D/trace-with-fixes.md           Google=C:/Users/Shubham/Desktop/second/local-audio/excerpt-cuts/google-full-use-range-0000-0436.txt@00:00-04:36"
+
   - the JSON from `python scripts/review-sync.py pull out.json`. Only notes tagged `#correct` are read; header
     lines are skipped.
   - a folder of `.txt` notes. Again, only notes tagged `#correct` are read.

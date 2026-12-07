@@ -46,6 +46,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -271,8 +276,9 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
             title = { Text("Transcribe again?") },
             text = {
                 Text(
-                    "You corrected $correctedByYou line${if (correctedByYou == 1) "" else "s"} here. The new transcript replaces them. " +
-                        "Your fix list stays and is applied to the new transcript, and your corrections stay in the history.",
+                    "You corrected $correctedByYou line${if (correctedByYou == 1) "" else "s"} here. Your corrections move to the new lines " +
+                        "that cover the same part of the recording. A line that is cut differently this time loses its correction " +
+                        "on screen, but it stays in your correction history. Your fix list is applied to the new transcript.",
                 )
             },
             confirmButton = {
@@ -425,28 +431,47 @@ private fun SegmentRow(
  */
 @Composable
 private fun CorrectDialog(segment: ConversationSegment, player: SeekablePlayer, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var text by rememberSaveable(segment.id) { mutableStateOf(ConversationText.romanLine(segment)) }
+    // A long turn is shown as several short boxes, cut at sentence ends (decision 169); saved as one line.
+    val start = remember(segment.id) { LineCorrection.pieces(ConversationText.romanLine(segment)) }
+    val pieces = rememberSaveable(segment.id, saver = listSaver<SnapshotStateList<String>, String>(save = { it.toList() }, restore = { it.toMutableStateList() })) { start.toMutableStateList() }
+    val times = remember(segment.id) { LineCorrection.pieceTimes(start, segment.startMs, segment.endMs) }
+    var playing by remember { mutableStateOf(-1) } // which ▶ started the player: -1 = the whole line
+    fun play(index: Int, range: LongRange) {
+        if (player.isPlaying && playing == index) player.pause() else { playing = index; player.playRange(range.first, range.last) }
+    }
+    val joined = pieces.joinToString(" ") { it.trim() }.trim()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Correct ${SpeakerLabels.name(segment.speaker)} · ${ConversationText.clock(segment.startMs)}") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (!player.failed) {
-                    TextButton(onClick = { if (player.isPlaying) player.pause() else player.playRange(segment.startMs, segment.endMs) }) {
-                        Icon(painterResource(if (player.isPlaying) R.drawable.ic_pause else R.drawable.ic_play), contentDescription = null)
-                        Text(if (player.isPlaying) "Pause" else "Play this line", Modifier.padding(start = 4.dp))
+                    val on = player.isPlaying && playing == -1
+                    TextButton(onClick = { play(-1, segment.startMs..segment.endMs) }) {
+                        Icon(painterResource(if (on) R.drawable.ic_pause else R.drawable.ic_play), contentDescription = null)
+                        Text(if (on) "Pause" else "Play this line", Modifier.padding(start = 4.dp))
                     }
                 }
-                OutlinedTextField(value = text, onValueChange = { text = it }, modifier = Modifier.fillMaxWidth())
+                pieces.forEachIndexed { index, piece ->
+                    if (pieces.size > 1 && !player.failed) {
+                        val on = player.isPlaying && playing == index
+                        TextButton(onClick = { play(index, times[index]) }) {
+                            Icon(painterResource(if (on) R.drawable.ic_pause else R.drawable.ic_play), contentDescription = null)
+                            Text("Part ${index + 1} of ${pieces.size} (about ${ConversationText.clock(times[index].first)})", Modifier.padding(start = 4.dp))
+                        }
+                    }
+                    OutlinedTextField(value = piece, onValueChange = { pieces[index] = it }, modifier = Modifier.fillMaxWidth())
+                }
                 Text(
-                    "Write what was said, in Roman letters. English words in English; [unclear] where you can't tell.",
+                    "Write what was said, in Roman letters. English words in English; [unclear] where you can't tell." +
+                        if (pieces.size > 1) " A part's ▶ is a guess at where it is: it plays a little extra on each side." else "",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp),
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(text) }, enabled = text.isNotBlank()) { Text("Save") } },
+        confirmButton = { TextButton(onClick = { onSave(joined) }, enabled = joined.isNotBlank()) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

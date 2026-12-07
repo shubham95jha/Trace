@@ -122,7 +122,7 @@ fun score(name: String, range: Range, hypWords: List<String>, refWords: List<Str
 }
 
 fun main(args: Array<String>) {
-    if (args.size < 3 || args.size % 2 == 0) {
+    if (args.size < 3) {
         System.err.println(
             """
             usage: transcript-score <reference> <out.md> <Name>=<file>[@mm:ss-mm:ss][:plain] ...

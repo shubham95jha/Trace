@@ -173,3 +173,6 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 165 | Every correction is kept with its times, for possible fine-tuning on the PC later | review |
 | 166 | Hotwords don't work with IndicConformer; "My words" goes through the fix list and Gemma instead | review |
 | 167 | What isn't built yet in "better transcripts" | review |
+| 168 | "Transcribe again" keeps your corrections: they move to the new line covering the same stretch | review |
+| 169 | Long turns are corrected in several short boxes, cut at sentence ends | review |
+| 170 | The scorer reads your in-app corrections from a copy of Trace dev's database | review |

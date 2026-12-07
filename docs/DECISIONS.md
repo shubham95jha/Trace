@@ -2224,3 +2224,54 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   - **Refreshing the summary after corrections.**
 - **Why:** the brief says to measure first and build only what passes. The excerpt scores come first.
 - **Revisit if:** the measured excerpt says any of these is worth it.
+
+## 168. "Transcribe again" keeps your corrections: they move to the new line covering the same stretch (decided while you were away; review)
+- **Chose:** when a conversation is transcribed again (for example new speaker labels after enrolling your voice),
+  each line you corrected gives its correction to the new line that covers nearly the same stretch of the recording
+  (overlap at least 80 % of the longer line). Speaker labels come from the new run. The warning before "Transcribe
+  again" says so.
+- **Over:**
+  - **Replacing the corrections, which is what it did before.** That would throw away an evening of work if the
+    coordinator re-runs speaker labels on the car recording you are correcting.
+  - **Re-running on a separate imported copy.** That's safe, but then your corrections sit on one note and the
+    better speaker labels on another, and you'd have to pick.
+- **Why:** a correction says what was said in that part of the audio, so it stays true whatever the model writes
+  there next time. A re-label keeps the same lines, so every correction comes back. A new run that cuts lines
+  differently (two lines merged into one) can't place those few. They stay in the correction history (#165), which
+  isn't deleted with the lines, so nothing is lost.
+- **Revisit if:** a re-run with new lines loses many corrections. Then a merged line could take its parts'
+  corrections joined together.
+
+## 169. Long turns are corrected in several short boxes, cut at sentence ends (decided while you were away; review)
+- **Chose:** a turn longer than about 25 words opens as several boxes in the Correct dialog, cut at ". ? ! ।"
+  (a single sentence longer than that is cut by word count). Each box has its own ▶ that plays roughly that part,
+  with 1.5 s extra on each side. Saving joins the boxes into one line, so storage, learning and the history work
+  exactly as before (#161–#165).
+- **Over:**
+  - **One long box.** Most of the car transcript's long turns are 100+ words, and you'd scroll inside a box to find
+    one wrong word.
+  - **Splitting the line itself into several lines.** That needs word times, which IndicConformer doesn't give, and
+    it changes the transcript's structure.
+- **Why:** it was cheap. The text already has sentence breaks at pauses. A part's ▶ is a guess: it shares out the
+  line's time by letters. So the screen says "about" and plays a little extra.
+- **Revisit if:** the part's ▶ is often off at the first phone test. Then show only the whole-line ▶.
+
+## 170. The scorer reads your in-app corrections from a copy of Trace dev's database (decided while you were away; review)
+- **Chose:** `scripts/corrections-export.py`:
+  - `pull` copies `trace.db` (and its WAL files) off the phone with `adb exec-out run-as app.trace.android.debug
+    cat`. It is read-only on the phone.
+  - `list` shows conversations with how many lines you corrected.
+  - `export --note N --from 00:00 --to 04:36` writes `reference.md`, `trace-model.md` and `trace-with-fixes.md`
+    into `local-audio/` for `tools/transcript-score`.
+  - The reference is your correction where you made one, otherwise the line as shown. A line you left alone
+    counts as right.
+- **Over:**
+  - **#correct notes typed in the review inbox.** You dropped them: you'd have to listen in another app and type
+    everything out.
+  - **Reading the database from the Kotlin scorer.** That needs a SQLite driver, which is a download. Python's
+    built-in sqlite3 needs none.
+- **Why:** you correct only the wrong words, right on the transcript. The scorer counts the rest as right, which is
+  what you've told it by leaving them. The script prints your furthest correction, so a stretch you haven't
+  reached yet isn't scored by mistake.
+- **Revisit if:** you correct beyond 04:36. Then just export a longer stretch.
+- Also fixed: the scorer refused to run with exactly two transcripts (a wrong argument check).

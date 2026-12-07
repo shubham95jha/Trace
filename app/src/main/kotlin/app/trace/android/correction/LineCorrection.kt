@@ -1,6 +1,7 @@
 package app.trace.android.correction
 
 import app.trace.android.correction.WordAlign.Op
+import app.trace.android.data.ConversationSegment
 import app.trace.android.data.Fix
 
 /**
@@ -118,6 +119,93 @@ object LineCorrection {
         val steps = WordAlign.align(WordAlign.words(modelLine), toMatches.map { it.value })
         return steps.filter { it.to >= 0 && it.op != Op.SAME }.map { toMatches[it.to].range }
     }
+
+    // ---- Long turns in the Correct box (decision 169) ----
+
+    /** A piece of a long line: at most about this many words, so each box stays short. */
+    const val PIECE_WORDS = 25
+
+    /**
+     * Cuts a long line into pieces at sentence ends (". ", "? ", "! ", "। ")
+     * with at most about [maxWords] words each; a single sentence longer than
+     * that is cut at [maxWords] words. A short line is one piece. Joining the
+     * pieces with spaces gives the line back (spacing tidied).
+     */
+    fun pieces(line: String, maxWords: Int = PIECE_WORDS): List<String> {
+        val sentences = SENTENCE_END.split(line.trim()).map { it.trim() }.filter { it.isNotEmpty() }
+        val out = ArrayList<String>()
+        var current = ArrayList<String>()
+        fun flush() { if (current.isNotEmpty()) { out += current.joinToString(" "); current = ArrayList() } }
+        for (sentence in sentences) {
+            val words = sentence.split(SPACES)
+            if (current.isNotEmpty() && current.size + words.size > maxWords) flush()
+            words.chunked(maxWords).forEach { chunk ->
+                if (current.size + chunk.size > maxWords) flush()
+                current.addAll(chunk)
+            }
+        }
+        flush()
+        return out.ifEmpty { listOf(line.trim()) }
+    }
+
+    /**
+     * Where each piece probably is in the recording: the line's time shared out
+     * by letters (the recognizer gives no word times), widened by [padMs] on
+     * each side so the words are inside. A guess, so the screen says "about".
+     */
+    fun pieceTimes(pieces: List<String>, startMs: Long, endMs: Long, padMs: Long = 1_500): List<LongRange> {
+        val total = pieces.sumOf { it.length }.coerceAtLeast(1)
+        val span = (endMs - startMs).coerceAtLeast(0)
+        var done = 0
+        return pieces.map { p ->
+            val from = startMs + span * done / total
+            done += p.length
+            val to = startMs + span * done / total
+            (from - padMs).coerceAtLeast(startMs)..(to + padMs).coerceAtMost(endMs)
+        }
+    }
+
+    // ---- Keeping your corrections when a recording is transcribed again (decision 168) ----
+
+    /** A new line takes an old correction only if they cover nearly the same stretch of the recording. */
+    const val SAME_STRETCH = 0.8
+
+    /**
+     * Puts your corrections from the [old] transcript on the [new] one of the
+     * same recording ("Transcribe again", new speaker labels). A correction
+     * says what was said in that stretch of audio, so it moves to the new line
+     * covering the same stretch: the overlap must be at least [SAME_STRETCH] of
+     * the longer of the two. Speaker labels come from the new transcript.
+     * Lines cut differently this time (merged, split) don't match; those
+     * corrections stay in the correction history. Returns the new lines and how
+     * many corrections couldn't be placed.
+     */
+    fun carryOver(old: List<ConversationSegment>, new: List<ConversationSegment>): Pair<List<ConversationSegment>, Int> {
+        val yours = old.filter { it.correctedBy == ConversationSegment.BY_YOU && it.correctedText != null }
+        if (yours.isEmpty()) return new to 0
+        val out = new.toMutableList()
+        val taken = HashSet<Int>()
+        var lost = 0
+        for (o in yours) {
+            val match = out.indices.filter { it !in taken }.maxByOrNull { overlap(o, out[it]) }
+                ?.takeIf { sameStretch(o, out[it]) }
+            if (match == null) { lost++; continue }
+            taken += match
+            out[match] = out[match].copy(correctedText = o.correctedText, correctedBy = ConversationSegment.BY_YOU)
+        }
+        return out to lost
+    }
+
+    private fun overlap(a: ConversationSegment, b: ConversationSegment): Long =
+        (minOf(a.endMs, b.endMs) - maxOf(a.startMs, b.startMs)).coerceAtLeast(0)
+
+    private fun sameStretch(a: ConversationSegment, b: ConversationSegment): Boolean {
+        val longer = maxOf(a.endMs - a.startMs, b.endMs - b.startMs)
+        return longer > 0 && overlap(a, b) >= SAME_STRETCH * longer
+    }
+
+    private val SENTENCE_END = Regex("""(?<=[.?!।])\s+""")
+    private val SPACES = Regex("""\s+""")
 
     // The same word pattern as WordAlign.words, with positions.
     private val WORD = Regex("""\[unclear]|[\p{L}\p{M}\p{N}']+""", RegexOption.IGNORE_CASE)

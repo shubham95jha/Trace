@@ -1,5 +1,6 @@
 package app.trace.android.correction
 
+import app.trace.android.data.ConversationSegment
 import app.trace.android.data.Fix
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -57,5 +58,76 @@ class LineCorrectionTest {
         val corrected = "pending ka mehndi ka payment"
         val ranges = LineCorrection.changedRanges("pending ka divaali ka pement", corrected)
         assertEquals(listOf("mehndi"), ranges.map { corrected.substring(it) })
+    }
+    // ---- Decision 169: long turns in several boxes ----
+
+    @Test
+    fun shortLineIsOnePiece() {
+        assertEquals(listOf("haan theek hai."), LineCorrection.pieces("haan theek hai."))
+    }
+
+    @Test
+    fun longLineIsCutAtSentenceEndsAndJoinsBack() {
+        val s1 = (1..15).joinToString(" ") { "a$it" } + "."
+        val s2 = (1..15).joinToString(" ") { "b$it" } + "?"
+        val s3 = "theek hai."
+        val line = "$s1 $s2  $s3"
+        val pieces = LineCorrection.pieces(line, maxWords = 25)
+        assertEquals(listOf(s1, "$s2 $s3"), pieces)
+        assertEquals(line.replace(Regex("""\s+"""), " "), pieces.joinToString(" "))
+    }
+
+    @Test
+    fun oneVeryLongSentenceIsCutByWordCount() {
+        val line = (1..60).joinToString(" ") { "w$it" }
+        val pieces = LineCorrection.pieces(line, maxWords = 25)
+        assertEquals(listOf(25, 25, 10), pieces.map { it.split(" ").size })
+        assertEquals(line, pieces.joinToString(" "))
+    }
+
+    @Test
+    fun pieceTimesShareTheLineAndStayInsideIt() {
+        val times = LineCorrection.pieceTimes(listOf("aaaa", "bbbb"), 10_000, 20_000, padMs = 1_000)
+        assertEquals(10_000L..16_000L, times[0])
+        assertEquals(14_000L..20_000L, times[1])
+    }
+
+    // ---- Decision 168: corrections survive "Transcribe again" ----
+
+    private fun line(id: Long, start: Long, end: Long, text: String = "x", corrected: String? = null, by: Int? = null, speaker: Int = 1) =
+        ConversationSegment(id = id, noteId = 1, startMs = start, endMs = end, speaker = speaker, text = text, correctedText = corrected, correctedBy = by)
+
+    @Test
+    fun sameLinesNewSpeakersKeepYourCorrections() {
+        val old = listOf(line(1, 0, 4_000, corrected = "mehndi ka payment", by = ConversationSegment.BY_YOU), line(2, 4_000, 8_000))
+        val new = listOf(line(0, 0, 4_000, speaker = 0), line(0, 4_000, 8_000, speaker = 2))
+        val (rows, lost) = LineCorrection.carryOver(old, new)
+        assertEquals(0, lost)
+        assertEquals("mehndi ka payment", rows[0].correctedText)
+        assertEquals(ConversationSegment.BY_YOU, rows[0].correctedBy)
+        assertEquals(0, rows[0].speaker) // the new speaker label wins
+        assertNull(rows[1].correctedText)
+    }
+
+    @Test
+    fun slightlyShiftedLineStillMatches_mergedLineDoesNot() {
+        val old = listOf(
+            line(1, 10_000, 15_000, corrected = "a", by = ConversationSegment.BY_YOU),
+            line(2, 20_000, 24_000, corrected = "b", by = ConversationSegment.BY_YOU),
+            line(3, 24_000, 28_000, corrected = "c", by = ConversationSegment.BY_YOU),
+        )
+        // The first line moved by 0.3 s; lines 2 and 3 became one line this time.
+        val new = listOf(line(0, 10_300, 15_200), line(0, 20_000, 28_000))
+        val (rows, lost) = LineCorrection.carryOver(old, new)
+        assertEquals("a", rows[0].correctedText)
+        assertNull(rows[1].correctedText)
+        assertEquals(2, lost)
+    }
+
+    @Test
+    fun fixListLinesAreNotCarried_theNewRunHasItsOwn() {
+        val old = listOf(line(1, 0, 4_000, corrected = "mehndi", by = ConversationSegment.BY_FIX_LIST))
+        val new = listOf(line(0, 0, 4_000))
+        assertEquals(new to 0, LineCorrection.carryOver(old, new))
     }
 }

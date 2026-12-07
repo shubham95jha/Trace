@@ -296,7 +296,9 @@ class Conversations(
                         _work.value = ConversationWork(ConversationWork.Phase.TRANSCRIBING, wholePercent(p), note.id)
                     }
                     // Your fix list goes into the new transcript right away (decision 164).
-                    val rows = withFixes(ConversationText.toRows(result.segments))
+                    // A second run ("Transcribe again", new speaker labels) keeps your corrections (decision 168).
+                    val (rows, notPlaced) = LineCorrection.carryOver(dao.segments(note.id), withFixes(ConversationText.toRows(result.segments)))
+                    if (notPlaced > 0) Log.i(TAG, "Conversation ${note.id}: $notPlaced corrections didn't match a new line (kept in the history)")
                     Log.i(TAG, "Conversation ${note.id}: ${result.audioSeconds.toInt()} s in ${result.processingMillis} ms, ${result.speakers} speakers")
                     dao.finish(note.id, ConversationText.noteText(rows), rows) // the summary comes after all transcripts
                 } catch (e: CancellationException) {
