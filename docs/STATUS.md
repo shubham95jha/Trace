@@ -3,7 +3,9 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-07, main at dd63d39+ (DB v9: "Who said this?"); installed on Trace dev.
+Last updated: 2026-12-08 ~01:30, main at ae18b34 (DB v9); installed on Trace dev 01:12. Tonight the night lead
+("Overnight work plan") owns merges and Trace dev installs; the coordinator keeps only the real-Trace upgrade.
+Night log: `NIGHT-PLAN.md` (local, not in git).
 
 ## On main
 - **Notes:** text notes, edit, delete with Undo, "Save to Trace" in the text-selection menu and share sheet.
@@ -47,13 +49,20 @@ Last updated: 2026-12-07, main at dd63d39+ (DB v9: "Who said this?"); installed 
   backup password written on the PC) is the user's action.
 - **Keep your place (#230–235):** the note list position and the audio spot survive the lock screen and an icon
   tap. On Trace dev since 8 Dec (phone checks: `lost-place-handover.md`).
+- **Ask this note (#236):** ask Gemma about the open note only. On Trace dev since 8 Dec 01:12; not tried on the
+  phone yet.
+- **Everyday words never automatic fixes (#246):** ~90 common words (subah, time, ghar…) are only remembered as
+  suggestions; "Always fix this" on one lists every line; My fixes flags old automatic rules on them ("check it").
+  On Trace dev since 8 Dec 01:12. The user deletes "subah → subash" and "taim → time peak" (MY-TASKS 19, note 86).
 - **Extra modules:** `:ai-bench` (`app.trace.aibench`, measuring app), `:recognizer-probe` (`app.trace.probe`,
   Google recognizer test; not adopted).
 
 ## On branches (not merged yet)
 | Branch / session | Work | Decisions | Schema |
 |---|---|---|---|
-| (none) | | | |
+| better-transcripts (local_da2776d3) | Correction hidden when "Transcribe again" splits its line. The user said "Not now" via QA, so it is not merged without the user's OK | 247–249 | no |
+| Conversation mode (local_da9ce6fe) | English talk with a friend shows only "Me" | 220–224 | no |
+| privacy-7-11 (local_349443a9) | Keyboard learning off in text boxes; drop LiteRT-LM's Play delivery parts | 260–264 | no |
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
