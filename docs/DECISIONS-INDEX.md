@@ -209,3 +209,4 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 235 | While searching, only a new search jumps to the top | review |
 | 236 | "Ask this note": questions answered from one note only | review |
 | 245 | Word boosting for names (decision 166) not tested: names are 4 % of the errors | review |
+| 246 | Everyday words never become automatic fixes, and "Always fix this" on one lists every line | review |

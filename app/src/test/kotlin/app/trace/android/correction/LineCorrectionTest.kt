@@ -30,6 +30,15 @@ class LineCorrectionTest {
         assertTrue(l[0].common)
     }
 
+    @Test fun `time words and other everyday words are common, so never fixed automatically`() {
+        // "subah" (morning) corrected once to a name had become an automatic fix and changed every morning (decision 246).
+        val l = LineCorrection.learned("sabse pehle subah kya hoga", "sabse pehle subash kya hoga")
+        assertEquals(listOf("subah" to "subash"), l.map { it.fromText to it.toText })
+        assertTrue(l[0].common)
+        for (w in listOf("subah", "taim", "time", "baje", "kal", "ghar", "kaam")) assertTrue(w, LineCorrection.isCommon(WordAlign.key(w)))
+        assertFalse(LineCorrection.isCommon(WordAlign.key("subhash")))
+    }
+
     @Test fun `deletions, additions, digits, unclear and long rewrites teach nothing`() {
         assertEquals(0, LineCorrection.learned("ek do teen", "ek teen").size)
         assertEquals(0, LineCorrection.learned("ek teen", "ek do teen").size)

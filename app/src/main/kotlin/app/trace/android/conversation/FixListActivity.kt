@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.trace.android.R
 import app.trace.android.TraceApplication
+import app.trace.android.correction.LineCorrection
 import app.trace.android.data.Fix
 import app.trace.android.lock.setLockedContent
 import kotlinx.coroutines.launch
@@ -102,7 +103,7 @@ private fun FixListScreen(conversations: Conversations, onBack: () -> Unit) {
                     Text(
                         when (f.mode) {
                             Fix.ALWAYS -> "Always fixed"
-                            Fix.AUTO -> "Fixed automatically"
+                            Fix.AUTO -> if (f.fromKey.split(' ').all(LineCorrection::isCommon)) "Fixed automatically · everyday word: check it" else "Fixed automatically"
                             else -> "Suggestion only (common word)"
                         } + if (f.timesSeen > 1) " · corrected ${f.timesSeen} times" else "",
                         style = MaterialTheme.typography.labelMedium,
@@ -140,6 +141,14 @@ internal fun AlwaysFixDialog(preview: Conversations.FixPreview, onConfirm: () ->
                         "${preview.conversations} conversation${if (preview.conversations == 1) "" else "s"}. Check they read right:",
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                if (preview.everyday && preview.lines > 0) {
+                    Text(
+                        "\"${preview.fromText}\" is an everyday word, so every line is listed. If any of them means something else, cancel.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
                 preview.samples.forEach { line ->
                     Text("• $line", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
                 }
