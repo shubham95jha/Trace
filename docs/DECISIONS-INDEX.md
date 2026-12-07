@@ -176,3 +176,10 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 168 | "Transcribe again" keeps your corrections: they move to the new line covering the same stretch | review |
 | 169 | Long turns are corrected in several short boxes, cut at sentence ends | review |
 | 170 | The scorer reads your in-app corrections from a copy of Trace dev's database | review |
+| 190 | Restore: a backup's voice note or conversation still waiting for its transcript is matched by its recording (found while testing the upgrade; decided while you were away; review) | review |
+| 191 | The Markdown export calls an English recording "English meeting" (found while testing the upgrade; decided while you were away; review) | review |
+| 192 | Upgrade safety is proven on the PC with Room's own check and a backup written by the v3 code | review |
+| 193 | What backups and the Markdown export leave out, on purpose (recorded while testing the upgrade; decided while you were away; review) | review |
+| 200 | Handled watcher requests also forget the sender's and chat's names (security review; decided while you were away; review) | review |
+| 201 | Turning the watcher off disconnects the listener and compacts inbox.db (security review; decided while you were away; review) | review |
+| 202 | A JVM test guards the manifests and the app lock (security review; decided while you were away; review) | review |

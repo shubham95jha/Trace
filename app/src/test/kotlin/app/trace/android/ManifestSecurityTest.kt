@@ -1,0 +1,176 @@
+package app.trace.android
+
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.w3c.dom.Element
+
+/**
+ * Guards Trace's front doors without a phone (security review, DECISIONS.md #202),
+ * by reading the two source manifests and the screens' Kotlin files:
+ *
+ * - no INTERNET, and the rule that strips it from libraries is still there (#4, #13);
+ * - only the components we chose are reachable by other apps, each with its guard;
+ * - the debug-only review-inbox door (#175) and the Speech lab stay out of the
+ *   release app's manifest and code folders;
+ * - every screen draws through setLockedContent, or is one of the two known
+ *   LockExempt screens (#67, #69). AppLock's own check only fires when a debug build
+ *   opens the forgotten screen; this one fires at `./gradlew test`.
+ *
+ * Adding a new exported component or a new lock-exempt screen makes this test fail on
+ * purpose: change the expected lists below in the same commit, so the choice is reviewed.
+ */
+class ManifestSecurityTest {
+
+    private val android = "http://schemas.android.com/apk/res/android"
+    private val tools = "http://schemas.android.com/tools"
+
+    private val mainManifest = File("src/main/AndroidManifest.xml")
+    private val debugManifest = File("src/debug/AndroidManifest.xml")
+    private val sourceRoots = listOf(File("src/main/kotlin"), File("src/debug/kotlin"))
+
+    private fun parse(file: File): Element {
+        val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+        return factory.newDocumentBuilder().parse(file).documentElement
+    }
+
+    private fun Element.children(tag: String): List<Element> {
+        val nodes = childNodes
+        return (0 until nodes.length).map { nodes.item(it) }.filterIsInstance<Element>().filter { it.tagName == tag }
+    }
+
+    private fun Element.android(attr: String): String? = getAttributeNS(android, attr).ifEmpty { null }
+
+    /** The components (activity, service, receiver, provider) declared in [manifest]'s application. */
+    private fun components(manifest: Element): List<Element> {
+        val app = manifest.children("application").single()
+        return listOf("activity", "activity-alias", "service", "receiver", "provider").flatMap { app.children(it) }
+    }
+
+    /** ".MainActivity" → "app.trace.android.MainActivity"; full names stay as they are. */
+    private fun className(component: Element): String {
+        val name = component.android("name")!!
+        return if (name.startsWith(".")) "app.trace.android$name" else name
+    }
+
+    // ---------------------------------------------------------------- network ----
+
+    @Test
+    fun internetIsStrippedAndNeverAskedFor() {
+        val main = parse(mainManifest)
+        val internet = main.children("uses-permission").filter { it.android("name") == "android.permission.INTERNET" }
+        assertEquals("exactly one INTERNET line, the remove rule", 1, internet.size)
+        assertEquals("remove", internet.single().getAttributeNS(tools, "node"))
+
+        val debug = parse(debugManifest)
+        assertTrue(
+            "the debug manifest must not ask for INTERNET",
+            debug.children("uses-permission").none { it.android("name") == "android.permission.INTERNET" },
+        )
+    }
+
+    // ---------------------------------------------------------------- exported components ----
+
+    private val expectedExportedMain = mapOf(
+        // launcher icon
+        "app.trace.android.MainActivity" to null,
+        // "Save to Trace" in the share sheet and text-selection menu (LockExempt, #69)
+        "app.trace.android.capture.CaptureActivity" to null,
+        // only Android itself may bind it
+        "app.trace.android.watcher.RequestListenerService" to "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE",
+    )
+
+    private val expectedExportedDebug = mapOf(
+        "app.trace.android.speechlab.SpeechLabActivity" to null,
+        // only `adb shell` (or a system app) holds DUMP (#175)
+        "app.trace.android.review.ReviewSyncReceiver" to "android.permission.DUMP",
+    )
+
+    private fun exported(manifest: Element): Map<String, String?> =
+        components(manifest).filter { it.android("exported") == "true" }.associate { className(it) to it.android("permission") }
+
+    @Test
+    fun onlyTheChosenComponentsAreExportedWithTheirGuards() {
+        assertEquals(expectedExportedMain, exported(parse(mainManifest)))
+        assertEquals(expectedExportedDebug, exported(parse(debugManifest)))
+    }
+
+    @Test
+    fun everyComponentSaysWhetherItIsExported() {
+        // Android 12+ refuses components with an intent-filter and no android:exported;
+        // spelling it out everywhere keeps the choice visible in review.
+        for (file in listOf(mainManifest, debugManifest)) {
+            for (c in components(parse(file))) {
+                assertTrue("${className(c)} in $file has no android:exported", c.android("exported") != null)
+            }
+        }
+    }
+
+    @Test
+    fun reviewInboxDoorIsDumpOnlyAndHasNoIntentFilter() {
+        val receiver = components(parse(debugManifest)).single { className(it).endsWith(".ReviewSyncReceiver") }
+        assertEquals("android.permission.DUMP", receiver.android("permission"))
+        assertTrue("an intent-filter would let broadcasts arrive without naming the class", receiver.children("intent-filter").isEmpty())
+    }
+
+    @Test
+    fun debugOnlyCodeIsNotInTheReleaseApp() {
+        val main = mainManifest.readText()
+        assertFalse("ReviewSyncReceiver" in main)
+        assertFalse("SpeechLab" in main)
+        // The classes themselves live only in src/debug, so the release build can't compile them in.
+        val mainSources = File("src/main/kotlin").walk().filter { it.isFile && it.extension == "kt" }.toList()
+        assertTrue(mainSources.isNotEmpty())
+        assertTrue(mainSources.none { "class ReviewSyncReceiver" in it.readText() || "class SpeechLabActivity" in it.readText() })
+    }
+
+    // ---------------------------------------------------------------- app lock ----
+
+    private val expectedLockExempt = setOf(
+        "app.trace.android.capture.CaptureActivity",    // shows only the text you just shared (#69)
+        "app.trace.android.speechlab.SpeechLabActivity", // debug only, test clips, never notes (#69)
+    )
+
+    /** The Kotlin file that declares [fullName]'s class. */
+    private fun sourceOf(fullName: String): String {
+        val pkg = fullName.substringBeforeLast('.')
+        val simple = fullName.substringAfterLast('.')
+        val declares = Regex("""^\s*(?:(?:open|abstract|internal|public)\s+)*class\s+$simple\b""", RegexOption.MULTILINE)
+        // \s* before the line end also eats the "\r" of Windows line endings (git autocrlf).
+        val inPackage = Regex("""^package\s+${Regex.escape(pkg)}\s*$""", RegexOption.MULTILINE)
+        val files = sourceRoots.flatMap { root -> root.walk().filter { it.isFile && it.extension == "kt" }.toList() }
+            .filter { file -> file.readText().let { inPackage.containsMatchIn(it) && declares.containsMatchIn(it) } }
+        assertEquals("one file should declare $fullName", 1, files.size)
+        return files.single().readText()
+    }
+
+    @Test
+    fun everyScreenIsBehindTheLockOrAKnownExemption() {
+        val activities = listOf(mainManifest, debugManifest).flatMap { file ->
+            parse(file).children("application").single().children("activity").map(::className)
+        }
+        assertTrue("the manifests should list Trace's screens", activities.size >= 9)
+
+        val exempt = mutableSetOf<String>()
+        for (activity in activities) {
+            // AppLock only checks classes under app.trace.android (library screens are skipped).
+            assertTrue("$activity is outside app.trace.android", activity.startsWith("app.trace.android."))
+            val source = sourceOf(activity)
+            val simple = activity.substringAfterLast('.')
+            val isExempt = Regex("""class\s+$simple\b[^{]*\bLockExempt\b""").containsMatchIn(source)
+            if (isExempt) {
+                exempt += activity
+            } else {
+                assertTrue("$activity must draw through setLockedContent { }", "setLockedContent" in source)
+                assertFalse(
+                    "$activity calls setContent { } directly, which skips the lock",
+                    Regex("""(?<![\w.])setContent\s*\{""").containsMatchIn(source),
+                )
+            }
+        }
+        assertEquals(expectedLockExempt, exempt)
+    }
+}

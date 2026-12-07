@@ -342,42 +342,7 @@ class Backups private constructor(
                         val newId = access.insert(NOTES, row)
                         plan.oldIds.getOrNull(i)?.let { old -> newIdOf[old] = newId }
                     }
-                    // Conversation segments (database version 4). A backup from before
-                    // version 4 simply has none.
-                    val segmentRows = backup.contents.tables[SEGMENTS].orEmpty()
-                    if (segmentRows.isNotEmpty() && access.hasTable(SEGMENTS)) {
-                        val columns = access.columns(SEGMENTS)
-                        RestorePlanner.planChildren(
-                            rows = segmentRows,
-                            newIdOf = newIdOf,
-                            parentColumn = SEGMENT_NOTE_ID,
-                            tableColumns = columns.map { it.name }.toSet(),
-                            primaryKey = columns.single { it.isPrimaryKey }.name,
-                        ).forEach { access.insert(SEGMENTS, it) }
-                    }
-                    // Correction history (database version 8, decision 165): like the segments, only for notes added now.
-                    val eventRows = backup.contents.tables[CORRECTION_EVENTS].orEmpty()
-                    if (eventRows.isNotEmpty() && access.hasTable(CORRECTION_EVENTS)) {
-                        val columns = access.columns(CORRECTION_EVENTS)
-                        RestorePlanner.planChildren(
-                            rows = eventRows,
-                            newIdOf = newIdOf,
-                            parentColumn = SEGMENT_NOTE_ID,
-                            tableColumns = columns.map { it.name }.toSet(),
-                            primaryKey = columns.single { it.isPrimaryKey }.name,
-                        ).forEach { access.insert(CORRECTION_EVENTS, it) }
-                    }
-                    // Your fix list (decision 163): entries this phone doesn't have yet are added; existing ones stay as they are.
-                    val fixRows = backup.contents.tables[FIXES].orEmpty()
-                    if (fixRows.isNotEmpty() && access.hasTable(FIXES)) {
-                        val columns = access.columns(FIXES)
-                        val names = columns.map { it.name }.toSet()
-                        val primaryKey = columns.single { it.isPrimaryKey }.name
-                        val have = access.identityKeys(FIXES, listOf(FIX_KEY)).map { it.single() }.toSet()
-                        fixRows.filter { it[FIX_KEY] != null && it[FIX_KEY] !in have }
-                            .distinctBy { it[FIX_KEY] }
-                            .forEach { row -> access.insert(FIXES, row.filterKeys { it != primaryKey && it in names }) }
-                    }
+                    restoreChildren(access, backup.contents.tables, newIdOf)
                     RestoreResult(
                         images.rows.size,
                         plan.alreadyPresent,
@@ -400,16 +365,8 @@ class Backups private constructor(
         }
     }
 
-    private fun plan(access: TableAccess, backup: OpenedBackup): RestorePlanner.Plan {
-        val columns = access.columns(NOTES)
-        val primaryKey = columns.single { it.isPrimaryKey }.name
-        return RestorePlanner.plan(
-            backupRows = backup.contents.tables[NOTES].orEmpty(),
-            existingKeys = access.identityKeys(NOTES, RestorePlanner.IDENTITY_COLUMNS),
-            tableColumns = columns.map { it.name }.toSet(),
-            primaryKey = primaryKey,
-        )
-    }
+    private fun plan(access: TableAccess, backup: OpenedBackup): RestorePlanner.Plan =
+        planNotes(access, backup.contents.tables[NOTES].orEmpty())
 
     /** True if both files hold exactly the same bytes (same size, same SHA-256). */
     private fun sameContent(a: File, b: File): Boolean =
@@ -490,5 +447,73 @@ class Backups private constructor(
                         .also { instance = it }
                 }
             }
+
+        /**
+         * The rows that hang off notes or stand on their own, inside restore's
+         * transaction once the notes are in ([newIdOf]: backup id -> new id):
+         * segments and the correction history only for notes added now, and
+         * fix-list entries this phone doesn't have yet. Shared with
+         * OldBackupRestoreTest so the test runs exactly this code ([insert]: the
+         * PC test writes rows with JDBC, Android's ContentValues isn't there).
+         */
+        internal fun restoreChildren(
+            access: TableAccess,
+            tables: Map<String, List<Row>>,
+            newIdOf: Map<Long, Long>,
+            insert: (String, Row) -> Unit = { table, row -> access.insert(table, row) },
+        ) {
+            // Conversation segments (database version 4). A backup from before
+            // version 4 simply has none.
+            val segmentRows = tables[SEGMENTS].orEmpty()
+            if (segmentRows.isNotEmpty() && access.hasTable(SEGMENTS)) {
+                val columns = access.columns(SEGMENTS)
+                RestorePlanner.planChildren(
+                    rows = segmentRows,
+                    newIdOf = newIdOf,
+                    parentColumn = SEGMENT_NOTE_ID,
+                    tableColumns = columns.map { it.name }.toSet(),
+                    primaryKey = columns.single { it.isPrimaryKey }.name,
+                ).forEach { insert(SEGMENTS, it) }
+            }
+            // Correction history (database version 8, decision 165): like the segments, only for notes added now.
+            val eventRows = tables[CORRECTION_EVENTS].orEmpty()
+            if (eventRows.isNotEmpty() && access.hasTable(CORRECTION_EVENTS)) {
+                val columns = access.columns(CORRECTION_EVENTS)
+                RestorePlanner.planChildren(
+                    rows = eventRows,
+                    newIdOf = newIdOf,
+                    parentColumn = SEGMENT_NOTE_ID,
+                    tableColumns = columns.map { it.name }.toSet(),
+                    primaryKey = columns.single { it.isPrimaryKey }.name,
+                ).forEach { insert(CORRECTION_EVENTS, it) }
+            }
+            // Your fix list (decision 163): entries this phone doesn't have yet are added; existing ones stay as they are.
+            val fixRows = tables[FIXES].orEmpty()
+            if (fixRows.isNotEmpty() && access.hasTable(FIXES)) {
+                val columns = access.columns(FIXES)
+                val names = columns.map { it.name }.toSet()
+                val primaryKey = columns.single { it.isPrimaryKey }.name
+                val have = access.identityKeys(FIXES, listOf(FIX_KEY)).map { it.single() }.toSet()
+                fixRows.filter { it[FIX_KEY] != null && it[FIX_KEY] !in have }
+                    .distinctBy { it[FIX_KEY] }
+                    .forEach { row -> insert(FIXES, row.filterKeys { it != primaryKey && it in names }) }
+            }
+        }
+
+        /**
+         * What restoring [backupRows] would do to the notes table as it is now
+         * (see RestorePlanner). Used by preview and restore; run on the PC by
+         * OldBackupRestoreTest against a real SQLite database.
+         */
+        internal fun planNotes(access: TableAccess, backupRows: List<Row>): RestorePlanner.Plan {
+            val columns = access.columns(NOTES)
+            return RestorePlanner.plan(
+                backupRows = backupRows,
+                existingKeys = access.identityKeys(NOTES, RestorePlanner.IDENTITY_COLUMNS),
+                tableColumns = columns.map { it.name }.toSet(),
+                primaryKey = columns.single { it.isPrimaryKey }.name,
+                existingRecordings = access.identityKeys(NOTES, RestorePlanner.RECORDING_COLUMNS),
+            )
+        }
     }
 }

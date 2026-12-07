@@ -22,9 +22,10 @@ enum class RequestStatus { PENDING, SAVED, DONE, DISMISSED }
  * nothing else from the notification (DECISIONS.md #123). Messages that are not
  * requests are never stored at all.
  *
- * Once you act on it (saved, done, dismissed) [text] is wiped straight away; the
- * row stays two more days with only [dedupeKey], so a re-posted notification
- * can't bring a dismissed request back.
+ * Once you act on it (saved, done, dismissed) [text], [sender] and [conversation]
+ * are wiped straight away; the row stays two more days with only [dedupeKey], app
+ * and times, so a re-posted notification can't bring a dismissed request back
+ * (DECISIONS.md #200).
  */
 @Entity(tableName = "requests", indices = [Index(value = ["dedupeKey"], unique = true), Index("receivedAt")])
 data class RequestItem(
@@ -69,8 +70,11 @@ interface RequestDao {
     @Query("UPDATE requests SET text = :text, kind = :kind WHERE id = :id AND status = 'PENDING'")
     suspend fun updatePendingText(id: Long, text: String, kind: String)
 
-    /** Marks an item handled and wipes its text in the same step. */
-    @Query("UPDATE requests SET status = :status, resolvedAt = :at, text = '' WHERE id = :id AND status = 'PENDING'")
+    /**
+     * Marks an item handled and, in the same step, wipes the other person's words and
+     * names: the message, the sender and the chat. Only the hashed key stays (#200).
+     */
+    @Query("UPDATE requests SET status = :status, resolvedAt = :at, text = '', sender = '', conversation = '' WHERE id = :id AND status = 'PENDING'")
     suspend fun resolve(id: Long, status: RequestStatus, at: Long): Int
 
     @Query("DELETE FROM requests WHERE status = 'PENDING' AND receivedAt < :before")

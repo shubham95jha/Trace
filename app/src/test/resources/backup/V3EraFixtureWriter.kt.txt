@@ -1,0 +1,88 @@
+package app.trace.android.backup
+
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+import kotlin.math.PI
+import kotlin.math.sin
+import org.junit.Test
+
+/**
+ * Run ONLY in a checkout of commit 9441862 (the first main build with backups,
+ * database version 3). Writes build/v3-era.tracebackup with this commit's own
+ * BackupKeyBlock / BackupFile / BackupPayload, holding rows shaped exactly like
+ * the v3 app's `SELECT * FROM notes ORDER BY rowid` (columns in table order,
+ * INTEGER -> Long, TEXT -> String, NULL -> null), as Backups.snapshot() did.
+ */
+class V3EraFixtureWriter {
+
+    private fun wav(seconds: Double, freq: Double): ByteArray {
+        val rate = 16_000
+        val n = (rate * seconds).toInt()
+        val data = ByteBuffer.allocate(n * 2).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until n) data.putShort((sin(2 * PI * freq * i / rate) * 8000).toInt().toShort())
+        val b = ByteBuffer.allocate(44 + n * 2).order(ByteOrder.LITTLE_ENDIAN)
+        b.put("RIFF".toByteArray()).putInt(36 + n * 2).put("WAVE".toByteArray())
+        b.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(rate).putInt(rate * 2).putShort(2).putShort(16)
+        b.put("data".toByteArray()).putInt(n * 2).put(data.array())
+        return b.array()
+    }
+
+    private fun note(
+        id: Long, text: String, createdAt: Long, type: String, editedAt: Long? = null,
+        audioFile: String? = null, audioDurationMs: Long? = null, transcriptPending: Long = 0,
+    ): Row = linkedMapOf(
+        "id" to id, "text" to text, "createdAt" to createdAt, "type" to type, "editedAt" to editedAt,
+        "audioFile" to audioFile, "audioDurationMs" to audioDurationMs, "transcriptPending" to transcriptPending,
+    )
+
+    @Test
+    fun writeFixture() {
+        val longText = (1..1500).joinToString("\n") { "वाक्य $it: kal subah 9 baje meeting hai, don't forget the रिपोर्ट 🙏." }
+        val rows = listOf(
+            note(1, "Buy milk, atta and दही 🥛", 1_733_380_000_000, "TEXT"),
+            note(2, "Call Vivek sir about the Q4 report\nbring the printout", 1_733_380_100_000, "TEXT", editedAt = 1_733_383_700_000),
+            note(3, "Remind me to pay the electricity bill on Friday", 1_733_390_000_000, "VOICE",
+                audioFile = "voice-1733390000000", audioDurationMs = 4_200),
+            note(4, "", 1_733_390_500_000, "VOICE", audioFile = "voice-1733390500000", audioDurationMs = 1_500, transcriptPending = 1),
+            note(5, "Old voice note whose recording was already gone", 1_733_391_000_000, "VOICE",
+                audioFile = "voice-1733391000000", audioDurationMs = 2_000),
+            note(7, "कल सुबह 9 बजे डॉक्टर के पास जाना है। दवाई भी लेनी है।", 1_733_392_000_000, "TEXT"),
+            note(8, "Family 👨‍👩‍👧 trip 🇮🇳 — \"Goa\" or 'Manali'? 50% off_code \\ tab\there\r\nwindows line", 1_733_393_000_000, "TEXT"),
+            note(9, longText, 1_733_394_000_000, "TEXT", editedAt = 1_733_394_500_000),
+            note(10, "Same millisecond as the next note", 1_733_395_000_000, "TEXT"),
+            note(11, "Same millisecond as the previous note", 1_733_395_000_000, "TEXT"),
+        )
+        val recordings = mapOf(
+            "voice-1733390000000" to wav(0.25, 440.0),
+            "voice-1733390500000" to wav(0.1, 660.0),
+        )
+        val files = recordings.map { (name, bytes) -> PayloadFile("voice/$name") { ByteArrayInputStream(bytes) } }
+        val contents = BackupContents(
+            manifest = BackupManifest(
+                createdAt = 1_733_400_000_000,
+                appId = "app.trace.android",
+                appVersion = "0.1.0",
+                databaseVersion = 3,
+                tableRows = mapOf("notes" to rows.size),
+                fileCount = files.size,
+            ),
+            tables = mapOf("notes" to rows),
+        )
+        val key = BackupKeyBlock.create("v3-era fixture password".toCharArray())
+        val out = File("build/v3-era.tracebackup")
+        out.outputStream().use { file ->
+            BackupPayload.write(BackupFile.encrypt(file, key), contents, files)
+        }
+        val sha = { b: ByteArray -> MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) } }
+        File("build/v3-era.txt").writeText(
+            buildString {
+                appendLine("file ${out.length()} bytes sha256 ${sha(out.readBytes())}")
+                recordings.forEach { (n, b) -> appendLine("$n ${b.size} bytes sha256 ${sha(b)}") }
+                appendLine("longText ${longText.length} chars sha256 ${sha(longText.toByteArray())}")
+            },
+        )
+    }
+}

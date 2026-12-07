@@ -3,7 +3,7 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-07, main at e234f54 (Ask round-2 fixes merged).
+Last updated: 2026-12-08, main after merging privacy review and upgrade safety.
 
 ## On main
 - **Notes:** text notes, edit, delete with Undo, "Save to Trace" in the text-selection menu and share sheet.
@@ -32,13 +32,17 @@ Last updated: 2026-12-07, main at e234f54 (Ask round-2 fixes merged).
   their summary; longer answers for detail questions.
 - **Conversation types (DB v7):** "Hindi conversation" (IndicConformer, default) or "English meeting" (Hinglish
   Swift), for recording and import.
+- **Upgrade safety:** `MigrationChainTest` upgrades every schema version (incl. the real Trace's v1→v3 history) to
+  the newest; `OldBackupRestoreTest` restores a v3-era backup into current main (decisions 190–193).
+- **Privacy review:** `docs/design/security-review-2026-12.md`; small fixes in decisions 200–202. Finding 1 (QA's
+  backup password written on the PC) is the user's action.
 - **Extra modules:** `:ai-bench` (`app.trace.aibench`, measuring app), `:recognizer-probe` (`app.trace.probe`,
   Google recognizer test; not adopted).
 
 ## On branches (not merged yet)
 | Branch / session | Work | Decisions | Schema |
 |---|---|---|---|
-| (none) | | | |
+| trace-better-transcripts | scoring tool + in-app correcting with a personal fix list | 160–174 | **v8** |
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
@@ -55,6 +59,23 @@ Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and
 - [ ] New on main, not on the phone yet: search tiers + loose Roman matching, Ask in Roman letters with longer
   context, English meeting type, retuned speaker labels (re-run the 42-min recording)
 - [ ] Damaged-backup / non-backup-file restore messages (JVM-tested only)
+- [ ] **Real Trace upgrade, v3 → current** (only with the user's OK, given at the time; PC-proven parts: decision #192).
+  Never uninstall or clear either app; Trace dev is not involved.
+  1. In the real Trace: ⋮ → Back up now, and ⋮ → Export as Markdown; copy both files to the PC (the safety net).
+     Note the number of notes the backup message shows. (If its menu has no "Back up now", that build predates
+     backups (built before commit 9441862 on 5 Dec): the Markdown file is then the only copy, and step 5 is skipped.)
+  2. Install the release build over it: `adb install -r app-release.apk` (no uninstall, no `-d`). Check the APK's
+     certificate SHA-256 is `3c7a788c…103765` (#18) first, or Android refuses the update.
+  3. Open Trace: it opens without a crash (Room ran the migration and its schema check on the phone's SQLite). Same
+     number of notes; spot-check an edited note, a Devanagari note, and an old voice note: ▶ plays its recording
+     (an old name without ".wav").
+  4. Settings kept: no new backup password asked on "Back up now"; Automatic backups still shows the folder; the next
+     night's file appears there.
+  5. Restore the step-1 backup into the upgraded app: the preview must say every note is already in Trace (0 to add).
+     Cancel or confirm: either way nothing is duplicated (#41, #190).
+  6. Speech models still "Ready" without re-importing; record a short voice note: it transcribes in the release build
+     (the sherpa-onnx R8 rule, #35). If the AI models are imported into the real Trace later: one search and one Ask
+     answer (the LiteRT-LM rule, #95).
 
 ## Needs the user
 - **Real Trace stays on its current build** until the phone tests pass and the app is usable day to day (user, 6 Dec:
@@ -66,13 +87,28 @@ Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and
 - Change Trace dev's QA backup password when convenient; delete `Download/TraceDevQA` after testing.
 
 ## Next
-- Tonight: user reviews decisions with `docs/REVIEW-GUIDE.md`.
-- Tomorrow morning: user hand-corrects `local-audio/transcript-excerpt-for-correction.md` (00:00–04:36 of the car recording).
-- Better transcripts (My words + Gemma clean-up): proposed as its own chat, waiting for the user to start it.
-1. Summaries + watcher on the phone (S and W checklists) after app lock testing; QA can drive the parts that need no voice.
-2. Optional: live transcript with Google's recognizer as opt-in (decisions 75–79), only if wanted.
+Goal: **usable day to day, then upgrade the real Trace** (user, 6 Dec). Roadmap, in order:
+1. **Answers from the phone inbox** (each night the user plugs in): act on `#review` answers, score the
+   `#correct` transcript edits (baseline error rate vs Pixel Recorder and Google).
+2. **Better transcripts** (trace-better-transcripts, branch pending): scoring tool + in-app correcting with a
+   personal fix list (schema v8, decisions 160–174). Then "My words" and Gemma clean-up, measured (hotwords don't
+   work with IndicConformer).
+3. **Phone checks still open:** speaker labels on the 42-min recording after the retune, Ask number check (#180) on
+   the GPU, watcher with real messages, voice tests (Hinglish notes, enrollment, live conversation).
+4. **Daily-use readiness pass** before the real Trace upgrade: one week of the user using Trace dev for real notes;
+   fix whatever annoys them; check battery, storage (models 2.9 GB) and the nightly backup.
+5. **Upgrade the real Trace** (v1/v3 → current) with the user's OK; back up the release key first.
+6. Optional later: live transcript with Google's recognizer (75–79); a debug "Review" screen with OK/Change buttons
+   if editing notes proves clumsy; per-piece language switching if the English meeting button isn't enough.
 
 ## Night routine (phone review inbox, approved 7 Dec)
+**Next plug-in:** `review-sync.py pull` first → upgrade-install the v8 Trace dev (in-app correcting) → clear the five
+`#correct` notes if they hold no user edits (the user now corrects inside the conversation itself) → push
+`local-audio/review-outbox/2026-12-08/`. Don't re-run speaker labels on the car recording until better-transcripts
+confirms a re-run keeps the user's corrections.
+**Trace dev now holds the user's own work** (`#review` answers, `#correct` transcript edits). Never clear or
+uninstall it: no `pm clear`, no first-run tests on it, `connectedAndroidTest` only with the leave-installed flag.
+Pull the inbox (`review-sync.py pull`) before any risky install.
 Trace dev (only) is the user's review inbox. Notes tagged `#review` (answer "OK" / "change: …"), `#task` (⏱ minutes +
 where), `#result`, `#correct mm:ss–mm:ss` (transcript stretches; private, from `local-audio/`). Batches are prepared in
 `local-audio/review-outbox/<date>/` (gitignored). When the user says "plugged in":
