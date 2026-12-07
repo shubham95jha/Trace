@@ -46,7 +46,7 @@ Last updated: 2026-12-08 night, main at fefcd4e (in-app correcting, DB v8); inst
 ## On branches (not merged yet)
 | Branch / session | Work | Decisions | Schema |
 |---|---|---|---|
-| (none) | | | |
+| claude/xenodochial-curran-a45d6d (better transcripts) | "Who said this?" in the Correct box: `conversation_segments.correctedSpeaker` | 171–174 | **v9 (holds the schema)** |
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
