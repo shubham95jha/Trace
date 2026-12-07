@@ -231,4 +231,30 @@ class SpeakerLabelsTest {
         val out = SpeakerLabels.foldMinor(segments, prints)
         assertEquals(setOf(1, 2), out.map { it.speaker }.toSet())
     }
+
+    @Test
+    fun mainSpeakerCutoffGrowsWithLongRecordings() {
+        assertEquals(18.0, SpeakerLabels.mainSpeakerCutoff(180.0), 1e-9) // 3 min: 10 %
+        assertEquals(20.0, SpeakerLabels.mainSpeakerCutoff(600.0), 1e-9) // 10 min: 20 s
+        assertEquals(45.0, SpeakerLabels.mainSpeakerCutoff(2250.0), 1e-9) // the car recording: 2 %
+        assertEquals(60.0, SpeakerLabels.mainSpeakerCutoff(7200.0), 1e-9) // 2 h: capped at 1 min
+    }
+
+    @Test
+    fun inALongRecordingHalfMinuteFragmentsFoldIntoTheMainSpeakers() {
+        // Like the car recording at diarization 0.8: 37 min of talk, two fragments of 30 and 25 s.
+        val segments = listOf(seg(0.0, 1500.0, 1), seg(1500.0, 2000.0, 2), seg(2000.0, 2120.0, 3),
+            seg(2120.0, 2150.0, 4), seg(2150.0, 2175.0, 5))
+        val prints = mapOf(1 to voiceA, 2 to voiceB, 3 to voiceC, 4 to noisy(voiceA, 0.2f), 5 to noisy(voiceB, 0.2f))
+        val out = SpeakerLabels.foldMinor(segments, prints)
+        assertEquals(listOf(1, 2, 3, 1, 2), out.map { it.speaker })
+    }
+
+    @Test
+    fun aShortChatKeepsTheQuieterBrother() {
+        // Like the 3-min recording of two brothers: the second one talks 18 s of 146 s.
+        val segments = listOf(seg(0.0, 128.0, SpeakerLabels.ME), seg(128.0, 146.0, 1))
+        val out = SpeakerLabels.foldMinor(segments, mapOf(SpeakerLabels.ME to voiceA, 1 to noisy(voiceA, 0.3f)))
+        assertEquals(listOf(SpeakerLabels.ME, 1), out.map { it.speaker })
+    }
 }

@@ -2609,3 +2609,64 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   exists.
 - **Revisit if:** Google's description of ML Kit's data ever includes content, or Trace goes to the Play Store,
   where the data-safety form must declare this.
+
+## 215. Diarization clustering goes back from 0.9 to 0.8 (decided while you were away; review)
+- **Bug:** in a 3-min Hindi chat between the user and their brother Subhash, every line was "Me". Replayed on the
+  PC with the user's fresh enrollment (copied read-only from Trace dev): at 0.9, diarization put both brothers in
+  one cluster, and that cluster matched the enrolled voice. The "Me" match (0.5) and the fold (0.5) were not the
+  cause: they only labelled what diarization had already merged.
+- **Chose:** 0.8. **Over:** 0.9 (#132), 0.7, 0.75, 0.775, 0.825, 0.85.
+- **Measured** (with the current link, same-window, fold rules and #216):
+
+  | diarization | car, 42 min (want 3 main) | brothers, 3 min (want Me + 1) |
+  |---|---|---|
+  | 0.7 | 4 | 2 ✓ |
+  | 0.75 | 3 ✓ (a 44 s fragment just under the 45 s bar) | 2 ✓ |
+  | 0.775 | 4 (a 100 s group 0.84 alike to Me) | 2 ✓ |
+  | 0.8 | 3 ✓ (fragments 25-30 s) | 2 ✓ (Subhash 18 s, bar 15 s) |
+  | 0.825 | 3 ✓ | 1 (Subhash split off, then rejoined by #130: 0.89 alike) |
+  | 0.85, 0.9 | 3 ✓ | 1 |
+
+  Same result with the 6 Dec and the 7 Dec enrollment.
+- **Why 0.8:** it's the setting where both labelled recordings come out right with the most margin on the
+  car side. It is a working point, not a safe range: the neighbours 0.775 and 0.825 each fail one recording.
+- **Revisit if:** a recording shows a person split in two (say so) or two people as one; see #219.
+
+## 216. Long recordings need more talk to count as a main speaker: 2 % of all talk, at most 1 min (decided while you were away; review)
+- **Chose:** the main-speaker bar is min(10 % of talk, max(20 s, min(2 % of talk, 60 s))). That is 18 s for 3 min,
+  20 s for 10 min, 45 s for the car recording, and 60 s from 50 min on. Speakers under it are folded into the
+  nearest main speaker (≥ 0.5 alike) or shown as "?", as before (#74, #131).
+- **Over:** the old min(20 s, 10 %) (#134), which at diarization 0.8 gives the car recording 5 main speakers (two
+  extra of 25 and 30 s); 2 % without a cap (a 3-hour meeting would need 3.6 min to count).
+- **Why:** #134 considered 2 % and left it out because no evidence needed it. With #215 the car recording needs it.
+  The 1-min cap keeps a quiet meeting participant visible. Short recordings are unaffected (10 % still decides).
+- **Revisit if:** a real person who talked about a minute in a long recording shows up as "?" or as someone else.
+
+## 217. "Me" is not checked piece by piece against the enrollment (decided while you were away; review)
+- **Considered:** taking a piece out of "Me" when its own voiceprint is far from the enrolled one. The brother's
+  pieces scored 0.13-0.48 against the enrollment and the user's 0.54-0.77, so it looked promising.
+- **Rejected:** in the car recording, 23-44 s of the "Me" group also scores below 0.45-0.5 (car noise, or other
+  people), and those pieces would become a 4th speaker. The pieces taken out are no more alike among themselves
+  (mean 0.42 for the brother, 0.31 in the car), so they can't reliably be grouped into "the other person".
+  Voiceprints of 1-6 s pieces are too noisy for this.
+- **Revisit if:** a better voiceprint model (#219) separates short pieces more cleanly.
+
+## 218. How sure this is (decided while you were away; review)
+- **Confidence: low to medium.** Two labelled recordings, one car with 6 people and one room with 2 brothers.
+  #215 and #216 make both right, but the result is sensitive to the diarization threshold (#215 table). CAM++
+  voiceprints rate the two brothers 0.82-0.89 alike, which overlaps the 0.83-0.95 of one voice split in two in
+  the car. No threshold can separate those cases; other recordings with similar-sounding relatives may still
+  merge or split.
+- **Not verified:** a live recording on the phone (QA imported the WAV), and which car speaker is who. The PC
+  replay drops nothing; the phone drops pieces with no words, so seconds differ a little.
+- **Method:** the speaker-tuning replay scripts from #133 (not in git; they read private audio), run at
+  diarization 0.65-0.9 on both recordings. The audio and both voiceprints stay in `local-audio/qa-voice-test1/`.
+
+## 219. Next step for similar voices: test a stronger voiceprint model, not more thresholds (decided while you were away; review)
+- **Chose:** stop tuning thresholds on these two recordings (more tuning would overfit them). If similar voices
+  keep merging or splitting, test a stronger speaker model on the PC on both recordings, e.g. 3D-Speaker
+  ERes2Net or WeSpeaker ResNet. sherpa-onnx offers such models; check the size (likely tens of MB) and ask before downloading.
+- **Over:** per-person rules (special cases for one family), and asking the user to label speakers by hand first.
+  Labelling is still the fallback; the "Correct" screen could later offer "this line is Subhash".
+- **Why:** the limit is how far apart the model puts two brothers, not the rules after it.
+- **Revisit if:** the user is happy with speaker labels on new recordings after #215/#216.

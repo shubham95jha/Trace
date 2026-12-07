@@ -169,6 +169,14 @@ class ConversationTranscriber private constructor(
     companion object {
         private const val SR = Transcriber.SAMPLE_RATE
 
+        /**
+         * Diarization's clustering distance (larger = fewer speakers). Replayed on the
+         * PC: the 42-min car recording gives its 3 main speakers from 0.75 to 0.9; a
+         * 3-min chat of two brothers gives 2 speakers from 0.7 to 0.8 and only "Me"
+         * at 0.85 and above. 0.8 is inside both ranges. DECISIONS.md #215.
+         */
+        const val DIARIZATION_THRESHOLD = 0.8f
+
         /** Window length. 10 min: long enough for diarization to see each voice many times, 38 MB of samples. */
         const val WINDOW_SECONDS = 600
 
@@ -254,8 +262,11 @@ class ConversationTranscriber private constructor(
                     // hugely over-split real family audio (room, far-field phone mic): on a
                     // 42-min recording with 4-5 people, the first 10 minutes gave 46
                     // speakers at 0.5, 17 at 0.7, 11 at 0.8, 6 at 0.9, 4 at 1.0
-                    // (DECISIONS.md #60).
-                    clustering = FastClusteringConfig(numClusters = -1, threshold = 0.9f),
+                    // (DECISIONS.md #60). 0.9 then merged two brothers in a 3-min chat into
+                    // one speaker, labelled "Me". 0.8 keeps them apart, and the extra
+                    // fragments it makes in long recordings are folded back by the
+                    // long-recording bar in SpeakerLabels.mainSpeakerCutoff (DECISIONS.md #215-#217).
+                    clustering = FastClusteringConfig(numClusters = -1, threshold = DIARIZATION_THRESHOLD),
                     minDurationOn = 0.3f,
                     minDurationOff = 0.5f,
                 ),
