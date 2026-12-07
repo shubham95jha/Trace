@@ -194,3 +194,4 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 213 | Shared text ends with an empty "Ask:" line | review |
 | 214 | The cut for long text keeps the Ask line; English only; no schema change | review |
 | 245 | Word boosting for names (decision 166) not tested: names are 4 % of the errors | review |
+| 246 | Everyday words never become automatic fixes, and "Always fix this" on one lists every line | review |

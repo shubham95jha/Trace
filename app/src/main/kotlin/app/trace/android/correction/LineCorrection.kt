@@ -70,6 +70,8 @@ object LineCorrection {
      * Everyday words that the fix list never changes on its own, only after
      * "Always fix this" (decision 164): "hai" misheard as "ho" in one line
      * doesn't mean every "ho" is wrong. Short words (1–2 letters) count too.
+     * Time words and other everyday words are here since "subah" (morning),
+     * corrected once to a name, became an automatic fix (decision 246).
      */
     fun isCommon(key: String): Boolean = key.length <= 2 || key in COMMON
 
@@ -82,6 +84,11 @@ object LineCorrection {
         wala wali wale vaala vaali vaale raha rahi rahe gaya gayi gaye jaa ja aa aaya aayi de le lo diya liya
         hua hui hue hoga hogi honge sakta sakti sakte chahiye matlab yaar jo jab tab agar lekin magar bhai
         dekh dekho bol bolo bata batao chal chalo
+        subah shaam raat din kal aaj parson time taim baje ghanta ghante minute saal mahina hafta
+        ghar kaam baat log khana khaana paani paise paisa cheez sath saath andar bahar upar neeche
+        pehle pahle baad jaldi dheere sahi galat bada badi chhota chhoti naya nayi purana sabse zyada jyada kam thoda
+        bahut bohot khud sirf wahi vahi yahan yaha vahan waha aise aisa aisi waise jaise kitna kitne kitni itna itne utna
+        kyunki kyuki isliye
     """.trim().split(Regex("\\s+")).map { WordAlign.key(it) }.toSet()
 
     /**

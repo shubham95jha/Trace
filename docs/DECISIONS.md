@@ -2622,3 +2622,34 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:**
   - a recording where names matter more (for example a list of guests) shows names above 25 %;
   - or a new speech model gets the ordinary words right, which would leave names as the remaining errors.
+
+## 246. Everyday words never become automatic fixes, and "Always fix this" on one lists every line (decided while you were away; review)
+- **Found** in Trace dev's database (copy of 8 Dec, 00:57):
+  - Fix "subah → subash" (morning → a name) is **Fixed automatically**. It has changed **15 lines in 2
+    conversations**. 4 lines you corrected yourself also have "subash" where the model heard "subah", 3 of them in
+    00:00–07:00, where it means morning.
+  - Fix "taim → time peak" is also automatic. It changes no line now, but it would change "time" in new
+    transcripts.
+  - Your earlier attempts to undo it ("subash → subhash", "subash subash → subah") are gone from the list, but this
+    rule stayed.
+- **Why the guards missed it:** both rules were saved on 7 Dec at 10:51 and 16:08. The guard that keeps words the
+  model writes in 3+ other lines as suggestions only (decision 173, 4264662) came that evening. It only checks new
+  rules, so these stayed automatic. Also, "subah", "time" and other time words weren't in the everyday-words list
+  (decision 164), so that guard didn't apply to them either.
+- **Chose:**
+  - Add about 90 everyday words to the list: time words (subah, shaam, raat, kal, aaj, time, baje, ghanta…), common
+    nouns (ghar, kaam, baat, log, khana…) and common adverbs and adjectives. A correction of one of these is only
+    remembered as a suggestion.
+  - "Always fix this" on an everyday word (on the list, or written by the model in 3+ lines) shows **every** line it
+    would change, not 8, with a warning to cancel if any line means something else.
+  - My fixes marks an automatic fix on an everyday word with "everyday word: check it".
+  - The app doesn't change your fix list by itself. Delete the rule in My fixes (or tap Only suggest); the lines
+    are put back at once.
+- **Over:**
+  - Turning old automatic rules on everyday words into suggestions automatically. It would quietly change your
+    list, and it would also hit rules you meant.
+  - Showing every line for every fix. That is too long for a rare word, where 8 samples say enough.
+- **Why:** one wrong automatic or "Always" rule on an everyday word damages every conversation and every search
+  for that word. Listing every line costs nothing compared with that.
+- **Revisit if:** a word on the list is one you really do want fixed everywhere. "Always fix this" still works for
+  it, after the full list of lines.

@@ -406,13 +406,16 @@ class Conversations(
      * how many lines in how many conversations it changes, and some of them
      * as they would read. Lines you corrected yourself are never changed.
      */
-    data class FixPreview(val fixId: Long, val fromText: String, val toText: String, val samples: List<String>, val lines: Int, val conversations: Int)
+    data class FixPreview(val fixId: Long, val fromText: String, val toText: String, val samples: List<String>, val lines: Int, val conversations: Int, val everyday: Boolean = false)
 
     suspend fun previewAlways(fixId: Long): FixPreview? {
         val dao = corrections ?: return null
         val fix = dao.fix(fixId) ?: return null
         val others = dao.fixes().filter { it.id != fixId }
         val all = dao.conversationIds().associateWith { dao.segments(it) }
+        // An everyday word (common, or written by the model in several lines) shows EVERY line it would change, not a
+        // sample: one wrong "Always" on such a word damages every conversation and every search for it (decision 246).
+        val commonWords = fix.fromKey.split(' ').all(LineCorrection::isCommon)
         return withContext(Dispatchers.Default) {
             val samples = ArrayList<String>()
             var lines = 0
@@ -425,10 +428,11 @@ class Conversations(
                 if (with != without) {
                     lines++
                     conversations += id
-                    if (samples.size < PREVIEW_SAMPLES) samples += with
+                    samples += with
                 }
             }
-            FixPreview(fixId, fix.fromText, fix.toText, samples, lines, conversations.size)
+            val everyday = commonWords || lines >= REAL_WORD_LINES
+            FixPreview(fixId, fix.fromText, fix.toText, if (everyday) samples else samples.take(PREVIEW_SAMPLES), lines, conversations.size, everyday)
         }
     }
 
@@ -563,7 +567,7 @@ class Conversations(
         /** A word the model wrote in this many other lines is treated as a real word (decision 173). */
         const val REAL_WORD_LINES = 3
 
-        /** Lines shown in the "Always fix this" preview. */
+        /** Lines shown in the "Always fix this" preview of an uncommon word (an everyday word shows all of them). */
         const val PREVIEW_SAMPLES = 8
         private const val TAG = "Trace"
         const val PREFIX = "conv-"
