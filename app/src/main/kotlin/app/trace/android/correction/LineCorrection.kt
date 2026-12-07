@@ -42,16 +42,28 @@ object LineCorrection {
             if (steps[i].op == Op.SAME || steps[i].op == Op.UNCLEAR) { i++; continue }
             val run = ArrayList<WordAlign.Step>()
             while (i < steps.size && steps[i].op != Op.SAME && steps[i].op != Op.UNCLEAR) run += steps[i++]
-            val fromWords = run.filter { it.from >= 0 }.map { from[it.from] }
-            val toWords = run.filter { it.to >= 0 }.map { to[it.to] }
-            if (fromWords.isEmpty() || toWords.isEmpty()) continue
-            if (fromWords.size > MAX_RUN_WORDS || toWords.size > MAX_RUN_WORDS) continue
-            if ((fromWords + toWords).any { w -> w.any(Char::isDigit) }) continue
-            val fromKey = fromWords.joinToString(" ") { WordAlign.key(it) }
-            if (fromKey.isBlank()) continue
-            out.putIfAbsent(fromKey, Learned(fromWords.joinToString(" "), toWords.joinToString(" "), fromKey, fromWords.all { isCommon(WordAlign.key(it)) }))
+            for ((fromWords, toWords) in pairsOf(run, from, to)) {
+                if (fromWords.isEmpty() || toWords.isEmpty()) continue
+                if (fromWords.size > MAX_RUN_WORDS || toWords.size > MAX_RUN_WORDS) continue
+                if ((fromWords + toWords).any { w -> w.any(Char::isDigit) }) continue
+                val fromKey = fromWords.joinToString(" ") { WordAlign.key(it) }
+                if (fromKey.isBlank()) continue
+                out.putIfAbsent(fromKey, Learned(fromWords.joinToString(" "), toWords.joinToString(" "), fromKey, fromWords.all { isCommon(WordAlign.key(it)) }))
+            }
         }
         return out.values.toList()
+    }
+
+    /**
+     * What one run of changed words teaches (decision 172). If you added a
+     * word the model left out anywhere in the run, nothing: Trace can't tell
+     * which word was misheard as which ("taim" → "time peak" had taught
+     * "taim → time peak", and every "taim" got a "peak"). Otherwise the run is
+     * one mishearing, learned whole ("la sande" → "Sunday").
+     */
+    private fun pairsOf(run: List<WordAlign.Step>, from: List<String>, to: List<String>): List<Pair<List<String>, List<String>>> {
+        if (run.any { it.op == Op.ADDED }) return emptyList()
+        return listOf(run.filter { it.from >= 0 }.map { from[it.from] } to run.filter { it.to >= 0 }.map { to[it.to] })
     }
 
     /**

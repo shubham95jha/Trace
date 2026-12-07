@@ -127,6 +127,8 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     var confirmRetranscribe by remember { mutableStateOf<ConversationLanguage?>(null) }
     var retranscribeAsSame by remember { mutableStateOf(false) }
     val correctedByYou = segments.count { it.correctedBy == ConversationSegment.BY_YOU }
+    // Fixes deleted elsewhere (My fixes, an older build) are taken out of this conversation's lines (decision 171).
+    LaunchedEffect(noteId) { conversations.refreshFixes(noteId) }
 
     val current = note
     // Recording type (DECISIONS.md #145): an English meeting's text is already in Roman letters.

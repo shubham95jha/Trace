@@ -38,6 +38,19 @@ class LineCorrectionTest {
         assertEquals(0, LineCorrection.learned("x eksapes gesles phand subhaash y", "x expenses gas less fund Subhash kisme y").size)
     }
 
+    /** Decision 172: "taim" -> "time peak" taught "taim -> time peak", and every "taim" got a "peak". */
+    @Test fun `a spot where you added a word teaches nothing`() {
+        assertEquals(0, LineCorrection.learned("aaj taim nahi hai", "aaj time peak nahi hai").size)
+        // The same word alone, elsewhere, is still learned.
+        assertEquals(listOf("taim" to "time"), LineCorrection.learned("aaj taim nahi hai", "aaj time nahi hai").map { it.fromText to it.toText })
+    }
+
+    /** Decision 172: you type "he" for "hai" and "nhi" for "nahi": the same word, so nothing to learn or score. */
+    @Test fun `casual spellings are the same word`() {
+        assertEquals(0, LineCorrection.learned("vo yahan hai, nahi aaya", "vo yahan he, nhi aaya").size)
+        assertEquals(0, LineCorrection.learned("कैसे हो", "kese ho").size)
+    }
+
     @Test fun `a two-word mishearing is one entry`() {
         val l = LineCorrection.learned("vo la sande ko", "vo Sunday ko")
         assertEquals(listOf("la sande" to "Sunday"), l.map { it.fromText to it.toText })

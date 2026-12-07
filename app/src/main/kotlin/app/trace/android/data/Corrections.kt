@@ -107,6 +107,10 @@ interface CorrectionDao {
     @Query("UPDATE notes SET text = :text WHERE id = :id")
     suspend fun setNoteText(id: Long, text: String)
 
+    /** Every conversation that has lines: where a changed fix list has to be redone. */
+    @Query("SELECT DISTINCT noteId FROM conversation_segments")
+    suspend fun conversationIds(): List<Long>
+
     @Query("SELECT * FROM conversation_segments WHERE noteId = :noteId ORDER BY startMs, id")
     suspend fun segments(noteId: Long): List<ConversationSegment>
 

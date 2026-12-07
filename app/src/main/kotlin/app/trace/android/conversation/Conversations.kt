@@ -422,18 +422,35 @@ class Conversations(
         applyFixes(segment.noteId)
     }
 
-    /** "Always fix this" ([Fix.ALWAYS]) and the like; [noteId]'s lines follow at once. */
+    /**
+     * "Always fix this" ([Fix.ALWAYS]) and the like. Every conversation follows
+     * at once ([noteId], the one on screen, first), so a fix you take back is
+     * undone everywhere, not only where you are.
+     */
     suspend fun setFixMode(fixId: Long, mode: String, noteId: Long? = null) {
         val dao = corrections ?: return
         dao.setFixMode(fixId, mode)
-        noteId?.let { applyFixes(it) }
+        applyFixesEverywhere(noteId)
     }
 
-    /** "Only here" on the card, or deleting from the fix list: [noteId]'s automatic fixes are redone without it. */
+    /** "Only here" on the card, or Delete in My fixes: every conversation's automatic fixes are redone without it. */
     suspend fun deleteFix(fixId: Long, noteId: Long? = null) {
         val dao = corrections ?: return
         dao.deleteFix(fixId)
-        noteId?.let { applyFixes(it) }
+        applyFixesEverywhere(noteId)
+    }
+
+    /**
+     * Brings one conversation's automatic fixes up to date with the fix list,
+     * when it's opened: lines changed by a fix that was deleted before this
+     * build (which only redid the conversation on screen) are put back.
+     */
+    suspend fun refreshFixes(noteId: Long) = applyFixes(noteId)
+
+    private suspend fun applyFixesEverywhere(first: Long?) {
+        val dao = corrections ?: return
+        first?.let { applyFixes(it) }
+        dao.conversationIds().filter { it != first }.forEach { applyFixes(it) }
     }
 
     /**
