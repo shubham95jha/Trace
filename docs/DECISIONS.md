@@ -2405,3 +2405,56 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Checked:** 6 of 6 pass. Removing `LockExempt` from the capture popup makes the lock test fail, as it should.
 - **Revisit if:** screens stop being one activity each (e.g. one activity with navigation). Then the lock check
   belongs in that activity's navigation code.
+
+## 171. Deleting or switching a fix redoes every conversation, and each conversation catches up when opened
+- **Problem (found by you on the phone):** Delete in My fixes stopped a fix for new transcripts but left lines it had
+  already changed ("subhash subhash") as they were. Only the card's "Only here" redid the conversation on screen.
+- **Chose:** Delete, "Only suggest" and "Always fix this" now redo the automatic fixes of every conversation, the one
+  on screen first. Opening a conversation also brings it up to date, which repairs lines left behind by fixes you
+  deleted before this build. Lines you corrected yourself are never touched.
+- **Over:** a "Repair" button. You shouldn't have to know the lines are stale.
+- **Why:** a fix list is only trustworthy if taking a fix back really takes it back.
+- **Revisit if:** redoing every conversation gets slow with hundreds of conversations. Then redo only those that
+  contain the word.
+
+## 172. Learning: a spot where you added a word teaches nothing; "he" = "hai" and "nhi" = "nahi"
+- **Problem (found by you on the phone):** you corrected "taim" to "time peak". Trace learned "taim → time peak" and
+  added "peak" after every "taim". Also, you type "he" for "hai", so the scorer counted about 15 mistakes that were
+  only spelling. The app could learn "hai → he" the same way.
+- **Chose:**
+  - When the words you changed include one you **added** (the model left it out), nothing is learned from that spot.
+    Trace can't tell which word was misheard as which. A plain swap ("taim" → "time") or a merge ("la sande" →
+    "Sunday") is still learned.
+  - The word comparison treats "ai" and "e" as the same sound (hai/he, kaise/kese, hain/hen) and "nhi"/"nhin"/"nahin"
+    as "nahi". It is shared by the app's learning and the PC scorer, so both stop counting spelling as mishearing.
+- **Over:** splitting the run and guessing the pair. The alignment's guess could pair "taim" with "peak", which is
+  worse than learning nothing.
+- **Why:** a wrong learned fix costs more than a missed one. It spreads to every transcript.
+- **Revisit if:** many useful fixes are skipped because you also added a word. Then show them on the card as "Learn
+  this?" instead of learning them silently.
+
+## 173. "Always fix this" shows the lines it would change first; words the model writes often are only remembered
+- **Problem (found by you on the phone):** "subah → Subhash", made "Always", turned "subah subah" (early morning)
+  into "Subhash Subhash". "subah" is a real word. One correction can't tell Trace it was a name in that one line.
+- **Chose:**
+  - **Preview:** "Always fix this" (on the card and in My fixes) first shows how many lines in how many conversations
+    it changes, and up to 8 of them as they'd read. You confirm with "Fix N lines" or cancel.
+  - **Real-word check when learning:** if the model wrote the word in 3 or more other lines, it's treated like a
+    common word. It is only remembered, and the card says why ("'subah' is in 37 other lines, so it's probably a real
+    word"). It becomes automatic only once you've corrected it more often than the model wrote it elsewhere.
+- **Over:** a Hindi dictionary to spot real words. There isn't one on the phone, and your own transcripts are a better
+  guide to the words you actually use.
+- **Why:** you see the damage before it happens, and the riskiest words don't spread by themselves.
+- **Revisit if:** the preview often shows lines you want only some of. Then each line gets a tick box and the fix
+  remembers its exceptions.
+
+## 174. "Redo summary" after correcting, and the Markdown export asks which text to use
+- **Chose:**
+  - ⋮ → **Redo summary** (when Gemma is imported): the summary is written again in the background from the lines as
+    they are now, with your corrections. Not after every save, because Gemma takes a while.
+  - **Export as Markdown** asks first: "My corrections" or "What the model heard". The second puts each corrected
+    conversation's text back to the model's words; the file name ends in "(model text)". Other notes are the same
+    either way.
+- **Over:** redoing the summary automatically, or exporting only one version. You asked for both choices.
+- **Why:** your corrections are the text you trust. The model's words stay available, as #84 promises.
+- **Revisit if:** you always pick the same export answer. Then drop the question.

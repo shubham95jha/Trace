@@ -183,3 +183,7 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 200 | Handled watcher requests also forget the sender's and chat's names (security review; decided while you were away; review) | review |
 | 201 | Turning the watcher off disconnects the listener and compacts inbox.db (security review; decided while you were away; review) | review |
 | 202 | A JVM test guards the manifests and the app lock (security review; decided while you were away; review) | review |
+| 171 | Deleting or switching a fix redoes every conversation, and each conversation catches up when opened | chosen |
+| 172 | Learning: a spot where you added a word teaches nothing; "he" = "hai" and "nhi" = "nahi" | chosen |
+| 173 | "Always fix this" shows the lines it would change first; words the model writes often are only remembered | chosen |
+| 174 | "Redo summary" after correcting, and the Markdown export asks which text to use | chosen |
