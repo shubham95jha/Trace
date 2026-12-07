@@ -2877,3 +2877,61 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:**
   - a recording where names matter more (for example a list of guests) shows names above 25 %;
   - or a new speech model gets the ordinary words right, which would leave names as the remaining errors.
+
+## 220. Speech pieces are cut where the speaker changes (decided while you were away; review)
+- **Bug:** a 2 min 50 s English chat between the user and a friend came out all "Me", even after #215. Replayed
+  on the PC: not the English model (who-spoke-when is worked out from the audio before any speech model runs) and
+  not similar voices (the friend's voice is 0.64 alike to the user's at most). Diarization found the friend at
+  every threshold (12 turns, 21 s). But the pieces sent to the speech model are cut at pauses and run up to 20 s,
+  and each whole piece went to whoever talked most in it. The friend's replies, about 2 s each, sat inside the
+  user's pieces, so the friend got 0 s.
+- **Chose:** where diarization's turns show a second speaker inside a piece, the piece is cut at the speaker
+  changes and each stretch is recognised and labelled on its own (`SpeakerLabels.splitAtSpeakerChanges`). Pieces
+  with one speaker are handled as before.
+- **Over:** (a) keeping whole pieces and splitting the recognised text by time: the Whisper model gives no word
+  times; (b) shorter VAD pieces overall: more cuts mid-sentence for everyone, and still blind to who is speaking.
+- **Cost:** more, shorter recognitions. The car recording goes from 215 to 530 pieces, the friend chat from 13 to
+  23. IndicConformer's time follows the length of audio, so Hindi barely changes. Whisper (English meetings)
+  pays per piece, so an English meeting with many back-and-forth replies takes up to about twice as long.
+  Very short clips can also make Whisper invent a filler phrase; the phone check should look for that.
+- **Revisit if:** English meetings get noticeably slower or show invented short lines.
+
+## 221. Stretches under 1 s are not cut off (decided while you were away; review)
+- **Chose:** `MIN_SPEAKER_RUN = 1.0` s. A shorter stretch joins the one before it (at the very start, the one
+  after it).
+- **Measured** at diarization 0.8: 0.5, 1.0 and 1.5 s all give friend chat Me + friend (about 20 s), brothers
+  Me + Subhash (22-24 s), and car 3 main speakers. At 2.0 s the friend is swallowed again. 1.0 is in the middle.
+- **Why not shorter:** a word or two is too little for the speech models, and diarization's boundaries are only
+  accurate to a few tenths of a second.
+
+## 222. All three labelled recordings now come out right, but only at diarization 0.8 (decided while you were away; review)
+- **Measured** (with #216, #220, #221; both enrollments give the same):
+
+  | diarization | friend, English (want 2) | brothers (want 2) | car (want 3 main) |
+  |---|---|---|---|
+  | 0.7 | 2 ✓ | | |
+  | 0.75 | 2 ✓ | 2 ✓ | 4 |
+  | 0.775 | | 2 ✓ | 4 |
+  | 0.8 | 2 ✓ | 2 ✓ | 3 ✓ |
+  | 0.825 | | 1 | 4 |
+  | 0.9 | 2 ✓ | 1 | |
+
+- **What it means:** the friend fix is robust (any threshold works). The car is more sensitive than before #220:
+  cutting gives its smaller groups their true talk time (59-121 s at 0.75-0.825), above the 45 s bar of #216, and
+  linking keeps them apart from the person they belong to. So 0.8 stays (#215), and is a working point, not a
+  range. **Confidence: low to medium**, as in #218.
+- **Not changed:** the main-speaker bar. Raising it to fit these numbers would be tuning to one recording.
+
+## 223. Short replies were the cause, not English (decided while you were away; review)
+- **Chose:** no change to the English meeting path (#145).
+- **Why:** the same thing happens in Hindi whenever someone answers briefly inside another person's speech piece;
+  the brothers recording gains a few seconds for Subhash with #220 too (18 s to 24 s).
+- **Revisit if:** English meetings mislabel speakers in a way Hindi recordings don't.
+
+## 224. Phone check for the speaker fixes (decided while you were away; review)
+- **To check on Trace dev:** "Transcribe again" on the friend chat (note 80), the brothers chat (note 79) and, if
+  it's still there, the car recording. Expected: Me + 1, Me + 1, and Me + 2 main speakers with a few "?" lines.
+- **Also look at:** transcription time for the English chat (was 54 s for 169 s), and any very short invented
+  lines ("Thank you.", "Okay.") in English meetings.
+- **If the car shows a 4th speaker:** that is the sensitivity in #222; the next step is #219 (a stronger
+  voiceprint model), not more thresholds.

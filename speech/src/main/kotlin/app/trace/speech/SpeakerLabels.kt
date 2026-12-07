@@ -64,6 +64,13 @@ object SpeakerLabels {
      */
     const val LONG_TALK_SHARE = 0.02
 
+    /**
+     * Shortest stretch a speech piece is cut into at a speaker change (seconds).
+     * Replayed on three recordings: 0.5-1.5 s all give the right speakers; at 2 s the
+     * friend's replies are swallowed again. 1 s is in the middle. DECISIONS.md #221.
+     */
+    const val MIN_SPEAKER_RUN = 1.0
+
     /** The long-recording bar never exceeds 1 minute, so a quiet participant in a 3-hour meeting still counts. */
     const val LONG_TALK_CAP_SECONDS = 60.0
 
@@ -276,6 +283,49 @@ object SpeakerLabels {
         longShare: Double = LONG_TALK_SHARE,
         longCap: Double = LONG_TALK_CAP_SECONDS,
     ): Double = minOf(minShare * totalTalk, maxOf(minTalkSeconds, minOf(longShare * totalTalk, longCap)))
+
+    /**
+     * Cuts a speech piece where diarization says the speaker changes, so a short
+     * reply inside someone else's long piece keeps its own speaker. Without this
+     * a whole piece (VAD makes them up to 20 s) went to whoever talked most in it:
+     * in a 3-min English chat the friend's 12 replies (about 2 s each) all landed
+     * inside the user's pieces and everything was "Me". DECISIONS.md #220.
+     *
+     * Returns the stretches with their speaker, in time order. A stretch shorter
+     * than [minRun] seconds is joined to the one before it (or, at the start, the
+     * one after), because a word or two is too little to recognise on its own and
+     * diarization's boundaries are not that exact. Where no turn covers a moment,
+     * the stretch before it continues. Empty if no turn overlaps the piece at all
+     * (the caller then decides as before).
+     */
+    fun <K> splitAtSpeakerChanges(start: Double, end: Double, turns: List<Turn<K>>, minRun: Double = MIN_SPEAKER_RUN): List<Turn<K>> {
+        val main = mostOverlap(start, end, turns) ?: return emptyList()
+        val inside = turns.filter { minOf(end, it.end) > maxOf(start, it.start) }.sortedBy { it.start }
+        if (inside.map { it.speaker }.distinct().size < 2) return listOf(Turn(start, end, main))
+
+        // Elementary stretches between every turn edge; each gets the speaker of the
+        // latest-starting turn that covers it.
+        val points = (listOf(start, end) + inside.flatMap { listOf(it.start, it.end) }).filter { it in start..end }.distinct().sorted()
+        val runs = mutableListOf<Turn<K>>()
+        for ((a, b) in points.zipWithNext()) {
+            val who = inside.lastOrNull { it.start <= a && it.end >= b }?.speaker
+            val last = runs.lastOrNull()
+            if (last != null && (who == null || who == last.speaker)) runs[runs.lastIndex] = last.copy(end = b)
+            else runs += Turn(a, b, who ?: main)
+        }
+        // Too-short stretches join the one before.
+        val out = mutableListOf<Turn<K>>()
+        for (r in runs) {
+            val last = out.lastOrNull()
+            if (last != null && (r.end - r.start < minRun || r.speaker == last.speaker)) out[out.lastIndex] = last.copy(end = r.end)
+            else out += r
+        }
+        if (out.size > 1 && out[0].end - out[0].start < minRun) {
+            out[1] = out[1].copy(start = out[0].start)
+            out.removeAt(0)
+        }
+        return out
+    }
 
     /**
      * Which diarization speaker talks most during [start]..[end] (seconds).

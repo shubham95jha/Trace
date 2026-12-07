@@ -97,6 +97,16 @@ class ConversationTranscriber private constructor(
                     ensureActive()
                     val start = offset + segment.start.toDouble() / SR
                     val end = start + segment.samples.size.toDouble() / SR
+                    val runs = SpeakerLabels.splitAtSpeakerChanges(start, end, turns)
+                    if (runs.size > 1) {
+                        // Several speakers in this piece: each stretch is recognised on its own (DECISIONS.md #220).
+                        for (run in runs) {
+                            ensureActive()
+                            val text = recognize(slice(segment.samples, run.start - start, run.end - start))
+                            if (text.isNotEmpty()) pieces += Piece(run.start, run.end, run.speaker, text)
+                        }
+                        return@forEachIndexed
+                    }
                     val text = recognize(segment.samples)
                     if (text.isEmpty()) return@forEachIndexed
                     var speaker = SpeakerLabels.mostOverlap(start, end, turns)

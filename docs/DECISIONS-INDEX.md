@@ -209,3 +209,8 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 235 | While searching, only a new search jumps to the top | review |
 | 236 | "Ask this note": questions answered from one note only | review |
 | 245 | Word boosting for names (decision 166) not tested: names are 4 % of the errors | review |
+| 220 | Speech pieces are cut where the speaker changes | review |
+| 221 | Stretches under 1 s are not cut off | review |
+| 222 | All three labelled recordings now come out right, but only at diarization 0.8 | review |
+| 223 | Short replies were the cause, not English | review |
+| 224 | Phone check for the speaker fixes | review |
