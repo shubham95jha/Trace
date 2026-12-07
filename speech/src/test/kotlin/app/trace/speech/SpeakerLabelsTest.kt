@@ -292,4 +292,18 @@ class SpeakerLabelsTest {
         val turns = listOf(Turn(0.0, 5.0, "me"), Turn(6.0, 9.0, "friend"))
         assertEquals(listOf(Turn(0.0, 6.0, "me"), Turn(6.0, 9.0, "friend")), SpeakerLabels.splitAtSpeakerChanges(0.0, 9.0, turns))
     }
+
+    @Test
+    fun tokensBecomeWordsWithTheirStartTime() {
+        val words = SpeakerLabels.wordsWithTimes(listOf(" क", "ौ", "न", " सा", " का", "म"), listOf(0.04, 0.08, 0.12, 0.2, 0.32, 0.44))
+        assertEquals(listOf(0.04 to "कौन", 0.2 to "सा", 0.32 to "काम"), words)
+    }
+
+    @Test
+    fun eachWordGoesToTheStretchItStartsIn() {
+        // Piece starts at 100 s; the friend speaks 104-106 s.
+        val runs = listOf(Turn(100.0, 104.0, "me"), Turn(104.0, 106.0, "friend"), Turn(106.0, 110.0, "me"))
+        val words = listOf(0.5 to "kal", 2.0 to "chalein", 4.1 to "haan", 5.0 to "theek", 7.0 to "chalo")
+        assertEquals(listOf("kal chalein", "haan theek", "chalo"), SpeakerLabels.textByRun(words, 100.0, runs))
+    }
 }

@@ -2885,15 +2885,21 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   every threshold (12 turns, 21 s). But the pieces sent to the speech model are cut at pauses and run up to 20 s,
   and each whole piece went to whoever talked most in it. The friend's replies, about 2 s each, sat inside the
   user's pieces, so the friend got 0 s.
-- **Chose:** where diarization's turns show a second speaker inside a piece, the piece is cut at the speaker
-  changes and each stretch is recognised and labelled on its own (`SpeakerLabels.splitAtSpeakerChanges`). Pieces
-  with one speaker are handled as before.
-- **Over:** (a) keeping whole pieces and splitting the recognised text by time: the Whisper model gives no word
-  times; (b) shorter VAD pieces overall: more cuts mid-sentence for everyone, and still blind to who is speaking.
-- **Cost:** more, shorter recognitions. The car recording goes from 215 to 530 pieces, the friend chat from 13 to
-  23. IndicConformer's time follows the length of audio, so Hindi barely changes. Whisper (English meetings)
-  pays per piece, so an English meeting with many back-and-forth replies takes up to about twice as long.
-  Very short clips can also make Whisper invent a filler phrase; the phone check should look for that.
+- **Chose:** where diarization's turns show a second speaker inside a piece, the piece is divided at the speaker
+  changes (`SpeakerLabels.splitAtSpeakerChanges`) and each stretch gets its own speaker. How the text is divided
+  depends on the model (#222):
+  - **Hindi (IndicConformer):** the whole piece is recognised as before, and each word goes to the stretch it
+    starts in, using the model's token times (`SpeakerLabels.textByRun`). The words are exactly what they were.
+  - **English (Whisper, no word times):** each stretch is recognised on its own.
+  Pieces with one speaker are handled as before.
+- **Over:** (a) recognising every stretch on its own for Hindi too: tested, it loses words (#222); (b) shorter VAD
+  pieces overall: more cuts mid-sentence for everyone, and still blind to who is speaking.
+- **Cost:** Hindi: none (the same number of recognitions). English: more, shorter recognitions (the friend chat
+  goes from 13 to 23), and Whisper pays per piece, so an English meeting with lots of back-and-forth takes up to
+  about twice as long.
+- **For the padding/VAD experiment (#250-254):** VAD pieces themselves are unchanged. Only pieces with a second
+  speaker's turn of at least 1 s inside are divided: Hindi divides the text only (the audio sent to the model is
+  the same), English recognises each stretch's audio slice with no padding added.
 - **Revisit if:** English meetings get noticeably slower or show invented short lines.
 
 ## 221. Stretches under 1 s are not cut off (decided while you were away; review)
@@ -2921,6 +2927,24 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   linking keeps them apart from the person they belong to. So 0.8 stays (#215), and is a working point, not a
   range. **Confidence: low to medium**, as in #218.
 - **Not changed:** the main-speaker bar. Raising it to fit these numbers would be tuning to one recording.
+- **Transcript quality (night lead's gate: WER may rise at most 0.5 points).** Car recording 00:00-07:00 on the PC
+  (same VAD, IndicConformer and diarization 0.8 as the phone), scored with `tools/transcript-score` against the
+  user's corrections (1,154 words):
+
+  | version | WER | right | wrong | missed | extra | recognitions |
+  |---|---|---|---|---|---|---|
+  | main (one speaker per piece) | 36.4 % | 778 | 228 | 118 | 44 | 63 |
+  | each stretch recognised on its own (ddd16aa) | 38.0 % | 758 | 246 | 121 | 42 | 114 |
+  | whole piece recognised, words split by time (chosen) | 36.4 % | 778 | 228 | 118 | 44 | 63 |
+
+  Cutting the audio mid-speech cost 1.6 points (the model loses context at the cut), so Hindi now divides the
+  text instead: same words, same WER, same speed. The PC's absolute WER is about 5 points worse than the phone's
+  own 31.5 % (different audio decoding and library build); both versions run on the same PC, so the difference
+  between them is the fair measure.
+- **English filler check** (friend chat; the 5-voice English test clip has no pieces to divide): known invented
+  fillers ("Thank you.", "Bye.", "Okay.") 0 with main and 0 with the cut. The cut gives 3 short garbled lines of
+  1-2 s ("Able up your ne"), and brings back about 15 s of the friend's speech that Whisper skipped inside long
+  pieces on main. No filler guard added (nothing to guard against yet).
 
 ## 223. Short replies were the cause, not English (decided while you were away; review)
 - **Chose:** no change to the English meeting path (#145).

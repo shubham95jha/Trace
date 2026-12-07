@@ -328,6 +328,35 @@ object SpeakerLabels {
     }
 
     /**
+     * Joins a recogniser's tokens into words with the start time of each word's
+     * first token. A token that starts with a space begins a new word (how
+     * IndicConformer marks word starts).
+     */
+    fun wordsWithTimes(tokens: List<String>, times: List<Double>): List<Pair<Double, String>> {
+        val words = mutableListOf<Pair<Double, StringBuilder>>()
+        for ((token, time) in tokens.zip(times)) {
+            if (words.isEmpty() || token.startsWith(" ")) words += time to StringBuilder(token) else words.last().second.append(token)
+        }
+        return words.map { (t, w) -> t to w.toString().trim() }.filter { it.second.isNotEmpty() }
+    }
+
+    /**
+     * The text of each stretch in [runs]: every word goes to the stretch it starts
+     * in ([words] times are seconds from [pieceStart]). Used instead of
+     * recognising each stretch on its own, which lost words: on the car recording
+     * that raised the word error rate by 1.6 points, this by none. DECISIONS.md #222.
+     */
+    fun <K> textByRun(words: List<Pair<Double, String>>, pieceStart: Double, runs: List<Turn<K>>): List<String> {
+        val texts = List(runs.size) { StringBuilder() }
+        for ((time, word) in words) {
+            val i = runs.indexOfLast { it.start <= pieceStart + time }.coerceAtLeast(0)
+            if (texts[i].isNotEmpty()) texts[i].append(' ')
+            texts[i].append(word)
+        }
+        return texts.map { it.toString() }
+    }
+
+    /**
      * Which diarization speaker talks most during [start]..[end] (seconds).
      * Null if no turn overlaps it at all. Same rule as the PC test (run_test.py).
      */
