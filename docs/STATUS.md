@@ -92,8 +92,11 @@ Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and
 
 ## Next
 Goal: **usable day to day, then upgrade the real Trace** (user, 6 Dec). Roadmap, in order:
-1. **Answers from the phone inbox** (each night the user plugs in): act on `#review` answers, score the
-   `#correct` transcript edits (baseline error rate vs Pixel Recorder and Google).
+1. **Answers from the phone inbox** (each night the user plugs in): act on `#review` answers.
+   **Transcript baseline done 7 Dec:** the user corrected 00:00–07:00 of the car conversation in the app (30 of 38
+   lines, 1154 words). Word error rate: Trace 33.0 %, Trace+fix list 32.4 %, Google 55.4 % (00:00–04:36), Pixel
+   Recorder 51.0 % (02:25–04:36). Scores in `local-audio/corrections-score-2026-12-07/` (private). The rest of the
+   recording is not needed; a later held-out stretch only if we measure a clean-up step.
 2. **Better transcripts** (trace-better-transcripts, branch pending): scoring tool + in-app correcting with a
    personal fix list (schema v8, decisions 160–174). Then "My words" and Gemma clean-up, measured (hotwords don't
    work with IndicConformer).
