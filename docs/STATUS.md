@@ -3,7 +3,7 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-08 ~01:15, main at ae18b34 (DB v9); installed on Trace dev 01:12. Tonight the night lead
+Last updated: 2026-12-08 01:40, main at 3daf787 (DB v9); installed on Trace dev 01:36. Tonight the night lead
 ("Overnight work plan") owns merges and Trace dev installs; the coordinator keeps only the real-Trace upgrade.
 Night log: `NIGHT-PLAN.md` (local, not in git).
 
@@ -54,15 +54,23 @@ Night log: `NIGHT-PLAN.md` (local, not in git).
 - **Everyday words never automatic fixes (#246):** ~90 common words (subah, time, ghar…) are only remembered as
   suggestions; "Always fix this" on one lists every line; My fixes flags old automatic rules on them ("check it").
   On Trace dev since 8 Dec 01:12. The user deletes "subah → subash" and "taim → time peak" (MY-TASKS 19, note 86).
+- **Speaker cut (#220–224):** a short reply inside a long speech piece gets its own line (the English friend chat
+  came out all "Me"). Hindi still recognises whole pieces and splits the text by word times, so the words are
+  identical to before (car 00:00–07:00 WER unchanged on the PC); English recognises each stretch. PC replay: friend
+  Me + 1, brothers Me + 1, car 3 main speakers (only at diarization 0.8, #222). On Trace dev since 8 Dec 01:36.
+  Phone check (#224): Transcribe again on note 80 only, until the split-line fix is merged.
+- **Privacy findings 7 and 11 (#260–262):** every Trace text box asks the keyboard not to learn (set once in
+  TraceTheme); LiteRT-LM's unused Play delivery components are stripped (APK −16 KB). ML Kit's usage events sit
+  queued in Trace dev, never sent (finding 2 / #205 evidence). On Trace dev since 01:36; phone check: `dumpsys
+  input_method` shows imeOptions with 0x1000000.
+- **Measured, not built:** the audio between lines holds 1 of 116 dropped words (#250, `scripts/gap-audio.py`).
 - **Extra modules:** `:ai-bench` (`app.trace.aibench`, measuring app), `:recognizer-probe` (`app.trace.probe`,
   Google recognizer test; not adopted).
 
 ## On branches (not merged yet)
 | Branch / session | Work | Decisions | Schema |
 |---|---|---|---|
-| better-transcripts (local_da2776d3) | Correction hidden when "Transcribe again" splits its line. The user said "Not now" via QA, so it is not merged without the user's OK | 247–249 | no |
-| Conversation mode (local_da9ce6fe) | English talk with a friend shows only "Me" | 220–224 | no |
-| privacy-7-11 (local_349443a9) | Keyboard learning off in text boxes; drop LiteRT-LM's Play delivery parts | 260–264 | no |
+| claude/split-line-corrections 911db89 (better-transcripts) | A corrected line split by "Transcribe again" shares out the corrected words; unplaced ones show as a card. **Parked: the user said "Not now"; asked again in #review note 89** | 247 | no |
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
@@ -131,6 +139,10 @@ Goal: **usable day to day, then upgrade the real Trace** (user, 6 Dec). Roadmap,
    if editing notes proves clumsy; per-piece language switching if the English meeting button isn't enough.
 
 ## Night routine (phone review inbox, approved 7 Dec)
+**Night 8 Dec (night lead, 01:00–):** two installs on Trace dev (01:12 ae18b34, 01:36 3daf787), each after a pull
+and a DB backup (`trace-dev-db-backup-2026-12-08-night2/`, `-night3/`). Pushed notes 86 (#task subah/taim), 87–88
+(#result night summary), 89 (#review split-line fix), 90 (#task 10-min checks). The phone stayed locked, so no screen
+checks. Log: `NIGHT-PLAN.md`.
 **Done 8 Dec ~01:00:** pulled 3 answers (voice tests done, #100 OK, "say when to upgrade" marked done without an
 explicit go-ahead, so the real Trace stays put), cleared them, DB backup `trace-dev-db-backup-2026-12-08-night/`,
 waited for the screen to sleep, installed main 88b83ac (keep-your-place, speaker fix, Share context, privacy;
