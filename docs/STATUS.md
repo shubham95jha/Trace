@@ -45,6 +45,8 @@ Last updated: 2026-12-07, main at dd63d39+ (DB v9: "Who said this?"); installed 
   without file name, unencrypted-export warning, #4 wording). Phone checks: `P-privacy-phone-checklist.md` (P1 ML Kit →
   Play services matters; if it talks, #205 recommends accepting). Findings 7 and 11 later. Finding 1 (QA's
   backup password written on the PC) is the user's action.
+- **Keep your place (#230–235):** the note list position and the audio spot survive the lock screen and an icon
+  tap. Merged 7 Dec night; installs at the next plug-in (phone checks: `lost-place-handover.md`).
 - **Extra modules:** `:ai-bench` (`app.trace.aibench`, measuring app), `:recognizer-probe` (`app.trace.probe`,
   Google recognizer test; not adopted).
 
