@@ -116,6 +116,8 @@ Goal: **usable day to day, then upgrade the real Trace** (user, 6 Dec). Roadmap,
    if editing notes proves clumsy; per-piece language switching if the English meeting button isn't enough.
 
 ## Night routine (phone review inbox, approved 7 Dec)
+**At the next "plugged in":** push `local-audio/review-outbox/2026-12-07-day-summary/` (3 `#result` notes: what was
+built and measured on 7 Dec; the user asked for it). Update note 3/3 first if the speaker fix has landed.
 **Installed 7 Dec ~21:15:** Share context, groups on, privacy fixes (backup `trace-dev-db-backup-2026-12-07c/`).
 **Done 7 Dec (evening):** pulled 12 answers (8 decisions OK, groups wanted → #127, Share context → summary chat,
 no live transcript, `Download/TraceDevQA` deleted), cleared them, DB backup `trace-dev-db-backup-2026-12-07b/`,
