@@ -28,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -108,6 +109,16 @@ fun NoteEditorScreen(note: Note, onClose: (String) -> Unit, onDelete: () -> Unit
     BackHandler { onClose(text) }
 
     val context = LocalContext.current
+    // Voice notes: one player for both views. movableContentOf lets the same player (and what it's
+    // doing) move between the reading and editing layouts, so tapping the transcript to fix a word
+    // while listening doesn't stop the recording. Plain VoicePlayer(...) calls in each view would be
+    // two different players to Compose, and switching would close one and start the other from scratch.
+    val voicePlayer = remember(note.id, note.audioFile) {
+        note.audioFile?.let { name ->
+            val file = File(File(context.filesDir, "voice"), name)
+            movableContentOf { modifier: Modifier -> VoicePlayer(file, note.audioDurationMs ?: 0, modifier) }
+        }
+    }
     // Up to 3 notes close in meaning, found in the background (decision 283); empty = no section.
     val related = rememberRelatedNotes(note)
 
@@ -135,10 +146,10 @@ fun NoteEditorScreen(note: Note, onClose: (String) -> Unit, onDelete: () -> Unit
         },
     ) { innerPadding ->
         if (editing) {
-            EditView(note, draft, onChange = { draft = it }, innerPadding)
+            EditView(note, draft, onChange = { draft = it }, innerPadding, voicePlayer)
         } else {
             ReadView(
-                note, text, innerPadding, related,
+                note, text, innerPadding, related, voicePlayer,
                 onEditAt = ::startEditing,
                 onOpenRelated = { other ->
                     // Another text, voice or screenshot note replaces this one: save this one first, as back does.
@@ -161,6 +172,7 @@ private fun ReadView(
     text: String,
     innerPadding: PaddingValues,
     related: List<Note>,
+    voicePlayer: (@Composable (Modifier) -> Unit)?,
     onEditAt: (Int) -> Unit,
     onOpenRelated: (Note) -> Unit,
 ) {
@@ -191,10 +203,7 @@ private fun ReadView(
         }
 
         // Voice notes: the recording, playable, above its transcript.
-        note.audioFile?.let { name ->
-            val voiceDir = File(LocalContext.current.filesDir, "voice")
-            VoicePlayer(File(voiceDir, name), note.audioDurationMs ?: 0, Modifier.padding(top = 8.dp))
-        }
+        voicePlayer?.invoke(Modifier.padding(top = 8.dp))
         // Screenshot notes: the image (tap to zoom) above the text read from it.
         note.imageFile?.let { ScreenshotImage(it, Modifier.padding(top = 12.dp)) }
 
@@ -244,7 +253,13 @@ private fun ReadView(
  * keyboard open.
  */
 @Composable
-private fun EditView(note: Note, draft: TextFieldValue, onChange: (TextFieldValue) -> Unit, innerPadding: PaddingValues) {
+private fun EditView(
+    note: Note,
+    draft: TextFieldValue,
+    onChange: (TextFieldValue) -> Unit,
+    innerPadding: PaddingValues,
+    voicePlayer: (@Composable (Modifier) -> Unit)?,
+) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     // Straight into typing: you asked to edit by tapping the text or the pencil.
@@ -268,11 +283,8 @@ private fun EditView(note: Note, draft: TextFieldValue, onChange: (TextFieldValu
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 12.dp),
         )
-        // Voice notes: the recording, playable, above its transcript.
-        note.audioFile?.let { name ->
-            val voiceDir = File(LocalContext.current.filesDir, "voice")
-            VoicePlayer(File(voiceDir, name), note.audioDurationMs ?: 0, Modifier.padding(bottom = 12.dp))
-        }
+        // Voice notes: the recording, playable, above its transcript (the same player as while reading).
+        voicePlayer?.invoke(Modifier.padding(bottom = 12.dp))
         // Screenshot notes: the image (tap to zoom) above the text read from it.
         note.imageFile?.let { ScreenshotImage(it, Modifier.padding(bottom = 12.dp)) }
         // BasicTextField: a text field with no box or underline, so the
