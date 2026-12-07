@@ -1,32 +1,181 @@
 package app.trace.android.ui
 
+import app.trace.android.conversation.ConversationWork
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
+import app.trace.android.search.KeywordSearch
+import app.trace.android.search.LooseRoman
 import app.trace.android.voice.formatDuration
 import app.trace.speech.ConversationLanguage
+import java.time.ZonedDateTime
+import java.util.Locale
+
+/*
+ * The words a row of the notes list shows (decision 273): a title, up to two lines of preview under
+ * it, and one meta line ("Voice · 0:42 · 5 Dec · #idea"). Plain functions of a Note, with no
+ * Android or Compose in them, so JVM tests (NoteLabelsTest) can check every case.
+ */
+
+/** A title longer than this is cut: at the end of its first sentence if that comes early enough, else at a word. */
+internal const val TITLE_MAX = 80
+
+/** At most this many #tags on the meta line; more would push the date off the end. */
+internal const val MAX_TAGS = 3
+
+/** A row's title and the text under it (empty = no second part). */
+data class RowText(val title: String, val preview: String)
 
 /**
- * The words the list shows for a note. Text notes show their text; voice
- * notes show their transcript, or a placeholder while it isn't ready yet.
+ * Title and preview of a note's row.
+ *
+ * - Text, voice and screenshot notes: the first line is the title, the rest is the preview, lines
+ *   joined with " · " so a shopping list stays readable on two lines ("milk · eggs · bread").
+ * - Conversations: the first sentence of the English summary (Gemma writes "what it was about"
+ *   first, then bullets), the rest of the summary as preview. Without a summary yet: the transcript,
+ *   without its [00:12] times.
+ * - Not transcribed yet: "Transcript pending…", as the list said before.
  */
-fun cardText(note: Note): String = when {
-    note.transcriptPending -> "Transcript pending…"
-    note.type == NoteType.SCREENSHOT && note.text.isBlank() -> "No text found in this image"
-    else -> note.text
+fun rowText(note: Note): RowText {
+    if (note.transcriptPending) return RowText("Transcript pending…", "")
+    val lines = displayLines(note)
+    if (lines.isEmpty()) return RowText(emptyTitle(note), "")
+    val (title, rest) = splitTitle(lines.first())
+    return RowText(title, (listOf(rest) + lines.drop(1)).filter { it.isNotBlank() }.joinToString(" · "))
 }
 
-/** A conversation's English summary for its card, or null (none yet, nothing to summarise, other kinds of note). */
-fun cardSummary(note: Note): String? =
-    note.summary?.takeIf { it.isNotBlank() && note.type == NoteType.CONVERSATION && !note.transcriptPending }
+/**
+ * The preview to show while searching for [words]: the normal one, unless the words appear neither in
+ * the title nor near the start of it; then a piece of the note around the first match, starting with
+ * "…". The old cards showed up to 8 lines; a row shows 2, so without this a match further down would
+ * be out of sight and you couldn't tell why the note was found. Notes found only by meaning
+ * ("Related") have no matching words and keep their normal preview.
+ */
+fun searchPreview(note: Note, rowText: RowText, words: List<String>): String {
+    if (words.isEmpty() || note.transcriptPending) return rowText.preview
+    if (matches(rowText.title, words).isNotEmpty()) return rowText.preview
+    val inPreview = matches(rowText.preview, words).firstOrNull()
+    if (inPreview != null && inPreview.first < VISIBLE_PREVIEW) return rowText.preview
+    val all = displayLines(note).joinToString(" · ")
+    val first = matches(all, words).firstOrNull() ?: return rowText.preview
+    return snippetAround(all, first.first)
+}
 
-/** The small line under a note: "Voice 0:42 · 5 Dec 2026, 10:15 · edited", "Screenshot · Chrome · …". */
-fun cardDetails(note: Note): String = buildList {
-    if (note.type == NoteType.VOICE) add("Voice ${formatDuration(note.audioDurationMs ?: 0)}")
-    if (note.type == NoteType.CONVERSATION) add("${conversationName(note)} ${formatDuration(note.audioDurationMs ?: 0)}")
-    if (note.type == NoteType.SCREENSHOT) add(note.sourceApp?.let { "Screenshot · $it" } ?: "Screenshot")
-    add(formatDateTime(note.createdAt))
-    if (note.editedAt != null) add("edited")
-}.joinToString(" · ")
+/** Roughly what two preview lines show on a phone; a match before this is already visible. */
+private const val VISIBLE_PREVIEW = 70
+
+/** How much text to keep in front of a match, so it has some context. */
+private const val SNIPPET_LEAD = 30
+
+/** [text] from a word start a little before [index], with "…" in front when something was cut. */
+internal fun snippetAround(text: String, index: Int): String {
+    if (index <= SNIPPET_LEAD) return text
+    var start = index - SNIPPET_LEAD
+    // Move forward to the start of a word, so the snippet doesn't begin mid-word.
+    while (start < index && !text[start - 1].isWhitespace()) start++
+    return "…" + text.substring(start)
+}
+
+/** Exact and loose (टमाटर for "tamatar", decision 150) match positions, as the highlight uses them. */
+private fun matches(text: String, words: List<String>): List<IntRange> =
+    if (text.isEmpty()) emptyList()
+    else KeywordSearch.mergeRanges(KeywordSearch.matchRanges(text, words) + LooseRoman.matchRanges(text, words))
+
+/** The note's text as non-blank, trimmed lines: summary first for conversations, times taken off. */
+private fun displayLines(note: Note): List<String> {
+    val textLines = note.text.lines().map { line ->
+        if (note.type == NoteType.CONVERSATION) line.replace(TIME_PREFIX, "") else line
+    }
+    val summaryLines = if (note.type == NoteType.CONVERSATION) note.summary.orEmpty().lines().map { it.removePrefix("- ") } else emptyList()
+    return (summaryLines + textLines).map { it.trim() }.filter { it.isNotEmpty() }
+}
+
+/** "[00:12] " or "[1:02:03] " at the start of a transcript line (ConversationText.noteText). */
+private val TIME_PREFIX = Regex("""^\s*\[\d{1,2}(:\d{2}){1,2}]\s*""")
+
+private fun emptyTitle(note: Note): String = when (note.type) {
+    NoteType.SCREENSHOT -> "No text found in this image"
+    NoteType.VOICE -> "No words recognised"
+    NoteType.CONVERSATION -> conversationName(note)
+    NoteType.TEXT -> "Empty note"
+}
+
+/**
+ * Splits a long first line into a title and the rest. Up to [TITLE_MAX] characters it's all title.
+ * Longer: up to the end of the first sentence (". ", "? ", "! " or Hindi's "। ") when that is at least
+ * 15 characters in; otherwise at the last space before the limit, with "…" on the title.
+ */
+internal fun splitTitle(line: String): Pair<String, String> {
+    if (line.length <= TITLE_MAX) return line to ""
+    val sentenceEnd = SENTENCE_END.findAll(line).map { it.range.first }.firstOrNull { it in 15 until TITLE_MAX }
+    if (sentenceEnd != null) return line.substring(0, sentenceEnd + 1) to line.substring(sentenceEnd + 1).trim()
+    val space = line.lastIndexOf(' ', TITLE_MAX).takeIf { it >= TITLE_MAX / 2 } ?: TITLE_MAX
+    return line.substring(0, space).trimEnd() + "…" to line.substring(space).trim()
+}
+
+private val SENTENCE_END = Regex("""[.?!।](?=\s)""")
+
+/** The meta line's words, and the #tags shown after them (in the accent colour). */
+data class RowMeta(val text: String, val tags: List<String>)
+
+/**
+ * One line under the title: kind · length · date, then "edited" or what Trace is doing with it, and
+ * the note's #tags. "Voice · 0:42 · 5 Dec", "Screenshot · Chrome · Yesterday · #wifi",
+ * "Conversation · 42:10 · 10:15 am · transcribing 45%".
+ *
+ * [working] = what's happening to this note right now (see [workLabel]), or null.
+ */
+fun rowMeta(note: Note, now: ZonedDateTime, locale: Locale = Locale.getDefault(), working: String? = null): RowMeta {
+    val parts = buildList {
+        add(kindName(note))
+        if (note.type == NoteType.SCREENSHOT) note.sourceApp?.let { add(it) }
+        if (note.type == NoteType.VOICE || note.type == NoteType.CONVERSATION) add(formatDuration(note.audioDurationMs ?: 0))
+        add(formatShortDate(note.createdAt, now, locale))
+        if (working != null) add(working) else if (note.editedAt != null) add("edited")
+    }
+    return RowMeta(parts.joinToString(" · "), hashtags(note.text))
+}
+
+/** The kind of note in one word or two: "Note", "Voice", "Screenshot", "Conversation" or "English meeting". */
+fun kindName(note: Note): String = when (note.type) {
+    NoteType.TEXT -> "Note"
+    NoteType.VOICE -> "Voice"
+    NoteType.SCREENSHOT -> "Screenshot"
+    NoteType.CONVERSATION -> conversationName(note)
+}
+
+/**
+ * The #tags written in a note ("#idea", "#ghar"), in order, without repeats (ignoring case), at most
+ * [MAX_TAGS]. Trace has no separate tags; a word starting with # in the text is one. A # must start a
+ * word and be followed by at least one letter, so "#230" (a number), "C#" and links with "#" in them
+ * aren't tags. Letters of any script count, Devanagari included.
+ */
+fun hashtags(text: String): List<String> =
+    HASHTAG.findAll(text)
+        .map { it.value }
+        .filter { tag -> tag.any { it.isLetter() } }
+        .distinctBy { it.lowercase() }
+        .take(MAX_TAGS)
+        .toList()
+
+// (?<!…) = "not preceded by": a letter, digit, # or / right before the # means it's not a tag.
+// \p{L} letters, \p{M} the vowel signs Devanagari needs, \p{N} digits.
+private val HASHTAG = Regex("""(?<![\p{L}\p{M}\p{N}_#/&])#[\p{L}\p{M}\p{N}_][\p{L}\p{M}\p{N}_-]*""")
+
+/**
+ * What Trace is doing with the conversation it's working on, for its row: "transcribing 45%",
+ * "writing summary 10%", "loading models", "importing". null when it's doing nothing a row shows.
+ * The row then reads "Processing…" instead of its title (decision 274).
+ */
+fun workLabel(work: ConversationWork): String? {
+    val percent = work.progress?.let { " ${(it * 100).toInt()}%" }.orEmpty()
+    return when (work.phase) {
+        ConversationWork.Phase.IMPORTING -> "importing"
+        ConversationWork.Phase.LOADING_MODELS -> "loading models"
+        ConversationWork.Phase.TRANSCRIBING -> "transcribing$percent"
+        ConversationWork.Phase.SUMMARIZING -> "writing summary$percent"
+        else -> null
+    }
+}
 
 /**
  * What a conversation is called in the list, its title bar and its share heading:

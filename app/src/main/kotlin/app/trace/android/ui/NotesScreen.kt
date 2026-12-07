@@ -2,6 +2,8 @@ package app.trace.android.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,29 +11,28 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -39,9 +40,11 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,14 +52,23 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.trace.android.R
+import app.trace.android.TraceApplication
 import app.trace.android.ask.openAsk
 import app.trace.android.ask.openAskAbout
 import app.trace.android.backup.ui.BackupHost
@@ -65,18 +77,23 @@ import app.trace.android.backup.ui.backupViewModel
 import app.trace.android.conversation.ConversationMenuItem
 import app.trace.android.conversation.ConversationStatusLine
 import app.trace.android.conversation.openConversation
+import app.trace.android.conversation.openConversationMode
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
 import app.trace.android.lock.LockMenuItem
-import app.trace.android.watcher.WatcherMenuItem
 import app.trace.android.models.openSpeechModels
 import app.trace.android.screenshots.ScreenshotHost
 import app.trace.android.screenshots.ScreenshotMenuItems
 import app.trace.android.screenshots.ScreenshotStatusLine
 import app.trace.android.screenshots.ScreenshotThumbnail
 import app.trace.android.screenshots.rememberScreenshotController
+import app.trace.android.ui.components.KindIcon
+import app.trace.android.ui.components.SectionLabel
+import app.trace.android.ui.components.outlineBorder
 import app.trace.android.voice.VoiceCapture
+import app.trace.android.watcher.WatcherMenuItem
 import java.time.LocalDate
+import java.time.ZonedDateTime
 
 /**
  * Connects the notes screens to their ViewModel and decides which one shows:
@@ -160,6 +177,13 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     val screenshots = rememberScreenshotController()
     ScreenshotHost(screenshots)
 
+    // The conversation Trace is transcribing or summarising right now, if any: its row says
+    // "Processing…" (decision 274). Conversations already publish this for their status line, so
+    // reading it costs nothing extra.
+    val conversations = (context.applicationContext as TraceApplication).conversations
+    val work by conversations.work.collectAsStateWithLifecycle()
+    val working = work.noteId?.let { id -> workLabel(work)?.let { label -> NoteWork(id, label) } }
+
     if (openNote != null) {
         NoteEditorScreen(
             note = openNote,
@@ -198,6 +222,12 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
             onExport = { askExport = true },
             onUndoDelete = viewModel::undoDelete,
             onMessageShown = viewModel::messageShown,
+            quickActions = QuickActions(
+                onConversation = { openConversationMode(context) },
+                onImportImages = screenshots.pickImages,
+                onAsk = { openAsk(context) },
+            ),
+            working = working,
             extraMenuItems = { closeMenu ->
                 ConversationMenuItem(closeMenu)
                 ScreenshotMenuItems(screenshots, closeMenu)
@@ -209,11 +239,23 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     }
 }
 
+/** What the quick buttons under the capture box do (the voice note button comes from VoiceCapture). */
+class QuickActions(
+    val onConversation: () -> Unit,
+    val onImportImages: () -> Unit,
+    val onAsk: () -> Unit,
+)
+
+/** Note [noteId] is being worked on; [label] says how far ("transcribing 45%"). */
+data class NoteWork(val noteId: Long, val label: String)
+
 /**
- * The list: title bar with a ⋮ menu on top, notes in the middle, text box +
- * Save button pinned to the bottom (it rides up above the keyboard).
- * While searching ([searchQuery] not null), the search box replaces the title
- * bar and the text box is hidden (see SearchBar.kt).
+ * The home screen (decisions 271–274), top to bottom:
+ * - fixed at the top: the "Trace" title with search and the ⋮ menu; status strips (recording,
+ *   transcribing, reading images); the capture box "What's on your mind?"; four quick buttons
+ *   (voice note, conversation, screenshot, Ask);
+ * - the list, which scrolls: a small "Recent" label, then one row per note.
+ * While searching ([searchQuery] not null), the search box replaces the whole top part (see SearchBar.kt).
  *
  * `onAddNote: (String) -> Unit` is a function type: "a function that takes
  * a String and returns nothing" (Unit = Java's void).
@@ -235,6 +277,9 @@ fun NotesScreen(
     onExport: () -> Unit,
     onUndoDelete: (Note) -> Unit,
     onMessageShown: (UserMessage) -> Unit,
+    quickActions: QuickActions,
+    // The conversation being transcribed or summarised now, if any.
+    working: NoteWork? = null,
     // More ⋮ menu entries from other features (a "slot": a piece of UI passed
     // in as a parameter). It gets a function that closes the menu.
     extraMenuItems: @Composable (closeMenu: () -> Unit) -> Unit = {},
@@ -256,6 +301,15 @@ fun NotesScreen(
         }
     }
 
+    // "Now", for the rows' short dates ("10:15 am", "Yesterday"). Taken again whenever the notes change
+    // and whenever Trace comes back on screen, so a list left open overnight doesn't keep saying "today".
+    var resumes by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        resumes++
+        onPauseOrDispose { }
+    }
+    val now = remember(notes, resumes) { ZonedDateTime.now() }
+
     Scaffold(
         topBar = {
             if (searchQuery != null) {
@@ -265,40 +319,33 @@ fun NotesScreen(
                     onClose = { onSearchQueryChange(null) },
                 )
             } else {
-                NotesTopBar(
+                NotesTop(
                     title = title,
                     canExport = !notes.isNullOrEmpty(),
                     onSearch = { onSearchQueryChange("") },
                     onExport = onExport,
                     extraMenuItems = extraMenuItems,
-                )
-            }
-        },
-        bottomBar = {
-            if (searchQuery != null) {
-                SearchBottomSpacer() // while searching there's no note input (see SearchBar.kt)
-                return@Scaffold // leave this lambda early (a labelled return; plain `return` would leave NotesScreen)
-            }
-            // A lambda as the last argument can go outside the parentheses
-            // ("trailing lambda"). That's why Compose code nests like HTML.
-            // VoiceCapture swaps the input for the recording bar while recording.
-            // Above it, Conversation mode's status ("Recording conversation 12:34"), if any.
-            Column {
-                ConversationStatusLine()
-                ScreenshotStatusLine() // "Reading text from 2 images…"
-                VoiceCapture(snackbarHostState) { micButton ->
-                    NoteInput(
-                        text = draft,
-                        onTextChange = { draft = it }, // `it` = the lambda's single parameter
-                        onSave = {
-                            onAddNote(draft)
-                            draft = ""
-                        },
-                        micButton = micButton,
-                    )
+                ) {
+                    // VoiceCapture swaps the capture box and buttons for the recording bar while a voice
+                    // note is being recorded, and hands us its mic button to place among the quick buttons.
+                    VoiceCapture(snackbarHostState) { micButton ->
+                        CaptureArea(
+                            text = draft,
+                            onTextChange = { draft = it }, // `it` = the lambda's single parameter
+                            onSave = {
+                                onAddNote(draft)
+                                draft = ""
+                            },
+                            micButton = micButton,
+                            actions = quickActions,
+                        )
+                    }
                 }
             }
         },
+        // Nothing at the bottom any more (the box moved to the top), only room for the gesture bar, or the
+        // keyboard when it's open, so the list's last rows stay above it.
+        bottomBar = { SearchBottomSpacer() },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         // LazyColumn keeps the row you were looking at in place (by its key),
@@ -312,7 +359,9 @@ fun NotesScreen(
         LaunchedEffect(ids, listWords) {
             val before = lastIds
             if (ids != null && before != null) {
-                if (shouldScrollToTop(lastWords, listWords, before, ids, listState.firstVisibleItemIndex)) {
+                // The position among the notes: the list's first row is the "Recent" label (LIST_TOP_ROWS).
+                val firstNote = (listState.firstVisibleItemIndex - LIST_TOP_ROWS).coerceAtLeast(0)
+                if (shouldScrollToTop(lastWords, listWords, before, ids, firstNote)) {
                     // A new search jumps at once; a new note on top slides into view.
                     if (listWords != lastWords) listState.scrollToItem(0) else listState.animateScrollToItem(0)
                 }
@@ -320,44 +369,67 @@ fun NotesScreen(
             lastIds = ids
             lastWords = listWords
         }
+        val searching = listWords.isNotEmpty()
         // LazyColumn only builds the rows that are on screen, like a
         // RecyclerView, so thousands of notes stay smooth.
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-            // Keep rows clear of the title bar and the input bar, plus a little air.
+            modifier = Modifier.fillMaxSize(),
+            // Keep rows clear of the top part and the gesture bar, plus a little air at the end.
             contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() + 8.dp,
+                top = innerPadding.calculateTopPadding(),
                 bottom = innerPadding.calculateBottomPadding() + 8.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // `when` = a more powerful switch. After the `notes == null` branch,
             // the compiler knows notes is not null in the later branches
             // ("smart cast"), so notes.isEmpty() needs no extra check.
-            when {
-                notes == null -> Unit // still loading (a few ms): show nothing rather than "No notes"
-                notes.isEmpty() && searchWords.isNotEmpty() -> item { NoExactMatches(searchWords) }
-                notes.isEmpty() -> item {
-                    Text(
-                        text = "No notes yet. Type one below.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            val exact = when {
+                notes == null -> emptyList()
+                relatedIds.isEmpty() -> notes
+                else -> notes.filter { it.id !in relatedIds }
+            }
+            // Always exactly one row above the notes (LIST_TOP_ROWS), even when it shows nothing: then a
+            // label or message appearing in it later grows in place instead of landing above the screen.
+            item(key = "list-top") {
+                ListTop(
+                    notes = notes,
+                    searching = searching,
+                    noExactMatches = notes != null && searching && exact.isEmpty(),
+                    words = listWords,
+                )
+            }
+            if (notes != null) {
                 // key = id lets Compose track each row, so a new or restored note
                 // slides into place without rebuilding every other row.
-                else -> {
-                    val exact = if (relatedIds.isEmpty()) notes else notes.filter { it.id !in relatedIds }
-                    if (exact.isEmpty()) item { NoExactMatches(searchWords) }
-                    items(exact, key = { it.id }) { note ->
-                        NoteCard(note = note, highlightWords = searchWords, onClick = { onOpenNote(note) })
-                    }
-                    relatedResults(notes.filter { it.id in relatedIds }) { note ->
-                        NoteCard(note = note, highlightWords = searchWords, onClick = { onOpenNote(note) })
-                    }
+                items(exact, key = { it.id }) { note ->
+                    NoteRow(note, searchWords, now, working?.label?.takeIf { working.noteId == note.id }, onClick = { onOpenNote(note) })
+                }
+                relatedResults(notes.filter { it.id in relatedIds }) { note ->
+                    NoteRow(note, searchWords, now, working?.label?.takeIf { working.noteId == note.id }, onClick = { onOpenNote(note) })
                 }
             }
         }
+    }
+}
+
+/** Rows above the first note in the list: just the "list-top" row (see NotesScreen). */
+internal const val LIST_TOP_ROWS = 1
+
+/** The row above the notes: "Recent", the empty-list hint, or "No notes contain all of …" while searching. */
+@Composable
+private fun ListTop(notes: List<Note>?, searching: Boolean, noExactMatches: Boolean, words: List<String>) {
+    val modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
+    when {
+        notes == null -> Unit // still loading (a few ms): show nothing rather than "No notes"
+        noExactMatches -> Box(modifier) { NoExactMatches(words) }
+        searching -> Unit // results need no label; "Related" ones get theirs further down
+        notes.isEmpty() -> Text(
+            "No notes yet. Write one above, or use the buttons to record or import.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = modifier,
+        )
+        else -> SectionLabel("Recent", modifier)
     }
 }
 
@@ -385,133 +457,231 @@ private suspend fun SnackbarHostState.show(message: UserMessage, onUndoDelete: (
     }
 }
 
+/**
+ * The fixed top part: title row, the status strips, then [capture] (the capture box and quick
+ * buttons, or the recording bar). Surface gives it a background, so notes scrolling underneath
+ * don't show through.
+ */
 @Composable
-private fun NotesTopBar(
+private fun NotesTop(
     title: String,
     canExport: Boolean,
     onSearch: () -> Unit,
     onExport: () -> Unit,
     extraMenuItems: @Composable (closeMenu: () -> Unit) -> Unit,
+    capture: @Composable () -> Unit,
 ) {
-    // Surface gives the bar a background, so notes scrolling underneath don't
-    // show through the title.
     Surface {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.statusBars) // stay below the clock and battery
-                .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // "Trace", or "Trace dev" in development builds (from strings.xml).
-            Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+        Column(modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) { // below the clock
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // "Trace", or "Trace dev" in development builds (from strings.xml).
+                Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
 
-            IconButton(onClick = onSearch) {
-                Icon(painterResource(R.drawable.ic_search), contentDescription = "Search notes")
-            }
+                IconButton(onClick = onSearch) {
+                    Icon(painterResource(R.drawable.ic_search), contentDescription = "Search notes")
+                }
 
-            // The ⋮ button and its drop-down menu. The Box anchors the menu
-            // to the button's position.
-            Box {
-                var menuOpen by remember { mutableStateOf(false) }
-                IconButton(onClick = { menuOpen = true }) {
-                    Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More options")
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Export as Markdown") },
-                        onClick = {
-                            menuOpen = false
-                            onExport()
-                        },
-                        enabled = canExport, // greyed out when there's nothing to export
-                    )
-                    val context = LocalContext.current
-                    DropdownMenuItem(
-                        text = { Text("Ask your notes") },
-                        onClick = {
-                            menuOpen = false
-                            openAsk(context)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Models") },
-                        onClick = {
-                            menuOpen = false
-                            openSpeechModels(context)
-                        },
-                    )
-                    extraMenuItems { menuOpen = false }
+                // The ⋮ button and its drop-down menu. The Box anchors the menu
+                // to the button's position.
+                Box {
+                    var menuOpen by remember { mutableStateOf(false) }
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More options")
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Export as Markdown") },
+                            onClick = {
+                                menuOpen = false
+                                onExport()
+                            },
+                            enabled = canExport, // greyed out when there's nothing to export
+                        )
+                        val context = LocalContext.current
+                        DropdownMenuItem(
+                            text = { Text("Ask your notes") },
+                            onClick = {
+                                menuOpen = false
+                                openAsk(context)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Models") },
+                            onClick = {
+                                menuOpen = false
+                                openSpeechModels(context)
+                            },
+                        )
+                        extraMenuItems { menuOpen = false }
+                    }
                 }
             }
+            // "● Recording conversation 12:34 · tap to stop", "Transcribing conversation… 40%", "Reading text
+            // from 2 images…": shown only while there's something to say (conversation/, screenshots/).
+            ConversationStatusLine()
+            ScreenshotStatusLine()
+            // The voice recording bar was made for the bottom of the screen and keeps clear of the gesture
+            // bar. Up here there's no gesture bar to avoid, so tell it that space is already taken care of.
+            Box(modifier = Modifier.consumeWindowInsets(WindowInsets.navigationBars)) { capture() }
         }
     }
 }
 
+/**
+ * The capture box and the quick buttons under it (decision 271). Typing and Save add a text note right
+ * here; the box grows up to 5 lines. Save appears once there's something to save.
+ */
 @Composable
-private fun NoteCard(note: Note, highlightWords: List<String>, onClick: () -> Unit) {
-    // Card(onClick = ...) makes the whole card tappable, with the ripple effect.
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        // Screenshot notes: a small picture on the left, the recognised text beside it.
-        Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            note.imageFile?.let { ScreenshotThumbnail(it) }
-            Column(modifier = Modifier.weight(1f)) {
-                // A conversation's English summary first, when it has one (DECISIONS.md #115).
-                val summary = cardSummary(note)
-                if (summary != null) {
-                    Text(highlightMatches(summary, highlightWords), style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-                // Long notes are cut after 8 lines with "…" (4 under a summary); tap to read them in full.
-                Text(
-                    // Transcript (or "Transcript pending…"), with search words marked.
-                    text = highlightMatches(cardText(note), highlightWords),
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = if (summary != null) 4 else 8,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = cardDetails(note),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+private fun CaptureArea(
+    text: String,
+    onTextChange: (String) -> Unit,
+    onSave: () -> Unit,
+    micButton: @Composable () -> Unit,
+    actions: QuickActions,
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = onTextChange,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("What's on your mind?") },
+            maxLines = 5,
+            shape = MaterialTheme.shapes.medium,
+            colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant),
+            // A null slot = no trailing button at all while the box is empty.
+            trailingIcon = if (text.isBlank()) null else {
+                { TextButton(onClick = onSave) { Text("Save") } }
+            },
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // VoiceCapture's own mic button (permission, recording, messages all stay in voice/).
+            QuickButton("Voice note", Modifier.weight(1f)) { micButton() }
+            QuickButton("Conversation", Modifier.weight(1f)) {
+                QuickIcon(R.drawable.ic_home_conversation, "Record a conversation", actions.onConversation)
             }
-        }
-    }
-}
-
-@Composable
-private fun NoteInput(text: String, onTextChange: (String) -> Unit, onSave: () -> Unit, micButton: @Composable () -> Unit) {
-    Surface(tonalElevation = 3.dp) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                // Stay above the gesture bar, and above the keyboard when it's open.
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = onTextChange,
-                modifier = Modifier.weight(1f), // take all width the button doesn't need
-                placeholder = { Text("Write a note") },
-                maxLines = 5,
-            )
-            micButton()
-            Button(onClick = onSave, enabled = text.isNotBlank()) {
-                Text("Save")
+            QuickButton("Screenshot", Modifier.weight(1f)) {
+                QuickIcon(R.drawable.ic_home_image, "Import screenshots or images", actions.onImportImages)
+            }
+            QuickButton("Ask", Modifier.weight(1f)) {
+                QuickIcon(R.drawable.ic_home_ask, "Ask your notes", actions.onAsk)
             }
         }
     }
 }
 
 /**
+ * One quick button: an outlined 48 dp box with [button] filling it, and a small caption under it.
+ *
+ * `propagateMinConstraints = true` passes the box's size down as the button's minimum, so even
+ * VoiceCapture's round mic button (which we can't change from here) becomes as wide as the box and the
+ * whole box responds to a tap. The caption is only for the eyes: TalkBack already reads the button's own
+ * description ("Record a voice note"), so the caption's semantics are cleared to avoid saying it twice.
+ */
+@Composable
+private fun QuickButton(caption: String, modifier: Modifier = Modifier, button: @Composable () -> Unit) {
+    val shape = MaterialTheme.shapes.medium
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier.fillMaxWidth().height(48.dp).clip(shape).border(outlineBorder(), shape),
+            contentAlignment = Alignment.Center,
+            propagateMinConstraints = true,
+        ) { button() }
+        Text(
+            caption,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics { },
+        )
+    }
+}
+
+/** The tappable icon inside one of our own quick buttons. */
+@Composable
+private fun QuickIcon(icon: Int, description: String, onClick: () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize().clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), contentDescription = description)
+    }
+}
+
+/**
+ * One note in the list (decision 273): the kind icon, a title, up to two lines of preview, and the meta
+ * line "Voice · 0:42 · 5 Dec · #idea". Screenshots keep a small picture on the right. Search words are
+ * marked in the title and preview; the preview moves to the first match if it's further down.
+ * A conversation Trace is working on says "Processing…" and what it's doing ([working]).
+ */
+@Composable
+private fun NoteRow(note: Note, highlightWords: List<String>, now: ZonedDateTime, working: String?, onClick: () -> Unit) {
+    // remember(…): recomputed only when one of these changes, not at every redraw.
+    val text = remember(note) { rowText(note) }
+    val preview = remember(note, text, highlightWords) { searchPreview(note, text, highlightWords) }
+    val meta = remember(note, now, working) { rowMeta(note, now, working = working) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column {
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            KindIcon(note.type)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (working != null) AnnotatedString("Processing…") else highlightMatches(text.title, highlightWords),
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                    color = if (working != null || note.transcriptPending) muted else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (working == null && preview.isNotEmpty()) {
+                    Text(
+                        text = highlightMatches(preview, highlightWords),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = muted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                MetaLine(meta, modifier = Modifier.padding(top = 4.dp))
+            }
+            note.imageFile?.let { ScreenshotThumbnail(it, Modifier.size(48.dp, 64.dp)) }
+        }
+    }
+}
+
+/** The meta line, with the #tags in the accent colour. */
+@Composable
+private fun MetaLine(meta: RowMeta, modifier: Modifier = Modifier) {
+    val accent = MaterialTheme.colorScheme.primary
+    val line = remember(meta, accent) {
+        buildAnnotatedString {
+            append(meta.text)
+            if (meta.tags.isNotEmpty()) {
+                append(" · ")
+                withStyle(SpanStyle(color = accent)) { append(meta.tags.joinToString(" ")) }
+            }
+        }
+    }
+    Text(
+        line,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+    )
+}
+
+/**
  * Whether the notes list should jump back to its first row after [before]
  * became [after] (note ids, in display order), found with the search words
  * [wordsBefore] and [wordsAfter] (empty = every note, no search).
+ * [firstVisibleIndex] counts notes only (the list's own top row is left out, see LIST_TOP_ROWS).
  *
  * - A new search (other words, including closing a search) puts what matters
  *   first, so its first different list always goes to the top (DECISIONS.md #105). Typing "milk" passes
