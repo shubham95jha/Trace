@@ -6,6 +6,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import app.trace.android.ui.NoKeyboardLearning
 
 /**
  * App-wide look. Colours come from your wallpaper (Material You), light or
@@ -14,6 +15,11 @@ import androidx.compose.ui.platform.LocalContext
  *
  * `content: @Composable () -> Unit` = "a piece of UI passed in". Every
  * screen is drawn inside TraceTheme { ... } and inherits these colours.
+ *
+ * Not a colour, but here for the same reason: NoKeyboardLearning asks the
+ * keyboard not to learn from anything typed in Trace (DECISIONS.md #260).
+ * Putting it in the one wrapper every screen already uses means no text
+ * field can be forgotten.
  */
 @Composable
 fun TraceTheme(content: @Composable () -> Unit) {
@@ -21,5 +27,7 @@ fun TraceTheme(content: @Composable () -> Unit) {
     val colorScheme =
         if (isSystemInDarkTheme()) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
 
-    MaterialTheme(colorScheme = colorScheme, content = content)
+    MaterialTheme(colorScheme = colorScheme) {
+        NoKeyboardLearning(content)
+    }
 }

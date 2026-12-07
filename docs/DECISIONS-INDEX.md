@@ -211,3 +211,6 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 245 | Word boosting for names (decision 166) not tested: names are 4 % of the errors | review |
 | 246 | Everyday words never become automatic fixes, and "Always fix this" on one lists every line | review |
 | 250 | The audio between Trace's lines doesn't hold the dropped words; padding and voice-detector changes measured, not built | review |
+| 260 | Trace asks the keyboard not to learn from any of its text boxes (security review finding 7; decided while you were away; review) | review |
+| 261 | The no-learning flag is set in one place, TraceTheme, through Compose's text-input interceptor (security review finding 7; decided while you were away; review) | review |
+| 262 | Play Store model delivery is stripped from Trace's manifest (security review finding 11; decided while you were away; review) | review |

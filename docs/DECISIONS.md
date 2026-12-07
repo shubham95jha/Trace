@@ -2954,3 +2954,85 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   - a recording in a quiet room shows gaps with real speech;
   - or the phone's WAV is available on the PC, to replay exactly; a minimum-speech change of 0.1 could be tried
     again there.
+
+## 260. Trace asks the keyboard not to learn from any of its text boxes (security review finding 7; decided while you were away; review)
+- **What changes for you:** Gboard (or any keyboard that honours Android's flag) still suggests and autocorrects in
+  Trace, from words it already knows. It just stops adding what you type in Trace to its personal dictionary and
+  typing history. Gboard shows this as incognito mode: expect a small hat-and-glasses icon, and possibly a darker
+  keyboard, while typing in Trace. Other apps' keyboards are unchanged.
+- **Chose:** the flag (`EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING`) on every text box in Trace, always: new and
+  edited notes ("Write a note" and the note editor), the capture popup's edit box, Ask and Ask this note, search,
+  the Correct box and the backup password boxes. ("My fixes" has no text box.)
+- **Over:**
+  - **A setting ("Let the keyboard learn from Trace").** Another switch to explain, and the safe choice would be
+    its default anyway. Easy to add later if you miss the learning (see Revisit).
+  - **Only some boxes** (say notes and Ask, not search). Every box holds private text: a search term or a Correct
+    box line says as much about a note as the note itself. A partial list would also need updating with every new
+    box.
+- **Why:** words from private notes and family conversations shouldn't come back as suggestions in WhatsApp, or sit
+  in the keyboard's history under its own privacy terms. The cost is small: Gboard won't learn words you type only
+  in Trace (a name you type in a note won't be suggested next time, unless you've typed it elsewhere).
+- **Not covered:** Gboard's voice typing is a separate setting (Gboard → Voice typing → offline), as the review
+  says. The flag is a request: a keyboard that ignores it isn't stopped by it.
+- **Revisit if:** you miss Gboard learning your Hinglish words or names from Trace, or dislike the incognito look.
+  Then add the setting above, off by default.
+
+## 261. The no-learning flag is set in one place, TraceTheme, through Compose's text-input interceptor (security review finding 7; decided while you were away; review)
+- **Background:** Compose's text boxes have no switch for this flag. Compose 1.13.1 (the version already in the
+  project) offers `KeyboardOptions(platformImeOptions = PlatformImeOptions(...))`, but that only fills
+  `EditorInfo.privateImeOptions`, a free-text field keyboards read for their own private options. It doesn't set
+  the flag.
+- **Chose:** `ui/NoKeyboardLearning.kt`, about 20 lines. Compose lets a screen step in between every text box below
+  it and the keyboard (`InterceptPlatformTextInput`, a stable API in 1.13.1). When a box connects to the keyboard,
+  the box fills in Android's description form (`EditorInfo`) as usual, and the helper then adds the one flag on top
+  with a bitwise OR, leaving the keyboard type, Enter key action and autocorrect as they were. It's applied once
+  inside `TraceTheme`, which every screen is drawn in; dialogs opened from a screen (the Correct box) inherit it.
+- **Over:**
+  - **Passing a helper to each of the 7 places that draw a text box.** Easy to forget on the next new box.
+  - **Replacing Compose text boxes with Android's classic `EditText`**, which has an `imeOptions` property. A lot
+    of rewriting, and the boxes would look and behave differently.
+  - **Waiting for, or upgrading to, a Compose with a built-in switch.** None exists in 1.13.1, and no downloads
+    tonight.
+- **Checked on the PC:**
+  - `NoKeyboardLearningTest`: the flag is added after the box has filled the form. The Search key, the other flags
+    and autocorrect are kept, and the box's own connection is used unchanged. What reaches Android through the
+    interceptor carries the flag.
+  - The same test also checks that `TraceTheme` applies the helper, and that every `setContent { }` has
+    `TraceTheme` right inside, so a new screen can't skip it.
+  - Compose 1.13.1's own code: both kinds of text box (the older `value`/`onValueChange` ones and the newer
+    `TextFieldState` ones, like the password boxes) connect to the keyboard through this interceptor chain, and
+    nothing in it checks the request's exact type, so wrapping it is safe.
+- **Needs the phone:** `adb shell dumpsys input_method` while a Trace text box is focused should show
+  `imeOptions` including `0x1000000` (the flag). Also check one Ask and one search, and the Correct box.
+- **Revisit if:** a future Compose adds a direct `KeyboardOptions` switch for this flag. Then use it and delete the
+  helper.
+
+## 262. Play Store model delivery is stripped from Trace's manifest (security review finding 11; decided while you were away; review)
+- **Background:** LiteRT (under LiteRT-LM) can download models through the Play Store ("AI packs"). For that it
+  depends on Play's asset-delivery and core-common libraries, and their manifests add 4 components to Trace's at
+  build time:
+  - `AssetPackExtractionService`: exported, but disabled;
+  - `ExtractionForegroundService`: disabled, not exported (the review listed 3 components; this is the 4th, from
+    the same library);
+  - `SessionStateBroadcastReceiver`: exported, guarded by INSTALL_PACKAGES, so only the Play Store can reach it;
+  - `PlayCoreDialogWrapperActivity`: an invisible dialog screen, not exported.
+  In the code, only LiteRT's `AiPackModelProvider` calls these libraries. Neither LiteRT-LM nor Trace uses that
+  class: Trace imports models from files (decision 105).
+- **Chose:** 4 `tools:node="remove"` lines in `app/src/main/AndroidManifest.xml`, the same mechanism that already
+  strips INTERNET. `ManifestSecurityTest` checks that exactly these 4 stay stripped.
+- **Over:**
+  - **Leaving them.** Harmless today: each is disabled, guarded or private. But they are doors Trace doesn't need,
+    and the receiver is exported.
+  - **Excluding the Play libraries from the build entirely.** That also drops their code, but then
+    `AiPackModelProvider` refers to classes that don't exist. R8 would need rules to ignore that, and if LiteRT ever
+    touched it, the app would crash instead of the call simply failing. More risk for no privacy gain.
+- **Checked on the PC:**
+  - Release build (R8 included) passes. The merged release manifest and the APK's own manifest (`aapt2 dump
+    xmltree`) list 0 Play components, against 4 before.
+  - Release APK: 64,501,586 → 64,484,798 bytes, 16.4 KB smaller. The code (classes.dex) is 10 KB smaller: with the
+    components gone, R8 also removed most of their classes.
+  - The Play receiver and service also disappear from the review's exported-components table.
+- **Needs the phone:** one Ask and one search on Trace dev, in case LiteRT touches these at startup (the code says
+  it doesn't).
+- **Revisit if:** a LiteRT-LM upgrade adds new Play components (the test will list only these 4; check the merged
+  manifest after upgrading), or Trace ever wants Play Store model delivery, which would also need INTERNET.

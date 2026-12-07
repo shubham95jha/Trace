@@ -22,11 +22,11 @@ services, which the no-INTERNET rule doesn't block (finding 2).
 | 4 | Watcher: handled requests kept the sender's and chat's names for 2 more days | Low | **fixed** (#200) |
 | 5 | Watcher: "off" didn't disconnect the listener; deleted messages could stay in the file | Low | **fixed** (#201) |
 | 6 | The forgotten-screen check only fired when someone opened the screen | Low | **fixed** (#202) |
-| 7 | The keyboard sees everything you type in Trace | Low | open (bigger change) |
+| 7 | The keyboard sees everything you type in Trace | Low | **fixed** (#260–261); phone check |
 | 8 | Accessibility apps can read every Trace screen, FLAG_SECURE or not | Low | open (phone check) |
 | 9 | Markdown export writes every note as plain text, without saying so | Low | **fixed** (#204) |
 | 10 | The app lock stays open if Android reports an unusual fingerprint state | Low | by design (#68) |
-| 11 | LiteRT-LM brings Play Store delivery code Trace never uses | Low | open |
+| 11 | LiteRT-LM brings Play Store delivery code Trace never uses | Low | **fixed** (#262); phone check |
 | 12 | The debug Speech lab can be opened by any app, even over the lock screen | Info | debug only |
 
 ### 1. Trace dev holds private notes, but its backups' password is written down on the PC (Medium; your action)
@@ -74,6 +74,14 @@ services, which the no-INTERNET rule doesn't block (finding 2).
   - Decision #4's wording is corrected.
   - The phone check is checklist P1 (`P-privacy-phone-checklist.md` in the coordinator's notes).
   - The choice, with effort and a recommendation (accept, if it shows up), is decision #205.
+- **Phone check, 8 Dec (night lead, Trace dev):** the direct-upload path is confirmed blocked. Trace dev's
+  `databases/com.google.android.datatransport.events` (48 KB, last written 6 Dec 11:32) holds 18 queued ML Kit
+  events and 2 transport contexts, both backend "cct" (an HTTP upload from Trace's own process), waiting to be
+  sent. They never leave, because Trace has no INTERNET permission. This doesn't answer P1: whether Trace hands
+  anything to Play services still needs the `dumpsys` check.
+  - Not done (possible next step): switching that logging off, e.g. by removing datatransport's "cct" backend
+    entry in the manifest so events are dropped instead of queued. Low value, since nothing leaves; needs a phone
+    check that OCR still works.
 
 ### 3. A failed audio import can show the file's name on the lock screen and in logcat (Low–medium; open)
 - **What:** when importing an audio file fails, Trace does two things:
@@ -138,15 +146,17 @@ services, which the no-INTERNET rule doesn't block (finding 2).
   To make sure it bites, I removed `LockExempt` from the capture popup: the test failed. Adding an exported
   component or an exempt screen now needs a deliberate edit to the test.
 
-### 7. The keyboard sees everything you type in Trace (Low; open)
+### 7. The keyboard sees everything you type in Trace (Low; fixed, #260–261; needs a phone check)
 - **What:** Gboard, or whichever keyboard you use, receives every character typed into notes, Ask and search, and
   learns words from them. Trace doesn't set Android's "incognito / no personalized learning" flag for its text
   boxes.
 - **Where:** every text field, e.g. `ask/AskActivity.kt:167` and `ui/SearchBar.kt:88`.
 - **How it could go wrong:** words from private notes show up as keyboard suggestions elsewhere, and are subject to
   the keyboard's own policies. Gboard's voice typing goes over the network unless you set it offline.
-- **Fix (bigger):** Compose has no direct switch for that flag. It needs a small custom text-input bridge, tried on
-  the Pixel. Meanwhile: Gboard → Settings → Privacy, and turn off "Improve Gboard" options you don't want.
+- **Fix (done, #260–261):** Compose has no direct switch for that flag, so `ui/NoKeyboardLearning.kt` adds it to
+  every text box through Compose's text-input interceptor, applied once in `TraceTheme`. The keyboard still sees
+  what you type (it has to, to show it), but no longer learns from it. Phone check: `dumpsys input_method` shows
+  the flag. Gboard's voice typing still needs its own offline setting.
 
 ### 8. Accessibility apps can read every Trace screen, FLAG_SECURE or not (Low; open)
 - **What:** FLAG_SECURE blocks screenshots, screen recording and casting, but not accessibility services. Any app you
@@ -169,14 +179,15 @@ services, which the no-INTERNET rule doesn't block (finding 2).
   phone has no screen lock at all, which the lock settings screen already explains.
 - **Fix:** none now. Revisit only if a rare Android error is ever seen to open the lock.
 
-### 11. LiteRT-LM brings Play Store delivery code Trace never uses (Low; open)
+### 11. LiteRT-LM brings Play Store delivery code Trace never uses (Low; fixed, #262; needs a phone check)
 - **What:** LiteRT-LM depends on Play's "AI delivery" and "asset delivery" libraries, for models downloaded through
   the Play Store. Trace imports models from files, so this code never runs. They still add three components:
   - `AssetPackExtractionService`: exported but disabled;
   - `SessionStateBroadcastReceiver`: needs INSTALL_PACKAGES, so only the Play Store can reach it;
   - a dialog activity, not exported.
-- **Fix:** later, strip them with `tools:node="remove"` in the manifest. That needs a phone run of Ask and search
-  afterwards, in case LiteRT touches them at startup.
+- **Fix (done, #262):** stripped with `tools:node="remove"` in the manifest, together with a 4th, disabled
+  `ExtractionForegroundService` from the same library. The release APK lists none of them and is 16 KB smaller.
+  Still needs a phone run of Ask and search, in case LiteRT touches them at startup.
 
 ### 12. The debug Speech lab can be opened by any app, even over the lock screen (Info; debug only)
 - **What:** in Trace dev, the Speech lab is exported (it has a launcher icon) and exempt from the app lock. With the
@@ -214,8 +225,8 @@ Release app (`app.trace.android`):
 | `watcher.RequestListenerService` | yes | `BIND_NOTIFICATION_LISTENER_SERVICE`: only Android can connect |
 | WorkManager `SystemJobService` | yes | `BIND_JOB_SERVICE`: only Android |
 | WorkManager `DiagnosticsReceiver`, `ProfileInstallReceiver` | yes | DUMP |
-| Play `SessionStateBroadcastReceiver` | yes | INSTALL_PACKAGES (finding 11) |
-| Play `AssetPackExtractionService` | yes, but disabled | (finding 11) |
+| Play `SessionStateBroadcastReceiver` | removed (#262) | was INSTALL_PACKAGES (finding 11) |
+| Play `AssetPackExtractionService` | removed (#262) | was disabled (finding 11) |
 | everything else (Ask, conversations, review list, settings, models, recording service, ML Kit, Room…) | no | |
 
 Trace dev adds `speechlab.SpeechLabActivity` (finding 12) and `review.ReviewSyncReceiver`.
