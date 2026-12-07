@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +43,7 @@ import java.io.File
  *
  * - ← or the back gesture: save and return to the list.
  * - Share icon: send the text to another app through Android's share sheet.
+ * - Ask: questions about this note only, answered by Gemma (decision 236). Saves first.
  * - Bin icon: delete; the list then shows "Note deleted · Undo".
  * - Emptying the text and going back also deletes (with the same Undo).
  *
@@ -49,7 +51,7 @@ import java.io.File
  * it. Tap the text to start typing.
  */
 @Composable
-fun NoteEditorScreen(note: Note, onClose: (String) -> Unit, onDelete: () -> Unit) {
+fun NoteEditorScreen(note: Note, onClose: (String) -> Unit, onDelete: () -> Unit, onAsk: ((String) -> Unit)? = null) {
     // The text being edited. Survives rotation; keyed on note.id so a
     // different note never inherits another one's draft. Also keyed on
     // transcriptPending: when a voice note's transcript arrives while it's
@@ -78,6 +80,8 @@ fun NoteEditorScreen(note: Note, onClose: (String) -> Unit, onDelete: () -> Unit
                     )
                     shareText(context, text, "Note")
                 }.takeIf { draft.isNotBlank() },
+                // Hidden while there's nothing to ask about (empty, or the transcript is still coming).
+                onAsk = onAsk?.let { ask -> { ask(draft) } }?.takeIf { draft.isNotBlank() && !note.transcriptPending },
             )
         },
     ) { innerPadding ->
@@ -143,7 +147,7 @@ private fun describeDates(note: Note): String {
 }
 
 @Composable
-private fun EditorTopBar(onBack: () -> Unit, onDelete: () -> Unit, onShare: (() -> Unit)?) {
+private fun EditorTopBar(onBack: () -> Unit, onDelete: () -> Unit, onShare: (() -> Unit)?, onAsk: (() -> Unit)?) {
     Surface {
         Row(
             modifier = Modifier
@@ -157,6 +161,10 @@ private fun EditorTopBar(onBack: () -> Unit, onDelete: () -> Unit, onShare: (() 
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Save and go back")
             }
             Spacer(modifier = Modifier.weight(1f))
+            // Ask Gemma about this note only (decision 236). A word, not an icon: clearer than any symbol.
+            if (onAsk != null) {
+                TextButton(onClick = onAsk) { Text("Ask") }
+            }
             // Share the text with another app (Claude, ChatGPT, mail…). Hidden while there's no text.
             if (onShare != null) {
                 IconButton(onClick = onShare) {

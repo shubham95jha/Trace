@@ -111,6 +111,7 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 104 | Search vectors and Ask stay offline and out of backups | review |
 | 105 | Search results and closing search start at the top (found on the Pixel; decided while you were away; review) | review |
 | 106 | Manual image import: the photo picker hides the file name, so no app name (found on the Pixel; decided while you were away; review) | review |
+| 107 | An English recording is "English meeting" everywhere; one voice reads "Only me" (found on the Pixel; decided while you were away; review) | review |
 | 110 | Database version 6: one nullable `summary` column, hand-written migration | review |
 | 111 | Summaries written by Gemma inside the conversation service, after the transcripts; Gemma shared with Ask | review |
 | 112 | Long conversations: chunks of ~2,500 estimated tokens, notes per chunk, then a merge | review |
@@ -158,14 +159,7 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 156 | Gemma reads Devanagari notes romanized | review |
 | 157 | The Hinglish line no longer says "English"; short questions read at most 1,500 tokens of notes | review |
 | 158 | Two smaller fixes, and what's still unmeasured | review |
-| 107 | An English recording is "English meeting" everywhere; one voice reads "Only me" (found on the Pixel; decided while you were away; review) | review |
 | 159 | Numbers in Ask answers are checked against the notes; a stray extra digit is repaired | review |
-| 175 | The review inbox's door: a debug-only receiver that only `adb shell` can reach | review |
-| 176 | Note text and answers travel as Base64 inside the broadcast | review |
-| 177 | Only tagged text notes can be added, listed or deleted by the PC | review |
-| 178 | `review-sync.py`: answered = edited, and clearing is a separate step | review |
-| 179 | Tests for the inbox, and the release app is checked to be without it | review |
-| 180 | A number is checked against the notes its own sentence cites, not against all sources | review |
 | 160 | Transcripts are scored on the PC against your own corrections, using the app's word comparison | review |
 | 161 | Corrected lines: schema v8 keeps the model's words and adds your text beside them | review |
 | 162 | "Correct": the whole line in one box, ▶ for just that line, and Trace finds what changed | review |
@@ -177,6 +171,16 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 168 | "Transcribe again" keeps your corrections: they move to the new line covering the same stretch | review |
 | 169 | Long turns are corrected in several short boxes, cut at sentence ends | review |
 | 170 | The scorer reads your in-app corrections from a copy of Trace dev's database | review |
+| 171 | Deleting or switching a fix redoes every conversation, and each conversation catches up when opened | chosen |
+| 172 | Learning: a spot where you added a word teaches nothing; "he" = "hai" and "nhi" = "nahi" | chosen |
+| 173 | "Always fix this" shows the lines it would change first; words the model writes often are only remembered | chosen |
+| 174 | "Who said this?" in the Correct box (schema v9), "Redo summary", and the export asks which text to use | chosen |
+| 175 | The review inbox's door: a debug-only receiver that only `adb shell` can reach | review |
+| 176 | Note text and answers travel as Base64 inside the broadcast | review |
+| 177 | Only tagged text notes can be added, listed or deleted by the PC | review |
+| 178 | `review-sync.py`: answered = edited, and clearing is a separate step | review |
+| 179 | Tests for the inbox, and the release app is checked to be without it | review |
+| 180 | A number is checked against the notes its own sentence cites, not against all sources | review |
 | 190 | Restore: a backup's voice note or conversation still waiting for its transcript is matched by its recording (found while testing the upgrade; decided while you were away; review) | review |
 | 191 | The Markdown export calls an English recording "English meeting" (found while testing the upgrade; decided while you were away; review) | review |
 | 192 | Upgrade safety is proven on the PC with Room's own check and a backup written by the v3 code | review |
@@ -184,18 +188,14 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 200 | Handled watcher requests also forget the sender's and chat's names (security review; decided while you were away; review) | review |
 | 201 | Turning the watcher off disconnects the listener and compacts inbox.db (security review; decided while you were away; review) | review |
 | 202 | A JVM test guards the manifests and the app lock (security review; decided while you were away; review) | review |
-| 171 | Deleting or switching a fix redoes every conversation, and each conversation catches up when opened | chosen |
-| 172 | Learning: a spot where you added a word teaches nothing; "he" = "hai" and "nhi" = "nahi" | chosen |
-| 173 | "Always fix this" shows the lines it would change first; words the model writes often are only remembered | chosen |
-| 174 | "Who said this?" in the Correct box (schema v9), "Redo summary", and the export asks which text to use | chosen |
+| 203 | A failed audio import never shows the file's name outside the locked screen (security review; decided while you were away; review) | review |
+| 204 | Markdown export says the file isn't encrypted (security review; decided while you were away; review) | review |
+| 205 | "No INTERNET" doesn't cover Play services: ML Kit's usage statistics need a phone check, then your choice (security review; decided while you were away; review) | review |
 | 210 | Shared conversations start with a short "Context:" block | review |
 | 211 | Share always uses your corrections and corrected speakers | review |
 | 212 | Shared notes get a one-line context | review |
 | 213 | Shared text ends with an empty "Ask:" line | review |
 | 214 | The cut for long text keeps the Ask line; English only; no schema change | review |
-| 203 | A failed audio import never shows the file's name outside the locked screen (security review; decided while you were away; review) | review |
-| 204 | Markdown export says the file isn't encrypted (security review; decided while you were away; review) | review |
-| 205 | "No INTERNET" doesn't cover Play services: ML Kit's usage statistics need a phone check, then your choice (security review; decided while you were away; review) | review |
 | 215 | Diarization clustering goes back from 0.9 to 0.8 | review |
 | 216 | Long recordings need more talk to count as a main speaker: 2 % of all talk, at most 1 min | review |
 | 217 | "Me" is not checked piece by piece against the enrollment | review |
@@ -207,4 +207,5 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 233 | No playback with the screen off, for now | review |
 | 234 | The notes list keeps its place while a note is open | review |
 | 235 | While searching, only a new search jumps to the top | review |
+| 236 | "Ask this note": questions answered from one note only | review |
 | 245 | Word boosting for names (decision 166) not tested: names are 4 % of the errors | review |

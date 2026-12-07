@@ -1308,6 +1308,14 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   (works only for some users, and the picker's id matching MediaStore's `_id` is not a documented guarantee).
 
 
+## 107. An English recording is "English meeting" everywhere; one voice reads "Only me" (found on the Pixel; decided while you were away; review)
+- **Found:** an imported English file (one voice, enrolled as Me) had the title "English meeting", but the notes list
+  card said "Conversation 0:49", the share heading said "Conversation · …", and the header said "Me and 0 others".
+- **Chose:** a single `conversationName(note)` in `NoteLabels.kt` gives "English meeting" for `language = "en"` and
+  "Conversation" otherwise (Hindi, and recordings from before the choice). The list card and the share heading use it;
+  the title already did. `speakersLine` says "Only me" when Me is the only speaker. JVM tests: `NoteLabelsTest`,
+  `ConversationTextTest.speakersLine`.
+
 ## 110. Database version 6: one nullable `summary` column, hand-written migration (decided while you were away; review)
 - **Chose:** `notes.summary` (TEXT, nullable, no default). NULL = no summary yet (Gemma missing, or still to do);
   `""` = nothing to summarise (no speech, failed transcript, under 30 words); text = the English summary. Other kinds
@@ -1941,14 +1949,6 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   - the indexing line disappears once indexing ends;
   - the logged prefill counts.
 
-## 107. An English recording is "English meeting" everywhere; one voice reads "Only me" (found on the Pixel; decided while you were away; review)
-- **Found:** an imported English file (one voice, enrolled as Me) had the title "English meeting", but the notes list
-  card said "Conversation 0:49", the share heading said "Conversation · …", and the header said "Me and 0 others".
-- **Chose:** a single `conversationName(note)` in `NoteLabels.kt` gives "English meeting" for `language = "en"` and
-  "Conversation" otherwise (Hindi, and recordings from before the choice). The list card and the share heading use it;
-  the title already did. `speakersLine` says "Only me" when Me is the only speaker. JVM tests: `NoteLabelsTest`,
-  `ConversationTextTest.speakersLine`.
-
 ## 159. Numbers in Ask answers are checked against the notes; a stray extra digit is repaired (decided while you were away; review)
 - **What happened:**
   - On the phone, Gemma wrote "Monday at 111 [1]" for the note "Meeting with Vivek sir on Monday at 11 - bring
@@ -1990,111 +1990,6 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   - The phone shows other number slips, such as swapped digits. The check flags those but can't repair them.
   - QA can run the same question with Ask on CPU (ai-bench, preferGpu = false) and on GPU. If only the GPU slips,
     report it to LiteRT-LM, and consider the CPU for short prompts.
-
-## 175. The review inbox's door: a debug-only receiver that only `adb shell` can reach (decided while you were away; review)
-- **Chose:** `ReviewSyncReceiver` in `app/src/debug/`, so the real app "Trace" never contains it.
-  - It is guarded by `android:permission="android.permission.DUMP"` and has no intent-filter. The PC reaches it
-    with `adb shell am broadcast -n app.trace.android.debug/…ReviewSyncReceiver`.
-  - Its actions are ADD, DELETE and LIST. All three go through `NoteRepository`, the same path as typing a note, so
-    keyword search and the vectors pick the notes up.
-- **Over:**
-  - **Writing to trace.db from the PC** (`run-as` + sqlite): this skips Room, the indexer and the app's rules, and
-    could corrupt the database while the app has it open.
-  - **A ContentProvider** (`adb shell content insert/query`): it's also guarded by DUMP, but Hindi text with
-    newlines has to survive shell quoting in `--bind` arguments, which is fragile.
-  - **Dropping files into the app's folder with `run-as`, then a trigger:** more moving parts, and stale files can
-    be read twice.
-- **Why DUMP:** the shell user holds it, and phone apps can't get it. The only way to grant it to an app is
-  `adb pm grant`, which needs the same USB access as the hook itself. Without it the broadcast just isn't delivered.
-- **Revisit if:** the PC needs to do this without USB (it shouldn't: no INTERNET permission), or Android stops
-  giving the shell DUMP.
-
-## 176. Note text and answers travel as Base64 inside the broadcast (decided while you were away; review)
-- **Chose:**
-  - ADD sends the note as `--es text64 <Base64 of UTF-8>`.
-  - The receiver answers in the broadcast's result. `am broadcast` prints it as `data="…"`, which is Base64 of a
-    JSON object: `{"ok": true, …}` or `{"ok": false, "error": "…"}`.
-  - LIST returns the notes inside that answer.
-- **Over:** plain `--es text "…"` (quotes, newlines and Hindi break in the adb shell), or a JSON file in app storage
-  read with `run-as cat` (a failed LIST could leave an old file that looks like fresh data).
-- **Why:** Base64 uses only letters, digits, `+`, `/` and `=`, which the shell passes through untouched. The answer
-  arrives with the same call, so there's nothing on the phone to clean up. Smoke-tested against a fake adb:
-  Hindi survived the round trip.
-- **Revisit if:** the inbox grows to hundreds of long notes and the answer gets too big for one broadcast (about
-  1 MB). Then LIST would page.
-
-## 177. Only tagged text notes can be added, listed or deleted by the PC (decided while you were away; review)
-- **Chose:** a note is in the inbox only if it's a text note containing `#review`, `#task`, `#result` or
-  `#correct` as a whole word, in any case. "#reviewed", "x#task" and "##task" don't count.
-  - **ADD:** refuses text without a tag. An optional `tag` extra puts the tag in front ("#review …") when the text
-    doesn't already have it. It also refuses empty text and text over 4,000 characters.
-  - **ADD twice:** if an inbox note with exactly the same text exists, it returns that note's id instead of adding
-    a copy. So a push that's run again is harmless.
-  - **DELETE:** refuses any note that isn't in the inbox, so a wrong id can never delete one of your own notes.
-    Voice notes and screenshots are always refused, even if their text says "#task".
-  - **LIST:** returns only inbox notes, never your own.
-- **Why:** the PC should see and touch only what it put there. The tag is the visible marker in the app too.
-- **Revisit if:** you remove the tag while answering. Then DELETE refuses the note and it stays; that's the safe
-  way to fail. Or if you want a tag for something new (add it in `ReviewNotes.kt` and the script together).
-
-## 178. `review-sync.py`: answered = edited, and clearing is a separate step (decided while you were away; review)
-- **Chose:**
-  - **`push <folder>`:** one note per `.txt` file. The script checks for empty, untagged and too-long files before
-    sending, and warns above 8 lines. `--dry-run` checks without sending.
-  - **`pull <out.json>`:** writes `answered` (notes with an edit time) and `unanswered`, each with id, text and
-    times.
-  - **`clear <ids>`:** deletes only the ids it's given.
-  - It refuses any `--package` other than `app.trace.android.debug`, finds adb in the Android SDK by itself, sets
-    `MSYS_NO_PATHCONV`, and uses only Python's standard library.
-- **Over:** `pull` deleting the answered notes automatically. A crash between reading and saving the answers on the
-  PC would lose your answers.
-- **Why "edited" means "answered":** the PC never edits a note, so any edit is yours.
-- **Revisit if:** you edit a note after the night's `pull` but before its `clear` (they run seconds apart, so
-  unlikely). That edit would be lost. A fix would be for `clear` to also send the edit time it saw and refuse when
-  it changed.
-
-## 179. Tests for the inbox, and the release app is checked to be without it (decided while you were away; review)
-- **Chose:**
-  - JVM tests in `app/src/testDebug/` (`ReviewNotesTest`): tag matching, ADD's checks, duplicates, what's in the
-    inbox, and the JSON.
-  - They're in testDebug, not `src/test`, because the class exists only in debug builds.
-  - The receiver itself (Android calls) isn't unit-tested. QA checks it on the phone with the script.
-  - The release APK is checked after each build to contain no `ReviewSync` class and no receiver.
-  - **Result, 7 Dec:** `./gradlew test assembleDebug assembleRelease` passed, and `ReviewNotesTest` ran 6 of 6.
-    - Release APK (`app.trace.android`): `aapt2 dump xmltree` lists no ReviewSyncReceiver, and its dex has no
-      "ReviewSync" string.
-    - Debug APK: the receiver is there, exported, guarded by DUMP, with no intent-filter.
-    - Not yet run on the phone: QA installs and runs the script.
-- **Tests that count notes:** the only on-phone test (`NoteSearchTest`) uses its own in-memory database, so
-  tagged notes in Trace dev can't change its counts.
-- **Revisit if:** an on-phone test ever opens the real `trace.db`. It should get its own database, as
-  `NoteSearchTest` does.
-
-## 180. A number is checked against the notes its own sentence cites, not against all sources (decided while you were away; review)
-- **What QA found (main 9990511):**
-  - "Monday at 111 [1]" still showed, 4 of 4 times, and decision 159's check neither repaired nor flagged it.
-  - Cause: "111" really occurs once in the summary of the 42-minute conversation, which was also a source. Checking
-    against all sources counted "111" as known.
-  - Note [1], the one the sentence cites, says "11".
-- **Chose:** `NumberCheck` now works sentence by sentence:
-  - A sentence's `[n]` markers name the notes its numbers must come from. A marker just after the full stop still
-    counts.
-  - A sentence without a marker uses every note the answer cites. An answer with no markers uses all notes.
-  - Allowed numbers: those in the cited notes' text, their dates, today's date and the question.
-  - Repair and flag work as in decision 159.
-
-  QA's answer is now repaired to "Monday at 11 [1]".
-- **Over:**
-  - **Checking all sources** (decision 159): a number from another source passes even when the cited note says
-    something else. That was exactly this bug.
-  - **Removing the summary's numbers:** the summary is a real source, and its numbers are right in their own
-    sentences.
-- **Measured on the PC:** with a "111" added to the synthetic summary, Gemma on the CPU still answered "11" 8 of 8
-  times (prompts of 1,153 and 2,873 tokens). Copying from the summary alone doesn't trigger the slip on the CPU.
-  The phone's GPU run remains a likely factor, but this is still unproven.
-- **Revisit if:** the phone shows numbers flagged in answers that are correct. That would happen if Gemma often
-  cites the wrong note for a right number; if so, accept numbers found in any note of the same sentence's
-  neighbours.
 
 ## 160. Transcripts are scored on the PC against your own corrections, using the app's word comparison (decided while you were away; review)
 - **Chose:** a small PC program, `tools/transcript-score`.
@@ -2326,6 +2221,179 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** you correct beyond 04:36. Then just export a longer stretch.
 - Also fixed: the scorer refused to run with exactly two transcripts (a wrong argument check).
 
+## 171. Deleting or switching a fix redoes every conversation, and each conversation catches up when opened
+- **Problem (found by you on the phone):** Delete in My fixes stopped a fix for new transcripts but left lines it had
+  already changed ("subhash subhash") as they were. Only the card's "Only here" redid the conversation on screen.
+- **Chose:** Delete, "Only suggest" and "Always fix this" now redo the automatic fixes of every conversation, the one
+  on screen first. Opening a conversation also brings it up to date, which repairs lines left behind by fixes you
+  deleted before this build. Lines you corrected yourself are never touched.
+- **Over:** a "Repair" button. You shouldn't have to know the lines are stale.
+- **Why:** a fix list is only trustworthy if taking a fix back really takes it back.
+- **Revisit if:** redoing every conversation gets slow with hundreds of conversations. Then redo only those that
+  contain the word.
+
+## 172. Learning: a spot where you added a word teaches nothing; "he" = "hai" and "nhi" = "nahi"
+- **Problem (found by you on the phone):** you corrected "taim" to "time peak". Trace learned "taim → time peak" and
+  added "peak" after every "taim". Also, you type "he" for "hai", so the scorer counted about 15 mistakes that were
+  only spelling. The app could learn "hai → he" the same way.
+- **Chose:**
+  - When the words you changed include one you **added** (the model left it out), nothing is learned from that spot.
+    Trace can't tell which word was misheard as which. A plain swap ("taim" → "time") or a merge ("la sande" →
+    "Sunday") is still learned.
+  - The word comparison treats "ai" and "e" as the same sound (hai/he, kaise/kese, hain/hen) and "nhi"/"nhin"/"nahin"
+    as "nahi". It is shared by the app's learning and the PC scorer, so both stop counting spelling as mishearing.
+- **Over:** splitting the run and guessing the pair. The alignment's guess could pair "taim" with "peak", which is
+  worse than learning nothing.
+- **Why:** a wrong learned fix costs more than a missed one. It spreads to every transcript.
+- **Revisit if:** many useful fixes are skipped because you also added a word. Then show them on the card as "Learn
+  this?" instead of learning them silently.
+
+## 173. "Always fix this" shows the lines it would change first; words the model writes often are only remembered
+- **Problem (found by you on the phone):** "subah → Subhash", made "Always", turned "subah subah" (early morning)
+  into "Subhash Subhash". "subah" is a real word. One correction can't tell Trace it was a name in that one line.
+- **Chose:**
+  - **Preview:** "Always fix this" (on the card and in My fixes) first shows how many lines in how many conversations
+    it changes, and up to 8 of them as they'd read. You confirm with "Fix N lines" or cancel.
+  - **Real-word check when learning:** if the model wrote the word in 3 or more other lines, it's treated like a
+    common word. It is only remembered, and the card says why ("'subah' is in 37 other lines, so it's probably a real
+    word"). It becomes automatic only once you've corrected it more often than the model wrote it elsewhere.
+- **Over:** a Hindi dictionary to spot real words. There isn't one on the phone, and your own transcripts are a better
+  guide to the words you actually use.
+- **Why:** you see the damage before it happens, and the riskiest words don't spread by themselves.
+- **Revisit if:** the preview often shows lines you want only some of. Then each line gets a tick box and the fix
+  remembers its exceptions.
+
+## 174. "Who said this?" in the Correct box (schema v9), "Redo summary", and the export asks which text to use
+- **Chose:**
+  - **Who said this?** The Correct box lists Me and every speaker of this conversation, plus "+ New speaker". Your
+    choice goes into a new column, `conversation_segments.correctedSpeaker` (database version 9, hand-written
+    MIGRATION_8_9, one nullable column). The model's label stays in `speaker`, like the text (#84). The screen,
+    search, Ask, the summary and Share use your choice. "What the model heard" shows the model's speaker, and "Undo
+    correction" puts it back.
+    - On "Transcribe again" (#168) your choice moves too, but only if it still means the same voice. "Me" always
+      moves. Another number moves only if the model gave the old and new line the same label, because speaker
+      numbers are only names within one run.
+    - `scripts/corrections-export.py` writes your speakers into `reference.md`. The scorer's speaker table then
+      measures the model's labels against yours.
+    - An old backup (before version 9) restores with no speaker changed.
+  - ⋮ → **Redo summary** (when Gemma is imported): the summary is written again in the background from the lines as
+    they are now, with your corrections. Not after every save, because Gemma takes a while.
+  - **Export as Markdown** asks first: "My corrections" or "What the model heard". The second puts each corrected
+    conversation's text back to the model's words; the file name ends in "(model text)". Other notes are the same
+    either way.
+- **Over:**
+  - Redoing the summary automatically, or exporting only one version. You asked for both choices.
+  - Overwriting `speaker` instead of a new column: a re-run would wipe your choice, and the model's label would be
+    lost for measuring speaker labels.
+- **Why:** your corrections are the text and speakers you trust. The model's words and labels stay available, as #84
+  promises.
+- **Revisit if:** you always pick the same export answer. Then drop the question.
+
+## 175. The review inbox's door: a debug-only receiver that only `adb shell` can reach (decided while you were away; review)
+- **Chose:** `ReviewSyncReceiver` in `app/src/debug/`, so the real app "Trace" never contains it.
+  - It is guarded by `android:permission="android.permission.DUMP"` and has no intent-filter. The PC reaches it
+    with `adb shell am broadcast -n app.trace.android.debug/…ReviewSyncReceiver`.
+  - Its actions are ADD, DELETE and LIST. All three go through `NoteRepository`, the same path as typing a note, so
+    keyword search and the vectors pick the notes up.
+- **Over:**
+  - **Writing to trace.db from the PC** (`run-as` + sqlite): this skips Room, the indexer and the app's rules, and
+    could corrupt the database while the app has it open.
+  - **A ContentProvider** (`adb shell content insert/query`): it's also guarded by DUMP, but Hindi text with
+    newlines has to survive shell quoting in `--bind` arguments, which is fragile.
+  - **Dropping files into the app's folder with `run-as`, then a trigger:** more moving parts, and stale files can
+    be read twice.
+- **Why DUMP:** the shell user holds it, and phone apps can't get it. The only way to grant it to an app is
+  `adb pm grant`, which needs the same USB access as the hook itself. Without it the broadcast just isn't delivered.
+- **Revisit if:** the PC needs to do this without USB (it shouldn't: no INTERNET permission), or Android stops
+  giving the shell DUMP.
+
+## 176. Note text and answers travel as Base64 inside the broadcast (decided while you were away; review)
+- **Chose:**
+  - ADD sends the note as `--es text64 <Base64 of UTF-8>`.
+  - The receiver answers in the broadcast's result. `am broadcast` prints it as `data="…"`, which is Base64 of a
+    JSON object: `{"ok": true, …}` or `{"ok": false, "error": "…"}`.
+  - LIST returns the notes inside that answer.
+- **Over:** plain `--es text "…"` (quotes, newlines and Hindi break in the adb shell), or a JSON file in app storage
+  read with `run-as cat` (a failed LIST could leave an old file that looks like fresh data).
+- **Why:** Base64 uses only letters, digits, `+`, `/` and `=`, which the shell passes through untouched. The answer
+  arrives with the same call, so there's nothing on the phone to clean up. Smoke-tested against a fake adb:
+  Hindi survived the round trip.
+- **Revisit if:** the inbox grows to hundreds of long notes and the answer gets too big for one broadcast (about
+  1 MB). Then LIST would page.
+
+## 177. Only tagged text notes can be added, listed or deleted by the PC (decided while you were away; review)
+- **Chose:** a note is in the inbox only if it's a text note containing `#review`, `#task`, `#result` or
+  `#correct` as a whole word, in any case. "#reviewed", "x#task" and "##task" don't count.
+  - **ADD:** refuses text without a tag. An optional `tag` extra puts the tag in front ("#review …") when the text
+    doesn't already have it. It also refuses empty text and text over 4,000 characters.
+  - **ADD twice:** if an inbox note with exactly the same text exists, it returns that note's id instead of adding
+    a copy. So a push that's run again is harmless.
+  - **DELETE:** refuses any note that isn't in the inbox, so a wrong id can never delete one of your own notes.
+    Voice notes and screenshots are always refused, even if their text says "#task".
+  - **LIST:** returns only inbox notes, never your own.
+- **Why:** the PC should see and touch only what it put there. The tag is the visible marker in the app too.
+- **Revisit if:** you remove the tag while answering. Then DELETE refuses the note and it stays; that's the safe
+  way to fail. Or if you want a tag for something new (add it in `ReviewNotes.kt` and the script together).
+
+## 178. `review-sync.py`: answered = edited, and clearing is a separate step (decided while you were away; review)
+- **Chose:**
+  - **`push <folder>`:** one note per `.txt` file. The script checks for empty, untagged and too-long files before
+    sending, and warns above 8 lines. `--dry-run` checks without sending.
+  - **`pull <out.json>`:** writes `answered` (notes with an edit time) and `unanswered`, each with id, text and
+    times.
+  - **`clear <ids>`:** deletes only the ids it's given.
+  - It refuses any `--package` other than `app.trace.android.debug`, finds adb in the Android SDK by itself, sets
+    `MSYS_NO_PATHCONV`, and uses only Python's standard library.
+- **Over:** `pull` deleting the answered notes automatically. A crash between reading and saving the answers on the
+  PC would lose your answers.
+- **Why "edited" means "answered":** the PC never edits a note, so any edit is yours.
+- **Revisit if:** you edit a note after the night's `pull` but before its `clear` (they run seconds apart, so
+  unlikely). That edit would be lost. A fix would be for `clear` to also send the edit time it saw and refuse when
+  it changed.
+
+## 179. Tests for the inbox, and the release app is checked to be without it (decided while you were away; review)
+- **Chose:**
+  - JVM tests in `app/src/testDebug/` (`ReviewNotesTest`): tag matching, ADD's checks, duplicates, what's in the
+    inbox, and the JSON.
+  - They're in testDebug, not `src/test`, because the class exists only in debug builds.
+  - The receiver itself (Android calls) isn't unit-tested. QA checks it on the phone with the script.
+  - The release APK is checked after each build to contain no `ReviewSync` class and no receiver.
+  - **Result, 7 Dec:** `./gradlew test assembleDebug assembleRelease` passed, and `ReviewNotesTest` ran 6 of 6.
+    - Release APK (`app.trace.android`): `aapt2 dump xmltree` lists no ReviewSyncReceiver, and its dex has no
+      "ReviewSync" string.
+    - Debug APK: the receiver is there, exported, guarded by DUMP, with no intent-filter.
+    - Not yet run on the phone: QA installs and runs the script.
+- **Tests that count notes:** the only on-phone test (`NoteSearchTest`) uses its own in-memory database, so
+  tagged notes in Trace dev can't change its counts.
+- **Revisit if:** an on-phone test ever opens the real `trace.db`. It should get its own database, as
+  `NoteSearchTest` does.
+
+## 180. A number is checked against the notes its own sentence cites, not against all sources (decided while you were away; review)
+- **What QA found (main 9990511):**
+  - "Monday at 111 [1]" still showed, 4 of 4 times, and decision 159's check neither repaired nor flagged it.
+  - Cause: "111" really occurs once in the summary of the 42-minute conversation, which was also a source. Checking
+    against all sources counted "111" as known.
+  - Note [1], the one the sentence cites, says "11".
+- **Chose:** `NumberCheck` now works sentence by sentence:
+  - A sentence's `[n]` markers name the notes its numbers must come from. A marker just after the full stop still
+    counts.
+  - A sentence without a marker uses every note the answer cites. An answer with no markers uses all notes.
+  - Allowed numbers: those in the cited notes' text, their dates, today's date and the question.
+  - Repair and flag work as in decision 159.
+
+  QA's answer is now repaired to "Monday at 11 [1]".
+- **Over:**
+  - **Checking all sources** (decision 159): a number from another source passes even when the cited note says
+    something else. That was exactly this bug.
+  - **Removing the summary's numbers:** the summary is a real source, and its numbers are right in their own
+    sentences.
+- **Measured on the PC:** with a "111" added to the synthetic summary, Gemma on the CPU still answered "11" 8 of 8
+  times (prompts of 1,153 and 2,873 tokens). Copying from the summary alone doesn't trigger the slip on the CPU.
+  The phone's GPU run remains a likely factor, but this is still unproven.
+- **Revisit if:** the phone shows numbers flagged in answers that are correct. That would happen if Gemma often
+  cites the wrong note for a right number; if so, accept numbers found in any note of the same sentence's
+  neighbours.
+
 ## 190. Restore: a backup's voice note or conversation still waiting for its transcript is matched by its recording (found while testing the upgrade; decided while you were away; review)
 - **Problem:** restore treats a note as "already in Trace" when one with the same creation time, type **and text**
   exists (#41). A voice note or conversation that was still waiting for its transcript when the backup was made has
@@ -2456,133 +2524,6 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** screens stop being one activity each (e.g. one activity with navigation). Then the lock check
   belongs in that activity's navigation code.
 
-## 171. Deleting or switching a fix redoes every conversation, and each conversation catches up when opened
-- **Problem (found by you on the phone):** Delete in My fixes stopped a fix for new transcripts but left lines it had
-  already changed ("subhash subhash") as they were. Only the card's "Only here" redid the conversation on screen.
-- **Chose:** Delete, "Only suggest" and "Always fix this" now redo the automatic fixes of every conversation, the one
-  on screen first. Opening a conversation also brings it up to date, which repairs lines left behind by fixes you
-  deleted before this build. Lines you corrected yourself are never touched.
-- **Over:** a "Repair" button. You shouldn't have to know the lines are stale.
-- **Why:** a fix list is only trustworthy if taking a fix back really takes it back.
-- **Revisit if:** redoing every conversation gets slow with hundreds of conversations. Then redo only those that
-  contain the word.
-
-## 172. Learning: a spot where you added a word teaches nothing; "he" = "hai" and "nhi" = "nahi"
-- **Problem (found by you on the phone):** you corrected "taim" to "time peak". Trace learned "taim → time peak" and
-  added "peak" after every "taim". Also, you type "he" for "hai", so the scorer counted about 15 mistakes that were
-  only spelling. The app could learn "hai → he" the same way.
-- **Chose:**
-  - When the words you changed include one you **added** (the model left it out), nothing is learned from that spot.
-    Trace can't tell which word was misheard as which. A plain swap ("taim" → "time") or a merge ("la sande" →
-    "Sunday") is still learned.
-  - The word comparison treats "ai" and "e" as the same sound (hai/he, kaise/kese, hain/hen) and "nhi"/"nhin"/"nahin"
-    as "nahi". It is shared by the app's learning and the PC scorer, so both stop counting spelling as mishearing.
-- **Over:** splitting the run and guessing the pair. The alignment's guess could pair "taim" with "peak", which is
-  worse than learning nothing.
-- **Why:** a wrong learned fix costs more than a missed one. It spreads to every transcript.
-- **Revisit if:** many useful fixes are skipped because you also added a word. Then show them on the card as "Learn
-  this?" instead of learning them silently.
-
-## 173. "Always fix this" shows the lines it would change first; words the model writes often are only remembered
-- **Problem (found by you on the phone):** "subah → Subhash", made "Always", turned "subah subah" (early morning)
-  into "Subhash Subhash". "subah" is a real word. One correction can't tell Trace it was a name in that one line.
-- **Chose:**
-  - **Preview:** "Always fix this" (on the card and in My fixes) first shows how many lines in how many conversations
-    it changes, and up to 8 of them as they'd read. You confirm with "Fix N lines" or cancel.
-  - **Real-word check when learning:** if the model wrote the word in 3 or more other lines, it's treated like a
-    common word. It is only remembered, and the card says why ("'subah' is in 37 other lines, so it's probably a real
-    word"). It becomes automatic only once you've corrected it more often than the model wrote it elsewhere.
-- **Over:** a Hindi dictionary to spot real words. There isn't one on the phone, and your own transcripts are a better
-  guide to the words you actually use.
-- **Why:** you see the damage before it happens, and the riskiest words don't spread by themselves.
-- **Revisit if:** the preview often shows lines you want only some of. Then each line gets a tick box and the fix
-  remembers its exceptions.
-
-## 174. "Who said this?" in the Correct box (schema v9), "Redo summary", and the export asks which text to use
-- **Chose:**
-  - **Who said this?** The Correct box lists Me and every speaker of this conversation, plus "+ New speaker". Your
-    choice goes into a new column, `conversation_segments.correctedSpeaker` (database version 9, hand-written
-    MIGRATION_8_9, one nullable column). The model's label stays in `speaker`, like the text (#84). The screen,
-    search, Ask, the summary and Share use your choice. "What the model heard" shows the model's speaker, and "Undo
-    correction" puts it back.
-    - On "Transcribe again" (#168) your choice moves too, but only if it still means the same voice. "Me" always
-      moves. Another number moves only if the model gave the old and new line the same label, because speaker
-      numbers are only names within one run.
-    - `scripts/corrections-export.py` writes your speakers into `reference.md`. The scorer's speaker table then
-      measures the model's labels against yours.
-    - An old backup (before version 9) restores with no speaker changed.
-  - ⋮ → **Redo summary** (when Gemma is imported): the summary is written again in the background from the lines as
-    they are now, with your corrections. Not after every save, because Gemma takes a while.
-  - **Export as Markdown** asks first: "My corrections" or "What the model heard". The second puts each corrected
-    conversation's text back to the model's words; the file name ends in "(model text)". Other notes are the same
-    either way.
-- **Over:**
-  - Redoing the summary automatically, or exporting only one version. You asked for both choices.
-  - Overwriting `speaker` instead of a new column: a re-run would wipe your choice, and the model's label would be
-    lost for measuring speaker labels.
-- **Why:** your corrections are the text and speakers you trust. The model's words and labels stay available, as #84
-  promises.
-- **Revisit if:** you always pick the same export answer. Then drop the question.
-
-## 210. Shared conversations start with a short "Context:" block (decided while you were away; review)
-- **Chose:** Share on a conversation now puts 3–4 English lines first:
-  - what it is: a real conversation recorded on my phone, in Hindi/Hinglish (or "an English meeting"), transcribed
-    on the phone by offline speech recognition (Trace), with the date, length and "Speakers: Me and 1 other";
-  - who "Me" is (the person sharing). Then, only when they appear, what "Speaker 1/2" means and what "?" means;
-  - that the transcript has speech-recognition mistakes, how many lines you corrected by hand, and the script
-    (Roman letters, or Devanagari with corrected lines in Roman);
-  - only with a summary: it was written by a small on-phone model (Gemma 4 E2B), can be wrong, and the transcript
-    is the source.
-  After that come "Summary:", "Transcript:" and the lines. Built in `ui/ShareText.kt` (pure Kotlin, `ShareTextTest`).
-- **Over:**
-  - The old heading only ("Conversation · 5 Dec"). ChatGPT then guesses what "Speaker 1" and "?" mean and
-    trusts the summary as much as the transcript.
-  - A long paragraph or a fixed template with every line always present. The block skips lines that don't apply,
-    so it stays short.
-  - A setting to turn it off. Deleting a few lines in the target app is easy; add the setting only if you ask.
-- **Why:** you asked for it: the text should explain itself, so you don't have to explain it in ChatGPT.
-- **Revisit if:** the AI apps still misread something. Then add that one fact to the block.
-
-## 211. Share always uses your corrections and corrected speakers (decided while you were away; review)
-- **Chose:** the shared transcript always uses your corrected text (#161) and your "Who said this?" choice (#174),
-  even while the screen shows the "exact" model words. Share still follows the Roman/Devanagari toggle.
-- **Over:** following the "exact" toggle as before. That view is for checking what the model heard. Sharing it
-  would send words you already fixed.
-- **Why:** what you share should be the version you trust. The context line says how many lines you corrected.
-- **Revisit if:** you want to share the raw model text, for example to report a recognition problem.
-
-## 212. Shared notes get a one-line context (decided while you were away; review)
-- **Chose:** "Context: a note from my personal notes app (Trace), written <date>[, edited <date>]." Voice notes add
-  that you dictated it and speech recognition may have got words wrong. Screenshot notes add that the text is OCR
-  from a screenshot (and from which app, when known), so the layout is lost.
-- **Over:**
-  - No context for notes. Notes explain themselves more often than conversations do.
-  - The full conversation-style block. Too long for "Buy milk".
-- **Why:** the date and the kind of note are the two facts the AI can't guess.
-- **Revisit if:** you find yourself deleting the line every time.
-
-## 213. Shared text ends with an empty "Ask:" line (decided while you were away; review)
-- **Chose:** the text ends with a blank line and "Ask: ". Most apps put the cursor at the end, so you type your
-  question right there.
-- **Over:**
-  - Nothing at the end. You then have to scroll down and add your question yourself.
-  - A ready-made question such as "Summarise this". It's often not what you want, and you'd have to delete it.
-- **Why:** it's free and tells the receiving AI where the question is.
-- **Revisit if:** some app puts the cursor at the start. Then the empty line looks odd, but it's harmless.
-
-## 214. The cut for long text keeps the Ask line; English only; no schema change (decided while you were away; review)
-- **Chose:**
-  - Very long text (about 3 hours of talk) is cut at a line end 100 characters below the 200,000-character limit
-    (#117). The "Ask:" line is added after the cut, so it is never lost, and Share.kt's safety cut never fires.
-  - The context block is always in English, like the summary. The app is in English and you write to the AI in
-    English.
-  - Nothing is stored. The block is built when you tap Share, so there is no database change (it stays at v9).
-- **Over:**
-  - Cutting after adding the Ask line, which would cut it off.
-  - A Hindi block. It's easy to add later if you ever share in Hindi.
-- **Why:** the block is small, and building it fresh means corrections made later are always included.
-- **Revisit if:** the context block needs facts that aren't in the note, such as people's real names.
-
 ## 203. A failed audio import never shows the file's name outside the locked screen (security review; decided while you were away; review)
 - **Found (review finding 3):** when importing an audio file failed, Trace did two things:
   - It logged the file's address, which for picked files contains the folder and file name.
@@ -2644,6 +2585,65 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   exists.
 - **Revisit if:** Google's description of ML Kit's data ever includes content, or Trace goes to the Play Store,
   where the data-safety form must declare this.
+
+## 210. Shared conversations start with a short "Context:" block (decided while you were away; review)
+- **Chose:** Share on a conversation now puts 3–4 English lines first:
+  - what it is: a real conversation recorded on my phone, in Hindi/Hinglish (or "an English meeting"), transcribed
+    on the phone by offline speech recognition (Trace), with the date, length and "Speakers: Me and 1 other";
+  - who "Me" is (the person sharing). Then, only when they appear, what "Speaker 1/2" means and what "?" means;
+  - that the transcript has speech-recognition mistakes, how many lines you corrected by hand, and the script
+    (Roman letters, or Devanagari with corrected lines in Roman);
+  - only with a summary: it was written by a small on-phone model (Gemma 4 E2B), can be wrong, and the transcript
+    is the source.
+  After that come "Summary:", "Transcript:" and the lines. Built in `ui/ShareText.kt` (pure Kotlin, `ShareTextTest`).
+- **Over:**
+  - The old heading only ("Conversation · 5 Dec"). ChatGPT then guesses what "Speaker 1" and "?" mean and
+    trusts the summary as much as the transcript.
+  - A long paragraph or a fixed template with every line always present. The block skips lines that don't apply,
+    so it stays short.
+  - A setting to turn it off. Deleting a few lines in the target app is easy; add the setting only if you ask.
+- **Why:** you asked for it: the text should explain itself, so you don't have to explain it in ChatGPT.
+- **Revisit if:** the AI apps still misread something. Then add that one fact to the block.
+
+## 211. Share always uses your corrections and corrected speakers (decided while you were away; review)
+- **Chose:** the shared transcript always uses your corrected text (#161) and your "Who said this?" choice (#174),
+  even while the screen shows the "exact" model words. Share still follows the Roman/Devanagari toggle.
+- **Over:** following the "exact" toggle as before. That view is for checking what the model heard. Sharing it
+  would send words you already fixed.
+- **Why:** what you share should be the version you trust. The context line says how many lines you corrected.
+- **Revisit if:** you want to share the raw model text, for example to report a recognition problem.
+
+## 212. Shared notes get a one-line context (decided while you were away; review)
+- **Chose:** "Context: a note from my personal notes app (Trace), written <date>[, edited <date>]." Voice notes add
+  that you dictated it and speech recognition may have got words wrong. Screenshot notes add that the text is OCR
+  from a screenshot (and from which app, when known), so the layout is lost.
+- **Over:**
+  - No context for notes. Notes explain themselves more often than conversations do.
+  - The full conversation-style block. Too long for "Buy milk".
+- **Why:** the date and the kind of note are the two facts the AI can't guess.
+- **Revisit if:** you find yourself deleting the line every time.
+
+## 213. Shared text ends with an empty "Ask:" line (decided while you were away; review)
+- **Chose:** the text ends with a blank line and "Ask: ". Most apps put the cursor at the end, so you type your
+  question right there.
+- **Over:**
+  - Nothing at the end. You then have to scroll down and add your question yourself.
+  - A ready-made question such as "Summarise this". It's often not what you want, and you'd have to delete it.
+- **Why:** it's free and tells the receiving AI where the question is.
+- **Revisit if:** some app puts the cursor at the start. Then the empty line looks odd, but it's harmless.
+
+## 214. The cut for long text keeps the Ask line; English only; no schema change (decided while you were away; review)
+- **Chose:**
+  - Very long text (about 3 hours of talk) is cut at a line end 100 characters below the 200,000-character limit
+    (#117). The "Ask:" line is added after the cut, so it is never lost, and Share.kt's safety cut never fires.
+  - The context block is always in English, like the summary. The app is in English and you write to the AI in
+    English.
+  - Nothing is stored. The block is built when you tap Share, so there is no database change (it stays at v9).
+- **Over:**
+  - Cutting after adding the Ask line, which would cut it off.
+  - A Hindi block. It's easy to add later if you ever share in Hindi.
+- **Why:** the block is small, and building it fresh means corrections made later are always included.
+- **Revisit if:** the context block needs facts that aren't in the note, such as people's real names.
 
 ## 215. Diarization clustering goes back from 0.9 to 0.8 (decided while you were away; review)
 - **Bug:** in a 3-min Hindi chat between the user and their brother Subhash, every line was "Me". Replayed on the
@@ -2800,6 +2800,38 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   land you at the top for no visible reason.
 - **Revisit if:** a search's results ever feel stale after you change a note (they still update, they just don't move
   the list).
+
+## 236. "Ask this note": questions answered from one note only (decided while you were away; review)
+- **What you asked for:** an Ask inside notes that stays limited to the note you're in.
+- **Where it is:**
+  - an **Ask** button in the note screen's top bar (text, voice and screenshot notes);
+  - **Ask about this conversation** in a conversation's ⋮ menu.
+
+  Both open the existing Ask screen, titled "Ask this note", with a line naming the note.
+- **How it works:**
+  - Gemma reads only that note:
+    - **A short note:** the whole note, with its summary if it has one.
+    - **A long one (a 40-minute conversation):** its summary, then its pieces closest to the question until the
+      budget is full. Without the search model, pieces with the question's words come first, then the start.
+  - There is no "nothing relevant found" gate, because you chose the note. If the answer isn't in it, Gemma says
+    "I couldn't find that in your notes."
+  - Everything else is the same as "Ask your notes": the language rule, citations, the number check, and Gemma
+    loaded only while the screen is open.
+- **Budget:** a single note always gets 2,400 tokens, as much as a detailed question gets across all notes. The
+  1,500 limit for short questions (decision 157) was there to keep other notes' noise out, and here there are none.
+
+  Context: system ~250 + 2,400 × 1.25 + question ~60 + answer 350 or 700 = 3,660 or 4,010, within 4,096.
+- **Unsaved edits:** the note screen saves your edit before opening Ask, so Gemma reads what you see. If you just
+  changed a long note, its search vectors are rebuilt in the background. Until then, the pieces may be chosen by
+  the old text's vectors, but the text Gemma reads is always the current one.
+- **Over:**
+  - **A small question box inside the note screen:** it would duplicate the Ask screen's streaming answer, sources
+    and Stop button. It would also keep Gemma's ~2.5 GB loaded while you read or edit the note.
+  - **Filtering "Ask your notes" to one note:** a separate entry point is clearer, and the screen title says which
+    mode you're in.
+  - **An icon:** none of the stock icons says "ask" clearly, so the button is the word "Ask".
+- **Revisit if:** you want a follow-up question to remember the previous answer (a chat). Each question is
+  separate today, as in "Ask your notes".
 
 ## 245. Word boosting for names (decision 166) not tested: names are 4 % of the errors (decided while you were away; review)
 - **Measured** (PC only, `transcript-score breakdown`; private rows in `local-audio/breakdown-2026-12-08/`): every one
