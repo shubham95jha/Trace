@@ -188,3 +188,8 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 172 | Learning: a spot where you added a word teaches nothing; "he" = "hai" and "nhi" = "nahi" | chosen |
 | 173 | "Always fix this" shows the lines it would change first; words the model writes often are only remembered | chosen |
 | 174 | "Who said this?" in the Correct box (schema v9), "Redo summary", and the export asks which text to use | chosen |
+| 210 | Shared conversations start with a short "Context:" block | review |
+| 211 | Share always uses your corrections and corrected speakers | review |
+| 212 | Shared notes get a one-line context | review |
+| 213 | Shared text ends with an empty "Ask:" line | review |
+| 214 | The cut for long text keeps the Ask line; English only; no schema change | review |

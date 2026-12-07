@@ -67,8 +67,17 @@ fun NoteEditorScreen(note: Note, onClose: (String) -> Unit, onDelete: () -> Unit
             EditorTopBar(
                 onBack = { onClose(draft) },
                 onDelete = onDelete,
-                // What's on screen now, unsaved edits included (DECISIONS.md #116).
-                onShare = { shareText(context, draft, "Note") }.takeIf { draft.isNotBlank() },
+                // What's on screen now, unsaved edits included (DECISIONS.md #116), after a short context (#212).
+                onShare = {
+                    val text = ShareText.note(
+                        text = draft,
+                        type = note.type,
+                        createdAt = formatDateTime(note.createdAt),
+                        editedAt = note.editedAt?.let(::formatDateTime),
+                        sourceApp = note.sourceApp,
+                    )
+                    shareText(context, text, "Note")
+                }.takeIf { draft.isNotBlank() },
             )
         },
     ) { innerPadding ->

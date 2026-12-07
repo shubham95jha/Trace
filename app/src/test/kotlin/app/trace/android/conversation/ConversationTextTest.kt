@@ -37,7 +37,7 @@ class ConversationTextTest {
         assertEquals("mehndi ka payment", ConversationText.lineText(fixed, roman = false, exact = false))
         assertEquals("दिवाली का पेमेंट", ConversationText.lineText(fixed, roman = false, exact = true))
         assertEquals("mehndi ka payment", ConversationSummaryText.turns(listOf(fixed)).single().text)
-        assertTrue(ConversationSummaryText.shareText(listOf(fixed), null, "H", "", roman = false, exact = false).contains("Me: mehndi ka payment"))
+        // Share always uses corrections: ShareTextTest.
     }
 
     /** Decision 174: the speaker you chose is the one shown, searched, summarised and shared. */
@@ -129,21 +129,6 @@ class ConversationTextTest {
     fun summaryTurnsAreTidiedDevanagariWithSpeakerNames() {
         val turns = ConversationSummaryText.turns(listOf(seg(1, 0, 9_000, 0, "कल दस बजे आना"), seg(2, 9_000, 10_000, -1, "हाँ")))
         assertEquals(listOf(SummaryTurn("Me", "कल 10 बजे आना।"), SummaryTurn("Someone", "हाँ।")), turns)
-    }
-
-    @Test
-    fun shareTextHasHeadingSummaryAndTranscriptInTheScreensScript() {
-        val segments = listOf(seg(1, 5_000, 8_000, 0, "कल मीटिंग है"), seg(2, 65_000, 70_000, 1, "हाँ ठीक"))
-        val roman = ConversationSummaryText.shareText(segments, "They planned a meeting.", "Conversation · 5 Dec", "fallback", roman = true, exact = false)
-        assertEquals(
-            "Conversation · 5 Dec\n\nSummary (English, written on my phone by Gemma):\nThey planned a meeting.\n\n" +
-                "Transcript (speech recognition, may contain mistakes):\n[0:05] Me: kal meeting hai.\n[1:05] Speaker 1: haan theek.",
-            roman,
-        )
-        val devanagari = ConversationSummaryText.shareText(segments, null, "Conversation", "fallback", roman = false, exact = false)
-        assertEquals("Conversation\n\n[0:05] Me: कल मीटिंग है।\n[1:05] Speaker 1: हाँ ठीक।", devanagari)
-        // No segments (no speech, failed transcript): the note's text instead.
-        assertEquals("Conversation\n\n(No speech)", ConversationSummaryText.shareText(emptyList(), "", "Conversation", "(No speech)", roman = true, exact = false))
     }
 
     @Test

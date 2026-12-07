@@ -76,6 +76,7 @@ import app.trace.android.data.Note
 import app.trace.android.models.openSpeechModels
 import app.trace.android.ui.conversationName
 import app.trace.android.ui.formatDateTime
+import app.trace.android.ui.ShareText
 import app.trace.android.ui.shareText
 import app.trace.android.voice.formatDuration
 import app.trace.speech.ConversationLanguage
@@ -200,14 +201,23 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                                 onClick = { menu = false; exact = !exact },
                             )
                             DropdownMenuItem(
-                                // Summary + transcript as text to another app, e.g. Claude or ChatGPT (DECISIONS.md #116, #117).
+                                // Context + summary + transcript (with your corrections) to another app,
+                                // e.g. Claude or ChatGPT (DECISIONS.md #116, #117, #210, #211).
                                 text = { Text("Share") },
                                 enabled = current != null && !current.transcriptPending,
                                 onClick = {
                                     menu = false
                                     if (current != null) {
-                                        val heading = conversationName(current) + " · " + listOf(formatDateTime(current.createdAt), formatDuration(current.audioDurationMs ?: 0), ConversationText.speakersLine(segments)).joinToString(" · ")
-                                        shareText(context, ConversationSummaryText.shareText(segments, current.summary, heading, current.text, roman, exact), "Conversation")
+                                        val text = ShareText.conversation(
+                                            segments = segments,
+                                            summary = current.summary,
+                                            language = ConversationLanguage.fromCode(current.language),
+                                            recordedAt = formatDateTime(current.createdAt),
+                                            length = formatDuration(current.audioDurationMs ?: 0),
+                                            roman = roman,
+                                            fallbackText = current.text,
+                                        )
+                                        shareText(context, text, conversationName(current))
                                     }
                                 },
                             )
