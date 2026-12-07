@@ -24,7 +24,7 @@ Last updated: 2026-12-07, main at dd63d39+ (DB v9: "Who said this?"); installed 
 - **Conversation summaries (DB v6):** Gemma writes an English summary after transcription (chunk, then merge);
   shown on the card and screen, searchable, exported, backed up. Empty until the Gemma model is imported.
 - **Share:** ⋮ → Share sends a note or conversation (summary + transcript) to any app, e.g. Claude/ChatGPT; starts
-  with a short context block and ends with an empty "Ask:" line (#210–214). Merged 7 Dec, not on the phone yet.
+  with a short context block and ends with an empty "Ask:" line (#210–214). On Trace dev since 7 Dec evening.
 - **Notification watcher:** off by default (group chats included once on, #127); catches requests in allowed messaging apps with an offline rule-based
   detector, stores them in its own `inbox.db` (not backed up), evening reminder opens "Requests to review".
 - **Search tiers + loose Roman matching:** exact keyword matches first, meaning-only under "Related"; very short
@@ -115,6 +115,7 @@ Goal: **usable day to day, then upgrade the real Trace** (user, 6 Dec). Roadmap,
    if editing notes proves clumsy; per-piece language switching if the English meeting button isn't enough.
 
 ## Night routine (phone review inbox, approved 7 Dec)
+**Installed 7 Dec ~21:15:** Share context, groups on, privacy fixes (backup `trace-dev-db-backup-2026-12-07c/`).
 **Done 7 Dec (evening):** pulled 12 answers (8 decisions OK, groups wanted → #127, Share context → summary chat,
 no live transcript, `Download/TraceDevQA` deleted), cleared them, DB backup `trace-dev-db-backup-2026-12-07b/`,
 installed v9 (migration ran), pushed the `2026-12-08` batch (10 reviews, notes 67–76).
