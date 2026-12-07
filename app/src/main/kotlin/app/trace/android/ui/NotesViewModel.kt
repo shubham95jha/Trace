@@ -126,8 +126,8 @@ class NotesViewModel(
             // टमाटर and "tamaatar" (decision 150). Off the main thread: flowOn.
             val keywordHits = if (words.isEmpty()) repository.observeAll()
             else repository.observeAll().map { all -> matcher.search(all, words) }.flowOn(Dispatchers.Default)
-            if (hybrid == null || words.isEmpty()) keywordHits.map { NoteResults(it) }
-            else keywordHits.mapLatest { hits -> hybrid.search(query, words, hits) }
+            if (hybrid == null || words.isEmpty()) keywordHits.map { NoteResults(it, words = words) }
+            else keywordHits.mapLatest { hits -> hybrid.search(query, words, hits).copy(words = words) }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialValue = null)
 

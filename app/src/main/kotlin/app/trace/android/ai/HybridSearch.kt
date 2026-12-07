@@ -17,7 +17,13 @@ import kotlinx.coroutines.CancellationException
  * [relatedIds] were found only by meaning and go under a "Related" heading
  * after all the exact matches (decision 135). A plain keyword search has none.
  */
-data class NoteResults(val notes: List<Note>, val relatedIds: Set<Long> = emptySet()) {
+data class NoteResults(
+    val notes: List<Note>,
+    val relatedIds: Set<Long> = emptySet(),
+    // The search words these results were found with (empty = every note). The notes list compares them
+    // to tell a new search (jump to the top, #105) from the same search updating (stay put, decision 235).
+    val words: List<String> = emptyList(),
+) {
     /** The exact matches (or every note when not searching). */
     val exact: List<Note> get() = if (relatedIds.isEmpty()) notes else notes.filter { it.id !in relatedIds }
     val related: List<Note> get() = if (relatedIds.isEmpty()) emptyList() else notes.filter { it.id in relatedIds }
