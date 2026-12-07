@@ -22,7 +22,7 @@ services, which the no-INTERNET rule doesn't block (finding 2).
 | 4 | Watcher: handled requests kept the sender's and chat's names for 2 more days | Low | **fixed** (#200) |
 | 5 | Watcher: "off" didn't disconnect the listener; deleted messages could stay in the file | Low | **fixed** (#201) |
 | 6 | The forgotten-screen check only fired when someone opened the screen | Low | **fixed** (#202) |
-| 7 | The keyboard sees everything you type in Trace | Low | open (bigger change) |
+| 7 | The keyboard sees everything you type in Trace | Low | **fixed** (#260–261); phone check |
 | 8 | Accessibility apps can read every Trace screen, FLAG_SECURE or not | Low | open (phone check) |
 | 9 | Markdown export writes every note as plain text, without saying so | Low | **fixed** (#204) |
 | 10 | The app lock stays open if Android reports an unusual fingerprint state | Low | by design (#68) |
@@ -138,15 +138,17 @@ services, which the no-INTERNET rule doesn't block (finding 2).
   To make sure it bites, I removed `LockExempt` from the capture popup: the test failed. Adding an exported
   component or an exempt screen now needs a deliberate edit to the test.
 
-### 7. The keyboard sees everything you type in Trace (Low; open)
+### 7. The keyboard sees everything you type in Trace (Low; fixed, #260–261; needs a phone check)
 - **What:** Gboard, or whichever keyboard you use, receives every character typed into notes, Ask and search, and
   learns words from them. Trace doesn't set Android's "incognito / no personalized learning" flag for its text
   boxes.
 - **Where:** every text field, e.g. `ask/AskActivity.kt:167` and `ui/SearchBar.kt:88`.
 - **How it could go wrong:** words from private notes show up as keyboard suggestions elsewhere, and are subject to
   the keyboard's own policies. Gboard's voice typing goes over the network unless you set it offline.
-- **Fix (bigger):** Compose has no direct switch for that flag. It needs a small custom text-input bridge, tried on
-  the Pixel. Meanwhile: Gboard → Settings → Privacy, and turn off "Improve Gboard" options you don't want.
+- **Fix (done, #260–261):** Compose has no direct switch for that flag, so `ui/NoKeyboardLearning.kt` adds it to
+  every text box through Compose's text-input interceptor, applied once in `TraceTheme`. The keyboard still sees
+  what you type (it has to, to show it), but no longer learns from it. Phone check: `dumpsys input_method` shows
+  the flag. Gboard's voice typing still needs its own offline setting.
 
 ### 8. Accessibility apps can read every Trace screen, FLAG_SECURE or not (Low; open)
 - **What:** FLAG_SECURE blocks screenshots, screen recording and casting, but not accessibility services. Any app you

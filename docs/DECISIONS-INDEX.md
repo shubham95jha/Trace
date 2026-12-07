@@ -209,3 +209,5 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 235 | While searching, only a new search jumps to the top | review |
 | 236 | "Ask this note": questions answered from one note only | review |
 | 245 | Word boosting for names (decision 166) not tested: names are 4 % of the errors | review |
+| 260 | Trace asks the keyboard not to learn from any of its text boxes (security review finding 7; decided while you were away; review) | review |
+| 261 | The no-learning flag is set in one place, TraceTheme, through Compose's text-input interceptor (security review finding 7; decided while you were away; review) | review |
