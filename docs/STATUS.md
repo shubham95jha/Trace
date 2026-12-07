@@ -103,9 +103,10 @@ Goal: **usable day to day, then upgrade the real Trace** (user, 6 Dec). Roadmap,
    lines, 1154 words). Word error rate: Trace 33.0 %, Trace+fix list 32.4 %, Google 55.4 % (00:00–04:36), Pixel
    Recorder 51.0 % (02:25–04:36). Scores in `local-audio/corrections-score-2026-12-07/` (private). The rest of the
    recording is not needed; a later held-out stretch only if we measure a clean-up step.
-2. **Better transcripts:** scoring and in-app correcting are on main (v8/v9, decisions 160–174). Now: check corrected
-   text reaches search, vectors, Ask and Share, then the Gemma clean-up experiment on the PC (hotwords don't work
-   with IndicConformer).
+2. **Better transcripts:** scoring and in-app correcting are on main (v8/v9, decisions 160–174). Corrected text reaches
+   search, vectors, Ask and Share (checked). Gemma clean-up measured 7 Dec and **rejected** (#167: WER 31.5 → 33.7 %,
+   18 words fixed vs 41 broken). Most remaining errors are small dropped words no text clean-up can recover;
+   the fix list (30.9 %) is the path that works.
 3. **Phone checks still open:** speaker labels on the 42-min recording after the retune, Ask number check (#180) on
    the GPU, watcher with real messages, voice tests (Hinglish notes, enrollment, live conversation).
 4. **Daily-use readiness pass** before the real Trace upgrade: one week of the user using Trace dev for real notes;
