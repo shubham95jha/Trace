@@ -33,11 +33,14 @@ import app.trace.android.data.NoteType
  * Colours come from the theme only (Material You), so light and dark both work.
  */
 
-/** Title, meta line and tag chips at the top of a note or conversation. */
+/**
+ * Title, meta line and tag chips at the top of a note or conversation.
+ * [title] null: the caller draws the title itself (a text note's tappable first line).
+ */
 @Composable
-fun DetailHeader(title: String, meta: String, modifier: Modifier = Modifier, tags: List<String> = emptyList()) {
+fun DetailHeader(title: String?, meta: String, modifier: Modifier = Modifier, tags: List<String> = emptyList()) {
     Column(modifier) {
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
+        if (title != null) Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
         Text(
             meta,
             style = MaterialTheme.typography.bodyMedium,

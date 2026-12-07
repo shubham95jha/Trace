@@ -1,18 +1,23 @@
 package app.trace.android.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -21,133 +26,269 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import app.trace.android.R
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
 import app.trace.android.screenshots.ScreenshotImage
+import app.trace.android.ui.detail.DetailHeader
+import app.trace.android.ui.detail.DetailText
+import app.trace.android.ui.detail.SectionLabel
 import app.trace.android.voice.VoicePlayer
 import java.io.File
 
 /**
- * One note, full screen, editable in place.
+ * One note, full screen: first to read, then to edit in place (UI refresh, decisions 280-282).
  *
- * - ← or the back gesture: save and return to the list.
+ * Reading (how it opens): the title (the first line, or the start of a voice transcript), a meta line
+ * "Voice note · 0:42 · 5 Dec 2026, 10:15 am", the #tags typed in the note as chips, the ▶ player or the
+ * image, then the text under a small label.
+ *
+ * Editing: tap anywhere on the text (the cursor goes where you tapped) or the ✎ pencil. The screen then
+ * becomes the plain editor it always was, with the keyboard open. So editing still takes one tap, as
+ * before the refresh: tapping the text was already how you started typing.
+ *
+ * - ← or the back gesture: save and return to the list (in both views).
  * - Share icon: send the text to another app through Android's share sheet.
  * - Ask: questions about this note only, answered by Gemma (decision 236). Saves first.
  * - Bin icon: delete; the list then shows "Note deleted · Undo".
  * - Emptying the text and going back also deletes (with the same Undo).
- *
- * The keyboard doesn't open by itself: tapping a note is often just to read
- * it. Tap the text to start typing.
  */
 @Composable
 fun NoteEditorScreen(note: Note, onClose: (String) -> Unit, onDelete: () -> Unit, onAsk: ((String) -> Unit)? = null) {
-    // The text being edited. Survives rotation; keyed on note.id so a
-    // different note never inherits another one's draft. Also keyed on
-    // transcriptPending: when a voice note's transcript arrives while it's
-    // open, the draft starts over from the transcript. (Otherwise the empty
-    // draft from before would be saved over it on back, deleting the note.)
-    var draft by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf(note.text) }
+    // The text being edited, with the cursor (TextFieldValue = text + selection). Survives rotation and
+    // Trace's lock screen; keyed on note.id so a different note never inherits another one's draft. Also
+    // keyed on transcriptPending: when a voice note's transcript arrives while it's open, the draft starts
+    // over from the transcript. (Otherwise the empty draft from before would be saved over it on back,
+    // deleting the note.)
+    var draft by rememberSaveable(note.id, note.transcriptPending, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(note.text))
+    }
+    // Reading or editing. Every note opens for reading; kept through the lock screen like the draft.
+    var editing by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf(false) }
+    // Nothing to edit while a voice note's transcript is still coming (typing would race with it).
+    val canEdit = !note.transcriptPending
+    val text = draft.text
+
+    fun startEditing(at: Int) {
+        if (!canEdit) return
+        draft = draft.copy(selection = TextRange(at.coerceIn(0, draft.text.length)))
+        editing = true
+    }
 
     // While this screen is shown, the system back gesture saves and closes
     // (instead of leaving the app).
-    BackHandler { onClose(draft) }
+    BackHandler { onClose(text) }
 
     Scaffold(
         topBar = {
             val context = LocalContext.current
             EditorTopBar(
-                onBack = { onClose(draft) },
+                onBack = { onClose(text) },
                 onDelete = onDelete,
                 // What's on screen now, unsaved edits included (DECISIONS.md #116), after a short context (#212).
                 onShare = {
-                    val text = ShareText.note(
-                        text = draft,
+                    val shared = ShareText.note(
+                        text = text,
                         type = note.type,
                         createdAt = formatDateTime(note.createdAt),
                         editedAt = note.editedAt?.let(::formatDateTime),
                         sourceApp = note.sourceApp,
                     )
-                    shareText(context, text, "Note")
-                }.takeIf { draft.isNotBlank() },
+                    shareText(context, shared, "Note")
+                }.takeIf { text.isNotBlank() },
                 // Hidden while there's nothing to ask about (empty, or the transcript is still coming).
-                onAsk = onAsk?.let { ask -> { ask(draft) } }?.takeIf { draft.isNotBlank() && !note.transcriptPending },
+                onAsk = onAsk?.let { ask -> { ask(text) } }?.takeIf { text.isNotBlank() && !note.transcriptPending },
+                // The pencil, while reading: start editing with the cursor at the end.
+                onEdit = { startEditing(text.length) }.takeIf { canEdit && !editing },
             )
         },
     ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                // The gesture-bar space is already in innerPadding; tell imePadding
-                // so it doesn't count it twice when the keyboard opens.
-                .consumeWindowInsets(innerPadding)
-                .imePadding() // shrink above the keyboard, so the cursor stays visible
-                .padding(horizontal = 16.dp),
-        ) {
-            Text(
-                text = describeDates(note),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 12.dp),
+        if (editing) {
+            EditView(note, draft, onChange = { draft = it }, innerPadding)
+        } else {
+            ReadView(note, text, innerPadding, onEditAt = ::startEditing)
+        }
+    }
+}
+
+/**
+ * Reading: one scrolling page with the header, the player or image, and the text.
+ * [onEditAt] gets the position in the note's text that was tapped.
+ */
+@Composable
+private fun ReadView(note: Note, text: String, innerPadding: PaddingValues, onEditAt: (Int) -> Unit) {
+    val split = remember(text) { DetailText.splitTitle(text) }
+    // The title follows the text as you edit it (the saved note's title would lag until you go back).
+    val shown = note.copy(text = text)
+    val tags = remember(text) { if (note.type == NoteType.CONVERSATION) emptyList() else DetailText.hashtags(text) }
+    val bodyStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(innerPadding)
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+    ) {
+        val textNoteTitle = note.type == NoteType.TEXT && !split.isPreview && split.title.isNotEmpty()
+        if (textNoteTitle) {
+            // A text note's title IS its first line: tapping it edits it, cursor where you tapped.
+            TappableText(
+                split.title,
+                // The same look as DetailHeader's title.
+                MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium),
+                onTapAt = { onEditAt(split.titleStart + it) },
             )
-            // Voice notes: the recording, playable, above its transcript.
-            note.audioFile?.let { name ->
-                val voiceDir = File(LocalContext.current.filesDir, "voice")
-                VoicePlayer(File(voiceDir, name), note.audioDurationMs ?: 0, Modifier.padding(bottom = 12.dp))
-            }
-            // Screenshot notes: the image (tap to zoom) above the text read from it.
-            note.imageFile?.let { ScreenshotImage(it, Modifier.padding(bottom = 12.dp)) }
-            if (note.type == NoteType.SCREENSHOT && draft.isEmpty()) {
-                Text(
-                    "No text was found in this image. Tap below to add your own.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (note.transcriptPending) {
+            DetailHeader(title = null, meta = DetailText.meta(note, ::formatDateTime), tags = tags)
+        } else {
+            DetailHeader(title = DetailText.title(shown), meta = DetailText.meta(note, ::formatDateTime), tags = tags)
+        }
+
+        // Voice notes: the recording, playable, above its transcript.
+        note.audioFile?.let { name ->
+            val voiceDir = File(LocalContext.current.filesDir, "voice")
+            VoicePlayer(File(voiceDir, name), note.audioDurationMs ?: 0, Modifier.padding(top = 8.dp))
+        }
+        // Screenshot notes: the image (tap to zoom) above the text read from it.
+        note.imageFile?.let { ScreenshotImage(it, Modifier.padding(top = 12.dp)) }
+
+        when {
+            note.transcriptPending -> {
+                SectionLabel("Transcript")
                 Text(
                     "The transcript appears here when it's ready.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            // BasicTextField: a text field with no box or underline, so the
-            // note reads like a page. It scrolls by itself when the text is long.
-            BasicTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                // weight(1f): fill all the height left, so tapping anywhere below
-                // the text still puts the cursor in the note.
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                // copy() on a style = same style with one value changed.
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                // While the transcript is pending there's nothing to edit yet, and
-                // typing would race with the transcript arriving.
-                readOnly = note.transcriptPending,
+            note.type == NoteType.SCREENSHOT && text.isBlank() -> {
+                SectionLabel("Text in the image")
+                Text(
+                    "No text was found in this image. Tap here to add your own.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures { onEditAt(0) } },
+                )
+            }
+            note.type == NoteType.TEXT && text.isBlank() -> Text(
+                "This note is empty. Tap here to write, or go back to delete it.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 12.dp).fillMaxWidth().pointerInput(Unit) { detectTapGestures { onEditAt(0) } },
             )
+            else -> {
+                when (note.type) {
+                    NoteType.VOICE -> SectionLabel("Transcript")
+                    NoteType.SCREENSHOT -> SectionLabel("Text in the image")
+                    else -> Spacer(Modifier.height(12.dp))
+                }
+                // A text note: the lines under its title. A voice or screenshot note's title is only a
+                // preview, so its text is shown whole. [start]: where the shown part begins in the text.
+                val (start, body) = if (note.type == NoteType.TEXT) split.bodyStart to split.body(text) else 0 to text
+                if (body.isNotEmpty()) TappableText(body, bodyStyle, onTapAt = { onEditAt(start + it) })
+            }
         }
     }
 }
 
-private fun describeDates(note: Note): String {
-    val created = "Created ${formatDateTime(note.createdAt)}"
-    return if (note.editedAt != null) "$created · Edited ${formatDateTime(note.editedAt)}" else created
+/**
+ * Editing: the editor as it was before the refresh. The meta line on top, the player or image,
+ * then the whole text in a box-less field that fills the screen, cursor where you tapped and the
+ * keyboard open.
+ */
+@Composable
+private fun EditView(note: Note, draft: TextFieldValue, onChange: (TextFieldValue) -> Unit, innerPadding: PaddingValues) {
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    // Straight into typing: you asked to edit by tapping the text or the pencil.
+    LaunchedEffect(Unit) {
+        focus.requestFocus()
+        keyboard?.show()
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(innerPadding)
+            // The gesture-bar space is already in innerPadding; tell imePadding
+            // so it doesn't count it twice when the keyboard opens.
+            .consumeWindowInsets(innerPadding)
+            .imePadding() // shrink above the keyboard, so the cursor stays visible
+            .padding(horizontal = 16.dp),
+    ) {
+        Text(
+            text = DetailText.meta(note, ::formatDateTime),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 12.dp),
+        )
+        // Voice notes: the recording, playable, above its transcript.
+        note.audioFile?.let { name ->
+            val voiceDir = File(LocalContext.current.filesDir, "voice")
+            VoicePlayer(File(voiceDir, name), note.audioDurationMs ?: 0, Modifier.padding(bottom = 12.dp))
+        }
+        // Screenshot notes: the image (tap to zoom) above the text read from it.
+        note.imageFile?.let { ScreenshotImage(it, Modifier.padding(bottom = 12.dp)) }
+        // BasicTextField: a text field with no box or underline, so the
+        // note reads like a page. It scrolls by itself when the text is long.
+        BasicTextField(
+            value = draft,
+            onValueChange = onChange,
+            // weight(1f): fill all the height left, so tapping anywhere below
+            // the text still puts the cursor in the note.
+            modifier = Modifier.fillMaxWidth().weight(1f).focusRequester(focus),
+            // copy() on a style = same style with one value changed.
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            // Never reached while a transcript is pending (no pencil then); kept as a safety net.
+            readOnly = note.transcriptPending,
+        )
+    }
+}
+
+/**
+ * Text that turns a tap (or a long press) into the position of the character under the finger,
+ * so editing can start with the cursor exactly there. TalkBack gets an "Edit" action instead.
+ */
+@Composable
+private fun TappableText(text: String, style: TextStyle, onTapAt: (Int) -> Unit) {
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    fun at(position: Offset) = layout?.getOffsetForPosition(position) ?: text.length
+    Text(
+        text,
+        style = style,
+        onTextLayout = { layout = it },
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerInput(text) { detectTapGestures(onTap = { onTapAt(at(it)) }, onLongPress = { onTapAt(at(it)) }) }
+            .semantics { onClick(label = "Edit") { onTapAt(text.length); true } },
+    )
 }
 
 @Composable
-private fun EditorTopBar(onBack: () -> Unit, onDelete: () -> Unit, onShare: (() -> Unit)?, onAsk: (() -> Unit)?) {
+private fun EditorTopBar(onBack: () -> Unit, onDelete: () -> Unit, onShare: (() -> Unit)?, onAsk: (() -> Unit)?, onEdit: (() -> Unit)?) {
     Surface {
         Row(
             modifier = Modifier
@@ -173,6 +314,13 @@ private fun EditorTopBar(onBack: () -> Unit, onDelete: () -> Unit, onShare: (() 
             }
             IconButton(onClick = onDelete) {
                 Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete note")
+            }
+            // The pencil (mockup's top right), while reading. Hidden while editing and while a voice
+            // note's transcript is still coming.
+            if (onEdit != null) {
+                IconButton(onClick = onEdit) {
+                    Icon(painterResource(R.drawable.ic_detail_edit), contentDescription = "Edit note")
+                }
             }
         }
     }
