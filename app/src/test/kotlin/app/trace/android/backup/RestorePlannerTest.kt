@@ -71,6 +71,60 @@ class RestorePlannerTest {
         assertEquals(setOf("mystery"), plan.droppedColumns)
     }
 
+    private fun recording(id: Long, text: String, createdAt: Long, file: String, pending: Boolean, type: String = "VOICE"): Row =
+        mapOf("id" to id, "text" to text, "createdAt" to createdAt, "type" to type, "audioFile" to file, "transcriptPending" to if (pending) 1L else 0L)
+
+    private val recordingColumns = setOf("id", "text", "createdAt", "type", "audioFile", "transcriptPending")
+
+    /**
+     * #190: a backup made while a recording waited for its transcript, restored,
+     * transcribed by the phone, then restored again (or the next night's backup
+     * restored too): the waiting copy is the same recording, not a new note.
+     */
+    @Test
+    fun waitingRecording_isPresentOnceThePhoneTranscribedIt() {
+        val backup = listOf(
+            recording(1, "", 100, "voice-100", pending = true),
+            recording(2, "", 200, "conv-200.wav", pending = true, type = "CONVERSATION"),
+        )
+        val first = RestorePlanner.plan(backup, emptySet(), recordingColumns, "id")
+        assertEquals(2, first.toInsert.size)
+
+        // The phone transcribed both: their text changed, so the text keys no longer match.
+        val onPhone = listOf(recording(41, "pay the bill", 100, "voice-100", false), recording(42, "[0:01] Me: haan", 200, "conv-200.wav", false, "CONVERSATION"))
+        val second = RestorePlanner.plan(
+            backup,
+            existingKeys = onPhone.map(RestorePlanner::identityKey).toSet(),
+            tableColumns = recordingColumns,
+            primaryKey = "id",
+            existingRecordings = onPhone.mapNotNull(RestorePlanner::recordingKey).toSet(),
+        )
+        assertEquals(0, second.toInsert.size)
+        assertEquals(2, second.alreadyPresent)
+    }
+
+    /** The match by recording is only for waiting notes: a finished transcript edited since the backup still comes back beside it (#41). */
+    @Test
+    fun finishedRecording_editedSinceBackup_stillKeepsBothVersions() {
+        val backup = listOf(recording(1, "pay the bill", 100, "voice-100", pending = false))
+        val onPhone = listOf(recording(41, "pay the electricity bill", 100, "voice-100", pending = false))
+        val plan = RestorePlanner.plan(
+            backup, onPhone.map(RestorePlanner::identityKey).toSet(), recordingColumns, "id",
+            existingRecordings = onPhone.mapNotNull(RestorePlanner::recordingKey).toSet(),
+        )
+        assertEquals(1, plan.toInsert.size)
+    }
+
+    /** Same creation time and type but another recording: a different note. */
+    @Test
+    fun waitingRecording_withAnotherFile_isAdded() {
+        val plan = RestorePlanner.plan(
+            listOf(recording(1, "", 100, "voice-100", pending = true)), emptySet(), recordingColumns, "id",
+            existingRecordings = setOf(listOf(100L, "VOICE", "voice-100-restored-1")),
+        )
+        assertEquals(1, plan.toInsert.size)
+    }
+
     @Test
     fun duplicateInsideTheBackup_isAddedOnce() {
         val plan = RestorePlanner.plan(listOf(note(1, "a", 100), note(2, "a", 100)), emptySet(), columns, "id")

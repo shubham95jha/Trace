@@ -377,16 +377,8 @@ class Backups private constructor(
         }
     }
 
-    private fun plan(access: TableAccess, backup: OpenedBackup): RestorePlanner.Plan {
-        val columns = access.columns(NOTES)
-        val primaryKey = columns.single { it.isPrimaryKey }.name
-        return RestorePlanner.plan(
-            backupRows = backup.contents.tables[NOTES].orEmpty(),
-            existingKeys = access.identityKeys(NOTES, RestorePlanner.IDENTITY_COLUMNS),
-            tableColumns = columns.map { it.name }.toSet(),
-            primaryKey = primaryKey,
-        )
-    }
+    private fun plan(access: TableAccess, backup: OpenedBackup): RestorePlanner.Plan =
+        planNotes(access, backup.contents.tables[NOTES].orEmpty())
 
     /** True if both files hold exactly the same bytes (same size, same SHA-256). */
     private fun sameContent(a: File, b: File): Boolean =
@@ -460,5 +452,21 @@ class Backups private constructor(
                         .also { instance = it }
                 }
             }
+
+        /**
+         * What restoring [backupRows] would do to the notes table as it is now
+         * (see RestorePlanner). Used by preview and restore; run on the PC by
+         * OldBackupRestoreTest against a real SQLite database.
+         */
+        internal fun planNotes(access: TableAccess, backupRows: List<Row>): RestorePlanner.Plan {
+            val columns = access.columns(NOTES)
+            return RestorePlanner.plan(
+                backupRows = backupRows,
+                existingKeys = access.identityKeys(NOTES, RestorePlanner.IDENTITY_COLUMNS),
+                tableColumns = columns.map { it.name }.toSet(),
+                primaryKey = columns.single { it.isPrimaryKey }.name,
+                existingRecordings = access.identityKeys(NOTES, RestorePlanner.RECORDING_COLUMNS),
+            )
+        }
     }
 }

@@ -2081,6 +2081,77 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   cites the wrong note for a right number; if so, accept numbers found in any note of the same sentence's
   neighbours.
 
+## 190. Restore: a backup's voice note or conversation still waiting for its transcript is matched by its recording (found while testing the upgrade; decided while you were away; review)
+- **Problem:** restore treats a note as "already in Trace" when one with the same creation time, type **and text**
+  exists (#41). A voice note or conversation that was still waiting for its transcript when the backup was made has
+  empty text in the backup. If the phone has transcribed its copy since, the texts differ, so a second restore (or
+  restoring the next night's backup too) added the same recording again. The queue then transcribed it again: a
+  duplicate note, and for a 3-hour conversation an hour of phone time. Plausible in real use: the nightly backup runs
+  around 02:00, while a long conversation may still be transcribing. Shown by `OldBackupRestoreTest`: on the upgraded
+  phone that made a v3 backup, restoring it added 2 notes instead of the 1 that had been deleted.
+- **Chose:** a backup row with `transcriptPending = 1` and a recording also counts as present when a note with the same
+  creation time, type and `audioFile` exists (`RestorePlanner.RECORDING_COLUMNS`). Only for waiting rows: a finished
+  transcript edited since the backup still comes back beside the new one, as #41 decided ("you never lose an edit").
+  The plan is now built by `Backups.planNotes`, so the PC test runs the same code as the phone.
+- **Over:** matching every recording by its file (would hide an older edited transcript the user might want back);
+  a stable note id column (needs a schema change; #41's revisit).
+- **Revisit if:** a restored recording got renamed `…-restored-1` (a name clash with a different file), and is then
+  restored again: that copy still comes back once more. Rare; the fix for that is the stable id from #41.
+
+## 191. The Markdown export calls an English recording "English meeting" (found while testing the upgrade; decided while you were away; review)
+- **Problem:** #107 made "English meeting" the name everywhere (card, title, Share), but the Markdown export still
+  wrote "conversation 0:49", so an exported file lost the recording type that schema v7 added.
+- **Chose:** the export uses the same `conversationName(note)`: "· English meeting 0:49" for `language = "en"`, and
+  "· conversation 0:49" as before for Hindi and older recordings. Tested in `MarkdownExportTest`.
+- **Over:** a new line under the heading ("Type: English meeting"): changes every conversation's export for no gain.
+
+## 192. Upgrade safety is proven on the PC with Room's own check and a backup written by the v3 code (decided while you were away; review)
+- **Chose:**
+  - `MigrationChainTest`: builds every old database version (1 to the newest) from `app/schemas/`, fills it with
+    realistic notes (Devanagari, emoji with joiners and flags, quotes, `%`, `_`, CRLF, a 300 KB note, two notes in the
+    same millisecond, voice notes and conversations still waiting for a transcript), and upgrades it with the real
+    steps: Room's generated `AutoMigration_1_2/2_3/3_4` classes and our `MIGRATION_4_5/5_6/6_7` objects. Then
+    **Room's own generated schema check** (`onValidateSchema`, the check the phone runs after an upgrade, which crashes
+    the app if it fails) must accept the database, every table must match the newest schema file, and every row and
+    value must be unchanged (same text to the byte, same SQLite type). It also replays the real Trace's history
+    (created at version 1 on 4 Dec, upgraded to 3, then to the newest), allows each step only to add columns, tables
+    and indices (#88's lesson), and pins the SQL Room generated. A self-test shows the checks catch a missing step,
+    one changed character and a lost row.
+  - `TestDatabase`: sqlite-jdbc behind the two interfaces the app's code expects (androidx.sqlite's
+    `SQLiteConnection` and `SupportSQLiteDatabase`), so that Room's code and ours run on the PC unchanged.
+  - `OldBackupRestoreTest` with `resources/backup/v3-era.tracebackup`: a backup written by commit 9441862's own code
+    (the first build with backups, database version 3; the backup format code didn't change until version 4), built
+    offline from a `git archive` of that commit. It must open, restore into today's database with every value and
+    recording, give the new columns their defaults, add nothing on a second restore, and add only the deleted note on
+    the upgraded phone that made it. Also: v1/v2-shaped backups, and every column and table of the newest schema
+    through a backup and back.
+  - **Adding a version** (v8 tonight): one line in `Upgrade.steps`; `stepsCoverEveryVersion` fails until it's there.
+    A new table must be added to `BACKED_UP_TABLES` in `OldBackupRestoreTest`, or left out with a decision, or
+    `everyTableIsBackedUp_orLeftOutOnPurpose` fails.
+- **Over:** Room's `room-testing` library (`MigrationTestHelper`): it needs a phone or Robolectric, neither available
+  tonight without downloads, and it checks the same `onValidateSchema` this test already runs. Robolectric would
+  also let `TableAccess.insert` (Android's `ContentValues`) run on the PC; today the test re-enacts that one insert.
+- **Not proven on the PC:** the phone's own SQLite and Android insert path, and a backup made **on the phone** by the
+  real Trace. The format code is identical, but those are on the phone checklist (`docs/STATUS.md`).
+- **Revisit if:** a migration ever needs more than additions; then it needs its own value checks in the test.
+
+## 193. What backups and the Markdown export leave out, on purpose (recorded while testing the upgrade; decided while you were away; review)
+- **Checked every column and table added since version 3:**
+  - **Backups** copy every column (`SELECT *`) of `notes` and `conversation_segments`, plus recordings and screenshot
+    images. Proven for the newest schema by `OldBackupRestoreTest`.
+  - **Markdown export:** summary (#115), recording type (#191), screenshot app (`sourceApp`), and the transcript
+    (the note's text holds every turn with time and speaker, #58).
+- **Left out of the export on purpose:** recordings and images (a Markdown file can't hold them; they are in the
+  encrypted backup, #91); `imageHash` (only for finding duplicates, #90); the segments' exact model words (#84: the
+  tidied text is what you read).
+- **Left out of backups on purpose:** search vectors (`vectors.db`, rebuilt, #104), the watcher's `inbox.db` (#126),
+  the voiceprint (#62), imported models (#39, re-imported from the PC).
+- **Not in backups, and no decision says so:** settings (app lock, screenshot auto-import, watcher, evening time,
+  the automatic-backup folder). After a restore on a new phone you set them again; a few taps. An upgrade keeps them
+  (they live in `shared_prefs`, whose names haven't changed since version 3).
+- **Revisit if:** setting things up again on a new phone proves annoying; then add a small `settings.json` to the
+  backup.
+
 ## 200. Handled watcher requests also forget the sender's and chat's names (security review; decided while you were away; review)
 - **Found:** decision #123 says a saved, done or dismissed request keeps only its key for its last 2 days. The
   code wiped the message but kept `sender` and `conversation` ("Rahul", "Family") until the row was deleted.

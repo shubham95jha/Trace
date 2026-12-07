@@ -60,6 +60,21 @@ class MarkdownExportTest {
         }
     }
 
+    /** #191: the recording type (schema v7) reaches the export; Hindi and older conversations read as before. */
+    @Test
+    fun englishMeetingsAreNamedSo() {
+        val note = Note(
+            id = 1, text = "[0:00] Me: Let's ship on Monday.", createdAt = at, type = NoteType.CONVERSATION,
+            audioDurationMs = 49_000, language = "en",
+        )
+        val md = MarkdownExport.render(listOf(note), exportedAt)
+        assertTrue(md, md.contains("## 2026-12-05 10:00 · English meeting 0:49\n\n[0:00] Me: Let's ship on Monday.\n"))
+        for (hindi in listOf(null, "hi")) {
+            val plain = MarkdownExport.render(listOf(note.copy(language = hindi)), exportedAt)
+            assertTrue(plain, plain.contains("## 2026-12-05 10:00 · conversation 0:49\n"))
+        }
+    }
+
     @Test
     fun textNotesAreUnchanged() {
         val md = MarkdownExport.render(listOf(Note(id = 1, text = "milk\neggs", createdAt = at, type = NoteType.TEXT)), exportedAt)
