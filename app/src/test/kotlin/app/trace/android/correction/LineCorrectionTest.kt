@@ -123,18 +123,55 @@ class LineCorrectionTest {
     }
 
     @Test
-    fun slightlyShiftedLineStillMatches_mergedLineDoesNot() {
+    fun slightlyShiftedLineStillMatches_mergedLinesAreJoined() {
         val old = listOf(
             line(1, 10_000, 15_000, corrected = "a", by = ConversationSegment.BY_YOU),
             line(2, 20_000, 24_000, corrected = "b", by = ConversationSegment.BY_YOU),
             line(3, 24_000, 28_000, corrected = "c", by = ConversationSegment.BY_YOU),
         )
-        // The first line moved by 0.3 s; lines 2 and 3 became one line this time.
+        // The first line moved by 0.3 s; lines 2 and 3 became one line this time (decision 247: joined).
         val new = listOf(line(0, 10_300, 15_200), line(0, 20_000, 28_000))
         val (rows, lost) = LineCorrection.carryOver(old, new)
         assertEquals("a", rows[0].correctedText)
-        assertNull(rows[1].correctedText)
-        assertEquals(2, lost)
+        assertEquals("b c", rows[1].correctedText)
+        assertEquals(ConversationSegment.BY_YOU, rows[1].correctedBy)
+        assertEquals(0, lost)
+    }
+
+    /** Decision 247, the phone case: a 0–29 s line came back as 1–18 s (Me) and 19–29 s (another speaker). */
+    @Test
+    fun splitLineSharesYourWordsAcrossThePieces() {
+        val old = listOf(line(1, 0, 29_000, text = "ham kal market gaye the subhash ne bola chalo", corrected = "hum kal market gaye the Subhash ne bola chalo", by = ConversationSegment.BY_YOU))
+        val new = listOf(line(0, 1_000, 18_000, text = "ham kal market gaye the", speaker = 0), line(0, 19_000, 29_000, text = "subhash ne bola chalo", speaker = 2))
+        val (rows, lost) = LineCorrection.carryOver(old, new)
+        assertEquals(0, lost)
+        assertEquals("hum kal market gaye the", rows[0].correctedText)
+        assertEquals("Subhash ne bola chalo", rows[1].correctedText)
+        assertEquals(ConversationSegment.BY_YOU, rows[1].correctedBy)
+        assertEquals(0, rows[0].speaker) // the new speaker labels stay
+    }
+
+    @Test
+    fun aMergeWithAnUncorrectedLineKeepsThatLineAsItWas() {
+        val old = listOf(line(1, 0, 4_000, text = "pemat baaki", corrected = "payment baaki", by = ConversationSegment.BY_YOU), line(2, 4_000, 8_000, text = "kal dena"))
+        val (rows, lost) = LineCorrection.carryOver(old, listOf(line(0, 0, 8_000)))
+        assertEquals(0, lost)
+        assertEquals("payment baaki kal dena", rows[0].correctedText)
+    }
+
+    @Test
+    fun aLineCutAcrossTheOldOneIsNotGuessed_itIsCountedAsNotPlaced() {
+        // New lines straddle the old one's ends (0-8 s and 8-20 s for an old 4-12 s line): neither lies inside it.
+        val old = listOf(line(1, 4_000, 12_000, corrected = "your words", by = ConversationSegment.BY_YOU))
+        val (rows, lost) = LineCorrection.carryOver(old, listOf(line(0, 0, 8_000), line(0, 8_000, 20_000)))
+        assertEquals(1, lost)
+        assertTrue(rows.all { it.correctedText == null })
+    }
+
+    @Test
+    fun splitAcrossGivesExtraWordsToThePieceBefore() {
+        assertEquals(listOf("a b x", "c d"), LineCorrection.splitAcross("a b x c d", listOf("a b", "c d")))
+        assertEquals(listOf("a b", null), LineCorrection.splitAcross("a b", listOf("a b", "c d")))
     }
 
     /** Decision 174: "Who said this?" moves too. "Me" always; another number only if the model kept the same label. */

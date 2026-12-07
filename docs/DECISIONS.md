@@ -2845,3 +2845,30 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:**
   - a recording where names matter more (for example a list of guests) shows names above 25 %;
   - or a new speech model gets the ordinary words right, which would leave names as the remaining errors.
+
+## 247. A correction whose line is split or merged by "Transcribe again" moves with it, or is shown as not placed (PARKED: you said "Not now"; decided while you were away; review)
+- **Bug** (phone QA, 8 Dec): after "Transcribe again", 1 of 3 corrections disappeared. Its 0–29 s line came back as
+  two lines (Me 1–18 s, another speaker 19–29 s). The 80 % same-stretch rule (decision 168) matched neither piece. The
+  correction stayed only in the correction history, which has no screen, so nothing showed it.
+- **Chose:**
+  - **Split:** when the old line's stretch is now two or more new lines, each lying inside it, your corrected words
+    are shared out. They are lined up with the new lines' words (the same word alignment as learning); a word of
+    yours that lines up with nothing goes with the word before it. Speakers stay as the new run labels them.
+  - **Merged:** when two or more old lines (at least one corrected) now are one new line, it gets their texts
+    joined: yours where you corrected, the old line as it was shown otherwise.
+  - **Anything else** (e.g. new lines that straddle the old one's ends): a line above the player says "1 correction
+    couldn't be placed on a line". See lists each with its time and your text (selectable, so you can copy it). It
+    has "Put on m:ss" for each line in that stretch, which opens Correct starting with the part of your words
+    lined up with that line, and "Forget it".
+  - **No schema change.** "Not placed" is worked out from the correction history: the newest change of a stretch
+    that isn't an undo, with less than half the stretch covered by lines you corrected. "Forget it" is saved as an
+    undo in the history.
+  - Checked on a copy of Trace dev's database: exactly 1 stretch shows, the one from QA.
+  - The warning before "Transcribe again" now says this.
+- **Over:**
+  - Sharing out by time alone: a word cut in the middle lands on the wrong line.
+  - A schema change with a "not placed" table: the history already has everything.
+  - Guessing for straddling lines: a wrong guess is worse than asking you.
+- **Why:** a correction is your work, and losing it silently, even once, makes every correction feel unsafe.
+- **Revisit if:** "Put on" is needed often. Then lines that straddle the old one could be shared out too, keeping
+  the words outside the stretch.

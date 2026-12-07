@@ -185,26 +185,39 @@ object LineCorrection {
     /**
      * Puts your corrections from the [old] transcript on the [new] one of the
      * same recording ("Transcribe again", new speaker labels). A correction
-     * says what was said in that stretch of audio, so it moves to the new line
-     * covering the same stretch: the overlap must be at least [SAME_STRETCH] of
-     * the longer of the two. Speaker labels come from the new transcript.
-     * Lines cut differently this time (merged, split) don't match; those
-     * corrections stay in the correction history. Returns the new lines and how
-     * many corrections couldn't be placed.
+     * says what was said in that stretch of audio, so it goes where that
+     * stretch is now:
+     * - **Same line** (decision 168): the new line covering nearly the same
+     *   stretch (overlap at least [SAME_STRETCH] of the longer) takes it, and
+     *   your "Who said this?" too.
+     * - **Split** (decision 247): the old line now is two or more new lines,
+     *   each lying inside it. Your corrected words are shared out by lining
+     *   them up with the new lines' words ([splitAcross]). Speakers don't move:
+     *   a split usually means two people.
+     * - **Merged**: two or more old lines (at least one corrected) now are one
+     *   new line. It gets the old lines' texts joined, yours where you
+     *   corrected, otherwise the old line as shown ([roman]).
+     * Anything else stays in the correction history, and the conversation
+     * screen shows it as not placed (decision 247): never dropped silently.
+     * Returns the new lines and how many corrections couldn't be placed.
      */
-    fun carryOver(old: List<ConversationSegment>, new: List<ConversationSegment>): Pair<List<ConversationSegment>, Int> {
+    fun carryOver(
+        old: List<ConversationSegment>,
+        new: List<ConversationSegment>,
+        roman: (ConversationSegment) -> String = { it.correctedText ?: it.text },
+    ): Pair<List<ConversationSegment>, Int> {
         val yours = old.filter { (it.correctedBy == ConversationSegment.BY_YOU && it.correctedText != null) || it.correctedSpeaker != null }
         if (yours.isEmpty()) return new to 0
         val out = new.toMutableList()
         val taken = HashSet<Int>()
-        var lost = 0
+        val waiting = ArrayList<ConversationSegment>()
         for (o in yours) {
             val match = out.indices.filter { it !in taken }.maxByOrNull { overlap(o, out[it]) }
                 ?.takeIf { sameStretch(o, out[it]) }
-            if (match == null) { lost++; continue }
+            if (match == null) { waiting += o; continue }
             taken += match
             var line = out[match]
-            if (o.correctedBy == ConversationSegment.BY_YOU && o.correctedText != null) {
+            if (o.isYours()) {
                 line = line.copy(correctedText = o.correctedText, correctedBy = ConversationSegment.BY_YOU)
             }
             // Your "Who said this?" (decision 174). Speaker numbers are only names for voices within one run,
@@ -215,8 +228,59 @@ object LineCorrection {
             }
             out[match] = line
         }
-        return out to lost
+        // Split: the old line's stretch is now cut into new lines that each lie inside it.
+        for (o in waiting.filter { it.isYours() }) {
+            val parts = out.indices.filter { it !in taken && inside(out[it], o) }
+            if (parts.size < 2 || parts.sumOf { overlap(o, out[it]) } < SAME_STRETCH * length(o)) continue
+            splitAcross(o.correctedText!!, parts.map { roman(out[it]) }).forEachIndexed { k, text ->
+                if (text != null) out[parts[k]] = out[parts[k]].copy(correctedText = text, correctedBy = ConversationSegment.BY_YOU)
+                taken += parts[k]
+            }
+            waiting.remove(o)
+        }
+        // Merged: old lines that each lie inside one new line, together covering it.
+        for (i in out.indices.filter { it !in taken }) {
+            val group = old.filter { inside(it, out[i]) }.sortedBy { it.startMs }
+            if (group.size < 2 || group.none { it in waiting && it.isYours() }) continue
+            if (group.sumOf { overlap(it, out[i]) } < SAME_STRETCH * length(out[i])) continue
+            val text = group.joinToString(" ") { if (it.isYours()) it.correctedText!! else roman(it) }.trim()
+            out[i] = out[i].copy(correctedText = text, correctedBy = ConversationSegment.BY_YOU)
+            taken += i
+            waiting.removeAll(group.toSet())
+        }
+        // Speaker-only choices that found no line are minor (the new run labels voices itself): not counted.
+        return out to waiting.count { it.isYours() }
     }
+
+    /**
+     * Shares out [corrected] (your words for a stretch) across [pieces] (the
+     * words of the lines that stretch is now cut into, in order) by lining up
+     * your words with theirs (WordAlign). A word of yours that lines up with
+     * nothing goes to the piece before it. Null for a piece that gets no words.
+     */
+    fun splitAcross(corrected: String, pieces: List<String>): List<String?> {
+        val from = ArrayList<String>()
+        val pieceOf = ArrayList<Int>()
+        pieces.forEachIndexed { k, p -> WordAlign.words(p).forEach { from += it; pieceOf += k } }
+        val to = corrected.trim().split(SPACES).filter { it.isNotEmpty() }
+        val shares = List(pieces.size) { ArrayList<String>() }
+        if (pieces.isEmpty()) return emptyList()
+        // Words of yours are lined up by WordAlign on its own word list; map each back to its place in [to].
+        val toWords = to.map { WordAlign.words(it).joinToString(" ").ifEmpty { it } }
+        var current = 0
+        for (step in WordAlign.align(from, toWords)) {
+            if (step.from >= 0) current = pieceOf[step.from]
+            if (step.to >= 0) shares[current] += to[step.to]
+        }
+        return shares.map { it.takeIf { w -> w.isNotEmpty() }?.joinToString(" ") }
+    }
+
+    private fun ConversationSegment.isYours() = correctedBy == ConversationSegment.BY_YOU && correctedText != null
+
+    private fun length(s: ConversationSegment) = (s.endMs - s.startMs).coerceAtLeast(0)
+
+    /** [a] lies inside [b]: at least [SAME_STRETCH] of [a]'s time is within [b]. */
+    private fun inside(a: ConversationSegment, b: ConversationSegment) = length(a) > 0 && overlap(a, b) >= SAME_STRETCH * length(a)
 
     private const val ME = 0
 

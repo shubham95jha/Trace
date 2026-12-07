@@ -208,3 +208,4 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 234 | The notes list keeps its place while a note is open | review |
 | 235 | While searching, only a new search jumps to the top | review |
 | 245 | Word boosting for names (decision 166) not tested: names are 4 % of the errors | review |
+| 247 | A correction whose line is split or merged by "Transcribe again" moves with it, or is shown as not placed (PARKED: you said "Not now"; decided while you were away; review) | review |

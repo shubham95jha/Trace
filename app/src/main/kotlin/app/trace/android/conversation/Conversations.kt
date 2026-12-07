@@ -299,8 +299,9 @@ class Conversations(
                     }
                     // Your fix list goes into the new transcript right away (decision 164).
                     // A second run ("Transcribe again", new speaker labels) keeps your corrections (decision 168).
-                    val (rows, notPlaced) = LineCorrection.carryOver(dao.segments(note.id), withFixes(ConversationText.toRows(result.segments)))
-                    if (notPlaced > 0) Log.i(TAG, "Conversation ${note.id}: $notPlaced corrections didn't match a new line (kept in the history)")
+                    // A line cut differently this time gets its correction shared out or joined (decision 247).
+                    val (rows, notPlaced) = LineCorrection.carryOver(dao.segments(note.id), withFixes(ConversationText.toRows(result.segments)), ConversationText::romanLine)
+                    if (notPlaced > 0) Log.i(TAG, "Conversation ${note.id}: $notPlaced corrections didn't match a new line (shown as not placed)")
                     Log.i(TAG, "Conversation ${note.id}: ${result.audioSeconds.toInt()} s in ${result.processingMillis} ms, ${result.speakers} speakers")
                     dao.finish(note.id, ConversationText.noteText(rows), rows) // the summary comes after all transcripts
                 } catch (e: CancellationException) {
@@ -489,6 +490,44 @@ class Conversations(
         return learned
     }
 
+    /**
+     * One correction that isn't on any line now (decision 247), usually after
+     * "Transcribe again" cut its line in a way [LineCorrection.carryOver]
+     * couldn't follow. [lines] are today's lines in its stretch, each with the
+     * part of your words that probably belongs to it (null: none), to start
+     * the Correct box with.
+     */
+    data class Unplaced(val event: CorrectionEvent, val lines: List<Pair<ConversationSegment, String?>>)
+
+    /**
+     * Your corrections that no line shows any more: for each stretch you
+     * corrected, the newest change, unless it took the correction off (undo,
+     * "Forget it") or a line you corrected covers at least half the stretch
+     * now. Worked out from the correction history, so nothing new is stored.
+     */
+    suspend fun unplacedCorrections(noteId: Long): List<Unplaced> {
+        val dao = corrections ?: return emptyList()
+        val segments = dao.segments(noteId)
+        val newest = dao.events(noteId).groupBy { it.startMs to it.endMs }.values.map { it.last() }
+        return withContext(Dispatchers.Default) {
+            newest.filter { e ->
+                val span = (e.endMs - e.startMs).coerceAtLeast(1)
+                val covered = segments.filter { it.correctedBy == ConversationSegment.BY_YOU }
+                    .sumOf { (minOf(it.endMs, e.endMs) - maxOf(it.startMs, e.startMs)).coerceAtLeast(0) }
+                e.afterText != modelRoman(e.modelText) && covered * 2 < span
+            }.sortedBy { it.startMs }.map { e ->
+                val here = segments.filter { minOf(it.endMs, e.endMs) > maxOf(it.startMs, e.startMs) }
+                Unplaced(e, here.zip(LineCorrection.splitAcross(e.afterText, here.map(ConversationText::romanLine))))
+            }
+        }
+    }
+
+    /** "Forget it" on a correction that isn't placed: recorded in the history as taken off, so it stops showing. */
+    suspend fun forgetUnplaced(event: CorrectionEvent) {
+        val dao = corrections ?: return
+        dao.insertEvent(event.copy(id = 0, beforeText = event.afterText, afterText = modelRoman(event.modelText), createdAt = System.currentTimeMillis()))
+    }
+
     /** Takes your correction off a line: it shows what the model heard again (plus any automatic fixes), and the model's speaker. */
     suspend fun undoCorrection(segment: ConversationSegment) {
         val dao = corrections ?: return
@@ -552,7 +591,8 @@ class Conversations(
         return rows.map { r -> LineCorrection.applyFixes(modelRoman(r), fixes)?.let { r.copy(correctedText = it, correctedBy = ConversationSegment.BY_FIX_LIST) } ?: r }
     }
 
-    private fun modelRoman(s: ConversationSegment) = Romanizer.romanize(HindiText.format(s.text))
+    private fun modelRoman(s: ConversationSegment) = modelRoman(s.text)
+    private fun modelRoman(modelText: String) = Romanizer.romanize(HindiText.format(modelText))
 
     /** Deletes the conversation and (CASCADE) its segments. Its audio file goes at the next start's clean-up. */
     suspend fun delete(noteId: Long) = dao.deleteNote(noteId)
