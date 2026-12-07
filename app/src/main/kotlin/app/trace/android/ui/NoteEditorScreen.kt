@@ -56,6 +56,9 @@ import app.trace.android.data.NoteType
 import app.trace.android.screenshots.ScreenshotImage
 import app.trace.android.ui.detail.DetailHeader
 import app.trace.android.ui.detail.DetailText
+import app.trace.android.ui.detail.RelatedSection
+import app.trace.android.ui.detail.openRelatedNote
+import app.trace.android.ui.detail.rememberRelatedNotes
 import app.trace.android.ui.detail.SectionLabel
 import app.trace.android.voice.VoicePlayer
 import java.io.File
@@ -76,6 +79,7 @@ import java.io.File
  * - Ask: questions about this note only, answered by Gemma (decision 236). Saves first.
  * - Bin icon: delete; the list then shows "Note deleted · Undo".
  * - Emptying the text and going back also deletes (with the same Undo).
+ * - "Related" at the bottom (decision 283): up to 3 notes close in meaning; tapping one opens it.
  */
 @Composable
 fun NoteEditorScreen(note: Note, onClose: (String) -> Unit, onDelete: () -> Unit, onAsk: ((String) -> Unit)? = null) {
@@ -103,9 +107,12 @@ fun NoteEditorScreen(note: Note, onClose: (String) -> Unit, onDelete: () -> Unit
     // (instead of leaving the app).
     BackHandler { onClose(text) }
 
+    val context = LocalContext.current
+    // Up to 3 notes close in meaning, found in the background (decision 283); empty = no section.
+    val related = rememberRelatedNotes(note)
+
     Scaffold(
         topBar = {
-            val context = LocalContext.current
             EditorTopBar(
                 onBack = { onClose(text) },
                 onDelete = onDelete,
@@ -130,7 +137,16 @@ fun NoteEditorScreen(note: Note, onClose: (String) -> Unit, onDelete: () -> Unit
         if (editing) {
             EditView(note, draft, onChange = { draft = it }, innerPadding)
         } else {
-            ReadView(note, text, innerPadding, onEditAt = ::startEditing)
+            ReadView(
+                note, text, innerPadding, related,
+                onEditAt = ::startEditing,
+                onOpenRelated = { other ->
+                    // Another text, voice or screenshot note replaces this one: save this one first, as back does.
+                    // A conversation opens on top instead, and back returns here.
+                    if (other.type != NoteType.CONVERSATION) onClose(text)
+                    openRelatedNote(context, other, fromOutsideMain = false)
+                },
+            )
         }
     }
 }
@@ -140,7 +156,14 @@ fun NoteEditorScreen(note: Note, onClose: (String) -> Unit, onDelete: () -> Unit
  * [onEditAt] gets the position in the note's text that was tapped.
  */
 @Composable
-private fun ReadView(note: Note, text: String, innerPadding: PaddingValues, onEditAt: (Int) -> Unit) {
+private fun ReadView(
+    note: Note,
+    text: String,
+    innerPadding: PaddingValues,
+    related: List<Note>,
+    onEditAt: (Int) -> Unit,
+    onOpenRelated: (Note) -> Unit,
+) {
     val split = remember(text) { DetailText.splitTitle(text) }
     // The title follows the text as you edit it (the saved note's title would lag until you go back).
     val shown = note.copy(text = text)
@@ -211,6 +234,7 @@ private fun ReadView(note: Note, text: String, innerPadding: PaddingValues, onEd
                 if (body.isNotEmpty()) TappableText(body, bodyStyle, onTapAt = { onEditAt(start + it) })
             }
         }
+        RelatedSection(related, onOpen = onOpenRelated, Modifier.padding(top = 16.dp))
     }
 }
 

@@ -74,6 +74,9 @@ import app.trace.android.models.openSpeechModels
 import app.trace.android.ui.conversationName
 import app.trace.android.ui.detail.DetailHeader
 import app.trace.android.ui.detail.DetailText
+import app.trace.android.ui.detail.RelatedSection
+import app.trace.android.ui.detail.openRelatedNote
+import app.trace.android.ui.detail.rememberRelatedNotes
 import app.trace.android.ui.detail.SectionLabel
 import app.trace.android.ui.formatDateTime
 import app.trace.android.ui.ShareText
@@ -100,7 +103,7 @@ private const val EXTRA_NOTE_ID = "noteId"
  * date · length · speakers, then "Summary", then "Transcript" with the turns (speaker and time).
  * The player sits at the bottom. Tap a turn to play from there; while playing, the current
  * turn is highlighted. "Roman" switches the text between the model's Devanagari and
- * Roman letters. DECISIONS.md #64.
+ * Roman letters. DECISIONS.md #64. At the very end, "Related": up to 3 notes close in meaning (decision 283).
  */
 class ConversationActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -151,6 +154,8 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     val listState = rememberLazyListState()
     var seen by remember { mutableStateOf(false) }
     if (current != null) seen = true
+    // Up to 3 notes close in meaning to this conversation's summary, found in the background (decision 283).
+    val related = rememberRelatedNotes(current)
 
     Scaffold(
         topBar = {
@@ -298,6 +303,9 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                         // A conversation without lines (from before speaker labels, or nothing heard): its text.
                         if (segments.isEmpty()) Text(current.text, style = MaterialTheme.typography.bodyLarge)
                     }
+                },
+                footer = {
+                    RelatedSection(related, onOpen = { openRelatedNote(context, it, fromOutsideMain = true) }, Modifier.padding(top = 12.dp))
                 },
             )
         }
