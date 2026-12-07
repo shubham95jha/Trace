@@ -28,9 +28,10 @@ import org.json.JSONObject
  *
  * Every statement run through either door is also appended to [log].
  */
-class TestDatabase : AutoCloseable {
+class TestDatabase(url: String = "jdbc:sqlite::memory:") : AutoCloseable {
 
-    val jdbc: Connection = DriverManager.getConnection("jdbc:sqlite::memory:")
+    /** In memory, or a file (SnapshotUpgradeTest opens a copy of a real database). */
+    val jdbc: Connection = DriverManager.getConnection(url)
     val log = mutableListOf<String>()
 
     fun exec(sql: String) {
