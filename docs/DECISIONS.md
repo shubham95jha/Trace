@@ -2473,3 +2473,62 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Why:** your corrections are the text and speakers you trust. The model's words and labels stay available, as #84
   promises.
 - **Revisit if:** you always pick the same export answer. Then drop the question.
+
+## 210. Shared conversations start with a short "Context:" block (decided while you were away; review)
+- **Chose:** Share on a conversation now puts 3–4 English lines first:
+  - what it is: a real conversation recorded on my phone, in Hindi/Hinglish (or "an English meeting"), transcribed
+    on the phone by offline speech recognition (Trace), with the date, length and "Speakers: Me and 1 other";
+  - who "Me" is (the person sharing). Then, only when they appear, what "Speaker 1/2" means and what "?" means;
+  - that the transcript has speech-recognition mistakes, how many lines you corrected by hand, and the script
+    (Roman letters, or Devanagari with corrected lines in Roman);
+  - only with a summary: it was written by a small on-phone model (Gemma 4 E2B), can be wrong, and the transcript
+    is the source.
+  After that come "Summary:", "Transcript:" and the lines. Built in `ui/ShareText.kt` (pure Kotlin, `ShareTextTest`).
+- **Over:**
+  - The old heading only ("Conversation · 5 Dec"). ChatGPT then guesses what "Speaker 1" and "?" mean and
+    trusts the summary as much as the transcript.
+  - A long paragraph or a fixed template with every line always present. The block skips lines that don't apply,
+    so it stays short.
+  - A setting to turn it off. Deleting a few lines in the target app is easy; add the setting only if you ask.
+- **Why:** you asked for it: the text should explain itself, so you don't have to explain it in ChatGPT.
+- **Revisit if:** the AI apps still misread something. Then add that one fact to the block.
+
+## 211. Share always uses your corrections and corrected speakers (decided while you were away; review)
+- **Chose:** the shared transcript always uses your corrected text (#161) and your "Who said this?" choice (#174),
+  even while the screen shows the "exact" model words. Share still follows the Roman/Devanagari toggle.
+- **Over:** following the "exact" toggle as before. That view is for checking what the model heard. Sharing it
+  would send words you already fixed.
+- **Why:** what you share should be the version you trust. The context line says how many lines you corrected.
+- **Revisit if:** you want to share the raw model text, for example to report a recognition problem.
+
+## 212. Shared notes get a one-line context (decided while you were away; review)
+- **Chose:** "Context: a note from my personal notes app (Trace), written <date>[, edited <date>]." Voice notes add
+  that you dictated it and speech recognition may have got words wrong. Screenshot notes add that the text is OCR
+  from a screenshot (and from which app, when known), so the layout is lost.
+- **Over:**
+  - No context for notes. Notes explain themselves more often than conversations do.
+  - The full conversation-style block. Too long for "Buy milk".
+- **Why:** the date and the kind of note are the two facts the AI can't guess.
+- **Revisit if:** you find yourself deleting the line every time.
+
+## 213. Shared text ends with an empty "Ask:" line (decided while you were away; review)
+- **Chose:** the text ends with a blank line and "Ask: ". Most apps put the cursor at the end, so you type your
+  question right there.
+- **Over:**
+  - Nothing at the end. You then have to scroll down and add your question yourself.
+  - A ready-made question such as "Summarise this". It's often not what you want, and you'd have to delete it.
+- **Why:** it's free and tells the receiving AI where the question is.
+- **Revisit if:** some app puts the cursor at the start. Then the empty line looks odd, but it's harmless.
+
+## 214. The cut for long text keeps the Ask line; English only; no schema change (decided while you were away; review)
+- **Chose:**
+  - Very long text (about 3 hours of talk) is cut at a line end 100 characters below the 200,000-character limit
+    (#117). The "Ask:" line is added after the cut, so it is never lost, and Share.kt's safety cut never fires.
+  - The context block is always in English, like the summary. The app is in English and you write to the AI in
+    English.
+  - Nothing is stored. The block is built when you tap Share, so there is no database change (it stays at v9).
+- **Over:**
+  - Cutting after adding the Ask line, which would cut it off.
+  - A Hindi block. It's easy to add later if you ever share in Hindi.
+- **Why:** the block is small, and building it fresh means corrections made later are always included.
+- **Revisit if:** the context block needs facts that aren't in the note, such as people's real names.

@@ -139,39 +139,7 @@ object ConversationSummaryText {
         )
     }
 
-    /**
-     * The text handed to another app by Share (DECISIONS.md #117): a heading,
-     * the summary when there is one, then the transcript in the script the
-     * screen is showing ([roman], [exact] as on screen), one turn per line.
-     * Cut at [MAX_SHARE_CHARS] (Android can't pass more through an Intent).
-     */
-    fun shareText(
-        segments: List<ConversationSegment>,
-        summary: String?,
-        heading: String,
-        fallbackText: String,
-        roman: Boolean,
-        exact: Boolean,
-    ): String {
-        val text = buildString {
-            append(heading).append("\n\n")
-            if (!summary.isNullOrBlank()) {
-                append("Summary (English, written on my phone by Gemma):\n").append(summary).append("\n\n")
-                append("Transcript (speech recognition, may contain mistakes):\n")
-            }
-            if (segments.isEmpty()) {
-                append(fallbackText)
-            } else {
-                segments.forEach {
-                    append('[').append(ConversationText.clock(it.startMs)).append("] ")
-                    append(SpeakerLabels.name(ConversationText.speakerOf(it))).append(": ")
-                    append(ConversationText.lineText(it, roman = roman, exact = exact).replace('\n', ' '))
-                    append('\n')
-                }
-            }
-        }.trimEnd()
-        return cutForSharing(text)
-    }
+    // What Share sends (context block, summary, transcript) is built in ui/ShareText.kt (DECISIONS.md #210).
 
     /**
      * An Intent's extras travel through a ~1 MB buffer shared by everything in
@@ -180,7 +148,7 @@ object ConversationSummaryText {
      */
     const val MAX_SHARE_CHARS = 200_000
 
-    fun cutForSharing(text: String): String =
-        if (text.length <= MAX_SHARE_CHARS) text
-        else text.take(MAX_SHARE_CHARS).substringBeforeLast('\n') + "\n\n(Cut here: too long to share at once.)"
+    fun cutForSharing(text: String, limit: Int = MAX_SHARE_CHARS): String =
+        if (text.length <= limit) text
+        else text.take(limit - 50).substringBeforeLast('\n') + "\n\n(Cut here: too long to share at once.)"
 }
