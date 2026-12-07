@@ -186,6 +186,14 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                                     if (correctedByYou > 0) confirmRetranscribe = other else scope.launch { conversations.retranscribe(noteId, other) }
                                 },
                             )
+                            // After correcting: the summary written again from your text (decision 174).
+                            if (conversations.summariesAvailable()) {
+                                DropdownMenuItem(
+                                    text = { Text("Redo summary") },
+                                    enabled = current != null && !current.transcriptPending && work.noteId != noteId,
+                                    onClick = { menu = false; scope.launch { conversations.redoSummary(noteId) } },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(if (exact) "Show tidied text" else "Show exact model text") },
                                 onClick = { menu = false; exact = !exact },

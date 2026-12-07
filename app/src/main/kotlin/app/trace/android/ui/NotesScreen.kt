@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -103,10 +105,34 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     // that one file. No storage permission needed, and we can't see anything else.
     val appName = stringResource(R.string.app_name)
     val context = LocalContext.current
+    // Conversations with your corrections, or as the model heard them (decision 175): asked before the picker.
+    var exportCorrected by rememberSaveable { mutableStateOf(true) }
+    var askExport by rememberSaveable { mutableStateOf(false) }
     val exportPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/markdown"),
     ) { uri ->
-        if (uri != null) viewModel.exportMarkdown(uri) // null = the user backed out
+        if (uri != null) viewModel.exportMarkdown(uri, exportCorrected) // null = the user backed out
+    }
+    if (askExport) {
+        AlertDialog(
+            onDismissRequest = { askExport = false },
+            title = { Text("Conversations in the export") },
+            text = { Text("Use the lines you corrected, or what the speech model heard? Notes other than conversations are the same either way.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    askExport = false
+                    exportCorrected = true
+                    exportPicker.launch("$appName notes ${LocalDate.now()}.md")
+                }) { Text("My corrections") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    askExport = false
+                    exportCorrected = false
+                    exportPicker.launch("$appName notes ${LocalDate.now()} (model text).md")
+                }) { Text("What the model heard") }
+            },
+        )
     }
 
     // Encrypted backup and restore: its own ViewModel, pickers and dialogs
@@ -144,7 +170,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
                 if (note.type == NoteType.CONVERSATION) openConversation(context, note.id) else openNoteId = note.id
             },
             // Suggested file name, e.g. "Trace notes 2026-12-04.md"; the user can change it.
-            onExport = { exportPicker.launch("$appName notes ${LocalDate.now()}.md") },
+            onExport = { askExport = true },
             onUndoDelete = viewModel::undoDelete,
             onMessageShown = viewModel::messageShown,
             extraMenuItems = { closeMenu ->

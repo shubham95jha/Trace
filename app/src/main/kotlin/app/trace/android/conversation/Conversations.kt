@@ -371,6 +371,28 @@ class Conversations(
         kick()
     }
 
+    /**
+     * A conversation's text as the model heard it, without your corrections
+     * or the fix list (the Markdown export's "What the model heard", decision
+     * 175). Null when nothing in it was changed: its note text is that already.
+     */
+    suspend fun modelNoteText(noteId: Long): String? {
+        val segments = dao.segments(noteId)
+        if (segments.none { it.correctedText != null }) return null
+        return ConversationText.noteText(segments.map { it.copy(correctedText = null, correctedBy = null) })
+    }
+
+    /**
+     * Writes the summary again from the lines as they are now, with your
+     * corrections (decision 174). The old summary goes at once; the new one is
+     * written in the background by the same queue as new summaries.
+     */
+    suspend fun redoSummary(noteId: Long) {
+        summaryFailed -= noteId
+        dao.clearSummary(noteId)
+        kick()
+    }
+
     // ---- Correcting transcripts (database version 8, decisions 161–165) ----
 
     /** Your fix list, newest first. */
