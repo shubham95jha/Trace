@@ -2249,6 +2249,26 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
     "to"), which Gemma can't hear either.
   - **Revisit if** a bigger on-phone model arrives, or if Gemma is only asked about lines that contain words outside
     a dictionary.
+- **Measured 7 Dec: Gemma's changes as suggestions you approve or decline (your idea). Not worth building now.**
+  - **How:** `transcript-score suggest` compares, word by word, each change Gemma proposes with what you wrote in the
+    same place. It ran on three Gemma runs over 00:00–07:00: the default prompt, a "careful" wording, and wider
+    context. You made 365 word edits on 32 of the 38 lines.
+  - **Precision** (a suggestion is right when your correction made the same change): 11 % (default), 14 % (careful),
+    13 % (wide context). At the line level, 0–2 of the 26–30 lines with a suggestion were entirely right.
+  - **Recall:** Gemma would have suggested 3–4 % of your edits.
+  - **Lines with a suggestion:** 26–30 of 38. Nearly every line would ask you something.
+  - **Filters:** only lines with at most 1, 2 or 3 changes gave 0 %, 9 % and 14 %. Only changes all three runs made gave
+    15 %. All three runs and at most 2 per line gave 19 %, on 14 lines with 1 % recall. None comes near the bar of
+    about 2 in 3 right.
+  - **Phone cost (estimate, not measured):** on this PC's CPU, 7 minutes of conversation took 115–144 s, so 42
+    minutes would take about 12–15 minutes. The phone writes at about 13–16 tokens/s (#102) against roughly 20+ on
+    this PC, so expect about 20–30 minutes of Gemma per 42-minute conversation. The token counters returned 0 on the
+    PC, so this rests on timings.
+  - **Why it fails:** Gemma rarely knows the right word. What you fix most is small words the recognizer dropped and
+    names it couldn't know. Gemma mostly proposes grammar tidying, which you'd decline.
+  - **Instead:** your own fix list (#163, #173) suggests from what you corrected, and it was 7 right, 0 wrong here.
+  - **Revisit if** a stronger model fits on the phone, or for a narrower job: offering spellings only for English
+    words the recognizer wrote in Devanagari.
 
 ## 168. "Transcribe again" keeps your corrections: they move to the new line covering the same stretch (decided while you were away; review)
 - **Chose:** when a conversation is transcribed again (for example new speaker labels after enrolling your voice),
