@@ -41,8 +41,8 @@ class WatcherSettings(context: Context) {
         if (packageName !in seen) prefs.edit().putStringSet(SEEN, seen + packageName).apply()
     }
 
-    /** Off by default: group chats are full of asks meant for someone else. */
-    val includeGroups: Boolean get() = prefs.getBoolean(GROUPS, false)
+    /** On by default since decision 127 (the user wants group chats); items say "Rahul in Family". */
+    val includeGroups: Boolean get() = prefs.getBoolean(GROUPS, true)
 
     fun setIncludeGroups(on: Boolean) = prefs.edit().putBoolean(GROUPS, on).apply()
 

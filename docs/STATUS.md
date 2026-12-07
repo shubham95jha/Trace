@@ -3,7 +3,7 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-08 night, main at fefcd4e (in-app correcting, DB v8); installed on Trace dev.
+Last updated: 2026-12-07, main at dd63d39+ (DB v9: "Who said this?"); installed on Trace dev.
 
 ## On main
 - **Notes:** text notes, edit, delete with Undo, "Save to Trace" in the text-selection menu and share sheet.
@@ -24,7 +24,7 @@ Last updated: 2026-12-08 night, main at fefcd4e (in-app correcting, DB v8); inst
 - **Conversation summaries (DB v6):** Gemma writes an English summary after transcription (chunk, then merge);
   shown on the card and screen, searchable, exported, backed up. Empty until the Gemma model is imported.
 - **Share:** ⋮ → Share sends a note or conversation (summary + transcript) to any app, e.g. Claude/ChatGPT.
-- **Notification watcher:** off by default; catches requests in allowed messaging apps with an offline rule-based
+- **Notification watcher:** off by default (group chats included once on, #127); catches requests in allowed messaging apps with an offline rule-based
   detector, stores them in its own `inbox.db` (not backed up), evening reminder opens "Requests to review".
 - **Search tiers + loose Roman matching:** exact keyword matches first, meaning-only under "Related"; very short
   notes need similarity ≥ 0.75; Roman queries match loose spellings (tamatar/tamaatar) and Devanagari text.
@@ -35,7 +35,9 @@ Last updated: 2026-12-08 night, main at fefcd4e (in-app correcting, DB v8); inst
 - **In-app correcting (DB v8):** long-press a line → Correct, ▶ replays it; Trace diffs old vs new (loose Roman)
   and offers "Always fix this" / "Only here"; personal fix list ("My fixes"); originals kept; corrections survive
   "Transcribe again" (#168). PC scorer `transcript-score` + `scripts/corrections-export.py`. Decisions 160–170.
-  Follow-up: the Markdown export still writes the model's text, not the corrections.
+  **v9 (#171–174):** "Who said this?" in the Correct box (`correctedSpeaker`), fix-list delete/switch redoes every
+  conversation, "Always fix this" previews first, ⋮ → Redo summary, Markdown export asks "My corrections" or "What
+  the model heard"; the scorer folds hai/he and nhi/nahi (Trace 31.1 %, Google 54.0 %, Recorder 49.0 % on 0:00–4:36).
 - **Upgrade safety:** `MigrationChainTest` upgrades every schema version (incl. the real Trace's v1→v3 history) to
   the newest; `OldBackupRestoreTest` restores a v3-era backup into current main (decisions 190–193).
 - **Privacy review:** `docs/design/security-review-2026-12.md`; small fixes in decisions 200–202. Finding 1 (QA's
@@ -46,7 +48,7 @@ Last updated: 2026-12-08 night, main at fefcd4e (in-app correcting, DB v8); inst
 ## On branches (not merged yet)
 | Branch / session | Work | Decisions | Schema |
 |---|---|---|---|
-| claude/xenodochial-curran-a45d6d (better transcripts) | "Who said this?" in the Correct box: `conversation_segments.correctedSpeaker` | 171–174 | **v9 (holds the schema)** |
+| (summary chat) | Share adds a short context block for ChatGPT/Claude (user's #117 review) | 210–214 | none |
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
@@ -105,10 +107,13 @@ Goal: **usable day to day, then upgrade the real Trace** (user, 6 Dec). Roadmap,
 4. **Daily-use readiness pass** before the real Trace upgrade: one week of the user using Trace dev for real notes;
    fix whatever annoys them; check battery, storage (models 2.9 GB) and the nightly backup.
 5. **Upgrade the real Trace** (v1/v3 → current) with the user's OK; back up the release key first.
-6. Optional later: live transcript with Google's recognizer (75–79); a debug "Review" screen with OK/Change buttons
+6. Optional later: live transcript with Google's recognizer (75–79; user, 7 Dec: "no need for now"); a debug "Review" screen with OK/Change buttons
    if editing notes proves clumsy; per-piece language switching if the English meeting button isn't enough.
 
 ## Night routine (phone review inbox, approved 7 Dec)
+**Done 7 Dec (evening):** pulled 12 answers (8 decisions OK, groups wanted → #127, Share context → summary chat,
+no live transcript, `Download/TraceDevQA` deleted), cleared them, DB backup `trace-dev-db-backup-2026-12-07b/`,
+installed v9 (migration ran), pushed the `2026-12-08` batch (10 reviews, notes 67–76).
 **Done 8 Dec:** pulled (no answers yet), cleared the `#correct` notes, saved Trace dev's DB to
 `local-audio/trace-dev-db-backup-2026-12-08/`, installed v8 (migration ran, 19 inbox notes kept). The
 `2026-12-08` review batch is held until today's 8 reviews get answers.

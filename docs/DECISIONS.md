@@ -856,7 +856,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   want the database itself encrypted with a key that needs the fingerprint (a much bigger change: background
   backup and transcription could no longer read notes while locked).
 
-## 68. When Trace locks: at start, and after 1 minute away (decided while you were away; review)
+## 68. When Trace locks: at start, and after 1 minute away (you reviewed it: OK, 7 Dec)
 - **Chose:** locked whenever the app process starts, and again when you come back after being away (no Trace screen
   visible) for at least the timeout. Choices: Immediately, 30 s, **1 minute (default)**, 5 min, 15 min, 1 hour.
   Time is measured with `elapsedRealtime` (time since boot), so changing the phone's clock can't skip it. Rotating
@@ -871,7 +871,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Why:** one minute survives a file pick, a share or a quick look at another app, and is short enough to matter.
 - **Revisit if:** it asks too often or not often enough in daily use.
 
-## 69. "Save to Trace" works while locked; so does the Speech lab (decided while you were away; review)
+## 69. "Save to Trace" works while locked; so does the Speech lab (you reviewed it: OK, 7 Dec)
 - **Chose:** the capture popup is `LockExempt`: sharing text into Trace saves it without a fingerprint. The popup only
   ever shows the text you just shared (already visible in the app you shared from), and its Undo/Edit touch only
   that new note; it can't list, open or search other notes, and it doesn't count as "Trace on screen" for the
@@ -882,7 +882,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   anything. Notes are already treated as untrusted text (#22).
 - **Revisit if:** the popup ever shows existing notes (e.g. "add to an existing note"): then that part must unlock.
 
-## 70. Lock settings: a small "App lock" screen, stored in SharedPreferences (decided while you were away; review)
+## 70. Lock settings: a small "App lock" screen, stored in SharedPreferences (you reviewed it: OK, 7 Dec)
 - **Chose:** ⋮ → App lock: "Lock Trace" (on by default), the timeout, "Block screenshots" (on by default). Saved in
   `shared_prefs/lock.xml` (app-private; not in Trace backups, which hold notes and recordings only). The settings screen is itself
   locked, so turning the lock off needs an unlock first.
@@ -890,7 +890,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   "locked or not" to avoid flashing notes or waiting); a menu with toggles (a timeout list doesn't fit a menu).
 - **Why:** built into Android, three values, read once at start.
 
-## 71. Screenshots blocked by default (a setting); Recents never shows notes while the lock is on (decided while you were away; review)
+## 71. Screenshots blocked by default (a setting); Recents never shows notes while the lock is on (you reviewed it: OK, 7 Dec)
 - **Chose:** `FLAG_SECURE` on every locked Trace screen (notes list, editor, Speech models, App lock), on by default,
   switchable under "Block screenshots". It blocks screenshots, screen recording and casting. Separately, whenever
   the lock is on, Recents shows the app icon instead of a picture of the last screen
@@ -1056,7 +1056,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** you miss finding numbers by their Hindi word (add the words as a hidden search-only field: a
   schema change).
 
-## 85. Screenshot auto-import: off until you turn it on; checked when Trace opens and by a background job (decided while you were away; review)
+## 85. Screenshot auto-import: off until you turn it on; checked when Trace opens and by a background job (you reviewed it: OK, 7 Dec)
 - **Chose:** ⋮ → "Auto-import screenshots", a switch that is **off by default**. Turning it on asks Android for photo
   access (`READ_MEDIA_IMAGES`, plus `READ_MEDIA_VISUAL_USER_SELECTED` so Android 14+'s "Select photos" choice is
   understood rather than faked). From then on Trace imports new files in a `Screenshots` folder
@@ -1430,7 +1430,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   build).
 - **Revisit if:** the phone numbers from S-summary-phone-checklist differ a lot from the PC's.
 
-## 120. Notification watcher: opt-in, a NotificationListenerService, an evening list, no automatic reminders (decided while you were away; review)
+## 120. Notification watcher: opt-in, a NotificationListenerService, an evening list, no automatic reminders (you reviewed it: OK, 7 Dec)
 - **Chose:** ⋮ → "Requests to review" → Settings → "Catch requests from messages", **off by default**. Turning it on
   shows a plain explanation, then Android's notification permission (for the evening reminder), then Android's
   own Notification access screen opened at Trace's switch. From then on Android hands `RequestListenerService`
@@ -1473,7 +1473,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** the review list is clearly worse than you'd like. The better place would be the review screen itself
   (on screen, already open): "Check the doubtful ones with Gemma" over 1-point messages kept as "maybe".
 
-## 123. What is stored, and how duplicates, groups and Trace's own notifications are handled (decided while you were away; review)
+## 123. What is stored, and how duplicates, groups and Trace's own notifications are handled (you reviewed it 7 Dec: groups wanted, see 127)
 - **Stored, per request:** app package, chat name, sender name, the message (max 500 characters), its label, time,
   status, and a SHA-256 key. Nothing else from the notification (no pictures, contacts, phone numbers, other
   messages). Messages that aren't requests are never written anywhere. Saved/done/dismissed items lose their text
@@ -1501,7 +1501,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   e.g. "Request from Rahul (WhatsApp, 6 Dec, 21:14): can you send me the photos".
 - **Revisit if:** the two ever need to be queried together.
 
-## 125. Evening reminder: WorkManager, 21:00 by default, only when something is waiting (decided while you were away; review)
+## 125. Evening reminder: WorkManager, 21:00 by default, only when something is waiting (you reviewed it: OK, 7 Dec)
 - **Chose:** a one-off WorkManager job booked for the next evening; each run clears old items, posts "N requests to
   review" if N > 0, and books the next evening. Changing the time rebooks. The notification has no names or message
   text, so it is safe on the lock screen; tapping it opens the review list (behind the app lock).
@@ -1511,7 +1511,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   fine for an evening list.
 - **Revisit if:** it regularly arrives much later than the chosen time on the Pixel.
 
-## 126. inbox.db is not in backups; unreviewed items are deleted after 7 days (decided while you were away; review)
+## 126. inbox.db is not in backups; unreviewed items are deleted after 7 days (you reviewed it: OK, 7 Dec)
 - **Chose:** inbox.db stays out of Trace's encrypted backup (and Android's backups, which are off for everything).
   "Keep unreviewed requests for" 3 / **7** / 14 days; older pending items are deleted by the evening job and
   whenever the list opens. Turning the watcher off deletes the list at once.
@@ -1520,6 +1520,16 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   wanted you saved as a note, and notes are backed up. A backup would keep those messages as long as the backup
   file exists.
 - **Revisit if:** you start leaving requests unreviewed for weeks and want them to survive a phone change.
+
+## 127. Group chats on by default in the watcher (your review of #123, 7 Dec)
+- **Chose:** the "Include group chats" switch now starts on. A group request says who and where ("Rahul in Family").
+  Trace dev picks this up on its next install unless the switch was changed by hand; the real Trace gets it when it
+  is upgraded.
+- **Over:** keeping groups off by default (#123), or flagging group messages only when they mention your name.
+- **Why:** your answer to the #123 review: "I need group chats as well". The switch was already there; only the
+  default changes.
+- **Revisit if:** the evening list fills up with requests meant for other people. Then the next step is "groups only
+  when my name is mentioned or someone replies to me".
 
 ## 130. Speakers diarization split inside one window are joined again when their voiceprints are ≥ 0.8 alike (decided while you were away; review)
 - **Problem:** on the 42-min car recording (6 people: 3 who talked most of the time, the user among them, and 3 who

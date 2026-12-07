@@ -72,10 +72,10 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 65 | English summary: a hook, not built | review |
 | 66 | Model catalog: three more packs | review |
 | 67 | App lock: Android's own BiometricPrompt, one `AppLock` watching every screen | review |
-| 68 | When Trace locks: at start, and after 1 minute away | review |
-| 69 | "Save to Trace" works while locked; so does the Speech lab | review |
-| 70 | Lock settings: a small "App lock" screen, stored in SharedPreferences | review |
-| 71 | Screenshots blocked by default (a setting); Recents never shows notes while the lock is on | review |
+| 68 | When Trace locks: at start, and after 1 minute away (you reviewed it: OK, 7 Dec) | chosen |
+| 69 | "Save to Trace" works while locked; so does the Speech lab (you reviewed it: OK, 7 Dec) | chosen |
+| 70 | Lock settings: a small "App lock" screen, stored in SharedPreferences (you reviewed it: OK, 7 Dec) | chosen |
+| 71 | Screenshots blocked by default (a setting); Recents never shows notes while the lock is on (you reviewed it: OK, 7 Dec) | chosen |
 | 72 | Background work runs while locked | review |
 | 73 | Conversation service: Android's own `startForeground`, and import failures shown on the screen (found on the Pixel) | chosen |
 | 74 | Tiny speakers folded into the main ones, or shown as "?" | review |
@@ -89,7 +89,7 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 82 | A new note scrolls into view (found on the Pixel; decided while you were away; review) | review |
 | 83 | Conversation transcripts tidied by rules: sentence breaks, "?", digits for times and money, stray marks | review |
 | 84 | Exact model words kept in the segments; the tidied text is what you read and search | review |
-| 85 | Screenshot auto-import: off until you turn it on; checked when Trace opens and by a background job | review |
+| 85 | Screenshot auto-import: off until you turn it on; checked when Trace opens and by a background job (you reviewed it: OK, 7 Dec) | chosen |
 | 86 | OCR: Google ML Kit text recognition, Latin + Devanagari, models bundled in the APK | review |
 | 87 | Two recognisers merged region by region; reading order top-to-bottom; tall screenshots read in slices | review |
 | 88 | Database version 5: three nullable columns on `notes`, with a hand-written migration | review |
@@ -121,13 +121,14 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 117 | What a conversation share contains | review |
 | 118 | Summary retries and edge cases | review |
 | 119 | Measured on the PC through LiteRT-LM's desktop build; the phone is not measured yet | review |
-| 120 | Notification watcher: opt-in, a NotificationListenerService, an evening list, no automatic reminders | review |
+| 120 | Notification watcher: opt-in, a NotificationListenerService, an evening list, no automatic reminders (you reviewed it: OK, 7 Dec) | chosen |
 | 121 | Request detector: fixed rules with points, English + Hinglish, tested on the PC | review |
 | 122 | No Gemma in the watcher for now | review |
-| 123 | What is stored, and how duplicates, groups and Trace's own notifications are handled | review |
+| 123 | What is stored, and how duplicates, groups and Trace's own notifications are handled (you reviewed it 7 Dec: groups wanted, see 127) | chosen |
 | 124 | A separate `inbox.db`; trace.db untouched | review |
-| 125 | Evening reminder: WorkManager, 21:00 by default, only when something is waiting | review |
-| 126 | inbox.db is not in backups; unreviewed items are deleted after 7 days | review |
+| 125 | Evening reminder: WorkManager, 21:00 by default, only when something is waiting (you reviewed it: OK, 7 Dec) | chosen |
+| 126 | inbox.db is not in backups; unreviewed items are deleted after 7 days (you reviewed it: OK, 7 Dec) | chosen |
+| 127 | Group chats on by default in the watcher (your review of #123, 7 Dec) | chosen |
 | 130 | Speakers diarization split inside one window are joined again when their voiceprints are ≥ 0.8 alike | review |
 | 131 | Minor speakers need ≥ 0.5 similarity to join a main speaker, else "?" (was 0.4) | review |
 | 132 | Diarization clustering stays at 0.9 | review |
