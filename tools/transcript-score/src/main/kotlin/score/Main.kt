@@ -101,16 +101,18 @@ data class Counts(var refWords: Int = 0, var same: Int = 0, var near: Int = 0, v
     fun werNearFixed() = if (refWords == 0) 0.0 else 100.0 * (changed + leftOut + added) / refWords
 }
 
-class Scored(val name: String, val range: Range, val counts: Counts, val pairs: Map<String, Int>)
+/** [right]: for each of your words, whether this engine wrote it (same word or same loose spelling). */
+class Scored(val name: String, val range: Range, val counts: Counts, val pairs: Map<String, Int>, val right: BooleanArray = BooleanArray(0))
 
 /** Scores [hyp] words against [ref] words: "from" = the engine's words, "to" = yours. */
 fun score(name: String, range: Range, hypWords: List<String>, refWords: List<String>): Scored {
     val steps = WordAlign.align(hypWords, refWords)
     val c = Counts(refWords = refWords.count { !it.equals(WordAlign.UNCLEAR, true) })
     val pairs = HashMap<String, Int>()
+    val right = BooleanArray(refWords.size)
     for (s in steps) {
         when (s.op) {
-            Op.SAME -> c.same++
+            Op.SAME -> { c.same++; if (s.to >= 0) right[s.to] = true }
             Op.NEAR -> { c.near++; pairs.merge("~ ${hypWords[s.from]} → ${refWords[s.to]}", 1, Int::plus) }
             Op.CHANGED -> { c.changed++; pairs.merge("${hypWords[s.from]} → ${refWords[s.to]}", 1, Int::plus) }
             Op.LEFT_OUT -> { c.added++; pairs.merge("+ extra: ${hypWords[s.from]}", 1, Int::plus) }
@@ -118,7 +120,7 @@ fun score(name: String, range: Range, hypWords: List<String>, refWords: List<Str
             Op.UNCLEAR -> c.unclear++
         }
     }
-    return Scored(name, range, c, pairs)
+    return Scored(name, range, c, pairs, right)
 }
 
 fun main(args: Array<String>) {
@@ -166,12 +168,32 @@ fun main(args: Array<String>) {
                 "(split by hand or no time)." + if (diffs.isNotEmpty()) " Changed: " + diffs.joinToString("; ") else ""
         }
     }
-    out.writeText(report(args[0], reference, results, speakerLines))
+    out.writeText(report(args[0], reference, results, speakerLines) + versus(results))
     println("written $out")
     for (r in results) println("%-10s %s  WER %.1f%%  (near-misses fixed: %.1f%%)".format(r.name, r.range, r.counts.wer(), r.counts.werNearFixed()))
 }
 
 private fun norm(label: String) = label.lowercase().replace(" ", "")
+
+/**
+ * Each later engine against the first one on the same stretch (decision 167, clean-up experiment): how many of your
+ * words it got right that the first got wrong ("fixed"), and the reverse ("broke"), plus extra
+ * words. The clean-up pass bar is at least 3 fixed per broken word.
+ */
+fun versus(results: List<Scored>): String = buildString {
+    val base = results.firstOrNull() ?: return@buildString
+    val others = results.drop(1).filter { it.range == base.range && it.right.size == base.right.size }
+    if (others.isEmpty()) return@buildString
+    appendLine()
+    appendLine("## Against ${base.name} (same stretch)")
+    for (o in others) {
+        val fixed = base.right.indices.count { !base.right[it] && o.right[it] }
+        val broke = base.right.indices.count { base.right[it] && !o.right[it] }
+        val ratio = if (broke == 0) "no word broken" else "%.1f fixed per broken word".format(fixed.toDouble() / broke)
+        appendLine("- **${o.name}:** fixed $fixed, broke $broke ($ratio); extra words ${base.counts.added} → ${o.counts.added}; " +
+            "WER %.1f %% → %.1f %%.".format(base.counts.wer(), o.counts.wer()))
+    }
+}
 
 fun report(refPath: String, reference: List<Turn>, results: List<Scored>, speakerLines: List<String>): String = buildString {
     appendLine("# Transcript scores against your corrections (PRIVATE: stays in local-audio/)")
