@@ -2908,3 +2908,49 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   for that word. Listing every line costs nothing compared with that.
 - **Revisit if:** a word on the list is one you really do want fixed everywhere. "Always fix this" still works for
   it, after the full list of lines.
+
+## 250. The audio between Trace's lines doesn't hold the dropped words; padding and voice-detector changes measured, not built (decided while you were away; review)
+- **Question** (from #245): about 95 s of the 7 corrected minutes fall between lines, and dropped words are 38 % of
+  the real errors. Are the dropped words sitting in those gaps?
+- **Measured** on the PC, with the same IndicConformer model and the same voice-detector settings (`scripts/gap-audio.py`,
+  scored with `transcript-score breakdown`; private files in `local-audio/gaps-2026-12-08/`):
+  - **The gaps:** 37 gaps of 0.3 s or more, 97 s in all.
+    - The voice detector calls only 6 s of it speech (13 s at a looser 0.3). The rest is road and car noise, loud
+      but not speech, so #245's "mostly as loud as speech" was noise.
+    - The speech model still writes 127 words in 32 of the gaps.
+  - **Adding the gap text to Trace's lines:** words right go from 874 to **875**, so 1 of the 116 dropped words
+    comes back. Extra words rise from 27 to 88. The real WER gets worse, 26.6 % → **31.8 %**. The gap text is
+    mostly the model guessing at noise.
+  - **So the dropped words are inside the lines,** in speech the model heard but skipped (fast or quiet speech,
+    short replies), not in audio the cutting threw away. The gap share is about 1 %, below the 25 % that would
+    justify a fix.
+  - **Cheap cutting fixes, tried anyway** (all PC replays of the first 10-minute window):
+
+    | Variant | Real WER | Change | Extra words |
+    |---|---|---|---|
+    | Base replay | 35.4 % | | 4.9 % |
+    | Pad ±0.2 s | 34.7 % | −0.7 | |
+    | Pad ±0.3 s | 35.6 % | +0.2 | |
+    | Pad ±0.4 s | 36.5 % | +1.1 | 6.8 % |
+    | Gap audio to the nearest piece | 37.0 % | +1.6 | |
+    | Detector threshold 0.35 | 34.8 % | −0.6 | |
+    | Threshold 0.35 + pad 0.3 s | 35.6 % | +0.2 | |
+    | Minimum silence 0.6 s | 36.0 % | +0.6 | |
+    | Minimum speech 0.1 s | 34.4 % | −1.0 | 4.2 % |
+
+    - None reaches the agreed −1.5 points, so speaker labels weren't checked.
+    - The PC replay is 9 points worse than the phone's own transcript (35.4 % vs 26.6 %), on the same model file.
+      The PC copy of the recording is an .m4a (compressed), and the phone works from its WAV. So the PC numbers
+      are only compared with each other, never with the phone's.
+- **Chose:** keep the cutting as it is (threshold 0.5, minimum silence 0.3 s, minimum speech 0.25 s, no padding).
+- **Over:**
+  - Padding each piece. ±0.2 s gains 0.7 points, within the noise of one 7-minute test; more padding adds words
+    from the neighbours.
+  - Giving gap audio to the nearest line. Worse, because the gaps are noise.
+  - A looser detector. Small, mixed gains that don't reach the bar.
+- **Why:** the rule agreed in advance (≥1.5 points better, extra words up ≤0.5) isn't met by any variant, and the
+  gaps hold no dropped words to recover.
+- **Revisit if:**
+  - a recording in a quiet room shows gaps with real speech;
+  - or the phone's WAV is available on the PC, to replay exactly; a minimum-speech change of 0.1 could be tried
+    again there.
