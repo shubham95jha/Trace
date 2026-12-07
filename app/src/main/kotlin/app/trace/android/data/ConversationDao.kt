@@ -109,6 +109,10 @@ interface ConversationDao {
     @Query("UPDATE notes SET summary = :summary WHERE id = :id AND transcriptPending = 0")
     suspend fun setSummary(id: Long, summary: String)
 
+    /** "Redo summary": the summary goes and is written again from the lines as they are now (decision 174). */
+    @Query("UPDATE notes SET summary = NULL WHERE id = :id AND type = 'CONVERSATION' AND transcriptPending = 0")
+    suspend fun clearSummary(id: Long)
+
     @Query("DELETE FROM notes WHERE id = :noteId")
     suspend fun deleteNote(noteId: Long)
 }

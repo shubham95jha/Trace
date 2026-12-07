@@ -17,6 +17,10 @@ class WordAlignTest {
         assertEquals(WordAlign.key("payment"), WordAlign.key("pement"))
         assertEquals(WordAlign.key("toh"), WordAlign.key("to"))
         assertEquals(WordAlign.key("hum"), WordAlign.key("हम"))
+        assertEquals(WordAlign.key("hai"), WordAlign.key("he"))   // decision 172
+        assertEquals(WordAlign.key("है"), WordAlign.key("he"))
+        assertEquals(WordAlign.key("nahi"), WordAlign.key("nhi"))
+        assertEquals(WordAlign.key("नहीं"), WordAlign.key("nhi"))
     }
 
     @Test fun `near misses are small spelling steps with the same ends`() {

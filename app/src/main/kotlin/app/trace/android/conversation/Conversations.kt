@@ -11,6 +11,8 @@ import app.trace.android.data.ConversationDao
 import app.trace.android.data.CorrectionDao
 import app.trace.android.data.CorrectionEvent
 import app.trace.android.data.Fix
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import app.trace.android.data.ConversationSegment
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
@@ -369,13 +371,78 @@ class Conversations(
         kick()
     }
 
+    /**
+     * A conversation's text as the model heard it, without your corrections
+     * or the fix list (the Markdown export's "What the model heard", decision
+     * 175). Null when nothing in it was changed: its note text is that already.
+     */
+    suspend fun modelNoteText(noteId: Long): String? {
+        val segments = dao.segments(noteId)
+        if (segments.none { it.correctedText != null || it.correctedSpeaker != null }) return null
+        return ConversationText.noteText(segments.map { it.copy(correctedText = null, correctedBy = null, correctedSpeaker = null) })
+    }
+
+    /**
+     * Writes the summary again from the lines as they are now, with your
+     * corrections (decision 174). The old summary goes at once; the new one is
+     * written in the background by the same queue as new summaries.
+     */
+    suspend fun redoSummary(noteId: Long) {
+        summaryFailed -= noteId
+        dao.clearSummary(noteId)
+        kick()
+    }
+
     // ---- Correcting transcripts (database version 8, decisions 161–165) ----
 
     /** Your fix list, newest first. */
     fun observeFixes(): Flow<List<Fix>> = corrections?.observeFixes() ?: kotlinx.coroutines.flow.flowOf(emptyList())
 
     /** One thing a correction taught: shown on the "Learned" card, where you can change [mode] or remove it. */
-    data class Learned(val fixId: Long, val fromText: String, val toText: String, val mode: String)
+    data class Learned(val fixId: Long, val fromText: String, val toText: String, val mode: String, val seenElsewhere: Int = 0)
+
+    /**
+     * What "Always fix this" would do, shown before it does it (decision 173):
+     * how many lines in how many conversations it changes, and some of them
+     * as they would read. Lines you corrected yourself are never changed.
+     */
+    data class FixPreview(val fixId: Long, val fromText: String, val toText: String, val samples: List<String>, val lines: Int, val conversations: Int)
+
+    suspend fun previewAlways(fixId: Long): FixPreview? {
+        val dao = corrections ?: return null
+        val fix = dao.fix(fixId) ?: return null
+        val others = dao.fixes().filter { it.id != fixId }
+        val all = dao.conversationIds().associateWith { dao.segments(it) }
+        return withContext(Dispatchers.Default) {
+            val samples = ArrayList<String>()
+            var lines = 0
+            val conversations = HashSet<Long>()
+            for ((id, segments) in all) for (s in segments) {
+                if (s.correctedBy == ConversationSegment.BY_YOU) continue
+                val model = modelRoman(s)
+                val without = LineCorrection.applyFixes(model, others) ?: model
+                val with = LineCorrection.applyFixes(model, others + fix.copy(mode = Fix.ALWAYS)) ?: model
+                if (with != without) {
+                    lines++
+                    conversations += id
+                    if (samples.size < PREVIEW_SAMPLES) samples += with
+                }
+            }
+            FixPreview(fixId, fix.fromText, fix.toText, samples, lines, conversations.size)
+        }
+    }
+
+    /**
+     * In how many lines of all your conversations (other than [except]) the
+     * model wrote [l]'s words. Many means it's probably a real word that was
+     * only misheard here ("subah", morning, corrected once to "Subhash").
+     */
+    private suspend fun linesWith(l: LineCorrection.Learned, except: Long): Int {
+        val dao = corrections ?: return 0
+        val probe = listOf(Fix(fromKey = l.fromKey, fromText = l.fromText, toText = l.toText, mode = Fix.ALWAYS, createdAt = 0))
+        val all = dao.conversationIds().flatMap { dao.segments(it) }.filter { it.id != except }
+        return withContext(Dispatchers.Default) { all.count { LineCorrection.applyFixes(modelRoman(it), probe) != null } }
+    }
 
     /**
      * Saves your correction of one line ([newText], Roman) and learns from it.
@@ -388,8 +455,12 @@ class Conversations(
      *   ones as [Fix.SUGGEST]. The rest of this conversation gets the fixes too.
      * Saving exactly what the model wrote removes the correction.
      */
-    suspend fun correctLine(segment: ConversationSegment, newText: String): List<Learned> {
+    suspend fun correctLine(segment: ConversationSegment, newText: String, newSpeaker: Int? = null): List<Learned> {
         val dao = corrections ?: return emptyList()
+        // "Who said this?" (decision 174): stored apart from the model's label; choosing the model's label clears it.
+        if (newSpeaker != null && newSpeaker != ConversationText.speakerOf(segment)) {
+            dao.updateSpeaker(segment.noteId, segment.id, newSpeaker.takeIf { it != segment.speaker }, ConversationText::noteText)
+        }
         val before = ConversationText.romanLine(segment)
         val after = newText.trim().replace(WHITESPACE, " ")
         if (after.isEmpty() || after == before) return emptyList()
@@ -399,41 +470,64 @@ class Conversations(
         dao.updateLines(segment.noteId, listOf(change), ConversationText::noteText)
         val learned = LineCorrection.learned(before, after).map { l ->
             val old = dao.fixByKey(l.fromKey)
+            // Written by the model in many other lines: probably a real word, so only remembered (decision 173).
+            val seen = if (l.common) 0 else linesWith(l, except = segment.id)
+            val realWord = l.common || seen >= REAL_WORD_LINES
             if (old != null) {
-                // Seen again: your newest words win; a suggestion you keep making becomes automatic for uncommon words.
-                val mode = if (old.mode == Fix.SUGGEST && !l.common) Fix.AUTO else old.mode
-                dao.updateFix(old.copy(toText = l.toText, timesSeen = old.timesSeen + 1, mode = mode))
-                Learned(old.id, l.fromText, l.toText, mode)
+                // Seen again: your newest words win. A suggestion becomes automatic once you've
+                // corrected it more often than the model wrote it elsewhere (never for common words).
+                val times = old.timesSeen + 1
+                val mode = if (old.mode == Fix.SUGGEST && !l.common && (!realWord || times > seen)) Fix.AUTO else old.mode
+                dao.updateFix(old.copy(toText = l.toText, timesSeen = times, mode = mode))
+                Learned(old.id, l.fromText, l.toText, mode, seen)
             } else {
-                val mode = if (l.common) Fix.SUGGEST else Fix.AUTO
-                Learned(dao.insertFix(Fix(fromKey = l.fromKey, fromText = l.fromText, toText = l.toText, mode = mode, createdAt = now)), l.fromText, l.toText, mode)
+                val mode = if (realWord) Fix.SUGGEST else Fix.AUTO
+                Learned(dao.insertFix(Fix(fromKey = l.fromKey, fromText = l.fromText, toText = l.toText, mode = mode, createdAt = now)), l.fromText, l.toText, mode, seen)
             }
         }
         if (learned.isNotEmpty()) applyFixes(segment.noteId)
         return learned
     }
 
-    /** Takes your correction off a line: it shows what the model heard again (plus any automatic fixes). */
+    /** Takes your correction off a line: it shows what the model heard again (plus any automatic fixes), and the model's speaker. */
     suspend fun undoCorrection(segment: ConversationSegment) {
         val dao = corrections ?: return
-        if (segment.correctedText == null) return
-        dao.insertEvent(CorrectionEvent(noteId = segment.noteId, startMs = segment.startMs, endMs = segment.endMs, modelText = segment.text, beforeText = segment.correctedText, afterText = modelRoman(segment), createdAt = System.currentTimeMillis()))
+        if (segment.correctedSpeaker != null) dao.updateSpeaker(segment.noteId, segment.id, null, ConversationText::noteText)
+        val yours = segment.correctedText?.takeIf { segment.correctedBy == ConversationSegment.BY_YOU } ?: return
+        dao.insertEvent(CorrectionEvent(noteId = segment.noteId, startMs = segment.startMs, endMs = segment.endMs, modelText = segment.text, beforeText = yours, afterText = modelRoman(segment), createdAt = System.currentTimeMillis()))
         dao.updateLines(segment.noteId, listOf(Triple(segment.id, null, null)), ConversationText::noteText)
         applyFixes(segment.noteId)
     }
 
-    /** "Always fix this" ([Fix.ALWAYS]) and the like; [noteId]'s lines follow at once. */
+    /**
+     * "Always fix this" ([Fix.ALWAYS]) and the like. Every conversation follows
+     * at once ([noteId], the one on screen, first), so a fix you take back is
+     * undone everywhere, not only where you are.
+     */
     suspend fun setFixMode(fixId: Long, mode: String, noteId: Long? = null) {
         val dao = corrections ?: return
         dao.setFixMode(fixId, mode)
-        noteId?.let { applyFixes(it) }
+        applyFixesEverywhere(noteId)
     }
 
-    /** "Only here" on the card, or deleting from the fix list: [noteId]'s automatic fixes are redone without it. */
+    /** "Only here" on the card, or Delete in My fixes: every conversation's automatic fixes are redone without it. */
     suspend fun deleteFix(fixId: Long, noteId: Long? = null) {
         val dao = corrections ?: return
         dao.deleteFix(fixId)
-        noteId?.let { applyFixes(it) }
+        applyFixesEverywhere(noteId)
+    }
+
+    /**
+     * Brings one conversation's automatic fixes up to date with the fix list,
+     * when it's opened: lines changed by a fix that was deleted before this
+     * build (which only redid the conversation on screen) are put back.
+     */
+    suspend fun refreshFixes(noteId: Long) = applyFixes(noteId)
+
+    private suspend fun applyFixesEverywhere(first: Long?) {
+        val dao = corrections ?: return
+        first?.let { applyFixes(it) }
+        dao.conversationIds().filter { it != first }.forEach { applyFixes(it) }
     }
 
     /**
@@ -465,6 +559,12 @@ class Conversations(
 
     companion object {
         private val WHITESPACE = Regex("\\s+")
+
+        /** A word the model wrote in this many other lines is treated as a real word (decision 173). */
+        const val REAL_WORD_LINES = 3
+
+        /** Lines shown in the "Always fix this" preview. */
+        const val PREVIEW_SAMPLES = 8
         private const val TAG = "Trace"
         const val PREFIX = "conv-"
         const val PART = ".part"

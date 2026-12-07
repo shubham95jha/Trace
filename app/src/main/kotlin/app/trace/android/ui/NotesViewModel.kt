@@ -14,6 +14,7 @@ import app.trace.android.ai.HybridSearch
 import app.trace.android.ai.NoteResults
 import app.trace.android.data.Note
 import app.trace.android.data.NoteRepository
+import app.trace.android.data.NoteType
 import app.trace.android.export.MarkdownExport
 import app.trace.android.search.KeywordSearch
 import app.trace.android.search.NoteMatcher
@@ -68,6 +69,8 @@ class NotesViewModel(
     private val contentResolver: ContentResolver,
     // Keyword + meaning search when the search model is imported (decision 99).
     private val hybrid: HybridSearch? = null,
+    // A conversation's text without your corrections, or null if it has none (decision 175).
+    private val modelText: (suspend (Long) -> String?)? = null,
 ) : ViewModel() {
 
     /**
@@ -164,13 +167,21 @@ class NotesViewModel(
         viewModelScope.launch { repository.restore(note) }
     }
 
-    /** Writes every note as Markdown into the file the user picked ([uri]). */
-    fun exportMarkdown(uri: Uri) {
+    /**
+     * Writes every note as Markdown into the file the user picked ([uri]).
+     * [corrected] false: conversations as the model heard them, without your
+     * corrections (decision 175).
+     */
+    fun exportMarkdown(uri: Uri, corrected: Boolean = true) {
         viewModelScope.launch {
             // `try` is an expression in Kotlin: its value is the last line of
             // whichever block ran, so _message gets Exported or ExportFailed.
             _message.value = try {
-                val notes = repository.allOldestFirst()
+                val notes = repository.allOldestFirst().let { all ->
+                    val original = modelText
+                    if (corrected || original == null) all
+                    else all.map { n -> if (n.type == NoteType.CONVERSATION) original(n.id)?.let { n.copy(text = it) } ?: n else n }
+                }
                 val markdown = MarkdownExport.render(notes, ZonedDateTime.now())
                 // File writing blocks its thread, so move it off the UI thread.
                 withContext(Dispatchers.IO) {
@@ -215,7 +226,7 @@ class NotesViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as TraceApplication
-                NotesViewModel(app.notes, app.contentResolver, HybridSearch(app.ai))
+                NotesViewModel(app.notes, app.contentResolver, HybridSearch(app.ai), modelText = { app.conversations.modelNoteText(it) })
             }
         }
     }

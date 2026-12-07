@@ -28,7 +28,10 @@ object ConversationText {
      */
     fun noteText(segments: List<ConversationSegment>): String =
         if (segments.isEmpty()) NO_SPEECH
-        else segments.joinToString("\n") { "[${clock(it.startMs)}] ${SpeakerLabels.name(it.speaker)}: ${romanLine(it)}" }
+        else segments.joinToString("\n") { "[${clock(it.startMs)}] ${SpeakerLabels.name(speakerOf(it))}: ${romanLine(it)}" }
+
+    /** Who said it as shown: your "Who said this?" choice, else the model's label (decision 174). */
+    fun speakerOf(s: ConversationSegment): Int = s.correctedSpeaker ?: s.speaker
 
     /**
      * One turn in Roman letters as you'd read it: your correction if there is
@@ -82,7 +85,7 @@ object ConversationText {
 
     /** "3 speakers" / "Me and 1 other" / "Only me" for the conversation's header (#107). */
     fun speakersLine(segments: List<ConversationSegment>): String {
-        val speakers = segments.map { it.speaker }.filter { it != SpeakerLabels.UNKNOWN }.toSet()
+        val speakers = segments.map { speakerOf(it) }.filter { it != SpeakerLabels.UNKNOWN }.toSet()
         val others = speakers.count { it != SpeakerLabels.ME }
         return when {
             speakers.isEmpty() -> "No speakers"
@@ -130,7 +133,7 @@ object ConversationSummaryText {
      */
     fun turns(segments: List<ConversationSegment>): List<SummaryTurn> = segments.map {
         SummaryTurn(
-            speaker = if (it.speaker == SpeakerLabels.UNKNOWN) "Someone" else SpeakerLabels.name(it.speaker),
+            speaker = if (ConversationText.speakerOf(it) == SpeakerLabels.UNKNOWN) "Someone" else SpeakerLabels.name(ConversationText.speakerOf(it)),
             // A corrected line (decision 161) is in Roman letters; Gemma reads it as it is.
             text = it.correctedText ?: HindiText.format(it.text),
         )
@@ -161,7 +164,7 @@ object ConversationSummaryText {
             } else {
                 segments.forEach {
                     append('[').append(ConversationText.clock(it.startMs)).append("] ")
-                    append(SpeakerLabels.name(it.speaker)).append(": ")
+                    append(SpeakerLabels.name(ConversationText.speakerOf(it))).append(": ")
                     append(ConversationText.lineText(it, roman = roman, exact = exact).replace('\n', ' '))
                     append('\n')
                 }

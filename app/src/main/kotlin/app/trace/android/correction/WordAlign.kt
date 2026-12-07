@@ -51,7 +51,9 @@ object WordAlign {
     fun key(word: String): String {
         if (word.equals(UNCLEAR, ignoreCase = true)) return UNCLEAR
         var k = LooseRoman.key(word).key.filter { it.isLetterOrDigit() }
-        k = k.replace("ay", "e").replace("ey", "e")
+        // "ai" is often typed "e" (hai/he, kaise/kese, hain/hen) and "nahi" as "nhi" (decision 172).
+        k = k.replace("ay", "e").replace("ey", "e").replace("ai", "e")
+        CHAT_SPELLINGS[k]?.let { k = it }
         if (k.length > 2 && k.endsWith("h") && k[k.length - 2] in VOWELS) k = k.dropLast(1)
         // Folding can create new doubles ("aye" -> "ae", "paay" -> "pae"); collapse again.
         val out = StringBuilder()
@@ -60,6 +62,9 @@ object WordAlign {
     }
 
     private const val VOWELS = "aeiou"
+
+    /** Short forms people type for whole words, after the folds above. */
+    private val CHAT_SPELLINGS = mapOf("nhi" to "nahi", "nahin" to "nahi", "nhin" to "nahi")
 
     /**
      * Whether two different keys are one small spelling step apart: at most one

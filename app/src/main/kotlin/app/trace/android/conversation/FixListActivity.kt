@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +27,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -47,9 +52,9 @@ fun openFixList(context: Context) {
  * "My fixes": everything your corrections taught (decision 163). Each entry
  * says what the model writes, what you corrected it to, and whether Trace
  * fixes it by itself. You can switch an entry between automatic and
- * suggestion-only, or delete it. Deleting stops it for new transcripts;
- * lines already fixed keep their text until that conversation is corrected
- * or transcribed again.
+ * suggestion-only, or delete it. Deleting or switching redoes every
+ * conversation's automatic fixes at once (decision 171). "Always fix this"
+ * first shows what it would change (decision 173).
  */
 class FixListActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,6 +69,10 @@ class FixListActivity : ComponentActivity() {
 private fun FixListScreen(conversations: Conversations, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val fixes by remember { conversations.observeFixes() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    var preview by remember { mutableStateOf<Conversations.FixPreview?>(null) }
+    preview?.let { p ->
+        AlwaysFixDialog(p, onConfirm = { preview = null; scope.launch { conversations.setFixMode(p.fixId, Fix.ALWAYS) } }, onDismiss = { preview = null })
+    }
     Scaffold(
         topBar = {
             Surface {
@@ -103,7 +112,7 @@ private fun FixListScreen(conversations: Conversations, onBack: () -> Unit) {
                         if (f.applies) {
                             TextButton(onClick = { scope.launch { conversations.setFixMode(f.id, Fix.SUGGEST) } }) { Text("Only suggest") }
                         } else {
-                            TextButton(onClick = { scope.launch { conversations.setFixMode(f.id, Fix.ALWAYS) } }) { Text("Always fix this") }
+                            TextButton(onClick = { scope.launch { preview = conversations.previewAlways(f.id) } }) { Text("Always fix this") }
                         }
                         TextButton(onClick = { scope.launch { conversations.deleteFix(f.id) } }) { Text("Delete") }
                     }
@@ -111,4 +120,41 @@ private fun FixListScreen(conversations: Conversations, onBack: () -> Unit) {
             }
         }
     }
+}
+
+/**
+ * Before "Always fix this" changes anything (decision 173): how many lines in
+ * how many conversations it would change, and some of them as they'd read.
+ * "subah → Subhash" shows "Subhash Subhash" here, before it happens.
+ */
+@Composable
+internal fun AlwaysFixDialog(preview: Conversations.FixPreview, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Always fix \"${preview.fromText}\" → \"${preview.toText}\"?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    if (preview.lines == 0) "It changes no other lines now; it will fix new transcripts."
+                    else "This changes ${preview.lines} line${if (preview.lines == 1) "" else "s"} in " +
+                        "${preview.conversations} conversation${if (preview.conversations == 1) "" else "s"}. Check they read right:",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                preview.samples.forEach { line ->
+                    Text("• $line", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+                }
+                if (preview.lines > preview.samples.size) {
+                    Text("…and ${preview.lines - preview.samples.size} more.", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
+                }
+                Text(
+                    "Lines you corrected yourself are never changed. You can undo this in My fixes.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(if (preview.lines == 0) "Always fix" else "Fix ${preview.lines} lines") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

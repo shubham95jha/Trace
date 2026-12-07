@@ -38,6 +38,19 @@ class LineCorrectionTest {
         assertEquals(0, LineCorrection.learned("x eksapes gesles phand subhaash y", "x expenses gas less fund Subhash kisme y").size)
     }
 
+    /** Decision 172: "taim" -> "time peak" taught "taim -> time peak", and every "taim" got a "peak". */
+    @Test fun `a spot where you added a word teaches nothing`() {
+        assertEquals(0, LineCorrection.learned("aaj taim nahi hai", "aaj time peak nahi hai").size)
+        // The same word alone, elsewhere, is still learned.
+        assertEquals(listOf("taim" to "time"), LineCorrection.learned("aaj taim nahi hai", "aaj time nahi hai").map { it.fromText to it.toText })
+    }
+
+    /** Decision 172: you type "he" for "hai" and "nhi" for "nahi": the same word, so nothing to learn or score. */
+    @Test fun `casual spellings are the same word`() {
+        assertEquals(0, LineCorrection.learned("vo yahan hai, nahi aaya", "vo yahan he, nhi aaya").size)
+        assertEquals(0, LineCorrection.learned("कैसे हो", "kese ho").size)
+    }
+
     @Test fun `a two-word mishearing is one entry`() {
         val l = LineCorrection.learned("vo la sande ko", "vo Sunday ko")
         assertEquals(listOf("la sande" to "Sunday"), l.map { it.fromText to it.toText })
@@ -122,6 +135,24 @@ class LineCorrectionTest {
         assertEquals("a", rows[0].correctedText)
         assertNull(rows[1].correctedText)
         assertEquals(2, lost)
+    }
+
+    /** Decision 174: "Who said this?" moves too. "Me" always; another number only if the model kept the same label. */
+    @Test
+    fun yourSpeakerMovesWhenItStillMeansTheSameVoice() {
+        val old = listOf(
+            line(1, 0, 4_000, speaker = 2).copy(correctedSpeaker = 0),   // you said it
+            line(2, 4_000, 8_000, speaker = 1).copy(correctedSpeaker = 2), // a voice number
+            line(3, 8_000, 12_000, speaker = 1).copy(correctedSpeaker = 3),
+        )
+        // The new run labels voices differently for the last line (1 -> 2).
+        val new = listOf(line(0, 0, 4_000, speaker = 1), line(0, 4_000, 8_000, speaker = 1), line(0, 8_000, 12_000, speaker = 2))
+        val (rows, lost) = LineCorrection.carryOver(old, new)
+        assertEquals(0, lost)
+        assertEquals(0, rows[0].correctedSpeaker)
+        assertEquals(2, rows[1].correctedSpeaker)
+        assertNull(rows[2].correctedSpeaker) // "Speaker 3" may be a different voice now: not moved
+        assertNull(rows[0].correctedText)
     }
 
     @Test

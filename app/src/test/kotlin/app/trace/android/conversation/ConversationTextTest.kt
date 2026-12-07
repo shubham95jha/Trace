@@ -40,6 +40,15 @@ class ConversationTextTest {
         assertTrue(ConversationSummaryText.shareText(listOf(fixed), null, "H", "", roman = false, exact = false).contains("Me: mehndi ka payment"))
     }
 
+    /** Decision 174: the speaker you chose is the one shown, searched, summarised and shared. */
+    @Test
+    fun correctedSpeakerIsTheOneShown() {
+        val s = seg(1, 5_000, 8_000, 2, "हाँ").copy(correctedSpeaker = 0)
+        assertEquals("[0:05] Me: haan.", ConversationText.noteText(listOf(s)))
+        assertEquals("Me", ConversationSummaryText.turns(listOf(s)).single().speaker)
+        assertEquals("Only me", ConversationText.speakersLine(listOf(s)))
+    }
+
     @Test
     fun displayTextTidiedOrExact() {
         val stored = "पाँच रुपये का\nठीक है"

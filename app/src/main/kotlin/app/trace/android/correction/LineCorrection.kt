@@ -42,16 +42,28 @@ object LineCorrection {
             if (steps[i].op == Op.SAME || steps[i].op == Op.UNCLEAR) { i++; continue }
             val run = ArrayList<WordAlign.Step>()
             while (i < steps.size && steps[i].op != Op.SAME && steps[i].op != Op.UNCLEAR) run += steps[i++]
-            val fromWords = run.filter { it.from >= 0 }.map { from[it.from] }
-            val toWords = run.filter { it.to >= 0 }.map { to[it.to] }
-            if (fromWords.isEmpty() || toWords.isEmpty()) continue
-            if (fromWords.size > MAX_RUN_WORDS || toWords.size > MAX_RUN_WORDS) continue
-            if ((fromWords + toWords).any { w -> w.any(Char::isDigit) }) continue
-            val fromKey = fromWords.joinToString(" ") { WordAlign.key(it) }
-            if (fromKey.isBlank()) continue
-            out.putIfAbsent(fromKey, Learned(fromWords.joinToString(" "), toWords.joinToString(" "), fromKey, fromWords.all { isCommon(WordAlign.key(it)) }))
+            for ((fromWords, toWords) in pairsOf(run, from, to)) {
+                if (fromWords.isEmpty() || toWords.isEmpty()) continue
+                if (fromWords.size > MAX_RUN_WORDS || toWords.size > MAX_RUN_WORDS) continue
+                if ((fromWords + toWords).any { w -> w.any(Char::isDigit) }) continue
+                val fromKey = fromWords.joinToString(" ") { WordAlign.key(it) }
+                if (fromKey.isBlank()) continue
+                out.putIfAbsent(fromKey, Learned(fromWords.joinToString(" "), toWords.joinToString(" "), fromKey, fromWords.all { isCommon(WordAlign.key(it)) }))
+            }
         }
         return out.values.toList()
+    }
+
+    /**
+     * What one run of changed words teaches (decision 172). If you added a
+     * word the model left out anywhere in the run, nothing: Trace can't tell
+     * which word was misheard as which ("taim" → "time peak" had taught
+     * "taim → time peak", and every "taim" got a "peak"). Otherwise the run is
+     * one mishearing, learned whole ("la sande" → "Sunday").
+     */
+    private fun pairsOf(run: List<WordAlign.Step>, from: List<String>, to: List<String>): List<Pair<List<String>, List<String>>> {
+        if (run.any { it.op == Op.ADDED }) return emptyList()
+        return listOf(run.filter { it.from >= 0 }.map { from[it.from] } to run.filter { it.to >= 0 }.map { to[it.to] })
     }
 
     /**
@@ -181,7 +193,7 @@ object LineCorrection {
      * many corrections couldn't be placed.
      */
     fun carryOver(old: List<ConversationSegment>, new: List<ConversationSegment>): Pair<List<ConversationSegment>, Int> {
-        val yours = old.filter { it.correctedBy == ConversationSegment.BY_YOU && it.correctedText != null }
+        val yours = old.filter { (it.correctedBy == ConversationSegment.BY_YOU && it.correctedText != null) || it.correctedSpeaker != null }
         if (yours.isEmpty()) return new to 0
         val out = new.toMutableList()
         val taken = HashSet<Int>()
@@ -191,10 +203,22 @@ object LineCorrection {
                 ?.takeIf { sameStretch(o, out[it]) }
             if (match == null) { lost++; continue }
             taken += match
-            out[match] = out[match].copy(correctedText = o.correctedText, correctedBy = ConversationSegment.BY_YOU)
+            var line = out[match]
+            if (o.correctedBy == ConversationSegment.BY_YOU && o.correctedText != null) {
+                line = line.copy(correctedText = o.correctedText, correctedBy = ConversationSegment.BY_YOU)
+            }
+            // Your "Who said this?" (decision 174). Speaker numbers are only names for voices within one run,
+            // so a number moves only if the model gave both lines the same label; "Me" (0) always moves.
+            val speaker = o.correctedSpeaker
+            if (speaker != null && (speaker == ME || o.speaker == line.speaker)) {
+                line = line.copy(correctedSpeaker = speaker.takeIf { it != line.speaker })
+            }
+            out[match] = line
         }
         return out to lost
     }
+
+    private const val ME = 0
 
     private fun overlap(a: ConversationSegment, b: ConversationSegment): Long =
         (minOf(a.endMs, b.endMs) - maxOf(a.startMs, b.startMs)).coerceAtLeast(0)

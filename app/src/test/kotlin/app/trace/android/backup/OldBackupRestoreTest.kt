@@ -292,6 +292,29 @@ class OldBackupRestoreTest {
     // Older shapes, and today's columns
     // -----------------------------------------------------------------------
 
+    /** Decision 174: a version-8 backup (Trace dev before "Who said this?") restores with no speaker changed. */
+    @Test
+    fun v8Backup_restoresIntoTheNewest_withNoSpeakerChanged() {
+        // A backup from Trace dev on version 8 (corrections, fix list, history), restored after the upgrade to 9.
+        val source = TestDatabase().apply { createVersion(8); SampleNotes.fill(this, 8) }
+        voiceDir.mkdirs()
+        for (row in source.rows("notes")) (row["audioFile"] as String?)?.let { File(voiceDir, it).writeText("audio of $it") }
+        val before = source.rows(Backups.SEGMENTS)
+        val file = source.use { backUp(it, BACKED_UP_TABLES, fastKey("v8 password")) }
+        voiceDir.deleteRecursively()
+        newestDatabase().use { db ->
+            val backup = open(file, "v8 password")
+            assertEquals(8, backup.contents.manifest.databaseVersion)
+            restore(db, backup)
+            val segments = db.rows(Backups.SEGMENTS)
+            assertEquals(before.size, segments.size)
+            assertTrue("a corrected line came back", segments.any { it["correctedText"] == "mehndi ka payment" })
+            assertTrue("no speaker changed", segments.all { it["correctedSpeaker"] == null })
+            assertEquals(1, db.rows(Backups.FIXES).size)
+            assertEquals(1, db.rows(Backups.CORRECTION_EVENTS).size)
+        }
+    }
+
     /**
      * Backups shaped like versions 1 and 2 (no app on main wrote them, since
      * backups arrived with version 3, but a branch build could have): written

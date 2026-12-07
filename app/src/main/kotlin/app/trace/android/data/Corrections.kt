@@ -80,6 +80,9 @@ interface CorrectionDao {
     @Query("SELECT * FROM fixes")
     suspend fun fixes(): List<Fix>
 
+    @Query("SELECT * FROM fixes WHERE id = :id")
+    suspend fun fix(id: Long): Fix?
+
     @Query("SELECT * FROM fixes WHERE fromKey = :fromKey")
     suspend fun fixByKey(fromKey: String): Fix?
 
@@ -107,6 +110,10 @@ interface CorrectionDao {
     @Query("UPDATE notes SET text = :text WHERE id = :id")
     suspend fun setNoteText(id: Long, text: String)
 
+    /** Every conversation that has lines: where a changed fix list has to be redone. */
+    @Query("SELECT DISTINCT noteId FROM conversation_segments")
+    suspend fun conversationIds(): List<Long>
+
     @Query("SELECT * FROM conversation_segments WHERE noteId = :noteId ORDER BY startMs, id")
     suspend fun segments(noteId: Long): List<ConversationSegment>
 
@@ -115,6 +122,16 @@ interface CorrectionDao {
      * text from all its lines, in one transaction. [noteText] builds it.
      */
     @Transaction
+    @Query("UPDATE conversation_segments SET correctedSpeaker = :speaker WHERE id = :id")
+    suspend fun setCorrectedSpeaker(id: Long, speaker: Int?)
+
+    /** "Who said this?": one line's speaker, and the note's searchable text rewritten (it names speakers). */
+    @Transaction
+    suspend fun updateSpeaker(noteId: Long, id: Long, speaker: Int?, noteText: (List<ConversationSegment>) -> String) {
+        setCorrectedSpeaker(id, speaker)
+        setNoteText(noteId, noteText(segments(noteId)))
+    }
+
     suspend fun updateLines(noteId: Long, changes: List<Triple<Long, String?, Int?>>, noteText: (List<ConversationSegment>) -> String) {
         for ((id, text, by) in changes) setCorrected(id, text, by)
         setNoteText(noteId, noteText(segments(noteId)))

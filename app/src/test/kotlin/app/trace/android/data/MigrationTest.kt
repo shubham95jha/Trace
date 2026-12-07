@@ -191,6 +191,31 @@ class MigrationTest {
         }
     }
 
+    /** Decision 174: 8 -> 9 keeps every line and its correction, with no speaker changed, exactly as Room makes it. */
+    @Test
+    fun version8To9_keepsCorrections_noSpeakerChanged_andMatchesSchema9() {
+        createVersion(8)
+        exec("INSERT INTO notes (id, text, createdAt, type, audioFile, transcriptPending) VALUES (7, 'family talk', 1, 'CONVERSATION', 'conv-1.wav', 0)")
+        exec("INSERT INTO conversation_segments (noteId, startMs, endMs, speaker, text, correctedText, correctedBy) VALUES (7, 0, 5000, 2, 'नमस्ते', 'namaste ji', 1)")
+
+        db.autoCommit = false
+        exec(TraceDatabase.MIGRATION_8_9_SQL)
+        db.commit()
+
+        for (table in listOf("notes", "conversation_segments", "fixes", "correction_events")) {
+            assertEquals(table, expected(9, table, "fields"), columns(table))
+        }
+        db.createStatement().use { s ->
+            s.executeQuery("SELECT speaker, correctedText, correctedBy, correctedSpeaker FROM conversation_segments").use { r ->
+                r.next()
+                assertEquals(2, r.getInt(1))
+                assertEquals("namaste ji", r.getString(2))
+                assertEquals(1, r.getInt(3))
+                assertNull(r.getObject(4))
+            }
+        }
+    }
+
     /** Keyword search's real SQL on a version 6 database: words in the summary count, NULL summaries don't break it. */
     @Test
     fun keywordSearchFindsWordsInTheSummary() {
