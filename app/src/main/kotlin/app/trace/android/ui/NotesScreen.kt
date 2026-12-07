@@ -87,8 +87,10 @@ import app.trace.android.screenshots.ScreenshotMenuItems
 import app.trace.android.screenshots.ScreenshotStatusLine
 import app.trace.android.screenshots.ScreenshotThumbnail
 import app.trace.android.screenshots.rememberScreenshotController
+import app.trace.android.ui.components.AccentBanner
 import app.trace.android.ui.components.KindIcon
 import app.trace.android.ui.components.SectionLabel
+import app.trace.android.ui.components.TodayBanner
 import app.trace.android.ui.components.outlineBorder
 import app.trace.android.voice.VoiceCapture
 import app.trace.android.watcher.WatcherMenuItem
@@ -112,6 +114,8 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     val message by viewModel.message.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchWords by viewModel.searchWords.collectAsStateWithLifecycle()
+    // "Today: 3 older notes related to …" (decision 275), or null.
+    val today by viewModel.today.collectAsStateWithLifecycle()
 
     // Which note is open in the editor; null = show the list. This is the
     // whole "navigation": two screens don't need a navigation library.
@@ -228,6 +232,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
                 onAsk = { openAsk(context) },
             ),
             working = working,
+            today = today,
             extraMenuItems = { closeMenu ->
                 ConversationMenuItem(closeMenu)
                 ScreenshotMenuItems(screenshots, closeMenu)
@@ -280,6 +285,8 @@ fun NotesScreen(
     quickActions: QuickActions,
     // The conversation being transcribed or summarised now, if any.
     working: NoteWork? = null,
+    // The "Today" banner above the list, if there's one (decision 275).
+    today: TodayBanner? = null,
     // More ⋮ menu entries from other features (a "slot": a piece of UI passed
     // in as a parameter). It gets a function that closes the menu.
     extraMenuItems: @Composable (closeMenu: () -> Unit) -> Unit = {},
@@ -397,7 +404,10 @@ fun NotesScreen(
                     searching = searching,
                     noExactMatches = notes != null && searching && exact.isEmpty(),
                     words = listWords,
-                )
+                    today = today,
+                ) { note ->
+                    NoteRow(note, emptyList(), now, working?.label?.takeIf { working.noteId == note.id }, onClick = { onOpenNote(note) })
+                }
             }
             if (notes != null) {
                 // key = id lets Compose track each row, so a new or restored note
@@ -416,10 +426,22 @@ fun NotesScreen(
 /** Rows above the first note in the list: just the "list-top" row (see NotesScreen). */
 internal const val LIST_TOP_ROWS = 1
 
-/** The row above the notes: "Recent", the empty-list hint, or "No notes contain all of …" while searching. */
+/**
+ * The row above the notes: the "Today" banner and "Recent", the empty-list hint, or "No notes contain all
+ * of …" while searching. Tapping the banner shows its related notes right under it ([row] draws them),
+ * tapping again hides them.
+ */
 @Composable
-private fun ListTop(notes: List<Note>?, searching: Boolean, noExactMatches: Boolean, words: List<String>) {
+private fun ListTop(
+    notes: List<Note>?,
+    searching: Boolean,
+    noExactMatches: Boolean,
+    words: List<String>,
+    today: TodayBanner?,
+    row: @Composable (Note) -> Unit,
+) {
     val modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
+    var showRelated by rememberSaveable { mutableStateOf(false) }
     when {
         notes == null -> Unit // still loading (a few ms): show nothing rather than "No notes"
         noExactMatches -> Box(modifier) { NoExactMatches(words) }
@@ -429,7 +451,20 @@ private fun ListTop(notes: List<Note>?, searching: Boolean, noExactMatches: Bool
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = modifier,
         )
-        else -> SectionLabel("Recent", modifier)
+        else -> Column {
+            if (today != null) {
+                AccentBanner(
+                    text = today.text,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                    onClick = { showRelated = !showRelated },
+                )
+                if (showRelated) {
+                    today.related.forEach { row(it) }
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                }
+            }
+            SectionLabel("Recent", modifier)
+        }
     }
 }
 

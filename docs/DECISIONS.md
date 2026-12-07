@@ -3118,3 +3118,106 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   lines ("Thank you.", "Okay.") in English meetings.
 - **If the car shows a 4th speaker:** that is the sensitivity in #222; the next step is #219 (a stronger
   voiceprint model), not more thresholds.
+
+## 270. A calmer theme: evenly rounded corners and medium-weight titles (home refresh; decided while you were away; review)
+- **What changes for you:** every screen's text boxes and menus get softer corners (8 dp instead of 4), cards 12 dp,
+  dialogs a little less round (24 instead of 28). Screen titles are slightly bolder (medium weight) at the same size.
+  Small grey labels are less spread out. Colours are unchanged: still your wallpaper's (Material You), light and dark.
+- **Chose:** change only Material's shared shapes and three text styles in `ui/theme/Theme.kt`, so every screen
+  follows without each one being edited.
+- **Over:**
+  - **Our own colour palette** like the mockup's placeholders: we'd lose wallpaper colours and have to tune dark mode
+    by hand. The mockup's colours were placeholders anyway (docs/design/ui-refresh.md).
+  - **Bigger titles or a custom font:** a new font is a download (not allowed tonight) and bigger text wraps more.
+- **Why:** the mockup you liked is calm and flat: thin outlines, rounded corners, little shading. These are the
+  theme-wide parts of that look; the rest is per screen.
+- **Revisit if:** text boxes look too round next to other apps, or titles too heavy.
+
+## 271. The capture box and quick buttons sit at the top and stay there (home refresh; decided while you were away; review)
+- **What changes for you:** "Write a note" at the bottom is gone. At the top, under "Trace", there's a box
+  "What's on your mind?" (type, then Save; it grows to 5 lines) and four buttons: voice note, conversation, import
+  screenshots, Ask. They don't scroll away. The voice recording bar now appears up there too. The status strips
+  ("Recording conversation…", "Transcribing…", "Reading text from 2 images…") moved to the top with them.
+- **Chose:** a fixed top area, as in the mockup's screen 1.
+- **Over:**
+  - **Box and buttons scrolling away with the list:** more room for notes once you scroll, but then writing a note
+    needs a scroll back up first, and a running voice recording's Stop button could scroll off screen.
+  - **Keeping the box at the bottom:** closest to your thumb, but not the mockup, and the quick buttons need a home.
+- **Why:** writing should be one tap from wherever you are in the list. The cost: the top area is about 205 dp tall,
+  while the old title bar + bottom box together were about 145 dp, so the list shows a little less (about 60 dp,
+  under one row; the new rows are much shorter than the old cards, so you still see more notes than before).
+- **Revisit if:** the box feels too far from your thumb on the Pixel 9, or you want more of the list: the next step
+  would be hiding the buttons while scrolling down.
+
+## 272. Quick buttons: icons with small captions; every ⋮ item stays (home refresh; decided while you were away; review)
+- **Chose:** four equal outlined buttons with an icon and a one-word caption under it ("Voice note", "Conversation",
+  "Screenshot", "Ask"). The voice button is the voice recorder's own mic button, stretched to fill the box, so
+  permission handling and messages work exactly as before. Search stays as the magnifier in the title row. The
+  ⋮ menu keeps every entry, even the ones the buttons repeat (Ask your notes, Conversation mode, Import images).
+- **Over:** icons only (mockup): "conversation" and "voice note" are both about talking, and captions make them clear
+  the first week; removing menu entries: you know them there, and nothing is lost by having two ways in.
+- **Icons:** Material Icons "notes", "forum" (two speech bubbles), "image" and "auto_awesome" (sparkle, for Ask),
+  copied as path data like the other icons (#25). New files `ic_home_*`.
+- **Revisit if:** the captions feel cluttered once you know the icons.
+
+## 273. List rows: kind icon, title, two-line preview, one meta line; short dates; #tags from the text (home refresh; decided while you were away; review)
+- **What changes for you:** the big cards (up to 8 lines each) become flat rows with thin dividers, under a small
+  "Recent" label:
+  - an icon for the kind (lines = note, mic = voice, speech bubbles = conversation, picture = screenshot);
+  - a **title**: the first line; a long first line is cut at its first sentence (". ? ! ।") or at a word with "…".
+    Conversations use the first sentence of their English summary ("The family talked about the car repair.");
+    without a summary yet, the first transcript line without its [00:12] time;
+  - **up to two lines of preview**: the rest, lines joined with " · " (a list reads "milk · eggs · bread");
+  - **one meta line**: kind · length · date, e.g. "Voice · 0:42 · 4 Dec", "Screenshot · Chrome · Yesterday · edited".
+    Today shows only the time ("10:15 am"), yesterday "Yesterday", this year "4 Dec", older "4 Dec 2025". The full
+    date and time stay on the note's own screen.
+  - **#tags:** Trace has no tags of its own, so a word starting with # in the note (#idea, #घर) counts as one; up to
+    three are shown in colour at the end of the meta line. "#230", "C#" and links don't count.
+  - Screenshots keep a small picture on the right.
+- **While searching:** your words are still marked. If they're not in the title or the start of the preview, the
+  preview jumps to the first match ("…and buy tamatar for the sabzi"), so you can see why a note was found. The
+  "Related" tier and loose Roman matching are unchanged.
+- **Chose:** title + 2-line preview + meta.
+- **Over:**
+  - **Title and meta only** (the mockup): most of your notes have no real title, so one cut-off line per note
+    would hide too much, and a search match lower down would be invisible.
+  - **The old 8-line cards:** about three notes per screen; the mockup is a scannable list.
+- **Why:** you see 6–8 notes per screen instead of ~3, and still enough of each to recognise it.
+- **Tested:** NoteLabelsTest (17 cases: titles, Hindi danda, conversations, previews, search snippets, meta lines,
+  tags, short dates).
+- **Revisit if:** you miss seeing more of each note in the list, or the summary sentence makes a poor title.
+
+## 274. "Processing…" only for the conversation Trace is working on right now (home refresh; decided while you were away; review)
+- **Chose:** the conversation being imported, transcribed or summarised shows "Processing…" as its title, and its
+  meta line says what and how far: "Conversation · 42:10 · 10:15 am · transcribing 45%" or "writing summary 10%".
+  Trace already publishes this for the status strip (which conversation, which step, how far), so it costs nothing.
+- **Not done:** voice notes and conversations that are only *waiting* (speech model not imported, or queued behind
+  another) keep "Transcript pending…" as before; nothing is happening to them, so "Processing…" would be untrue.
+  Voice notes being transcribed can't be told apart cheaply (the voice transcriber reports a count, not which note).
+  Conversations waiting for Gemma's summary aren't marked either: from the note alone, "no summary yet" can also mean
+  "Gemma not imported" or "too short to summarise".
+- **Revisit if:** you want queued items marked too; that would need the voice transcriber to say which note it's on.
+
+## 275. A "Today" banner from the meaning index already in memory, with a cautious bar (home refresh; decided while you were away; review)
+- **What changes for you:** when you've written a note today and the search model is imported, a coloured strip
+  above "Recent" may say "Today: 3 older notes related to “Plan the Goa trip…”". Tap it to show those notes right
+  under it (tap a note to open it); tap again to hide them. No banner when there's no note today, nothing older is
+  close enough in meaning, or the search model isn't imported.
+- **Chose:** take today's newest note, compare its first pieces with every indexed piece of every note (the vectors
+  search already keeps in memory), keep notes from before today that score at least **0.72**, best 3.
+- **Over:**
+  - **Running a search with the note's text:** that runs the embedding model (~50 ms and battery) for what the
+    index already knows.
+  - **Searching by its title as a query:** a one-line title says little; whole-note comparison is steadier.
+  - **Skipping the banner:** it's the mockup's "something you forgot" moment, and it costs nothing when there's no
+    model.
+- **Why it can't slow the list:** it's worked out on a background thread half a second after the notes or the index
+  change, after the list has been drawn; it reads no database of its own. With ~1,000 indexed pieces it's a few
+  milliseconds.
+- **Not measured yet:** 0.72 is a guess (search uses 0.60 for a typed question; two whole notes usually score
+  higher than that). If the banner points at unrelated notes, raise it; if it never shows, lower it.
+  `TODAY_FLOOR` in `ui/NotesViewModel.kt`.
+- **Tested:** TodayBannerTest (only older notes, at most 3, nothing for unindexed or deleted notes, pending and very
+  short notes skipped, wording).
+- **Revisit if:** the banner is noise more often than useful; it can be turned off by removing one line in
+  NotesScreen.
