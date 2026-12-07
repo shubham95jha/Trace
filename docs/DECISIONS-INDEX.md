@@ -193,3 +193,6 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 212 | Shared notes get a one-line context | review |
 | 213 | Shared text ends with an empty "Ask:" line | review |
 | 214 | The cut for long text keeps the Ask line; English only; no schema change | review |
+| 203 | A failed audio import never shows the file's name outside the locked screen (security review; decided while you were away; review) | review |
+| 204 | Markdown export says the file isn't encrypted (security review; decided while you were away; review) | review |
+| 205 | "No INTERNET" doesn't cover Play services: ML Kit's usage statistics need a phone check, then your choice (security review; decided while you were away; review) | review |

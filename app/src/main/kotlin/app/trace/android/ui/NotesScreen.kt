@@ -117,7 +117,13 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
         AlertDialog(
             onDismissRequest = { askExport = false },
             title = { Text("Conversations in the export") },
-            text = { Text("Use the lines you corrected, or what the speech model heard? Notes other than conversations are the same either way.") },
+            // The last sentence (decision 204): unlike a backup, the export is plain text.
+            text = {
+                Text(
+                    "Use the lines you corrected, or what the speech model heard? Notes other than conversations are the same either way.\n\n" +
+                        "The file isn't encrypted: anyone who can open it can read every note.",
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     askExport = false

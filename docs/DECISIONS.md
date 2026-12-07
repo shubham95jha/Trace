@@ -27,11 +27,16 @@ Newest at the bottom.
 - **Revisit if:** never for this app.
 
 ## 4. No internet permission
-- **Chose:** the app declares no INTERNET permission, so Android itself blocks every network call.
+- **Chose:** the app declares no INTERNET permission, so Android itself blocks every network call Trace makes.
 - **Over:** internet only for model downloads and link previews.
 - **Why:** the app will hold recordings and every incoming notification. A guarantee beats a promise,
-  and it also blocks any library's telemetry. Models get copied in over USB or imported from a file.
+  and it also stops every library inside Trace from opening a connection of its own, telemetry included.
+  Models get copied in over USB or imported from a file.
   Handing off to the Claude/ChatGPT apps uses Android sharing and needs no permission.
+- **What it doesn't cover** (corrected 7 Dec, security review, #205): handing data to another app that does have
+  internet. ML Kit (screenshot OCR) contains Google Play services' telemetry client and may pass usage statistics
+  (which feature ran, how long, success or failure; per Google, not the image or the text) to Play services, which
+  can send them. The phone check and the choice are in #205.
 - **Revisit if:** a must-have feature needs the network. Adding it later is one line.
 
 ## 5. Storage: app-private, not Markdown files
@@ -2542,3 +2547,65 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   - A Hindi block. It's easy to add later if you ever share in Hindi.
 - **Why:** the block is small, and building it fresh means corrections made later are always included.
 - **Revisit if:** the context block needs facts that aren't in the note, such as people's real names.
+
+## 203. A failed audio import never shows the file's name outside the locked screen (security review; decided while you were away; review)
+- **Found (review finding 3):** when importing an audio file failed, Trace did two things:
+  - It logged the file's address, which for picked files contains the folder and file name.
+  - It put the error's own message in a notification. Android's "file missing" errors quote the full path.
+
+  Recordings are often named after the people in them, and notifications show on the lock screen.
+- **Chose:**
+  - The notification always says "Couldn't import that audio file / Open Trace to see why".
+  - The reason still shows on the Conversation mode screen, which is behind the app lock.
+  - The real Trace logs only the error's type ("Import failed: FileNotFoundException"). Trace dev keeps the full
+    error in its log, because QA needs it, and Trace dev is debuggable anyway.
+- **Over:**
+  - Keeping the message but hiding the notification on the lock screen (`VISIBILITY_PRIVATE` plus a public
+    version). The name would still be in the notification shade and in logcat.
+  - Dropping the log line. A failed import would then leave nothing to diagnose it from.
+- **Why:** a name on the lock screen is visible to whoever picks up the phone; a log line ends up in bug reports.
+- **Revisit if:** an import error ever needs more detail in the notification. Then it should name the problem
+  ("not an audio file"), never the file.
+
+## 204. Markdown export says the file isn't encrypted (security review; decided while you were away; review)
+- **Chose:** the dialog that already opens before export's "Save to…" screen (corrections or model text) ends with
+  "The file isn't encrypted: anyone who can open it can read every note." Nothing else changes.
+- **Over:**
+  - A separate confirmation dialog: one more tap for something you already chose to do.
+  - A message after saving: by then the file exists.
+- **Why:** the backup is encrypted, so it's easy to assume the export is too. It's all your notes and transcripts in
+  plain text, wherever you save it.
+- **Revisit if:** export ever gets its own password (then the sentence goes).
+
+## 205. "No INTERNET" doesn't cover Play services: ML Kit's usage statistics need a phone check, then your choice (security review; decided while you were away; review)
+- **Found (review finding 2):**
+  - The release APK contains Google Play services' telemetry client, labelled `mlkit:vision`, pulled in by ML Kit
+    (screenshot OCR).
+  - Trace can't open network connections (#4), but it can hand data to Play services, which can.
+  - Google describes this data as usage statistics: which ML Kit feature ran, how long it took, success or
+    failure, plus app and device details. Not the image or the recognised text.
+  - It is not known yet whether it fires. Decision #4's wording is corrected to say what it does and doesn't cover.
+- **Phone check:** checklist P1, about 5 minutes. Import 3 screenshots in Trace dev while watching
+  `dumpsys activity services com.google.android.gms` for a connection from Trace dev.
+- **If it shows up, the choice** (yours):
+
+  | Option | Effort | Downloads | What you get |
+  |---|---|---|---|
+  | **A. Accept it** and document it | ~10 min | none | The OCR you have now: ML Kit, Latin + Devanagari, already working in Trace dev. Play services learns that Trace read N screenshots, when, and how fast. |
+  | **B. Tesseract** (open-source OCR) | ~1–2 days + a test bench | ~20–40 MB (library + Hindi/English data), asked first | Nothing leaves. Clearly worse on screenshots, especially Devanagari, small text and coloured backgrounds; must be measured on your screenshots. |
+  | **C. PaddleOCR models via ONNX Runtime** | ~3–5 days + a test bench | ~25–40 MB, asked first | Nothing leaves. Close to ML Kit on English; Devanagari unknown until measured. Most code to own. |
+
+  A fourth idea, Gemma 4 reading screenshots, is unmeasured. It would also be slow and memory-heavy, and could run
+  only with Trace on screen.
+- **Recommendation: A, accept it, if the check shows it.**
+  - What would go out is a count and timings, not content.
+  - Play services already sees far more than that about the phone.
+  - Screenshot auto-import is off by default, so ML Kit runs only when you import.
+  - B and C cost days and give worse text, which hurts search and Ask on every screenshot note.
+
+  Choose B or C instead only if you want the stricter promise "Trace hands nothing to any other app unasked".
+  That's a reasonable wish for this app, but it costs.
+- **If it doesn't show up in 3 imports:** keep ML Kit. #4's corrected wording stays, because the code path still
+  exists.
+- **Revisit if:** Google's description of ML Kit's data ever includes content, or Trace goes to the Play Store,
+  where the data-safety form must declare this.

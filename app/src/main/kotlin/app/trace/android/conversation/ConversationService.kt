@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.Uri
@@ -176,10 +177,13 @@ class ConversationService : Service() {
                 conversations.setWork(ConversationWork())
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Importing $uri failed", e)
+                // The file's address and Android's error messages can contain the file's name
+                // ("…/Recordings/<name>.m4a"), often a person's name. Release builds log only the
+                // error's type; the full detail goes to the screen, which is behind the lock (#203).
+                if (isDebugBuild()) Log.e(TAG, "Importing $uri failed", e) else Log.e(TAG, "Import failed: ${e.javaClass.simpleName}")
                 part.delete()
                 conversations.importFailed("Couldn't import that file: ${e.message ?: "Android couldn't decode it"}")
-                notifyImportFailed(e.message)
+                notifyImportFailed()
             }
             conversations.transcribePending()
         }.also { job -> job.invokeOnCompletion { onWorkDone(job) } }
@@ -322,13 +326,18 @@ class ConversationService : Service() {
             .setContentIntent(openScreen())
             .build()
 
-    private fun notifyImportFailed(reason: String?) {
+    /**
+     * A fixed text, never the error's own message: notifications show on the lock screen,
+     * and the message can quote the file's name. Tapping opens Conversation mode, which
+     * says why (behind the app lock). DECISIONS.md #203.
+     */
+    private fun notifyImportFailed() {
         getSystemService(NotificationManager::class.java).notify(
             FAILED_ID,
             NotificationCompat.Builder(this, channel())
                 .setSmallIcon(R.drawable.ic_mic)
                 .setContentTitle("Couldn't import that audio file")
-                .setContentText(reason ?: "Android couldn't decode it")
+                .setContentText("Open Trace to see why")
                 .setContentIntent(openScreen())
                 .setAutoCancel(true)
                 .build(),
@@ -336,6 +345,9 @@ class ConversationService : Service() {
     }
 
     private fun percent(p: Float?) = p?.let { "${(it * 100).roundToInt()}%" } ?: ""
+
+    /** "Trace dev" (debuggable) vs the real Trace, the same test AppLock uses. */
+    private fun isDebugBuild() = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     // ---------------------------------------------------------------- wake lock ----
 

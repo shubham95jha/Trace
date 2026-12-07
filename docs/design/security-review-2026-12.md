@@ -2,7 +2,8 @@
 
 Reviewed: main at 694c596, on 7 Dec 2026, before the real Trace is upgraded. The code and the two built APKs
 (`app-debug.apk` = "Trace dev", `app-release.apk` = "Trace") were both checked. The phone was not connected, so
-nothing here was tried on the Pixel. Fixes are on branch `claude/privacy-review-cf6295`, decisions 200–202.
+nothing here was tried on the Pixel. Fixes are on branch `claude/privacy-review-cf6295`, decisions 200–202, and
+since the evening of 7 Dec also 203–205.
 
 **Short version:** the basics hold. Neither APK has the INTERNET permission. The debug-only review-inbox door can
 only be opened over USB, and the release APK contains none of it. Every screen that shows notes is behind the app
@@ -16,14 +17,14 @@ services, which the no-INTERNET rule doesn't block (finding 2).
 | # | Finding | Risk | Status |
 |---|---|---|---|
 | 1 | Trace dev holds private notes, but its backups' password is written down on the PC | Medium | **you** |
-| 2 | ML Kit can hand usage statistics to Google Play services, which has internet | Medium | open (phone check) |
-| 3 | A failed audio import can show the file's name on the lock screen and in logcat | Low–medium | open (conversation chat) |
+| 2 | ML Kit can hand usage statistics to Google Play services, which has internet | Medium | #4 corrected; phone check + your choice (#205) |
+| 3 | A failed audio import can show the file's name on the lock screen and in logcat | Low–medium | **fixed** (#203) |
 | 4 | Watcher: handled requests kept the sender's and chat's names for 2 more days | Low | **fixed** (#200) |
 | 5 | Watcher: "off" didn't disconnect the listener; deleted messages could stay in the file | Low | **fixed** (#201) |
 | 6 | The forgotten-screen check only fired when someone opened the screen | Low | **fixed** (#202) |
 | 7 | The keyboard sees everything you type in Trace | Low | open (bigger change) |
 | 8 | Accessibility apps can read every Trace screen, FLAG_SECURE or not | Low | open (phone check) |
-| 9 | Markdown export writes every note as plain text, without saying so | Low | open |
+| 9 | Markdown export writes every note as plain text, without saying so | Low | **fixed** (#204) |
 | 10 | The app lock stays open if Android reports an unusual fingerprint state | Low | by design (#68) |
 | 11 | LiteRT-LM brings Play Store delivery code Trace never uses | Low | open |
 | 12 | The debug Speech lab can be opened by any app, even over the lock screen | Info | debug only |
@@ -69,6 +70,10 @@ services, which the no-INTERNET rule doesn't block (finding 2).
   2. If it shows up, choose: accept it (statistics only), or replace ML Kit with an OCR engine that has no Play
      services code. That replacement is a project of its own.
   3. Either way, correct decision #4's wording.
+- **Update, 7 Dec evening:**
+  - Decision #4's wording is corrected.
+  - The phone check is checklist P1 (`P-privacy-phone-checklist.md` in the coordinator's notes).
+  - The choice, with effort and a recommendation (accept, if it shows up), is decision #205.
 
 ### 3. A failed audio import can show the file's name on the lock screen and in logcat (Low–medium; open)
 - **What:** when importing an audio file fails, Trace does two things:
@@ -86,8 +91,10 @@ services, which the no-INTERNET rule doesn't block (finding 2).
   logcat, which ends up in bug reports.
 - **Fix (2 lines, for the chat that owns the conversation code tonight):** make the notification's text always
   "Android couldn't decode it" and keep the detail on the conversation screen, which is behind the lock. Log
-  `e.javaClass.simpleName` instead of `$uri` and the message. I didn't change it, because that code belongs to the
-  "better transcripts" chat tonight.
+  `e.javaClass.simpleName` instead of `$uri` and the message.
+- **Update, 7 Dec evening: fixed (#203).** After better-transcripts was merged, the notification says "Couldn't
+  import that audio file / Open Trace to see why". The real Trace logs only the error's type; Trace dev keeps the
+  full error for QA.
 
 ### 4. Watcher: handled requests kept the sender's and chat's names for 2 more days (Low; fixed, #200)
 - **What:** decision #123 says a handled request (saved, done, dismissed) keeps only its key for its last 2 days.
@@ -152,7 +159,8 @@ services, which the no-INTERNET rule doesn't block (finding 2).
 - **What:** ⋮ → Export saves all notes and transcripts as one unencrypted `.md` file wherever you choose. That's
   intended (#24), but the screen doesn't say the file is unencrypted, unlike the backup.
 - **Where:** `ui/NotesScreen.kt:147`, `ui/NotesViewModel.kt:168`.
-- **Fix:** one sentence before saving: "This file isn't encrypted. Anyone who can open it can read every note."
+- **Fix (done, #204):** the dialog that already opens before the export's "Save to…" screen now ends with "The file
+  isn't encrypted: anyone who can open it can read every note."
 
 ### 10. The app lock stays open if Android reports an unusual fingerprint state (Low; by design, #68)
 - **What:** Trace locks only when Android says the unlock sheet can work right now
