@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.trace.android.R
 import app.trace.android.ask.openAsk
+import app.trace.android.ask.openAskAbout
 import app.trace.android.backup.ui.BackupHost
 import app.trace.android.backup.ui.BackupMenuItems
 import app.trace.android.backup.ui.backupViewModel
@@ -169,6 +170,12 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
             onDelete = {
                 viewModel.delete(openNote)
                 openNoteId = null
+            },
+            // Ask about this note only (decision 236). Saves the edit first, so Gemma reads what you see;
+            // the note stays open, and back from the Ask screen returns here.
+            onAsk = { text ->
+                viewModel.saveEdit(openNote, text)
+                openAskAbout(context, openNote.id)
             },
         )
     } else listHolder.SaveableStateProvider("list") {

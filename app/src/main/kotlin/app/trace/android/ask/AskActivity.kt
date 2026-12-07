@@ -73,6 +73,13 @@ fun openAsk(context: Context) {
     context.startActivity(Intent(context, AskActivity::class.java))
 }
 
+/** Opens "Ask this note": questions answered from note [noteId] alone (decision 236). */
+fun openAskAbout(context: Context, noteId: Long) {
+    context.startActivity(Intent(context, AskActivity::class.java).putExtra(EXTRA_NOTE_ID, noteId))
+}
+
+private const val EXTRA_NOTE_ID = "noteId"
+
 /**
  * "Ask your notes": its own Activity (like the Models screen) so the notes
  * screen stays almost untouched, and so Gemma's lifetime is simply this
@@ -85,11 +92,13 @@ class AskActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Opened from a note: answer from that note only. -1 = no extra = all notes.
+        intent.getLongExtra(EXTRA_NOTE_ID, -1L).takeIf { it >= 0 }?.let(viewModel::limitTo)
         setLockedContent {
             val ai = (application as TraceApplication).ai
             val state by viewModel.state.collectAsStateWithLifecycle()
             val progress by ai.progress.collectAsStateWithLifecycle()
-            val indexing = if (progress.running) "Indexing notes for search: ${progress.done} of ${progress.total}. Answers may miss the newest notes until it finishes." else null
+            val indexing = if (progress.running && state.noteOnly == null) "Indexing notes for search: ${progress.done} of ${progress.total}. Answers may miss the newest notes until it finishes." else null
             AskScreen(
                 state = state,
                 indexingLine = indexing,
@@ -139,7 +148,7 @@ private fun AskScreen(
                     IconButton(onClick = onBack) {
                         Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
                     }
-                    Text("Ask your notes", style = MaterialTheme.typography.titleLarge)
+                    Text(if (state.noteOnly != null) "Ask this note" else "Ask your notes", style = MaterialTheme.typography.titleLarge)
                 }
             }
         },
@@ -153,6 +162,7 @@ private fun AskScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            state.noteOnlyLabel?.let { Text(it, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             Text(modelLine(state), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!state.llmInstalled) {
                 OutlinedButton(onClick = { openSpeechModels(context) }) { Text("Import models") }
@@ -162,7 +172,7 @@ private fun AskScreen(
             OutlinedTextField(
                 value = state.question,
                 onValueChange = onQuestionChange,
-                label = { Text("Your question (English, Hindi or Hinglish)") },
+                label = { Text(if (state.noteOnly != null) "Your question about this note" else "Your question (English, Hindi or Hinglish)") },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { onAsk() }),
@@ -197,14 +207,18 @@ private fun AskScreen(
                     }
                 }
                 Text(
-                    "Written by a small model on this phone from the notes below. It can be wrong: tap a number to check.",
+                    if (state.noteOnly != null) {
+                        "Written by a small model on this phone from the parts of this note below. It can be wrong: tap a number to check."
+                    } else {
+                        "Written by a small model on this phone from the notes below. It can be wrong: tap a number to check."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
             if (state.sources.isNotEmpty()) {
-                Text("Notes given to the model", style = MaterialTheme.typography.titleSmall)
+                Text(if (state.noteOnly != null) "What the model read of this note" else "Notes given to the model", style = MaterialTheme.typography.titleSmall)
                 for (source in state.sources) {
                     val cited = state.checked?.cited?.contains(source.number) == true
                     Card(modifier = Modifier.fillMaxWidth().clickable { openSource = source.number }) {

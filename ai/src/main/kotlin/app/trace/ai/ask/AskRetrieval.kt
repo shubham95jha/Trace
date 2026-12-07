@@ -172,6 +172,67 @@ object AskRetrieval {
         }
     }
 
+    /**
+     * How much of one note "Ask this note" may show Gemma: as much as a detailed question gets in
+     * "Ask your notes" (decision 236). With only one note there are no other notes adding noise, so
+     * short questions get it too: system ~250 + 2,400×1.25 + question ~60 + answer 350 = 3,660 ≤ 4,096.
+     */
+    const val NOTE_ONLY_BUDGET = AnswerStyle.DETAILED_NOTE_BUDGET
+
+    /**
+     * "Ask this note" (decision 236): what Gemma reads of ONE note. There is no gate and there are no
+     * other notes: you chose the note, so it is always given, and Gemma itself says when the answer
+     * isn't in it. Null only for a note with no text and no summary.
+     *
+     * - The whole note, with its summary, if both fit [tokenBudget]; the whole text and as much of the
+     *   summary as fits, if the text alone fits.
+     * - A longer note (a 40-minute conversation): its summary (cut to [SUMMARY_MAX_TOKENS]), then its
+     *   pieces best first until the budget is full. "Best" is the similarity to the question when
+     *   [scored] has the note's chunk scores; without the search model, the pieces with the question's
+     *   keywords come first, then the rest from the start. Shown in text order.
+     */
+    fun selectInNote(
+        note: RetrievalNote,
+        scored: List<ChunkHit>,
+        keywords: List<String>,
+        formatDate: (Long) -> String,
+        tokenBudget: Int = NOTE_ONLY_BUDGET,
+    ): AskSource? {
+        val summary = note.summary?.trim()?.replace('\n', ' ')?.takeIf { it.isNotEmpty() }
+        if (note.text.isBlank() && summary == null) return null
+        val pick = Pick(note, emptyList())
+        fun source(): AskSource {
+            val ranges = mergeRanges(pick.ranges, note.text.length)
+            return AskSource(1, note.id, formatDate(note.createdAt), note.kind, pick.text(ranges), ranges)
+        }
+
+        // The whole note, if it fits.
+        if (note.text.isNotBlank()) pick.ranges += note.text.indices
+        pick.summary = summary
+        if (pick.cost() <= tokenBudget) return source()
+        pick.summary = null
+        val textCost = pick.cost()
+        if (textCost <= tokenBudget) {
+            pick.summary = summary?.let { cutSummary(it, tokenBudget - textCost - OVERHEAD_TOKENS) }
+            return source()
+        }
+
+        // A long note: the summary, then the best pieces.
+        pick.ranges.clear()
+        if (summary != null) pick.summary = cutSummary(summary, minOf(SUMMARY_MAX_TOKENS, tokenBudget))
+        val ranked = pieces(note, scored, keywords).map { it.range }
+        val rest = Chunker.chunk(note.text).map { it.start until it.end }.filter { it !in ranked }
+        for (range in ranked + rest) {
+            pick.ranges += range
+            // Too big: drop it again; a shorter piece further down may still fit.
+            if (pick.cost() > tokenBudget) pick.ranges.removeAt(pick.ranges.lastIndex)
+        }
+        return source()
+    }
+
+    /** The labels around a summary ("Overview written by the app: … — Transcript parts: …"). */
+    private const val OVERHEAD_TOKENS = 12
+
     /** A candidate piece of a note's text, with its similarity to the question and its keyword count. */
     internal data class Piece(val range: IntRange, val score: Float, val keywordHits: Int)
 

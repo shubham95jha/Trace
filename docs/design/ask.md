@@ -212,6 +212,14 @@ Configure the engine for a 4,096-token context: Google's benchmarks use 2,048 wi
 maximum. At an estimated 500–1,500 prefill tok/s on the Pixel 9 GPU, reading 2,300 tokens takes ~2–5 s
 before the first word. That's the main wait, and the reason to keep retrieval tight (6–8 chunks, not 20).
 
+### Ask this note (decision 236)
+- **Where:** opened from a note (the **Ask** button) or a conversation (⋮ → **Ask about this conversation**).
+- **What Gemma reads:** that note alone, through `AskRetrieval.selectInNote`.
+  - **Short notes:** the whole note.
+  - **Long ones:** the summary, then the pieces closest to the question, up to 2,400 tokens.
+- **No gate:** the note is always given, and Gemma answers "couldn't find" itself.
+- **Same screen:** it's the same `AskActivity`, with an extra note id.
+
 ### Avoiding made-up answers (summary)
 1. Don't call the model when retrieval finds nothing (the gate).
 2. Instruction to answer only from notes, with a fixed "couldn't find" sentence the app can recognise.

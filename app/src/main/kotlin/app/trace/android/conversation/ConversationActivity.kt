@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.trace.android.ask.openAskAbout
 import app.trace.android.R
 import app.trace.android.correction.LineCorrection
 import app.trace.android.data.Fix
@@ -222,6 +223,12 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                                         shareText(context, text, conversationName(current))
                                     }
                                 },
+                            )
+                            // Questions about this conversation only, answered by Gemma (decision 236).
+                            DropdownMenuItem(
+                                text = { Text("Ask about this conversation") },
+                                enabled = current != null && !current.transcriptPending,
+                                onClick = { menu = false; openAskAbout(context, noteId) },
                             )
                             // Your fix list: view it, switch entries between automatic and suggestion, delete them (decision 163).
                             DropdownMenuItem(text = { Text("My fixes") }, onClick = { menu = false; openFixList(context) })

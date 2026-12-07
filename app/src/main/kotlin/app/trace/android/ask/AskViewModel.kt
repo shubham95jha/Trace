@@ -37,6 +37,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -62,6 +64,10 @@ data class AskState(
     val message: String? = null,
     /** e.g. "Answered in 6.2 s on GPU". */
     val timing: String? = null,
+    /** "Ask this note" (decision 236): the one note asked about; null = all notes. */
+    val noteOnly: Long? = null,
+    /** Which note that is, for the screen, e.g. "Conversation · 6 Dec 2026 · Kal mandi…". */
+    val noteOnlyLabel: String? = null,
 )
 
 /**
@@ -87,6 +93,19 @@ class AskViewModel(private val ai: AiServices, private val appScope: CoroutineSc
     }
 
     fun setQuestion(text: String) = _state.update { it.copy(question = text) }
+
+    /**
+     * "Ask this note" (decision 236): every question on this screen is answered from note [noteId]
+     * alone. Called by the screen when it was opened from a note; calling it again does nothing.
+     */
+    fun limitTo(noteId: Long) {
+        if (_state.value.noteOnly == noteId) return
+        _state.update { it.copy(noteOnly = noteId) }
+        viewModelScope.launch {
+            val note = ai.allNotes.filterNotNull().first().firstOrNull { it.id == noteId }
+            _state.update { it.copy(noteOnlyLabel = note?.let(::labelOf) ?: "This note was deleted.") }
+        }
+    }
 
     /**
      * The screen came on: start loading Gemma now, so most of its load time
@@ -133,13 +152,24 @@ class AskViewModel(private val ai: AiServices, private val appScope: CoroutineSc
             _state.update { it.copy(message = "Import the Ask model (Gemma 4 E2B) first: ⋮ → Models.") }
             return
         }
-        _state.update { AskState(llmInstalled = it.llmInstalled, embeddingInstalled = it.embeddingInstalled, backend = it.backend, question = it.question, busy = true) }
+        _state.update {
+            AskState(
+                llmInstalled = it.llmInstalled, embeddingInstalled = it.embeddingInstalled, backend = it.backend,
+                question = it.question, busy = true, noteOnly = it.noteOnly, noteOnlyLabel = it.noteOnlyLabel,
+            )
+        }
+        val noteOnly = _state.value.noteOnly
         answerJob = viewModelScope.launch {
             val started = System.currentTimeMillis()
             try {
                 // Language, script and length of the answer follow the question (decisions 140-142).
                 val style = AnswerStyle.of(question)
-                val (sources, byId) = retrieve(question, style)
+                val (sources, byId) = if (noteOnly != null) retrieveInNote(noteOnly, question) else retrieve(question, style)
+                if (sources.isEmpty() && noteOnly != null) {
+                    // No gate for one note (you chose it): this only happens when it has no text (yet).
+                    _state.update { it.copy(message = if (byId.isEmpty()) "This note was deleted." else "This note has no text to ask about yet.") }
+                    return@launch
+                }
                 if (sources.isEmpty()) {
                     // The gate (ask.md §3): no model call when nothing relevant was found.
                     _state.update { it.copy(message = "I couldn't find anything about that in your notes.") }
@@ -222,6 +252,36 @@ class AskViewModel(private val ai: AiServices, private val appScope: CoroutineSc
             chunkScores = chunkScores,
         )
         sources to sources.mapNotNull { s -> byId[s.noteId]?.let { s.noteId to it } }.toMap()
+    }
+
+    /**
+     * "Ask this note": what Gemma reads of one note (AskRetrieval.selectInNote). Empty sources with
+     * the note in the map = the note has no text yet; an empty map = the note is gone.
+     */
+    private suspend fun retrieveInNote(noteId: Long, question: String): Pair<List<AskSource>, Map<Long, Note>> = withContext(Dispatchers.Default) {
+        val note = ai.allNotes.value?.firstOrNull { it.id == noteId } ?: return@withContext emptyList<AskSource>() to emptyMap()
+        if (note.transcriptPending) return@withContext emptyList<AskSource>() to mapOf(note.id to note)
+        val queryVector = ai.embedder.value?.embed(question, EmbedKind.QUERY)
+        // Every chunk of the note scored against the question (empty without the search model).
+        val scored = queryVector?.let { q ->
+            ai.index.chunksOf(noteId).map { c -> ChunkHit(noteId, c.ordinal, c.start, c.end, Vectors.dot(q, c.vector)) }
+        }.orEmpty()
+        val source = AskRetrieval.selectInNote(
+            note = RetrievalNote(note.id, note.text, note.createdAt, kindOf(note), note.summary),
+            scored = scored,
+            keywords = AskRetrieval.keywords(question),
+            formatDate = { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(promptDate) },
+        )
+        listOfNotNull(source) to mapOf(note.id to note)
+    }
+
+    /** e.g. "Voice note · 4 Dec 2026 · Kapoor ji bole invoice Friday…" */
+    private fun labelOf(note: Note): String {
+        val kind = kindOf(note).replaceFirstChar { it.uppercase() }
+        val date = Instant.ofEpochMilli(note.createdAt).atZone(ZoneId.systemDefault()).format(promptDate)
+        val start = note.text.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+        val preview = if (start.length > 60) start.take(60).trimEnd() + "…" else start
+        return listOf(kind, date, preview).filter { it.isNotEmpty() }.joinToString(" · ")
     }
 
     private fun kindOf(note: Note) = when (note.type) {

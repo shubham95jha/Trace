@@ -2800,3 +2800,35 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   land you at the top for no visible reason.
 - **Revisit if:** a search's results ever feel stale after you change a note (they still update, they just don't move
   the list).
+
+## 236. "Ask this note": questions answered from one note only (decided while you were away; review)
+- **What you asked for:** an Ask inside notes that stays limited to the note you're in.
+- **Where it is:**
+  - an **Ask** button in the note screen's top bar (text, voice and screenshot notes);
+  - **Ask about this conversation** in a conversation's ⋮ menu.
+
+  Both open the existing Ask screen, titled "Ask this note", with a line naming the note.
+- **How it works:**
+  - Gemma reads only that note:
+    - **A short note:** the whole note, with its summary if it has one.
+    - **A long one (a 40-minute conversation):** its summary, then its pieces closest to the question until the
+      budget is full. Without the search model, pieces with the question's words come first, then the start.
+  - There is no "nothing relevant found" gate, because you chose the note. If the answer isn't in it, Gemma says
+    "I couldn't find that in your notes."
+  - Everything else is the same as "Ask your notes": the language rule, citations, the number check, and Gemma
+    loaded only while the screen is open.
+- **Budget:** a single note always gets 2,400 tokens, as much as a detailed question gets across all notes. The
+  1,500 limit for short questions (decision 157) was there to keep other notes' noise out, and here there are none.
+
+  Context: system ~250 + 2,400 × 1.25 + question ~60 + answer 350 or 700 = 3,660 or 4,010, within 4,096.
+- **Unsaved edits:** the note screen saves your edit before opening Ask, so Gemma reads what you see. If you just
+  changed a long note, its search vectors are rebuilt in the background. Until then, the pieces may be chosen by
+  the old text's vectors, but the text Gemma reads is always the current one.
+- **Over:**
+  - **A small question box inside the note screen:** it would duplicate the Ask screen's streaming answer, sources
+    and Stop button. It would also keep Gemma's ~2.5 GB loaded while you read or edit the note.
+  - **Filtering "Ask your notes" to one note:** a separate entry point is clearer, and the screen title says which
+    mode you're in.
+  - **An icon:** none of the stock icons says "ask" clearly, so the button is the word "Ask".
+- **Revisit if:** you want a follow-up question to remember the previous answer (a chat). Each question is
+  separate today, as in "Ask your notes".
