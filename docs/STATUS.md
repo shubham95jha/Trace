@@ -41,7 +41,9 @@ Last updated: 2026-12-07, main at dd63d39+ (DB v9: "Who said this?"); installed 
   the model heard"; the scorer folds hai/he and nhi/nahi (Trace 31.1 %, Google 54.0 %, Recorder 49.0 % on 0:00–4:36).
 - **Upgrade safety:** `MigrationChainTest` upgrades every schema version (incl. the real Trace's v1→v3 history) to
   the newest; `OldBackupRestoreTest` restores a v3-era backup into current main (decisions 190–193).
-- **Privacy review:** `docs/design/security-review-2026-12.md`; small fixes in decisions 200–202. Finding 1 (QA's
+- **Privacy review:** `docs/design/security-review-2026-12.md`; small fixes in decisions 200–205 (import notification
+  without file name, unencrypted-export warning, #4 wording). Phone checks: `P-privacy-phone-checklist.md` (P1 ML Kit →
+  Play services matters; if it talks, #205 recommends accepting). Findings 7 and 11 later. Finding 1 (QA's
   backup password written on the PC) is the user's action.
 - **Extra modules:** `:ai-bench` (`app.trace.aibench`, measuring app), `:recognizer-probe` (`app.trace.probe`,
   Google recognizer test; not adopted).
