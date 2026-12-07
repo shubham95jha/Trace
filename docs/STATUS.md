@@ -3,7 +3,7 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-08, main after merging privacy review and upgrade safety.
+Last updated: 2026-12-08 night, main at fefcd4e (in-app correcting, DB v8); installed on Trace dev.
 
 ## On main
 - **Notes:** text notes, edit, delete with Undo, "Save to Trace" in the text-selection menu and share sheet.
@@ -32,6 +32,10 @@ Last updated: 2026-12-08, main after merging privacy review and upgrade safety.
   their summary; longer answers for detail questions.
 - **Conversation types (DB v7):** "Hindi conversation" (IndicConformer, default) or "English meeting" (Hinglish
   Swift), for recording and import.
+- **In-app correcting (DB v8):** long-press a line → Correct, ▶ replays it; Trace diffs old vs new (loose Roman)
+  and offers "Always fix this" / "Only here"; personal fix list ("My fixes"); originals kept; corrections survive
+  "Transcribe again" (#168). PC scorer `transcript-score` + `scripts/corrections-export.py`. Decisions 160–170.
+  Follow-up: the Markdown export still writes the model's text, not the corrections.
 - **Upgrade safety:** `MigrationChainTest` upgrades every schema version (incl. the real Trace's v1→v3 history) to
   the newest; `OldBackupRestoreTest` restores a v3-era backup into current main (decisions 190–193).
 - **Privacy review:** `docs/design/security-review-2026-12.md`; small fixes in decisions 200–202. Finding 1 (QA's
@@ -42,7 +46,7 @@ Last updated: 2026-12-08, main after merging privacy review and upgrade safety.
 ## On branches (not merged yet)
 | Branch / session | Work | Decisions | Schema |
 |---|---|---|---|
-| trace-better-transcripts | scoring tool + in-app correcting with a personal fix list | 160–174 | **v8** |
+| (none) | | | |
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
@@ -102,10 +106,9 @@ Goal: **usable day to day, then upgrade the real Trace** (user, 6 Dec). Roadmap,
    if editing notes proves clumsy; per-piece language switching if the English meeting button isn't enough.
 
 ## Night routine (phone review inbox, approved 7 Dec)
-**Next plug-in:** `review-sync.py pull` first → upgrade-install the v8 Trace dev (in-app correcting) → clear the five
-`#correct` notes if they hold no user edits (the user now corrects inside the conversation itself) → push
-`local-audio/review-outbox/2026-12-08/`. Don't re-run speaker labels on the car recording until better-transcripts
-confirms a re-run keeps the user's corrections.
+**Done 8 Dec:** pulled (no answers yet), cleared the `#correct` notes, saved Trace dev's DB to
+`local-audio/trace-dev-db-backup-2026-12-08/`, installed v8 (migration ran, 19 inbox notes kept). The
+`2026-12-08` review batch is held until today's 8 reviews get answers.
 **Trace dev now holds the user's own work** (`#review` answers, `#correct` transcript edits). Never clear or
 uninstall it: no `pm clear`, no first-run tests on it, `connectedAndroidTest` only with the leave-installed flag.
 Pull the inbox (`review-sync.py pull`) before any risky install.
