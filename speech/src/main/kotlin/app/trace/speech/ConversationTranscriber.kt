@@ -97,6 +97,26 @@ class ConversationTranscriber private constructor(
                     ensureActive()
                     val start = offset + segment.start.toDouble() / SR
                     val end = start + segment.samples.size.toDouble() / SR
+                    val runs = SpeakerLabels.splitAtSpeakerChanges(start, end, turns)
+                    if (runs.size > 1) {
+                        // Several speakers in this piece (DECISIONS.md #220, #222).
+                        val words = if (language == ConversationLanguage.HINDI) recognizeWithTimes(segment.samples) else null
+                        if (words != null) {
+                            // IndicConformer: recognise the whole piece as before (the same
+                            // words), then hand each word to the stretch it starts in.
+                            SpeakerLabels.textByRun(words, start, runs).forEachIndexed { i, text ->
+                                if (text.isNotEmpty()) pieces += Piece(runs[i].start, runs[i].end, runs[i].speaker, text)
+                            }
+                        } else {
+                            // Whisper gives no word times: each stretch is recognised on its own.
+                            for (run in runs) {
+                                ensureActive()
+                                val text = recognize(slice(segment.samples, run.start - start, run.end - start))
+                                if (text.isNotEmpty()) pieces += Piece(run.start, run.end, run.speaker, text)
+                            }
+                        }
+                        return@forEachIndexed
+                    }
                     val text = recognize(segment.samples)
                     if (text.isEmpty()) return@forEachIndexed
                     var speaker = SpeakerLabels.mostOverlap(start, end, turns)
@@ -149,6 +169,24 @@ class ConversationTranscriber private constructor(
             stream.acceptWaveform(piece, SR)
             recognizer.decode(stream)
             return recognizer.getResult(stream).text.trim()
+        } finally {
+            stream.release()
+        }
+    }
+
+    /**
+     * Recognises [piece] and returns its words with their start time (seconds into
+     * the piece, from the first token of each word; a token starting with a space
+     * starts a word). Null if the model gave no usable times.
+     */
+    private fun recognizeWithTimes(piece: FloatArray): List<Pair<Double, String>>? {
+        val stream = recognizer.createStream()
+        try {
+            stream.acceptWaveform(piece, SR)
+            recognizer.decode(stream)
+            val result = recognizer.getResult(stream)
+            if (result.tokens.isEmpty() || result.tokens.size != result.timestamps.size) return null
+            return SpeakerLabels.wordsWithTimes(result.tokens.toList(), result.timestamps.map { it.toDouble() })
         } finally {
             stream.release()
         }

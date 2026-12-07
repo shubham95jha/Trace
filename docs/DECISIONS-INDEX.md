@@ -214,3 +214,8 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 260 | Trace asks the keyboard not to learn from any of its text boxes (security review finding 7; decided while you were away; review) | review |
 | 261 | The no-learning flag is set in one place, TraceTheme, through Compose's text-input interceptor (security review finding 7; decided while you were away; review) | review |
 | 262 | Play Store model delivery is stripped from Trace's manifest (security review finding 11; decided while you were away; review) | review |
+| 220 | Speech pieces are cut where the speaker changes | review |
+| 221 | Stretches under 1 s are not cut off | review |
+| 222 | All three labelled recordings now come out right, but only at diarization 0.8 | review |
+| 223 | Short replies were the cause, not English | review |
+| 224 | Phone check for the speaker fixes | review |

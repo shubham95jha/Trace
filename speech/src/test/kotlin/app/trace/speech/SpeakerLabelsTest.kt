@@ -257,4 +257,53 @@ class SpeakerLabelsTest {
         val out = SpeakerLabels.foldMinor(segments, mapOf(SpeakerLabels.ME to voiceA, 1 to noisy(voiceA, 0.3f)))
         assertEquals(listOf(SpeakerLabels.ME, 1), out.map { it.speaker })
     }
+
+    // ---- splitAtSpeakerChanges ----
+
+    @Test
+    fun aShortReplyInsideALongPieceGetsItsOwnStretch() {
+        // The user talks 0-20 s; the friend answers 8-10 s inside the same speech piece.
+        val turns = listOf(Turn(0.0, 8.0, "me"), Turn(8.0, 10.0, "friend"), Turn(10.0, 20.0, "me"))
+        val runs = SpeakerLabels.splitAtSpeakerChanges(0.0, 20.0, turns)
+        assertEquals(listOf(Turn(0.0, 8.0, "me"), Turn(8.0, 10.0, "friend"), Turn(10.0, 20.0, "me")), runs)
+    }
+
+    @Test
+    fun aStretchUnderOneSecondStaysWithTheOneBefore() {
+        val turns = listOf(Turn(0.0, 8.0, "me"), Turn(8.0, 8.6, "friend"), Turn(8.6, 20.0, "me"))
+        assertEquals(listOf(Turn(0.0, 20.0, "me")), SpeakerLabels.splitAtSpeakerChanges(0.0, 20.0, turns))
+    }
+
+    @Test
+    fun aShortStartJoinsTheNextStretch() {
+        val turns = listOf(Turn(0.0, 0.5, "friend"), Turn(0.5, 12.0, "me"))
+        assertEquals(listOf(Turn(0.0, 12.0, "me")), SpeakerLabels.splitAtSpeakerChanges(0.0, 12.0, turns))
+    }
+
+    @Test
+    fun onePersonOrNoTurnsMeansNoCut() {
+        assertEquals(listOf(Turn(2.0, 9.0, "me")), SpeakerLabels.splitAtSpeakerChanges(2.0, 9.0, listOf(Turn(0.0, 30.0, "me"))))
+        assertEquals(emptyList<Turn<String>>(), SpeakerLabels.splitAtSpeakerChanges(2.0, 9.0, listOf(Turn(20.0, 30.0, "me"))))
+    }
+
+    @Test
+    fun gapsBetweenTurnsContinueTheStretchBefore() {
+        // Diarization leaves 5-6 s uncovered: it stays with the user, and the cut is at 6 s.
+        val turns = listOf(Turn(0.0, 5.0, "me"), Turn(6.0, 9.0, "friend"))
+        assertEquals(listOf(Turn(0.0, 6.0, "me"), Turn(6.0, 9.0, "friend")), SpeakerLabels.splitAtSpeakerChanges(0.0, 9.0, turns))
+    }
+
+    @Test
+    fun tokensBecomeWordsWithTheirStartTime() {
+        val words = SpeakerLabels.wordsWithTimes(listOf(" क", "ौ", "न", " सा", " का", "म"), listOf(0.04, 0.08, 0.12, 0.2, 0.32, 0.44))
+        assertEquals(listOf(0.04 to "कौन", 0.2 to "सा", 0.32 to "काम"), words)
+    }
+
+    @Test
+    fun eachWordGoesToTheStretchItStartsIn() {
+        // Piece starts at 100 s; the friend speaks 104-106 s.
+        val runs = listOf(Turn(100.0, 104.0, "me"), Turn(104.0, 106.0, "friend"), Turn(106.0, 110.0, "me"))
+        val words = listOf(0.5 to "kal", 2.0 to "chalein", 4.1 to "haan", 5.0 to "theek", 7.0 to "chalo")
+        assertEquals(listOf("kal chalein", "haan theek", "chalo"), SpeakerLabels.textByRun(words, 100.0, runs))
+    }
 }
