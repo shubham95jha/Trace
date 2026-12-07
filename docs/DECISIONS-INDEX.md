@@ -207,3 +207,4 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 233 | No playback with the screen off, for now | review |
 | 234 | The notes list keeps its place while a note is open | review |
 | 235 | While searching, only a new search jumps to the top | review |
+| 245 | Word boosting for names (decision 166) not tested: names are 4 % of the errors | review |

@@ -2800,3 +2800,48 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   land you at the top for no visible reason.
 - **Revisit if:** a search's results ever feel stale after you change a note (they still update, they just don't move
   the list).
+
+## 245. Word boosting for names (decision 166) not tested: names are 4 % of the errors (decided while you were away; review)
+- **Measured** (PC only, `transcript-score breakdown`; private rows in `local-audio/breakdown-2026-12-08/`): every one
+  of the 364 scored word errors in 00:00–07:00 of the car conversation, sorted by type.
+  - **63 (17 %) aren't real errors.** The model wrote the right word in the other script or format (an English
+    word in Devanagari, a number as a word where you wrote digits, a stray vowel mark). The scorer doesn't fold
+    these, and they also pull the alignment off track. With them counted as right, the real WER is **26.6 %**, not
+    31.5 %.
+  - **The 307 real errors:**
+
+    | Type | Count | Share of errors | WER points |
+    |---|---|---|---|
+    | Wrong word | 142 | 46 % | 12.3 |
+    | Dropped word | 116 | 38 % | 10.1 |
+    | Extra word | 27 | 9 % | 2.3 |
+    | Names | 13 | 4 % | 1.1 |
+    | Spelling | 6 | 2 % | 0.5 |
+    | Reference wrong | 3 | 1 % | 0.3 |
+
+    - Names cover people, places and family words. One person's name accounts for 6 of the 13.
+    - "Reference wrong" means the fix list's subah → subash change, still in your corrected text: the model had
+      those right.
+  - **Where errors cluster** (per line, 38 lines, so suggestive rather than proven):
+    - **Quiet lines:** the quietest third of lines has 39 % errors, against 20 % for the loudest third.
+    - **One speaker:** Speaker 1 has 42 %, against 18 % for Speaker 2 and 28 % for you.
+    - **Short turns:** turns under 3 s have 44 % errors, 28 % of them dropped words, against 21 % for turns of 10 s
+      or more.
+    - **Overlap couldn't be measured:** Trace's lines never overlap in time, so the segmentation doesn't show where
+      two people talk at once.
+    - **Speech between lines:** about 95 s of the 7 minutes falls between lines, mostly as loud as speech. Some of
+      that may be road noise.
+- **Rule agreed in advance:** test boosting only if names are at least 25 % of the errors. They are 4 % (5–6 % even
+  counting words like a trade name or "kora"), so there is no boosting test. Perfect boosting would gain at most
+  about 1 WER point.
+- **Chose:**
+  - Stop here. The transcripts are about as good as this model gets, apart from the fix list.
+  - The cheap lever left is the microphone: put the phone in the middle, nearer whoever speaks least loudly.
+- **Over:**
+  - A CTC beam search with a boost list (decision 166). It would fix at most 1 point and could cause new errors.
+  - Gemma clean-up or suggestions: measured in decision 167, not built.
+- **Why:** wrong and dropped words are 84 % of the errors and are spread across ordinary words. They track quiet
+  audio and short replies, not vocabulary.
+- **Revisit if:**
+  - a recording where names matter more (for example a list of guests) shows names above 25 %;
+  - or a new speech model gets the ordinary words right, which would leave names as the remaining errors.
