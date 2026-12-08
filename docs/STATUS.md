@@ -107,8 +107,8 @@ coordinator keeps the real-Trace upgrade and the user's note-100 requests (MY-TA
 ## On branches (not merged yet)
 | Branch / session | Work | Decisions | Schema |
 |---|---|---|---|
-| coordinator's chats (text-capture, Ask, encrypted backup), started 9 Dec 01:00 | The user's note-100 requests (MY-TASKS 25): checklists you can tick in any note, select several notes to delete, pin notes, attach an image in Ask (OCR text as context) | 332–339 | **yes** (pin; text-capture holds the schema) |
-| queued: big ideas program (user approved all 10 on 9 Dec) | see "Next" | 340–429 | after pin |
+| coordinator's chats, started 9 Dec 01:00 (MY-TASKS 25) | Checklists you can tick in any note (local_c96aa9c5, 332–334); select several notes to delete + pin notes (local_2d190c50, 335–339); attach an image in Ask, OCR text only (local_fe52e141, 340–344) | 332–344 | **yes: v10 `pinnedAt`, held by the pin chat** |
+| queued: big ideas program (user approved all 10 on 9 Dec) | see "Next" | 350–439 | after pin |
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
@@ -181,13 +181,13 @@ Goal: **usable day to day, then upgrade the real Trace** (user, 6 Dec). Roadmap,
 6. **Big ideas program (user approved all 10 plus downloads, 9 Dec ~01:00; no login/licence clicks, no INTERNET).**
    Each idea goes to the chat that knows that part of the app, at most 4 working at once, with one schema change at a
    time. Order:
-   - Wave 1: better Hindi speech model (340–349, trace-speech-engine; adopt only if real WER drops ≥ 2 pt) and a
-     stronger voiceprint model (350–359, trace-conversation, #219).
-   - Wave 2: AI screenshot notes + hiding near-duplicate screenshots (360–369, schema) and a daily/weekly digest,
-     "on this day" and to-dos → Remind me suggestions (370–379).
-   - Later: people pages (380–389, schema), database encryption with SQLCipher (390–399: design + PC prototype
-     first, back up before migrating, schema last), home-screen widget / quick capture (400–409), live transcript
-     (410–419) and Play Store readiness (420–429).
+   - Wave 1: better Hindi speech model (350–359, trace-speech-engine; adopt only if real WER drops ≥ 2 pt) and a
+     stronger voiceprint model (360–369, trace-conversation, #219).
+   - Wave 2: AI screenshot notes + hiding near-duplicate screenshots (370–379, schema) and a daily/weekly digest,
+     "on this day" and to-dos → Remind me suggestions (380–389).
+   - Later: people pages (390–399, schema), database encryption with SQLCipher (400–409: design + PC prototype
+     first, back up before migrating, schema last), home-screen widget / quick capture (410–419), live transcript
+     (420–429) and Play Store readiness (430–439).
    - Full table: `NIGHT-PLAN.md`; plan vs built: Trace dev note "#result Trace: the plan vs what's built".
 7. Optional later: live transcript with Google's recognizer (75–79; user, 7 Dec: "no need for now"); a debug "Review" screen with OK/Change buttons
    if editing notes proves clumsy; per-piece language switching if the English meeting button isn't enough.
