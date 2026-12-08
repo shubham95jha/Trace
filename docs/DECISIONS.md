@@ -3960,3 +3960,25 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** fixing only the morning choice, which QA reported. The same mismatch would remain for the other two,
   e.g. "This evening" above "Tomorrow 7:00 pm".
 - **Revisit if:** you'd rather the evening choice disappear after 7 pm instead.
+
+## 330. Half-typed text in the home capture box is kept until you save it (decided while you were away; review)
+- **Chose:** a small draft store in Trace's private preferences (`Drafts`, file "drafts"). Every letter typed in the
+  home capture box is kept there too, and the box starts from it. Saving the note clears it; so does emptying the box.
+  So leaving Trace through an app shortcut, a reminder tap, or swiping it out of Recents no longer loses what you
+  typed. It closes the gap left by decision 320, which kept only an open note's editor text.
+- **Over:** `rememberSaveable` alone (what it had). It survives rotation and Android pausing Trace, but not a shortcut
+  or a reminder tap: those start Trace's screens afresh. A Room table would need a schema change for one string.
+- **Why:** text you typed and didn't throw away shouldn't vanish. Preferences stay on the phone: Android backup is
+  off, and Trace's own backups and exports don't include drafts.
+- **Revisit if:** you'd rather a draft expire (say after a day), or want more than one draft kept.
+
+## 331. An unsaved Correct box comes back as you left it, still only a draft (decided while you were away; review)
+- **Chose:** while the Correct box is open, its boxes' text and the speaker you picked are kept as a draft (one at a
+  time) in the same store. When you open that conversation again, the Correct box reopens on that line with your
+  text. **Nothing is saved or learned from a draft:** the line keeps showing what it did, and no fix is made, until you
+  press Save. Cancel (or tapping outside) throws the draft away, and so does Save. If you change the text back to how
+  it started, the draft goes. A draft whose line no longer exists (redone transcript) is ignored.
+- **Over:** saving the half-typed text as the line's correction (it would teach your fix list words you hadn't
+  finished), or keeping only `rememberSaveable` (lost on a shortcut or reminder tap).
+- **Why:** a long correction is real work; it should survive Trace being left, without counting as confirmed.
+- **Revisit if:** the box reopening by itself feels pushy; it could show a "Continue your correction" banner instead.
