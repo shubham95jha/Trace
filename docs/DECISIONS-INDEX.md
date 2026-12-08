@@ -269,3 +269,11 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 329 | The other "Remind me" choices are named for the day they ring too | review |
 | 330 | Half-typed text in the home capture box is kept until you save it | review |
 | 331 | An unsaved Correct box comes back as you left it, still only a draft | review |
+| 332 | Checklists are "[ ] " lines in the plain text, ticked with a tap while reading | review |
+| 333 | Making boxes in the editor: a button, and Enter continues the list | review |
+| 334 | Checklists in the Markdown export, in review-sync's pull, and the tests | review |
+| 430 | Ask: attach an image, and Gemma reads its text (phase 1, OCR only) | review |
+| 431 | The image stays attached for every question until you remove it | review |
+| 432 | How the image's text reaches Gemma | review |
+| 433 | Room in the prompt, and finding related notes | review |
+| 434 | The image is saved only when you tap "Save to Trace" | review |
