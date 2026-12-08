@@ -159,7 +159,9 @@ Goal: **usable day to day, then upgrade the real Trace** (user, 6 Dec). Roadmap,
 4. **Daily-use readiness pass** before the real Trace upgrade: one week of the user using Trace dev for real notes;
    fix whatever annoys them; check battery, storage (models 2.9 GB) and the nightly backup.
 5. **Upgrade the real Trace** (v1/v3 → current) with the user's OK; back up the release key first.
-6. Optional later: live transcript with Google's recognizer (75–79; user, 7 Dec: "no need for now"); a debug "Review" screen with OK/Change buttons
+6. Ideas the user raised 8 Dec, "not now": AI screenshot notes (OCR text → Gemma writes title + key details; image input
+   to Gemma later, may need a model download) and hiding near-duplicate screenshots (taken ≤2 min apart, ≥90 % same text).
+7. Optional later: live transcript with Google's recognizer (75–79; user, 7 Dec: "no need for now"); a debug "Review" screen with OK/Change buttons
    if editing notes proves clumsy; per-piece language switching if the English meeting button isn't enough.
 
 ## Night routine (phone review inbox, approved 7 Dec)
