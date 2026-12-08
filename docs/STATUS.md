@@ -3,8 +3,8 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-08 07:40, main at 05bdf0a (DB v9, no schema change since); Trace dev still runs 3daf787
-(the phone was unplugged when the UI build was ready). Morning push 01:50–10:00: the lead is the "5-hour limit reset
+Last updated: 2026-12-08 07:40, main at 05bdf0a (DB v9, no schema change since); installed on Trace dev 08:40
+(before it: inbox pull + DB backup `trace-dev-db-backup-2026-12-08-am/`; notes 93–95 pushed). Morning push 01:50–10:00: the lead is the "5-hour limit reset
 schedule" chat; it owns merges, Trace dev installs, phone notes and MY-TASKS. The coordinator keeps only the
 real-Trace upgrade. Log: `NIGHT-PLAN.md` (local, not in git).
 
