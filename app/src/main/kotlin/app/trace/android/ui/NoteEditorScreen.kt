@@ -51,6 +51,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import app.trace.android.R
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
@@ -87,7 +89,14 @@ import java.io.File
  * - "Related" at the bottom (decision 283): up to 3 notes close in meaning; tapping one opens it.
  */
 @Composable
-fun NoteEditorScreen(note: Note, onClose: (String) -> Unit, onDelete: () -> Unit, onAsk: ((String) -> Unit)? = null) {
+fun NoteEditorScreen(
+    note: Note,
+    onClose: (String) -> Unit,
+    onDelete: () -> Unit,
+    onAsk: ((String) -> Unit)? = null,
+    // Trace left the screen (home, another app, an app shortcut): save the text, keep the note open (decision 320).
+    onLeaveScreen: (String) -> Unit = {},
+) {
     // The text being edited, with the cursor (TextFieldValue = text + selection). Survives rotation and
     // Trace's lock screen; keyed on note.id so a different note never inherits another one's draft. Also
     // keyed on transcriptPending: when a voice note's transcript arrives while it's open, the draft starts
@@ -113,6 +122,9 @@ fun NoteEditorScreen(note: Note, onClose: (String) -> Unit, onDelete: () -> Unit
     BackHandler { onClose(text) }
     // A tapped reminder for another note: save this one first, as back does (ui/OpenNoteRequests.kt).
     SaveBeforeOpeningAnother(note.id) { onClose(text) }
+    // Leaving Trace with an edit not yet saved: an app shortcut (which restarts Trace's screens) or swiping
+    // Trace away from Recents would otherwise lose it (decision 320). ON_STOP = no longer on screen.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onLeaveScreen(text) }
 
     val context = LocalContext.current
     // Voice notes: one player for both views. movableContentOf lets the same player (and what it's

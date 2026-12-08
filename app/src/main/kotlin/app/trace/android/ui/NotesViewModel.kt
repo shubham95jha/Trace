@@ -185,6 +185,15 @@ class NotesViewModel(
         }
     }
 
+    /**
+     * Trace left the screen with a note open: keep what's typed, without closing or deleting it (decision 320).
+     * An app shortcut restarts Trace's screens, and swiping Trace away from Recents ends them: both used to
+     * throw away an edit that was only saved on back.
+     */
+    fun saveDraft(note: Note, text: String) {
+        viewModelScope.launch { repository.saveDraft(note, text) }
+    }
+
     fun delete(note: Note) {
         viewModelScope.launch {
             repository.delete(note)

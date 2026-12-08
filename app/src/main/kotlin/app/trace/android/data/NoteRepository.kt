@@ -133,6 +133,13 @@ class NoteRepository(
         }
     }
 
+    /**
+     * Saves what's typed in a note that stays open: Trace left the screen (decision 320). Like [saveEdit],
+     * except an emptied note is left as it was instead of deleted; only going back decides that.
+     */
+    suspend fun saveDraft(note: Note, newText: String): EditResult =
+        if (newText.isBlank() && note.imageFile == null) EditResult.UNCHANGED else saveEdit(note, newText)
+
     suspend fun delete(note: Note) {
         write { dao.deleteById(note.id) }
         onDeleted(note.id)

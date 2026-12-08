@@ -219,6 +219,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
                 viewModel.saveEdit(openNote, text)
                 openAskAbout(context, openNote.id)
             },
+            onLeaveScreen = { text -> viewModel.saveDraft(openNote, text) },
         )
     } else listHolder.SaveableStateProvider("list") {
         NotesScreen(
