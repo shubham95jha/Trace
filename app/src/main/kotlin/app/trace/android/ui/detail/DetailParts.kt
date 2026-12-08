@@ -16,20 +16,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.trace.android.R
 import app.trace.android.data.Note
-import app.trace.android.data.NoteType
+import app.trace.android.ui.components.SectionLabel
+import app.trace.android.ui.components.kindIcon
+import app.trace.android.ui.components.sectionLabelGap
+import app.trace.android.ui.formatShortDate
+import java.time.ZonedDateTime
 
 /*
  * The pieces shared by the note screen and the conversation screen, in the look of screen 3 of the
  * 2 Dec mockup (docs/design/ui-refresh.md, decision 280): a title, a muted meta line, #tags as small
- * chips, small muted section labels ("Summary", "Transcript", "Related"), and the "Related" rows.
+ * chips, and the "Related" rows. Section labels and kind icons are the shared ones in ui/components
+ * (decision 300).
  * Colours come from the theme only (Material You), so light and dark both work.
  */
 
@@ -71,32 +76,6 @@ fun TagChips(tags: List<String>, modifier: Modifier = Modifier) {
     }
 }
 
-/** A small muted label above a group: "Summary", "Transcript", "Related". */
-@Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier, hint: String? = null) {
-    Row(modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (hint != null) {
-            Text(
-                hint,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
-            )
-        }
-    }
-}
-
-/** The icon for each kind of note: a page, a microphone, a picture, two speech bubbles. */
-fun kindIcon(type: NoteType): Int = when (type) {
-    NoteType.TEXT -> R.drawable.ic_detail_note
-    NoteType.VOICE -> R.drawable.ic_mic
-    NoteType.SCREENSHOT -> R.drawable.ic_detail_image
-    NoteType.CONVERSATION -> R.drawable.ic_detail_conversation
-}
-
 /**
  * "Related": up to three notes close in meaning (decision 283), one row each with a thin line above it,
  * like the mockup. Nothing at all when [notes] is empty (no search model, nothing close enough, still
@@ -106,7 +85,7 @@ fun kindIcon(type: NoteType): Int = when (type) {
 fun RelatedSection(notes: List<Note>, onOpen: (Note) -> Unit, modifier: Modifier = Modifier) {
     if (notes.isEmpty()) return
     Column(modifier.fillMaxWidth()) {
-        SectionLabel("Related", hint = "Close in meaning, found on this phone")
+        SectionLabel("Related", Modifier.sectionLabelGap(), hint = "Close in meaning, found on this phone")
         notes.forEach { note -> RelatedRow(note, onClick = { onOpen(note) }) }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
@@ -114,6 +93,8 @@ fun RelatedSection(notes: List<Note>, onOpen: (Note) -> Unit, modifier: Modifier
 
 @Composable
 private fun RelatedRow(note: Note, onClick: () -> Unit) {
+    // The date as the notes list shows it (decision 303): "10:15 am" today, "Yesterday", "5 Dec".
+    val now = remember { ZonedDateTime.now() }
     Column {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Row(
@@ -130,7 +111,7 @@ private fun RelatedRow(note: Note, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(DetailText.title(note), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    DetailText.relatedMeta(note, ::formatShortDate),
+                    DetailText.relatedMeta(note) { formatShortDate(it, now) },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,13 +17,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.trace.android.R
 import app.trace.android.data.NoteType
 
 /*
- * Small building blocks of the refreshed look (docs/design/ui-refresh.md, decision 270), used by the
- * home screen. Kept apart from NotesScreen so any screen can use them after the branches are merged.
+ * Small building blocks of the refreshed look (docs/design/ui-refresh.md, decision 270), shared by
+ * every screen: the notes list, a note's page, a conversation, Ask (decision 300). One copy of each,
+ * so a label or an icon looks the same wherever it appears.
  */
 
 /** The thin outline around calm, flat surfaces: 1 dp in the theme's softest outline colour. */
@@ -30,18 +33,37 @@ import app.trace.android.data.NoteType
 fun outlineBorder(): BorderStroke = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
 
 /**
- * A small muted label above a group: "Recent", "Related", "Summary"… Smaller and quieter than a title,
- * so the content stays what you notice.
+ * A small muted label above a group: "Recent", "Related", "Summary", "Transcript", "Sources"…
+ * Smaller and quieter than a title, so the content stays what you notice. One size on every screen
+ * (decision 302).
+ *
+ * [hint] = a smaller second part after it, e.g. "Tap a line to play it" next to "Transcript".
  */
 @Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier,
-    )
+fun SectionLabel(text: String, modifier: Modifier = Modifier, hint: String? = null) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    if (hint == null) {
+        Text(text, style = MaterialTheme.typography.labelMedium, color = color, modifier = modifier)
+        return
+    }
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        Text(text, style = MaterialTheme.typography.labelMedium, color = color)
+        Text(
+            hint,
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
+        )
+    }
 }
+
+/**
+ * The space around a section label on a note's or conversation's page: room above it, a little
+ * below. (In the notes list and Ask the label sits in a list that spaces it already.)
+ */
+fun Modifier.sectionLabelGap(): Modifier = padding(top = 16.dp, bottom = 4.dp)
 
 /**
  * The one accent-coloured strip for a highlight, e.g. "Today: 3 older notes related to …".
@@ -63,12 +85,15 @@ fun AccentBanner(text: String, modifier: Modifier = Modifier, onClick: (() -> Un
     }
 }
 
-/** The drawable for each kind of note: lines of text, a microphone, two speech bubbles, a picture. */
+/**
+ * The drawable for each kind of note, the same on every screen: a page with lines, a microphone,
+ * two speech bubbles, a picture (decisions 300, 301).
+ */
 fun kindIcon(type: NoteType): Int = when (type) {
-    NoteType.TEXT -> R.drawable.ic_home_note
+    NoteType.TEXT -> R.drawable.ic_note
     NoteType.VOICE -> R.drawable.ic_mic
-    NoteType.CONVERSATION -> R.drawable.ic_home_conversation
-    NoteType.SCREENSHOT -> R.drawable.ic_home_image
+    NoteType.CONVERSATION -> R.drawable.ic_conversation
+    NoteType.SCREENSHOT -> R.drawable.ic_image
 }
 
 /**

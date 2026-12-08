@@ -3,15 +3,14 @@ package app.trace.android.ui.detail
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
 import app.trace.android.ui.conversationName
+import app.trace.android.ui.conversationTitle
+import app.trace.android.ui.kindName
 import app.trace.android.voice.formatDuration
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /**
  * The words at the top of a note's screen and in its "Related" rows (UI refresh, decisions 280-283):
- * a title, one meta line ("Voice note · 0:42 · 5 Dec 2026, 10:15 am") and the #tags typed in the text.
+ * a title and one meta line ("Voice note · 0:42 · 5 Dec 2026, 10:15 am"). The #tags come from the
+ * notes list's rule, `hashtags` in ui/NoteLabels.kt (decision 303).
  *
  * Plain functions on plain values, so JVM tests check them (DetailTextTest). Dates come in as a
  * function, because the real one depends on the phone's language and time zone.
@@ -66,18 +65,21 @@ object DetailText {
      * - Voice note: the start of the transcript; "Voice note" while the transcript isn't there.
      * - Screenshot: "Screenshot from Chrome" (the first line of text read from an image is usually the
      *   status bar's clock, so it makes a poor title).
-     * - Conversation: "Conversation" or "English meeting", as in the list.
+     * - Conversation: the same title as its row in the notes list (decision 304).
      */
     fun title(note: Note): String = when (note.type) {
-        NoteType.CONVERSATION -> conversationName(note)
+        NoteType.CONVERSATION -> conversationTitle(note)
         NoteType.SCREENSHOT -> note.sourceApp?.let { "Screenshot from $it" } ?: "Screenshot"
         NoteType.VOICE ->
             if (note.transcriptPending || note.text.isBlank()) "Voice note" else preview(note.text)
         NoteType.TEXT -> splitTitle(note.text).title.ifEmpty { "Empty note" }
     }
 
-    /** What kind of note, in the meta line: "Text note", "Voice note", "Screenshot", "Conversation". */
-    fun kindName(note: Note): String = when (note.type) {
+    /**
+     * What kind of note, in the meta line under a note's title: "Text note", "Voice note", "Screenshot",
+     * "Conversation". Longer than the list's `kindName` ("Note", "Voice"): here there's room.
+     */
+    private fun fullKindName(note: Note): String = when (note.type) {
         NoteType.TEXT -> "Text note"
         NoteType.VOICE -> "Voice note"
         NoteType.SCREENSHOT -> "Screenshot"
@@ -90,7 +92,7 @@ object DetailText {
      * "Screenshot · Chrome · 5 Dec 2026, 10:15 am"
      */
     fun meta(note: Note, date: (Long) -> String): String = buildList {
-        add(kindName(note))
+        add(fullKindName(note))
         if (note.type == NoteType.VOICE || note.type == NoteType.CONVERSATION) add(formatDuration(note.audioDurationMs ?: 0))
         if (note.type == NoteType.SCREENSHOT) note.sourceApp?.let(::add)
         add(date(note.createdAt))
@@ -98,54 +100,22 @@ object DetailText {
     }.joinToString(" · ")
 
     /**
-     * A conversation's line under its title: date · length · speakers (the title already says what it is).
-     * "5 Dec 2026, 10:15 am · 42:13 · Me and 2 others"
+     * A conversation's line under its title: kind · date · length · speakers. The kind comes first because
+     * the title is now the summary's first sentence, which doesn't say what it is (decision 304).
+     * "Conversation · 5 Dec 2026, 10:15 am · 42:13 · Me and 2 others"
      */
     fun conversationMeta(note: Note, speakers: String, date: (Long) -> String): String =
-        listOf(date(note.createdAt), formatDuration(note.audioDurationMs ?: 0), speakers)
+        listOf(conversationName(note), date(note.createdAt), formatDuration(note.audioDurationMs ?: 0), speakers)
             .filter { it.isNotBlank() }
             .joinToString(" · ")
 
-    /** The short line in a "Related" row: "Voice · 0:42 · 5 Dec 2026". */
+    /** The short line in a "Related" row, with the list's short kind names: "Voice · 0:42 · 5 Dec". */
     fun relatedMeta(note: Note, date: (Long) -> String): String = buildList {
-        add(
-            when (note.type) {
-                NoteType.TEXT -> "Note"
-                NoteType.VOICE -> "Voice"
-                NoteType.SCREENSHOT -> "Screenshot"
-                NoteType.CONVERSATION -> conversationName(note)
-            },
-        )
+        add(kindName(note))
         if (note.type == NoteType.VOICE || note.type == NoteType.CONVERSATION) add(formatDuration(note.audioDurationMs ?: 0))
         add(date(note.createdAt))
     }.joinToString(" · ")
 
-    // A tag: "#" then letters (any script, with Devanagari's vowel signs), digits, "_" or "-".
-    // Not right after a letter, digit, "#", "&" or "/", so "C#", "page#top", "&#39;" and "##" aren't tags.
-    private val hashtag = Regex("(?<![\\p{L}\\p{M}\\p{N}_#&/])#([\\p{L}\\p{M}\\p{N}_-]+)")
-
-    /** The most chips shown; more would push the note itself down the screen. */
+    /** The most #tag chips shown under a note's title; more would push the note itself down the screen. */
     const val MAX_TAGS = 8
-
-    /**
-     * The #tags typed in a note, in order, each once (case ignored), without the "#".
-     * A tag needs at least one letter: "#230" (a decision number) or "#1" isn't one.
-     * Trailing "-" and "_" are dropped ("#idea-" → "idea").
-     */
-    fun hashtags(text: String): List<String> {
-        val seen = HashSet<String>()
-        return hashtag.findAll(text)
-            .map { it.groupValues[1].trimEnd('-', '_') }
-            .filter { tag -> tag.any { it.isLetter() } }
-            .filter { seen.add(it.lowercase()) }
-            .take(MAX_TAGS)
-            .toList()
-    }
 }
-
-// The date alone, in the phone's language and region style, e.g. "5 Dec 2026" (for "Related" rows).
-private val shortDateFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-
-/** A stored timestamp as a date only, in the phone's time zone: "5 Dec 2026". */
-fun formatShortDate(epochMillis: Long): String =
-    Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(shortDateFormatter)

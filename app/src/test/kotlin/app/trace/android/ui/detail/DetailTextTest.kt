@@ -23,6 +23,7 @@ class DetailTextTest {
             transcriptPending = (map["pending"] as Boolean?) ?: false,
             sourceApp = map["app"] as String?,
             language = map["language"] as String?,
+            summary = map["summary"] as String?,
         )
     }
 
@@ -38,12 +39,13 @@ class DetailTextTest {
     }
 
     @Test
-    fun conversationMetaIsDateLengthSpeakers() {
+    fun conversationMetaIsKindDateLengthSpeakers() {
         val c = note(NoteType.CONVERSATION, "x", "audio" to 2_533_000L)
-        assertEquals("D1 · 42:13 · Me and 2 others", DetailText.conversationMeta(c, "Me and 2 others", date))
+        assertEquals("Conversation · D1 · 42:13 · Me and 2 others", DetailText.conversationMeta(c, "Me and 2 others", date))
         // No lines yet: no speakers part at all (never "No speakers" while it's still transcribing).
-        assertEquals("D1 · 42:13", DetailText.conversationMeta(c, "", date))
-        assertEquals("D1 · 1:02:03", DetailText.conversationMeta(note(NoteType.CONVERSATION, "x", "audio" to 3_723_000L), "", date))
+        assertEquals("Conversation · D1 · 42:13", DetailText.conversationMeta(c, "", date))
+        assertEquals("Conversation · D1 · 1:02:03", DetailText.conversationMeta(note(NoteType.CONVERSATION, "x", "audio" to 3_723_000L), "", date))
+        assertEquals("English meeting · D1 · 0:00", DetailText.conversationMeta(note(NoteType.CONVERSATION, "x", "language" to "en"), "", date))
     }
 
     @Test
@@ -95,31 +97,18 @@ class DetailTextTest {
         assertEquals("Kal subah doctor ke paas jaana hai", DetailText.title(note(NoteType.VOICE, "Kal subah doctor ke paas jaana hai")))
         assertEquals("Screenshot from Chrome", DetailText.title(note(NoteType.SCREENSHOT, "10:42\nWi-Fi", "app" to "Chrome")))
         assertEquals("Screenshot", DetailText.title(note(NoteType.SCREENSHOT, "")))
-        assertEquals("Conversation", DetailText.title(note(NoteType.CONVERSATION, "Me: haan")))
-        assertEquals("English meeting", DetailText.title(note(NoteType.CONVERSATION, "Me: yes", "language" to "en")))
         assertEquals("Empty note", DetailText.title(note(NoteType.TEXT, "   \n ")))
     }
 
     @Test
-    fun hashtagsAreFoundOnceInOrder() {
-        assertEquals(listOf("idea", "android-dev"), DetailText.hashtags("#idea for the weekend #android-dev #Idea"))
-        assertEquals(listOf("side_project"), DetailText.hashtags("this is a #side_project."))
-        assertEquals(listOf("घर", "मम्मी"), DetailText.hashtags("#घर aur #मम्मी ka kaam"))
-        assertEquals(listOf("idea"), DetailText.hashtags("(#idea-)"))
-    }
-
-    @Test
-    fun thingsThatAreNotTags() {
-        // Decision numbers, C#, links with #anchors, HTML entities, "##" and a lone "#".
-        assertEquals(emptyList<String>(), DetailText.hashtags("see decision #230 and #1"))
-        assertEquals(emptyList<String>(), DetailText.hashtags("learning C# today"))
-        assertEquals(emptyList<String>(), DetailText.hashtags("example.com/page#top and it&#39;s"))
-        assertEquals(emptyList<String>(), DetailText.hashtags("## heading # alone"))
-    }
-
-    @Test
-    fun atMostEightTags() {
-        val text = (1..12).joinToString(" ") { "#tag$it" }
-        assertEquals(DetailText.MAX_TAGS, DetailText.hashtags(text).size)
+    fun conversationTitleIsTheListsTitle() {
+        // Decision 304: the summary's first line, as the conversation's row in the notes list shows it.
+        val summary = "The family talked about the car repair.\n\n- Brakes need fixing"
+        assertEquals("The family talked about the car repair.", DetailText.title(note(NoteType.CONVERSATION, "Me: haan", "summary" to summary)))
+        // No summary yet: the first line of the transcript, without its time.
+        assertEquals("Me: haan", DetailText.title(note(NoteType.CONVERSATION, "[00:12] Me: haan")))
+        // Still being transcribed: what kind of conversation it is.
+        assertEquals("Conversation", DetailText.title(note(NoteType.CONVERSATION, "", "pending" to true)))
+        assertEquals("English meeting", DetailText.title(note(NoteType.CONVERSATION, "", "pending" to true, "language" to "en")))
     }
 }

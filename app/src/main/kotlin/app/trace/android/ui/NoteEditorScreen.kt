@@ -60,7 +60,8 @@ import app.trace.android.ui.detail.DetailText
 import app.trace.android.ui.detail.RelatedSection
 import app.trace.android.ui.detail.openRelatedNote
 import app.trace.android.ui.detail.rememberRelatedNotes
-import app.trace.android.ui.detail.SectionLabel
+import app.trace.android.ui.components.SectionLabel
+import app.trace.android.ui.components.sectionLabelGap
 import app.trace.android.voice.VoicePlayer
 import java.io.File
 
@@ -179,7 +180,7 @@ private fun ReadView(
     val split = remember(text) { DetailText.splitTitle(text) }
     // The title follows the text as you edit it (the saved note's title would lag until you go back).
     val shown = note.copy(text = text)
-    val tags = remember(text) { if (note.type == NoteType.CONVERSATION) emptyList() else DetailText.hashtags(text) }
+    val tags = remember(text) { if (note.type == NoteType.CONVERSATION) emptyList() else hashtags(text, DetailText.MAX_TAGS) }
     val bodyStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
     Column(
         modifier = Modifier
@@ -209,7 +210,7 @@ private fun ReadView(
 
         when {
             note.transcriptPending -> {
-                SectionLabel("Transcript")
+                SectionLabel("Transcript", Modifier.sectionLabelGap())
                 Text(
                     "The transcript appears here when it's ready.",
                     style = MaterialTheme.typography.bodyLarge,
@@ -217,7 +218,7 @@ private fun ReadView(
                 )
             }
             note.type == NoteType.SCREENSHOT && text.isBlank() -> {
-                SectionLabel("Text in the image")
+                SectionLabel("Text in the image", Modifier.sectionLabelGap())
                 Text(
                     "No text was found in this image. Tap here to add your own.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -233,8 +234,8 @@ private fun ReadView(
             )
             else -> {
                 when (note.type) {
-                    NoteType.VOICE -> SectionLabel("Transcript")
-                    NoteType.SCREENSHOT -> SectionLabel("Text in the image")
+                    NoteType.VOICE -> SectionLabel("Transcript", Modifier.sectionLabelGap())
+                    NoteType.SCREENSHOT -> SectionLabel("Text in the image", Modifier.sectionLabelGap())
                     else -> Spacer(Modifier.height(12.dp))
                 }
                 // A text note: the lines under its title. A voice or screenshot note's title is only a
