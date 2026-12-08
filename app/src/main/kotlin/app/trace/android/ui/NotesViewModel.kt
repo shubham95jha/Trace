@@ -17,6 +17,7 @@ import app.trace.android.TraceApplication
 import app.trace.android.ai.AiServices
 import app.trace.android.ai.HybridSearch
 import app.trace.android.ai.NoteResults
+import app.trace.android.data.DeletedNotes
 import app.trace.android.data.Note
 import app.trace.android.data.NoteRepository
 import app.trace.android.data.NoteType
@@ -57,6 +58,9 @@ import kotlinx.coroutines.withContext
 sealed interface UserMessage {
     /** A note was deleted; the snackbar offers Undo, which needs the whole note. */
     data class Deleted(val note: Note) : UserMessage
+
+    /** Several notes were deleted at once (decision 336); one Undo puts them all back. */
+    data class DeletedMany(val deleted: DeletedNotes) : UserMessage
 
     data class Exported(val count: Int) : UserMessage
 
@@ -213,6 +217,61 @@ class NotesViewModel(
 
     fun undoDelete(note: Note) {
         viewModelScope.launch { repository.restore(note) }
+    }
+
+    // ---- Selecting several notes (decision 336) ----
+
+    /**
+     * The notes ticked on the home list. Empty = not selecting. Compose state, like [searchText]:
+     * the list redraws when it changes. Lives here, not on the screen, so a rotation keeps it.
+     */
+    var selected by mutableStateOf<Set<Long>>(emptySet())
+        private set
+
+    /** Long-press on a note: starts selecting with that note ticked. */
+    fun startSelecting(id: Long) {
+        selected = selected + id
+    }
+
+    /** A tap while selecting ticks or unticks the note. Unticking the last one ends selecting. */
+    fun toggleSelected(id: Long) {
+        selected = if (id in selected) selected - id else selected + id
+    }
+
+    fun selectAll(ids: Collection<Long>) {
+        selected = ids.toSet()
+    }
+
+    fun clearSelection() {
+        selected = emptySet()
+    }
+
+    /** Deletes the ticked notes together; the snackbar's Undo puts them all back. */
+    fun deleteSelected() {
+        val ids = selected
+        if (ids.isEmpty()) return
+        selected = emptySet()
+        viewModelScope.launch {
+            val deleted = repository.deleteMany(ids)
+            if (deleted.count > 0) _message.value = UserMessage.DeletedMany(deleted)
+        }
+    }
+
+    fun undoDeleteMany(deleted: DeletedNotes) {
+        viewModelScope.launch { repository.restoreMany(deleted) }
+    }
+
+    /** Pins (or unpins) the ticked notes and stops selecting (decision 335). */
+    fun pinSelected(pinned: Boolean) {
+        val ids = selected
+        if (ids.isEmpty()) return
+        selected = emptySet()
+        setPinned(ids, pinned)
+    }
+
+    /** Pins or unpins notes: the selection bar, and a note's ⋮ menu. */
+    fun setPinned(ids: Collection<Long>, pinned: Boolean) {
+        viewModelScope.launch { repository.setPinned(ids, pinned) }
     }
 
     /**

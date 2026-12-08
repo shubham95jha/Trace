@@ -39,6 +39,16 @@ class NoteDraftSaveTest {
         override suspend fun hasImageHash(hash: String) = notes.values.any { it.imageHash == hash }
         override suspend fun allImageFiles() = notes.values.mapNotNull { it.imageFile }
         override suspend fun allAudioFiles() = notes.values.mapNotNull { it.audioFile }
+        // Bulk delete and pins (decisions 335-336): not used by these tests.
+        override suspend fun notesByIds(ids: List<Long>) = ids.mapNotNull { notes[it] }
+        override suspend fun segmentsOf(ids: List<Long>) = emptyList<ConversationSegment>()
+        override suspend fun correctionEventsOf(ids: List<Long>) = emptyList<CorrectionEvent>()
+        override suspend fun deleteByIds(ids: List<Long>) { ids.forEach { notes.remove(it) } }
+        override suspend fun insertOrIgnore(note: Note): Long = if (note.id in notes) -1 else insert(note)
+        override suspend fun insertSegments(segments: List<ConversationSegment>) = Unit
+        override suspend fun insertCorrectionEvents(events: List<CorrectionEvent>) = Unit
+        override suspend fun pin(ids: List<Long>, at: Long) { ids.forEach { id -> notes[id]?.let { if (it.pinnedAt == null) notes[id] = it.copy(pinnedAt = at) } } }
+        override suspend fun unpin(ids: List<Long>) { ids.forEach { id -> notes[id]?.let { notes[id] = it.copy(pinnedAt = null) } } }
     }
 
     private val dao = FakeDao()

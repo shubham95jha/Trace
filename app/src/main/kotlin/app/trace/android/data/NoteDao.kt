@@ -2,9 +2,11 @@ package app.trace.android.data
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.RawQuery
 import androidx.room.RoomRawQuery
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -72,6 +74,78 @@ interface NoteDao {
 
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    // ---- Deleting several notes at once, and its Undo (decision 336) ----
+
+    /**
+     * Takes a copy of [ids] and everything the database deletes with them (CASCADE: a conversation's
+     * lines and its correction history), then deletes them, all in one transaction. The copy is what
+     * Undo puts back; nothing else is needed, because files (recordings, screenshots) stay on disk until
+     * the next start's clean-up, as with a single delete.
+     *
+     * `IN (:ids)`: Room expands the list into `?, ?, ?`. SQLite allows 32,766 of them on Android 11+,
+     * far more than anyone selects by hand.
+     */
+    @Transaction
+    suspend fun snapshotAndDelete(ids: List<Long>): DeletedNotes {
+        val snapshot = DeletedNotes(notesByIds(ids), segmentsOf(ids), correctionEventsOf(ids))
+        deleteByIds(ids)
+        return snapshot
+    }
+
+    /**
+     * Undo for [snapshotAndDelete]: puts every note back with its own id, then its lines and history,
+     * all or nothing. If a new note took a deleted note's id meanwhile (SQLite can reuse the highest id
+     * once it's free), the old note comes back with a fresh id and its lines follow it.
+     * Returns the ids the notes have now.
+     */
+    @Transaction
+    suspend fun restoreDeleted(deleted: DeletedNotes): List<Long> {
+        val newIdOf = HashMap<Long, Long>()
+        for (note in deleted.notes) {
+            val kept = insertOrIgnore(note)
+            newIdOf[note.id] = if (kept != -1L) kept else insert(note.copy(id = 0))
+        }
+        // The lines and history get fresh ids of their own (id = 0): nothing refers to those ids, and a
+        // line written since the delete may have taken one. Inserted in their old order, so they read the same.
+        insertSegments(deleted.segments.map { it.copy(id = 0, noteId = newIdOf.getValue(it.noteId)) })
+        insertCorrectionEvents(deleted.correctionEvents.map { it.copy(id = 0, noteId = newIdOf.getValue(it.noteId)) })
+        return deleted.notes.map { newIdOf.getValue(it.id) }
+    }
+
+    @Query("SELECT * FROM notes WHERE id IN (:ids) ORDER BY createdAt DESC, id DESC")
+    suspend fun notesByIds(ids: List<Long>): List<Note>
+
+    @Query("SELECT * FROM conversation_segments WHERE noteId IN (:ids) ORDER BY noteId, id")
+    suspend fun segmentsOf(ids: List<Long>): List<ConversationSegment>
+
+    @Query("SELECT * FROM correction_events WHERE noteId IN (:ids) ORDER BY noteId, id")
+    suspend fun correctionEventsOf(ids: List<Long>): List<CorrectionEvent>
+
+    @Query("DELETE FROM notes WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
+    /** Returns the row id, or -1 if a note with this id already exists. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertOrIgnore(note: Note): Long
+
+    @Insert
+    suspend fun insertSegments(segments: List<ConversationSegment>)
+
+    @Insert
+    suspend fun insertCorrectionEvents(events: List<CorrectionEvent>)
+
+    // ---- Pinning (decision 335) ----
+
+    /**
+     * Pins [ids] at time [at]. Notes already pinned keep their own pin time, so pinning a selection
+     * that holds some pinned notes doesn't reorder those.
+     */
+    @Query("UPDATE notes SET pinnedAt = :at WHERE id IN (:ids) AND pinnedAt IS NULL")
+    suspend fun pin(ids: List<Long>, at: Long)
+
+    @Query("UPDATE notes SET pinnedAt = NULL WHERE id IN (:ids)")
+    suspend fun unpin(ids: List<Long>)
 
     /** The oldest voice note still waiting for its transcript, or null if none. Conversations have their own queue (ConversationDao). */
     @Query("SELECT * FROM notes WHERE type = 'VOICE' AND transcriptPending = 1 ORDER BY createdAt ASC, id ASC LIMIT 1")

@@ -216,6 +216,33 @@ class MigrationTest {
         }
     }
 
+    /** 9 -> 10 (decision 335): every existing note reads "not pinned"; nothing else changes. */
+    @Test
+    fun version9To10_noNoteIsPinned_andMatchesSchema10() {
+        createVersion(9)
+        exec("INSERT INTO notes (id, text, createdAt, type, transcriptPending) VALUES (7, 'buy milk', 1, 'TEXT', 0)")
+        exec("INSERT INTO notes (id, text, createdAt, type, audioFile, transcriptPending) VALUES (8, 'family talk', 2, 'CONVERSATION', 'conv-1.wav', 0)")
+
+        db.autoCommit = false
+        exec(TraceDatabase.MIGRATION_9_10_SQL)
+        db.commit()
+
+        for (table in listOf("notes", "conversation_segments", "fixes", "correction_events")) {
+            assertEquals(table, expected(10, table, "fields"), columns(table))
+        }
+        db.createStatement().use { s ->
+            s.executeQuery("SELECT id, text, pinnedAt FROM notes ORDER BY id").use { r ->
+                r.next()
+                assertEquals(7, r.getInt(1))
+                assertEquals("buy milk", r.getString(2))
+                assertNull(r.getObject(3))
+                r.next()
+                assertEquals(8, r.getInt(1))
+                assertNull(r.getObject(3))
+            }
+        }
+    }
+
     /** Keyword search's real SQL on a version 6 database: words in the summary count, NULL summaries don't break it. */
     @Test
     fun keywordSearchFindsWordsInTheSummary() {

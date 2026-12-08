@@ -152,6 +152,31 @@ class NoteRepository(
     }
 
     /**
+     * Deletes [ids] in one go (decision 336) and returns what Undo needs to put them all back,
+     * including a conversation's lines and correction history (the database deletes those with
+     * the note). Each note's reminder is cancelled, as with [delete].
+     */
+    suspend fun deleteMany(ids: Collection<Long>): DeletedNotes {
+        val deleted = write { dao.snapshotAndDelete(ids.distinct()) }
+        deleted.notes.forEach { onDeleted(it.id) }
+        return deleted
+    }
+
+    /** Undo for [deleteMany]: every note back with its id, dates, pin, lines and history. */
+    suspend fun restoreMany(deleted: DeletedNotes) {
+        if (deleted.notes.isEmpty()) return
+        val ids = write { dao.restoreDeleted(deleted) }
+        ids.forEach(onRestored)
+    }
+
+    /** Pins [ids] to the top of the home list (decision 335), or unpins them. Pinning keeps an earlier pin's time. */
+    suspend fun setPinned(ids: Collection<Long>, pinned: Boolean) {
+        val list = ids.distinct()
+        if (list.isEmpty()) return
+        write { if (pinned) dao.pin(list, System.currentTimeMillis()) else dao.unpin(list) }
+    }
+
+    /**
      * Runs [block] in the app-wide scope and waits for its result.
      *
      * `<T>` = a generic type, as in Java: whatever [block] returns.

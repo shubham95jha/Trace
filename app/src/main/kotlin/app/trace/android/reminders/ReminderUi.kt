@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +51,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlinx.coroutines.launch
 
 /*
  * "Remind me" on screen (decision 313): the ⋮ button with "Remind me" for the note screen, the dialog with
@@ -63,9 +65,11 @@ private fun toMillis(time: LocalDateTime) = time.atZone(ZoneId.systemDefault()).
 
 private fun toLocal(millis: Long) = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault())
 
-/** The note screen's ⋮ button. Its one item for now: "Remind me". */
+/** The note screen's ⋮ button: "Remind me", and "Pin to top" / "Unpin" (decision 335). */
 @Composable
 fun ReminderMenuButton(note: Note) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
     var choosing by rememberSaveable { mutableStateOf(false) }
     Box {
@@ -74,6 +78,16 @@ fun ReminderMenuButton(note: Note) {
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("Remind me") }, onClick = { menu = false; choosing = true })
+            // Pinned notes sit on top of the home list (decision 335). Saved in the app's scope
+            // (NoteRepository), so it holds even if the note is closed right after.
+            val pinned = note.pinnedAt != null
+            DropdownMenuItem(
+                text = { Text(if (pinned) "Unpin" else "Pin to top") },
+                onClick = {
+                    menu = false
+                    scope.launch { (context.applicationContext as TraceApplication).notes.setPinned(listOf(note.id), !pinned) }
+                },
+            )
         }
     }
     ReminderDialogHost(note, open = choosing, onClose = { choosing = false })

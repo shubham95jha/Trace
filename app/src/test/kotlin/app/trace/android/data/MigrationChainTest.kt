@@ -185,6 +185,8 @@ class MigrationChainTest {
             4 to TraceDatabase.MIGRATION_4_5_SQL,
             5 to TraceDatabase.MIGRATION_5_6_SQL,
             6 to TraceDatabase.MIGRATION_6_7_SQL,
+            8 to listOf(TraceDatabase.MIGRATION_8_9_SQL),
+            9 to listOf(TraceDatabase.MIGRATION_9_10_SQL),
         )
         for (step in steps.filter { it.startVersion in expected }) {
             TestDatabase().use { db ->
@@ -243,7 +245,7 @@ class MigrationChainTest {
             assertEquals(longText, notes.getValue(3L)["text"])
             assertEquals(fixtures[3].values["text"], notes.getValue(4L)["text"]) // emoji with joiners and flags, byte for byte
             for (note in notes.values) {
-                for (column in listOf("imageFile", "imageHash", "sourceApp", "summary", "language")) {
+                for (column in listOf("imageFile", "imageHash", "sourceApp", "summary", "language", "pinnedAt")) {
                     assertNull("note ${note["id"]} $column", note[column])
                 }
             }

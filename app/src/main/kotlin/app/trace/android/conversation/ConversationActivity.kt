@@ -254,6 +254,16 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                             // Your fix list: view it, switch entries between automatic and suggestion, delete them (decision 163).
                             DropdownMenuItem(text = { Text("My fixes") }, onClick = { menu = false; openFixList(context) })
                             DropdownMenuItem(text = { Text("Remind me") }, enabled = current != null, onClick = { menu = false; remind = true })
+                            // Pinned notes sit on top of the home list (decision 335).
+                            val pinned = current?.pinnedAt != null
+                            DropdownMenuItem(
+                                text = { Text(if (pinned) "Unpin" else "Pin to top") },
+                                enabled = current != null,
+                                onClick = {
+                                    menu = false
+                                    scope.launch { (context.applicationContext as TraceApplication).notes.setPinned(listOf(noteId), !pinned) }
+                                },
+                            )
                             DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; confirmDelete = true })
                         }
                     }

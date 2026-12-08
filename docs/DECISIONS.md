@@ -4121,3 +4121,58 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** saving every attached image automatically. Most are one-off questions ("what's the total?"), and they
   would fill your notes.
 - **Revisit if:** you find yourself saving almost every image you attach.
+
+## 335. Pinned notes: a `pinnedAt` time on notes (database version 10), on top of the home list only (decided while you were away; review)
+- **Chose:** a nullable `notes.pinnedAt` (when it was pinned, or null), added by a hand-written migration 9 → 10
+  (one `ADD COLUMN`, like 5 → 9). Without a search, pinned notes sit first under a small "Pinned" label, newest pin
+  on top, then the rest under "Recent". Searches ignore pins: the best match still comes first. Pin or unpin from
+  the selection bar (long-press) and from the ⋮ menu of a note or a conversation ("Pin to top" / "Unpin").
+  Pinning a mix of pinned and unpinned notes pins the rest and leaves the earlier pins' times alone, as Google
+  Keep does; the button unpins only when every ticked note is already pinned.
+- **Over:** a true/false `pinned` column (it would need a second column, or the note's date, to order the pins);
+  a separate pins table (more code, a join on every list, and one more thing for backups); Room's
+  auto-migration (the brief asked for hand-written; since version 5 every step is hand-written and tested as SQL).
+- **Why:** the time gives the order for free, an old note or an old backup simply reads "not pinned" (null), and
+  a backup carries the pin with no backup code changed (backups copy every column).
+- **Revisit if:** you want pins to show in search results too, a pin mark on the row itself, or a manual order
+  for pinned notes (drag to reorder).
+
+## 336. Selecting several notes: long-press, then Delete with one Undo (decided while you were away; review)
+- **Chose:** long-press a note on the home list to start selecting. Taps then tick or untick notes. The top part
+  is replaced by a bar: ✕, "3 selected", Select all, Pin/Unpin, Delete. Back or ✕ stops selecting; unticking the
+  last note does too. Delete removes them in one database transaction and shows "3 notes deleted · Undo" for 10 s.
+  Undo puts every note back with its id, dates and pin, plus a conversation's lines (with your corrections and
+  speaker changes) and its correction history. The database deletes those with the note (CASCADE), so Delete
+  copies them first. Recordings and screenshots stay on disk until the next start's clean-up, exactly as with
+  a single delete, so Undo needs nothing more for them.
+- **Over:** an "Are you sure?" dialog (Gmail and Keep use Undo instead; a dialog costs a tap every time); deleting
+  one note at a time in a loop (one Undo would then need several, and a failure halfway would leave half done).
+- **Why:** one transaction means all or nothing. Copying the lines before the delete is the only way Undo can
+  bring a conversation back whole.
+- **Revisit if:** another message (an export, say) replaces the Undo snackbar too early in practice. Then keep
+  the last delete's Undo in the ⋮ menu for a while.
+
+## 337. Undo after a new note took a deleted note's id: the old note comes back with a new id (decided while you were away; review)
+- **Chose:** Undo first tries each note's own id. SQLite reuses the highest id once it's free, so a note saved
+  during those 10 seconds can take it. In that case the deleted note comes back under a fresh id and its lines
+  and history follow it. Lines and history always get fresh ids of their own; nothing refers to those.
+- **Over:** failing the Undo (you'd lose the notes), or overwriting the new note.
+- **Why:** Undo must never lose or replace anything. The single-delete Undo still uses the note's own id; this
+  edge case is very rare there and stays as it was.
+- **Revisit if:** something starts referring to note ids from outside the database (a reminder stores the id; a
+  reminder of a note that came back under a new id would be lost, but that needs a new note in the same 10 s).
+
+## 338. The selection keeps only notes you can see (decided while you were away; review)
+- **Chose:** if a ticked note leaves the list (a new search hides it, or it's deleted somewhere else), it's
+  unticked. "Select all" ticks every note in the list as it is, including search results.
+- **Over:** keeping hidden notes ticked across searches.
+- **Why:** Delete should never remove a note that isn't on the screen.
+- **Revisit if:** you want to build a selection across several searches.
+
+## 339. Pin and the selection bar's icons are drawn from Google's Material icons (decided while you were away; review)
+- **Chose:** three vector icons copied as paths, like the existing ones (Apache 2.0): pin (filled, "Unpin"),
+  pin outline ("Pin") and select all. Ticked rows show the tick-in-a-circle icon in the kind icon's place, on a
+  tinted row.
+- **Over:** an icon library dependency (large, for three icons) or text buttons (don't fit next to "N selected").
+- **Why:** matches the app's other icons and adds no download.
+- **Revisit if:** the Play Store version gets its own icon set.
