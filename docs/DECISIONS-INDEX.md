@@ -277,3 +277,8 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 432 | How the image's text reaches Gemma | review |
 | 433 | Room in the prompt, and finding related notes | review |
 | 434 | The image is saved only when you tap "Save to Trace" | review |
+| 335 | Pinned notes: a `pinnedAt` time on notes (database version 10), on top of the home list only | review |
+| 336 | Selecting several notes: long-press, then Delete with one Undo | review |
+| 337 | Undo after a new note took a deleted note's id: the old note comes back with a new id | review |
+| 338 | The selection keeps only notes you can see | review |
+| 339 | Pin and the selection bar's icons are drawn from Google's Material icons | review |

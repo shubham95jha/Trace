@@ -91,6 +91,11 @@ data class Note(
     // ConversationLanguage) rather than an enum name, so labels can change freely.
     // Always null for other kinds of note.
     val language: String? = null,
+    // ---- Added in database version 10 (Decision 335) ----
+    // When the note was pinned to the top of the home list (epoch ms), or null when
+    // it isn't pinned. A time rather than a true/false, so the pinned notes keep the
+    // order they were pinned in (newest pin first) without another column.
+    val pinnedAt: Long? = null,
 )
 
 /**

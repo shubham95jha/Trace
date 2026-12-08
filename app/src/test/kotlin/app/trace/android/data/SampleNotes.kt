@@ -110,6 +110,11 @@ object SampleNotes {
                 "beforeText" to "divaali ka pement", "afterText" to "mehndi ka payment", "createdAt" to 1_733_440_000_000L,
             ),
         ),
+        // Version 10: a pinned note (decision 335). Its pin is newer than the note.
+        note(
+            10, "id" to 20L, "text" to "Gate code 4417, Wi-Fi: chai-time", "createdAt" to 1_733_450_000_000L, "type" to "TEXT",
+            "pinnedAt" to 1_733_460_000_000L,
+        ),
     )
 
     /**

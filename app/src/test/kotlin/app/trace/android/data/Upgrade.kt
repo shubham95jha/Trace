@@ -26,6 +26,7 @@ object Upgrade {
         TraceDatabase.MIGRATION_6_7, // hand-written (#146)
         TraceDatabase.MIGRATION_7_8, // hand-written (#161)
         TraceDatabase.MIGRATION_8_9, // hand-written (#174)
+        TraceDatabase.MIGRATION_9_10, // hand-written (#335)
     )
 
     val latest = Schemas.latest

@@ -1,9 +1,12 @@
 package app.trace.android.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,6 +86,7 @@ import app.trace.android.conversation.ConversationStatusLine
 import app.trace.android.conversation.openConversation
 import app.trace.android.conversation.openConversationMode
 import app.trace.android.conversation.openFixList
+import app.trace.android.data.DeletedNotes
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
 import app.trace.android.lock.LockMenuItem
@@ -240,7 +244,18 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
             // Suggested file name, e.g. "Trace notes 2026-12-04.md"; the user can change it.
             onExport = { askExport = true },
             onUndoDelete = viewModel::undoDelete,
+            onUndoDeleteMany = viewModel::undoDeleteMany,
             onMessageShown = viewModel::messageShown,
+            // Long-press a note to tick several, then delete or pin them together (decisions 335-336).
+            selection = NoteSelection(
+                selected = viewModel.selected,
+                onStart = viewModel::startSelecting,
+                onToggle = viewModel::toggleSelected,
+                onSelectAll = viewModel::selectAll,
+                onClear = viewModel::clearSelection,
+                onDelete = viewModel::deleteSelected,
+                onPin = viewModel::pinSelected,
+            ),
             quickActions = QuickActions(
                 onConversation = { openConversationMode(context) },
                 onImportImages = screenshots.pickImages,
@@ -266,6 +281,20 @@ class QuickActions(
     val onAsk: () -> Unit,
 )
 
+/**
+ * Ticking several notes on the home list (decision 336). [selected] empty = not selecting: a tap opens a
+ * note, a long-press starts selecting. While selecting, a tap ticks or unticks a note.
+ */
+class NoteSelection(
+    val selected: Set<Long>,
+    val onStart: (Long) -> Unit,
+    val onToggle: (Long) -> Unit,
+    val onSelectAll: (Collection<Long>) -> Unit,
+    val onClear: () -> Unit,
+    val onDelete: () -> Unit,
+    val onPin: (Boolean) -> Unit,
+)
+
 /** Note [noteId] is being worked on; [label] says how far ("transcribing 45%"). */
 data class NoteWork(val noteId: Long, val label: String)
 
@@ -274,7 +303,9 @@ data class NoteWork(val noteId: Long, val label: String)
  * - fixed at the top: the "Trace" title with search and the ⋮ menu; status strips (recording,
  *   transcribing, reading images); the capture box "What's on your mind?"; four quick buttons
  *   (voice note, conversation, screenshot, Ask);
- * - the list, which scrolls: a small "Recent" label, then one row per note.
+ * - the list, which scrolls: pinned notes under a small "Pinned" label if there are any (decision 335),
+ *   then a small "Recent" label and one row per note.
+ * While notes are ticked ([selection]), the selection bar replaces the whole top part (decision 336).
  * While searching ([searchQuery] gives text, not null), the search box replaces the whole top part (see SearchBar.kt).
  *
  * `onAddNote: (String) -> Unit` is a function type: "a function that takes
@@ -299,6 +330,9 @@ fun NotesScreen(
     onUndoDelete: (Note) -> Unit,
     onMessageShown: (UserMessage) -> Unit,
     quickActions: QuickActions,
+    onUndoDeleteMany: (DeletedNotes) -> Unit = {},
+    // Ticking several notes; null = no selecting (long-press does nothing).
+    selection: NoteSelection? = null,
     // The conversation being transcribed or summarised now, if any.
     working: NoteWork? = null,
     // The "Today" banner above the list, if there's one (decision 275).
@@ -321,7 +355,7 @@ fun NotesScreen(
     // older one's snackbar. showSnackbar suspends until the snackbar is gone.
     LaunchedEffect(message) {
         if (message != null) {
-            snackbarHostState.show(message, onUndoDelete)
+            snackbarHostState.show(message, onUndoDelete, onUndoDeleteMany)
             onMessageShown(message)
         }
     }
@@ -335,11 +369,46 @@ fun NotesScreen(
     }
     val now = remember(notes, resumes) { ZonedDateTime.now() }
 
+    // Without a search, pinned notes go first under their own label (decision 335); a search keeps its order.
+    val searching = listWords.isNotEmpty()
+    val sections = remember(notes, searching) { if (notes == null || searching) null else homeSections(notes) }
+
+    // Selecting (decision 336). Only notes still in the list count: one deleted elsewhere, or hidden by a
+    // new search, drops out of the selection, so Delete never removes a note you can't see.
+    val shownIds = remember(notes) { notes?.map { it.id }?.toSet().orEmpty() }
+    val selected = selection?.selected.orEmpty()
+    val selecting = selection != null && selected.isNotEmpty()
+    LaunchedEffect(shownIds, selected) {
+        if (selection != null && notes != null && !shownIds.containsAll(selected)) selection.onSelectAll(selected intersect shownIds)
+    }
+    // Back stops selecting instead of leaving the screen.
+    BackHandler(enabled = selecting) { selection?.onClear() }
+    // One row, the same everywhere in the list: a tap opens the note, or ticks it while selecting.
+    val row: @Composable (Note, List<String>) -> Unit = { note, words ->
+        NoteRow(
+            note, words, now, working?.label?.takeIf { working.noteId == note.id },
+            selected = note.id in selected,
+            onClick = { if (selecting) selection?.onToggle(note.id) else onOpenNote(note) },
+            onLongClick = selection?.let { s -> { if (selecting) s.onToggle(note.id) else s.onStart(note.id) } },
+        )
+    }
+
     Scaffold(
         topBar = {
             // Read here, inside the top bar: a letter typed redraws the top bar, not the list.
             val query = searchQuery()
-            if (query != null) {
+            if (selecting && selection != null) {
+                val shownNotes = notes.orEmpty()
+                SelectionBar(
+                    count = selected.size,
+                    allSelected = selected.size >= shownNotes.size,
+                    allPinned = shownNotes.filter { it.id in selected }.all { it.pinnedAt != null },
+                    onClose = selection.onClear,
+                    onSelectAll = { selection.onSelectAll(shownIds) },
+                    onPin = selection.onPin,
+                    onDelete = selection.onDelete,
+                )
+            } else if (query != null) {
                 SearchBar(
                     query = query,
                     onQueryChange = onSearchQueryChange,
@@ -380,7 +449,8 @@ fun NotesScreen(
         // so rows that appear above it land off screen, unseen: a new note
         // (DECISIONS.md #82), or the best results of a new search (#105).
         // See shouldScrollToTop for when we jump back up.
-        val ids = remember(notes) { notes?.map { it.id } }
+        // In display order: pinned notes first when they have their own section.
+        val ids = remember(notes, sections) { sections?.let { it.pinned + it.recent }?.map { it.id } ?: notes?.map { it.id } }
         var lastIds by remember { mutableStateOf(ids) }
         var lastWords by remember { mutableStateOf(listWords) }
         // Runs when the notes shown or their search words change (a new search can bring the same notes).
@@ -397,7 +467,6 @@ fun NotesScreen(
             lastIds = ids
             lastWords = listWords
         }
-        val searching = listWords.isNotEmpty()
         // LazyColumn only builds the rows that are on screen, like a
         // RecyclerView, so thousands of notes stay smooth.
         LazyColumn(
@@ -426,21 +495,26 @@ fun NotesScreen(
                     noExactMatches = notes != null && searching && exact.isEmpty(),
                     words = listWords,
                     today = today,
-                ) { note ->
-                    NoteRow(note, emptyList(), now, working?.label?.takeIf { working.noteId == note.id }, onClick = { onOpenNote(note) })
-                }
+                    hasPinned = !sections?.pinned.isNullOrEmpty(),
+                ) { note -> row(note, emptyList()) }
             }
-            if (notes != null) {
+            if (sections != null && sections.pinned.isNotEmpty()) {
+                // Pinned notes first, then the rest under "Recent" (decision 335). The keys stay the note ids,
+                // so pinning or unpinning a note slides its row to its new place.
+                items(sections.pinned, key = { it.id }) { note -> row(note, listWords) }
+                if (sections.recent.isNotEmpty()) {
+                    item(key = "recent-label") {
+                        SectionLabel("Recent", Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp))
+                    }
+                    items(sections.recent, key = { it.id }) { note -> row(note, listWords) }
+                }
+            } else if (notes != null) {
                 // key = id lets Compose track each row, so a new or restored note
                 // slides into place without rebuilding every other row.
                 // listWords: the words these results were found with, so the rows redo their highlights and
                 // snippets once, together with the new results, not a moment earlier as well (decision 323).
-                items(exact, key = { it.id }) { note ->
-                    NoteRow(note, listWords, now, working?.label?.takeIf { working.noteId == note.id }, onClick = { onOpenNote(note) })
-                }
-                relatedResults(notes.filter { it.id in relatedIds }) { note ->
-                    NoteRow(note, listWords, now, working?.label?.takeIf { working.noteId == note.id }, onClick = { onOpenNote(note) })
-                }
+                items(exact, key = { it.id }) { note -> row(note, listWords) }
+                relatedResults(notes.filter { it.id in relatedIds }) { note -> row(note, listWords) }
             }
         }
     }
@@ -461,6 +535,8 @@ private fun ListTop(
     noExactMatches: Boolean,
     words: List<String>,
     today: TodayBanner?,
+    // Pinned notes come first: the label says "Pinned", and "Recent" moves down to the rest (decision 335).
+    hasPinned: Boolean,
     row: @Composable (Note) -> Unit,
 ) {
     val modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
@@ -486,7 +562,7 @@ private fun ListTop(
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
-            SectionLabel("Recent", modifier)
+            SectionLabel(if (hasPinned) "Pinned" else "Recent", modifier)
         }
     }
 }
@@ -499,7 +575,7 @@ private fun ListTop(
  * methods (snackbarHostState.show(...)). Inside, `this` is the
  * SnackbarHostState, so showSnackbar(...) means this.showSnackbar(...).
  */
-private suspend fun SnackbarHostState.show(message: UserMessage, onUndoDelete: (Note) -> Unit) {
+private suspend fun SnackbarHostState.show(message: UserMessage, onUndoDelete: (Note) -> Unit, onUndoDeleteMany: (DeletedNotes) -> Unit) {
     // `is` = Java's instanceof, plus a smart cast: inside the branch,
     // `message` is known to be a Deleted, so message.note compiles.
     when (message) {
@@ -507,6 +583,12 @@ private suspend fun SnackbarHostState.show(message: UserMessage, onUndoDelete: (
             // Long = 10 seconds; Undo needs time to notice and reach.
             val result = showSnackbar("Note deleted", actionLabel = "Undo", duration = SnackbarDuration.Long)
             if (result == SnackbarResult.ActionPerformed) onUndoDelete(message.note)
+        }
+        // Several notes at once (decision 336): one Undo brings them all back.
+        is UserMessage.DeletedMany -> {
+            val count = message.deleted.count
+            val result = showSnackbar(if (count == 1) "Note deleted" else "$count notes deleted", actionLabel = "Undo", duration = SnackbarDuration.Long)
+            if (result == SnackbarResult.ActionPerformed) onUndoDeleteMany(message.deleted)
         }
         is UserMessage.Exported ->
             showSnackbar(if (message.count == 1) "Exported 1 note" else "Exported ${message.count} notes")
@@ -695,7 +777,16 @@ private fun QuickIcon(icon: Int, description: String, onClick: () -> Unit) {
  * A conversation Trace is working on says "Processing…" and what it's doing ([working]).
  */
 @Composable
-private fun NoteRow(note: Note, highlightWords: List<String>, now: ZonedDateTime, working: String?, onClick: () -> Unit) {
+private fun NoteRow(
+    note: Note,
+    highlightWords: List<String>,
+    now: ZonedDateTime,
+    working: String?,
+    onClick: () -> Unit,
+    // Ticked while selecting (decision 336): a tick replaces the kind icon and the row is tinted.
+    selected: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+) {
     // remember(…): recomputed only when one of these changes, not at every redraw.
     val text = remember(note) { rowText(note) }
     val preview = remember(note, text, highlightWords) { searchPreview(note, text, highlightWords) }
@@ -704,10 +795,15 @@ private fun NoteRow(note: Note, highlightWords: List<String>, now: ZonedDateTime
     Column {
         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
         Row(
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (selected) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
+                // combinedClickable = clickable plus a long-press (and its haptic buzz).
+                .combinedClickable(onLongClick = onLongClick, onLongClickLabel = if (onLongClick != null) "Select" else null, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            KindIcon(note.type)
+            if (selected) SelectedMark() else KindIcon(note.type)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     // Checkbox lines show as ☐ / ☑, ticked ones struck through (decision 332).

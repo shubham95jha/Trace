@@ -312,6 +312,23 @@ class OldBackupRestoreTest {
             assertTrue("no speaker changed", segments.all { it["correctedSpeaker"] == null })
             assertEquals(1, db.rows(Backups.FIXES).size)
             assertEquals(1, db.rows(Backups.CORRECTION_EVENTS).size)
+            // A backup from before pins (version 10, decision 335) restores with no note pinned.
+            assertTrue("no note pinned", db.rows(Backups.NOTES).all { it["pinnedAt"] == null })
+        }
+    }
+
+    /** Pins go into a backup and come back out with their time (decision 335). */
+    @Test
+    fun pinnedNote_keepsItsPinThroughABackup() {
+        val source = newestDatabase()
+        SampleNotes.fill(source, Schemas.latest)
+        val pinnedBefore = source.rows(Backups.NOTES).filter { it["pinnedAt"] != null }.associate { it["text"] to it["pinnedAt"] }
+        assertTrue("the fixtures hold a pinned note", pinnedBefore.isNotEmpty())
+        val file = source.use { backUp(it, BACKED_UP_TABLES, fastKey("pin password")) }
+        newestDatabase().use { db ->
+            restore(db, open(file, "pin password"))
+            val pinnedAfter = db.rows(Backups.NOTES).filter { it["pinnedAt"] != null }.associate { it["text"] to it["pinnedAt"] }
+            assertEquals(pinnedBefore, pinnedAfter)
         }
     }
 
