@@ -222,6 +222,20 @@ before the first word. That's the main wait, and the reason to keep retrieval ti
     asks for "…in your notes.", the sentence Gemma was measured with.
 - **Same screen:** it's the same `AskActivity`, with an extra note id.
 
+### An attached image (decisions 430–434, phase 1: OCR only)
+- **Attaching:** an image button left of the box opens the photo picker. `AskImageReader` decodes the image as
+  screenshot import does and reads its text with ML Kit (`screenshots/Ocr`), then makes a thumbnail.
+- **The chip:** above the box. Tap it to show the text, × to remove it, "Save to Trace" to keep it
+  (`Screenshots.importOne`, a screenshot note).
+- **In the prompt** (`AskPrompt`, `AskImage`):
+  - The text goes in an `<image>` block after the notes, cut at 600 tokens and taken from the notes' budget.
+  - Facts from it are cited as "(image)"; `Citations` accepts "(image)" or "[image]".
+  - The system instruction changes only when an image is attached.
+  - No gate with an image.
+  - The search by meaning uses the question plus the image's first 400 characters.
+- **Questions:** each question asked while the chip shows uses the image, and its bubble says so.
+- **Later phase:** Gemma looking at the picture itself needs the user's OK first.
+
 ### Avoiding made-up answers (summary)
 1. Don't call the model when retrieval finds nothing (the gate).
 2. Instruction to answer only from notes, with a fixed "couldn't find" sentence the app can recognise.

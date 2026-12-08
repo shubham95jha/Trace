@@ -3982,3 +3982,84 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   finished), or keeping only `rememberSaveable` (lost on a shortcut or reminder tap).
 - **Why:** a long correction is real work; it should survive Trace being left, without counting as confirmed.
 - **Revisit if:** the box reopening by itself feels pushy; it could show a "Continue your correction" banner instead.
+
+## 430. Ask: attach an image, and Gemma reads its text (phase 1, OCR only) (decided while you were away; review)
+- **What you asked for (Trace dev note):** "need an option to attach image in chat".
+- **Chose:**
+  - **The button:** an image button to the left of the Ask box opens Android's photo picker. Trace needs no
+    permission and sees only the image you pick.
+  - **Reading it:** the phone reads the text in the image with the same ML Kit models as screenshot notes (Latin
+    and Devanagari, already in the app). Nothing is downloaded and nothing leaves the phone.
+  - **The chip:** a small card above the box shows the thumbnail and "Text read from image", with the word count.
+    Tap it to see the whole text; × removes the image.
+  - **No text:** if the image has none, the chip says so plainly: "No text found in this image. Gemma reads only
+    the text in images for now, so questions won't use this one."
+  - **While answering:** the button is off. The picker covers the Ask screen, and leaving the screen stops the
+    answer and frees Gemma (decision 102).
+- **Over:**
+  - **Gemma looking at the picture itself (vision):** that is the later phase. It needs your OK, after your
+    "not now" to screenshot AI on 8 Dec.
+  - **An attach option in the ⋮ menu:** a button next to the box is where chat apps put it.
+- **Revisit if:** you want Gemma to see photos without text (a later phase, after your OK).
+
+## 431. The image stays attached for every question until you remove it (decided while you were away; review)
+- **Chose:**
+  - Questions you ask while the chip is showing all use the image's text. Each question bubble shows a small
+    thumbnail and "With the image's text".
+  - "Ask again" re-uses the image the question had.
+- **Over:** clearing the image after one question, as chat apps do. Gemma doesn't remember earlier questions here
+  (each is answered on its own), so a follow-up like "and the date?" would lose the image. Keeping it attached
+  works like memory for that one image.
+- **Revisit if:** you keep forgetting an image is attached and get answers mixed with it.
+
+## 432. How the image's text reaches Gemma (decided while you were away; review)
+- **Chose:**
+  - **Its own block:** the text goes in a separate block after the notes, labelled "Text the phone read in the
+    picture attached to this question (not a note)". Its lines are kept, since a bill reads by line.
+  - **Citations:** Gemma cites it as "(image)", next to [1], [2] for notes. The app accepts "(image)" or "[image]"
+    (Gemma on the PC wrote "[image]"), so such an answer isn't flagged "No note cited".
+  - **Instruction:** the instruction is widened only when an image is attached ("the notes or the picture's
+    text"). Without an image, Gemma gets exactly the instruction it was measured with.
+  - **No gate:** with an image, Gemma answers even when no note matches, because the image itself is something to
+    read.
+  - **Numbers:** a number from the image's text doesn't get the "isn't in the notes" warning.
+  - **Devanagari:** the image's text goes to Gemma in a-z letters, like notes (decision 156).
+- **Checked on the PC (real Gemma, a synthetic shop bill, 2 runs each):**
+
+  | Question | Answer |
+  |---|---|
+  | "How much is the total on this bill?" | "Rs 490 [image]" |
+  | The bill question that a note also covers | The image and note [7] together |
+  | "When is my meeting with Vivek?" (the bill attached) | From note [1], ignoring the bill |
+  | "Who signed this bill?" | The fixed "couldn't find" sentence |
+  | "is bill mein total kitna hai" | "Bill mein total Rs 490 hai [image]." |
+- **Over:**
+  - **Making the image source [1], like a note:** its card and "open note" tap would point at no note.
+  - **Putting it in the question:** Gemma could mix up your words with the image's.
+- **Revisit if:** answers start ignoring the image, or cite it for things it doesn't say.
+
+## 433. Room in the prompt, and finding related notes (decided while you were away; review)
+- **Chose:**
+  - **Size:** up to about 600 tokens of the image's text go to Gemma (about 450 English words). A photographed
+    page is cut at a word boundary, and the chip says "Gemma reads the first part".
+  - **Budget:** the image's text comes out of the notes' budget, so the prompt still fits Gemma's 4,096 tokens.
+    The notes keep at least 1,500 tokens.
+  - **Related notes:** the search by meaning uses the question plus the image's first 400 characters, so "who is
+    this?" with a visiting card can find notes about that person. The search by words uses the question alone:
+    an image's many words would match half your notes.
+- **Over:**
+  - **A bigger context:** it costs phone memory, already 2.5 GB (decision 142).
+  - **Searching with the image's whole text:** it drowns out the question.
+- **Revisit if:** answers about long documents miss what's further down the page.
+
+## 434. The image is saved only when you tap "Save to Trace" (decided while you were away; review)
+- **Chose:**
+  - **Nothing saved by default:** the attached image and its text live only in memory while the Ask screen is
+    open. The thumbnail is small and in memory; the original stays in your gallery.
+  - **"Save to Trace" on the chip:** it makes a screenshot note exactly as "Import images" does: the same folder,
+    the same text reading, dated when the photo was taken.
+  - **What the chip then says:** "Saved to Trace as a screenshot note.", "Already in Trace." (the same image
+    imported earlier), or "Couldn't save it." with "Try again".
+- **Over:** saving every attached image automatically. Most are one-off questions ("what's the total?"), and they
+  would fill your notes.
+- **Revisit if:** you find yourself saving almost every image you attach.

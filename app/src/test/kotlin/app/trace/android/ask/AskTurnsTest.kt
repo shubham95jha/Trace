@@ -184,4 +184,36 @@ class AskTurnsTest {
         // Every key is unique: the list needs that to keep each row's place.
         assertEquals(rows.size, rows.map { it.key }.toSet().size)
     }
+
+    // ---- An attached image (decisions 430-434) ----
+
+    @Test
+    fun aQuestionKeepsTheImageItWasAskedWith() {
+        val image = TurnImage("Total Rs 490", thumbnail = null)
+        val turns = AskTurns.start(emptyList(), 1, "How much is the bill?", image)
+        assertEquals(image, turns.single().image)
+        assertNull(AskTurns.start(turns, 2, "And the date?").last().image)
+    }
+
+    @Test
+    fun progressLineSaysTheImageIsRead() {
+        val turn = AskTurn(1, "q", phase = TurnPhase.ANSWERING, image = TurnImage("Total Rs 490", null))
+        assertEquals("Reading the image's text…", AskTurns.progressLine(turn, gemmaLoading = false))
+        assertEquals("Reading the image's text and 1 note…", AskTurns.progressLine(turn.copy(sources = listOf(source(1))), gemmaLoading = false))
+        assertEquals("Reading the image's text and 2 notes…", AskTurns.progressLine(turn.copy(sources = listOf(source(1), source(2))), gemmaLoading = false))
+    }
+
+    @Test
+    fun imageChipSaysPlainlyWhatTheImageGives() {
+        assertEquals("Reading the text in the image…", AskTurns.imageChipLines(reading = true, error = null, text = "", expanded = false).first)
+        val failed = AskTurns.imageChipLines(false, "Couldn't open this image. Try picking it again.", "", false)
+        assertEquals("Couldn't use this image" to "Couldn't open this image. Try picking it again.", failed)
+        val none = AskTurns.imageChipLines(false, null, "  \n ", false)
+        assertEquals("No text found in this image", none.first)
+        assertTrue(none.second.contains("won't use this one"))
+        assertEquals("Text read from image" to "4 words · tap to show", AskTurns.imageChipLines(false, null, "Total\nRs 490 paid", false))
+        assertEquals("1 word · tap to hide", AskTurns.imageChipLines(false, null, "Total", true).second)
+        val page = (1..1500).joinToString(" ") { "word$it" }
+        assertEquals("1500 words · Gemma reads the first part · tap to show", AskTurns.imageChipLines(false, null, page, false).second)
+    }
 }

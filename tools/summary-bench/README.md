@@ -38,6 +38,9 @@ Each variant is asked N times, and any answer with a number not in the notes is 
 - `nocap`: no answer cap.
 - `greedy`: topK 1.
 
+- `img`: QA's notes plus a pending-bill note, with a synthetic shop bill attached as an image's text (decision 432).
+  `ASK_IMAGE` replaces the bill.
+
 Environment variables:
 - `ASK_Q` / `ASK_NOTE`: change the question or note.
 - `ASK_BACKEND=gpu`: try the GPU. On Windows this needs `dxcompiler.dll`, which this PC doesn't have.
