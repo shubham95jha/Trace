@@ -107,8 +107,8 @@ coordinator keeps the real-Trace upgrade and the user's note-100 requests (MY-TA
 ## On branches (not merged yet)
 | Branch / session | Work | Decisions | Schema |
 |---|---|---|---|
-| coordinator's chats, started 9 Dec 01:00 (MY-TASKS 25) | Checklists you can tick in any note (local_c96aa9c5, 332–334); select several notes to delete + pin notes (local_2d190c50, 335–339); attach an image in Ask, OCR text only (local_fe52e141, 340–344) | 332–344 | **yes: v10 `pinnedAt`, held by the pin chat** |
-| queued: big ideas program (user approved all 10 on 9 Dec) | see "Next" | 350–439 | after pin |
+| coordinator's chats, started 9 Dec 01:00 (MY-TASKS 25) | Checklists you can tick in any note (local_c96aa9c5, 332–334); select several notes to delete + pin notes (local_2d190c50, 335–339); attach an image in Ask, OCR text only (local_fe52e141, 430–434) | 332–339, 430–434 | **yes: v10 `pinnedAt`, held by the pin chat** |
+| queued: big ideas program (user approved all 10 on 9 Dec) | see "Next" | 350–429, 440–449 | after pin |
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
@@ -187,7 +187,7 @@ Goal: **usable day to day, then upgrade the real Trace** (user, 6 Dec). Roadmap,
      "on this day" and to-dos → Remind me suggestions (380–389).
    - Later: people pages (390–399, schema), database encryption with SQLCipher (400–409: design + PC prototype
      first, back up before migrating, schema last), home-screen widget / quick capture (410–419), live transcript
-     (420–429) and Play Store readiness (430–439).
+     (420–429) and Play Store readiness (440–449).
    - Full table: `NIGHT-PLAN.md`; plan vs built: Trace dev note "#result Trace: the plan vs what's built".
 7. Optional later: live transcript with Google's recognizer (75–79; user, 7 Dec: "no need for now"); a debug "Review" screen with OK/Change buttons
    if editing notes proves clumsy; per-piece language switching if the English meeting button isn't enough.
