@@ -66,13 +66,20 @@ private const val VISIBLE_PREVIEW = 70
 /** How much text to keep in front of a match, so it has some context. */
 private const val SNIPPET_LEAD = 30
 
+/**
+ * At most this much of the text after the snippet's start (decision 323). The row shows two lines
+ * (~70–100 characters) and ends them with "…", so the rest of a long conversation was never seen, yet
+ * it was all searched for highlights on the main thread, for every row, at every new search.
+ */
+private const val SNIPPET_MAX = 400
+
 /** [text] from a word start a little before [index], with "…" in front when something was cut. */
 internal fun snippetAround(text: String, index: Int): String {
-    if (index <= SNIPPET_LEAD) return text
+    if (index <= SNIPPET_LEAD) return text.take(SNIPPET_MAX)
     var start = index - SNIPPET_LEAD
     // Move forward to the start of a word, so the snippet doesn't begin mid-word.
     while (start < index && !text[start - 1].isWhitespace()) start++
-    return "…" + text.substring(start)
+    return "…" + text.substring(start, minOf(text.length, start + SNIPPET_MAX))
 }
 
 /** Exact and loose (टमाटर for "tamatar", decision 150) match positions, as the highlight uses them. */

@@ -10,7 +10,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,6 +26,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -169,54 +169,58 @@ private fun AskScreen(state: AskState, indexingLine: String?, actions: AskAction
         }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
-            // Status bar, navigation bar, camera cut-out and keyboard: the input rides above the keyboard.
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    // Surface, not Column + background (decision 321): a Surface also sets the colour of everything
+    // inside it that names none (LocalContentColor = onSurface). With only a background, the answer,
+    // the title and the back arrow fell back to Compose's default black: unreadable in dark mode.
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                // Status bar, navigation bar, camera cut-out and keyboard: the input rides above the keyboard.
+                .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
-            IconButton(onClick = actions.onBack) {
-                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = actions.onBack) {
+                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
+                }
+                Text(if (state.noteOnly != null) "Ask this note" else "Ask your notes", style = MaterialTheme.typography.titleLarge)
             }
-            Text(if (state.noteOnly != null) "Ask this note" else "Ask your notes", style = MaterialTheme.typography.titleLarge)
-        }
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
-        ) {
-            items(rows, key = { it.key }) { row ->
-                when (row) {
-                    is AskRow.AboutNote -> AboutNoteCard(row.label)
-                    AskRow.NoModel -> NoModelCard(actions.onOpenModels)
-                    is AskRow.Info -> InfoLine(row.text)
-                    is AskRow.Hint -> EmptyHint(oneNote = row.oneNote)
-                    is AskRow.Question -> QuestionBubble(row.turn.question, onTap = { actions.onEditQuestion(row.turn.id) })
-                    is AskRow.Answer -> AnswerBlock(
-                        turn = row.turn,
-                        gemmaLoading = state.loadingModel,
-                        oneNote = state.noteOnly != null,
-                        onOpenSource = { number -> openSource = row.turn.id to number },
-                        onAskAgain = { actions.onAskAgain(row.turn.id) },
-                        canAskAgain = !state.busy && state.llmInstalled,
-                    )
-                    is AskRow.Sources -> SourceList(
-                        turn = row.turn,
-                        oneNote = state.noteOnly != null,
-                        onOpen = { number -> openSource = row.turn.id to number },
-                    )
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+            ) {
+                items(rows, key = { it.key }) { row ->
+                    when (row) {
+                        is AskRow.AboutNote -> AboutNoteCard(row.label)
+                        AskRow.NoModel -> NoModelCard(actions.onOpenModels)
+                        is AskRow.Info -> InfoLine(row.text)
+                        is AskRow.Hint -> EmptyHint(oneNote = row.oneNote)
+                        is AskRow.Question -> QuestionBubble(row.turn.question, onTap = { actions.onEditQuestion(row.turn.id) })
+                        is AskRow.Answer -> AnswerBlock(
+                            turn = row.turn,
+                            gemmaLoading = state.loadingModel,
+                            oneNote = state.noteOnly != null,
+                            onOpenSource = { number -> openSource = row.turn.id to number },
+                            onAskAgain = { actions.onAskAgain(row.turn.id) },
+                            canAskAgain = !state.busy && state.llmInstalled,
+                        )
+                        is AskRow.Sources -> SourceList(
+                            turn = row.turn,
+                            oneNote = state.noteOnly != null,
+                            onOpen = { number -> openSource = row.turn.id to number },
+                        )
+                    }
                 }
             }
-        }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        InputArea(state, actions)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            InputArea(state, actions)
+        }
     }
 
     val (turnId, number) = openSource ?: (-1 to -1)
