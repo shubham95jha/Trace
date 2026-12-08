@@ -101,13 +101,42 @@ object LineCorrection {
     """.trim().split(Regex("\\s+")).map { WordAlign.key(it) }.toSet()
 
     /**
+     * A fix's key, worked out from its words ([Fix.fromText]) with today's
+     * spelling folding, not the key stored when it was saved: a fix saved by
+     * an older build would otherwise match nothing (decision 326).
+     */
+    fun keyOf(fix: Fix): String = WordAlign.words(fix.fromText).joinToString(" ") { WordAlign.key(it) }
+
+    /**
+     * An automatic fix on everyday words ("subah → subash") waits until you
+     * confirm it with "Always fix this", which lists every line it changes
+     * first (decisions 246, 326). Since decision 246 new corrections of
+     * everyday words are only suggestions, so this holds older automatic fixes.
+     */
+    fun paused(fix: Fix): Boolean = fix.mode == Fix.AUTO && isEveryday(fix.fromText)
+
+    /** Whether [fix] changes lines now: Always, or automatic and not [paused]. */
+    fun applies(fix: Fix): Boolean = fix.applies && !paused(fix)
+
+    /**
+     * The fix list redone over one conversation's lines from the model's words
+     * ([roman]): (line id, new text or null, who changed it) for each line whose
+     * fix-list text changes. Lines you corrected yourself are never in it.
+     */
+    fun fixListChanges(segments: List<ConversationSegment>, fixes: List<Fix>, roman: (ConversationSegment) -> String): List<Triple<Long, String?, Int?>> =
+        segments.filter { it.correctedBy != ConversationSegment.BY_YOU }.mapNotNull { s ->
+            val fixed = applyFixes(roman(s), fixes)
+            if (fixed == s.correctedText) null else Triple(s.id, fixed, fixed?.let { ConversationSegment.BY_FIX_LIST })
+        }
+
+    /**
      * [line] with your fix list applied: wherever 1–3 words in a row have the
-     * loose key of a fix that [Fix.applies], they're replaced by its words.
+     * loose key ([keyOf]) of a fix that [applies], they're replaced by its words.
      * Longer fixes win over shorter ones at the same place. Returns null when
      * nothing changed. Words with digits are never touched.
      */
     fun applyFixes(line: String, fixes: List<Fix>): String? {
-        val active = fixes.filter { it.applies }.associateBy { it.fromKey }
+        val active = fixes.filter(::applies).map { keyOf(it) to it }.filter { it.first.isNotBlank() }.toMap()
         if (active.isEmpty()) return null
         val longest = active.keys.maxOf { it.count { c -> c == ' ' } + 1 }.coerceAtMost(MAX_RUN_WORDS)
         val matches = WORD.findAll(line).toList()

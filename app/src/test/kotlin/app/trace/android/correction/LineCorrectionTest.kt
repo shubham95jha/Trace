@@ -30,6 +30,39 @@ class LineCorrectionTest {
         assertTrue(l[0].common)
     }
 
+    // ---- Decision 326: fixes keyed from their words; automatic fixes on everyday words wait for "Always" ----
+
+    @Test fun `a fix saved with an older key matches again`() {
+        // "jaiga" was stored as "jaiga" before "ai" = "e"; today the model's "jaiga" keys as "jega".
+        val old = Fix(fromKey = "jaiga", fromText = "jaiga", toText = "jaisa", mode = Fix.ALWAYS, createdAt = 0)
+        assertEquals("ek jaisa kapda", LineCorrection.applyFixes("ek jaiga kapda", listOf(old)))
+        assertEquals("tem peak", LineCorrection.keyOf(old.copy(fromText = "taaim peak")))
+    }
+
+    @Test fun `an automatic fix on an everyday word is paused, a confirmed one applies`() {
+        val auto = fix("subah", "subash")
+        assertTrue(LineCorrection.paused(auto))
+        assertNull(LineCorrection.applyFixes("kal subah aana", listOf(auto)))
+        val confirmed = auto.copy(mode = Fix.ALWAYS)
+        assertFalse(LineCorrection.paused(confirmed))
+        assertEquals("kal subash aana", LineCorrection.applyFixes("kal subah aana", listOf(confirmed)))
+        // An automatic fix on an uncommon word still applies by itself.
+        assertEquals("ek mobile", LineCorrection.applyFixes("ek mobaail", listOf(fix("mobaail", "mobile"))))
+        // A stale everyday fix stays paused when keyed again ("taaim" -> "time peak").
+        assertNull(LineCorrection.applyFixes("aaj taaim nahi", listOf(Fix(fromKey = "taim", fromText = "taaim", toText = "time peak", mode = Fix.AUTO, createdAt = 0))))
+    }
+
+    @Test fun `re-keyed and confirmed fixes never touch lines you corrected yourself`() {
+        val fixes = listOf(Fix(fromKey = "jaiga", fromText = "jaiga", toText = "jaisa", mode = Fix.ALWAYS, createdAt = 0), fix("subah", "subash").copy(mode = Fix.ALWAYS))
+        val yours = ConversationSegment(id = 1, noteId = 1, startMs = 0, endMs = 1, speaker = 1, text = "jaiga subah", correctedText = "jagah subah", correctedBy = ConversationSegment.BY_YOU)
+        val model = ConversationSegment(id = 2, noteId = 1, startMs = 1, endMs = 2, speaker = 1, text = "jaiga subah")
+        val changes = LineCorrection.fixListChanges(listOf(yours, model), fixes) { it.text }
+        assertEquals(listOf(Triple(2L, "jaisa subash", ConversationSegment.BY_FIX_LIST)), changes)
+        // A paused fix that was applying before is taken off (the line goes back to the model's words).
+        val before = model.copy(correctedText = "jaiga subash", correctedBy = ConversationSegment.BY_FIX_LIST)
+        assertEquals(listOf(Triple(2L, null, null)), LineCorrection.fixListChanges(listOf(before), listOf(fix("subah", "subash"))) { it.text })
+    }
+
     /** Decision 325: spellings the model writes for everyday words count as everyday too, and old fixes' keys don't matter. */
     @Test fun `everyday words are found through the loose-spelling folding`() {
         for (w in listOf("taaim", "taim", "time", "subaah", "subah", "gharr", "ghar", "kaaam", "baaje", "shaaam")) {

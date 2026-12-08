@@ -3890,7 +3890,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** old fixes you want to keep stopped working. A one-time re-key, after asking you, would bring them
   back.
 
-## 326. Fixes saved by older builds (stale keys) and automatic fixes on everyday words (proposed; decided while you were away; review)
+## 326. Fixes are keyed from their words when used, and automatic fixes on everyday words wait for "Always" (decided while you were away; review)
 - **Measured** on Trace dev's database (copy of 8 Dec, 23:59; `FixKeysReport`, private list in
   `local-audio/fix-keys-2026-12-09/`): 150 fixes, 177 lines in 4 conversations.
   - **25 fixes are stale:** saved by a build whose spelling folding was different (before "ai" = "e", decision 172),
@@ -3900,7 +3900,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   - **9 of the 25 are everyday words.** 4 of those are automatic, including "taaim → time peak", "aisi → se" and a
     two-letter word turned into a different word. These 4 would bring back most of those 35 lines, mostly wrong.
   - **2 automatic everyday-word fixes are not stale and work today:** "subah → subash" and "sirph → bas", on 21 lines.
-- **Proposed:**
+- **Chose (built):**
   - **Key every fix from its own words when it's used** (applyFixes and finding a fix again), not from the stored
     key. Your old fixes work again, a future change to the folding can't break them, and no stored data changes.
   - **Automatic fixes on everyday words don't apply until you choose "Always fix this"** in My fixes. That shows
@@ -3909,6 +3909,17 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
     exactly the risky ones.
   - Net on the phone: **28 lines change in 2 conversations.** 7 lines get your old fixes back (jaiga → jaisa,
     final, light…). On 21 lines, "subah → subash" and "sirph → bas" stop until you confirm them.
+  - **My fixes** shows a paused fix in red: "Everyday word: paused until you confirm…", with a **Confirm (always
+    fix)** button. It opens the full list of lines it would change, and confirming makes it an Always fix. So you
+    can see why subah → subash and sirph → bas stopped.
+  - **Always fixes on everyday words keep applying:** Always is the confirmation. There are 2 today (phi → phir,
+    va isko → bhale usko), and both were your own choice.
+  - **Tests:**
+    - a stale key matches again;
+    - a paused everyday fix doesn't apply, and a confirmed one does;
+    - an automatic fix on an uncommon word still applies;
+    - lines you corrected yourself are never changed;
+    - a paused fix that was applying is taken off.
 - **Over:**
   - Rewriting the stored keys once (the night lead's first idea). That rewrites your fix list's data, and the next
     folding change would break the fixes again.

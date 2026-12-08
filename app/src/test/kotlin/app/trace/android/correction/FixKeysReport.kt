@@ -87,11 +87,13 @@ class FixKeysReport {
             appendLine("Proposal (keyed from the words at use time; automatic everyday-word fixes wait for Always): ${proposed.size} lines change in ${proposed.map { it.noteId }.distinct().size} conversations; " +
                 "of these, lines where a current everyday-word automatic fix stops: ${notYours.count { s -> s in proposed && everydayAutoNow.any { LineCorrection.applyFixes(model.getValue(s.id), listOf(it.copy(fromKey = today(it)))) != null } }}. " +
                 "Everyday-word automatic fixes that are NOT stale (would wait for Always): ${everydayAutoNow.size}.")
+            appendLine("Always fixes on everyday words (they keep applying: Always is the confirmation): ${fixes.count { it.mode == Fix.ALWAYS && LineCorrection.isEveryday(it.fromText) }}.")
             appendLine("(d) of the line-matches, lines you corrected by hand: ${hits.sumOf { it.manual }} (applyFixes skips them: Conversations.applyFixes filters correctedBy != BY_YOU).")
         }
         File(out, "summary.txt").writeText(summary)
         File(out, "stale-fixes.tsv").writeText(buildString {
             appendLine("id\tmode\teveryday\tstoredKey\ttodayKey\tfrom\tto\tlines\tconversations\tyourLines")
+            for (f in fixes.filter { it.mode == Fix.ALWAYS && LineCorrection.isEveryday(it.fromText) }) appendLine("${f.id}	ALWAYS everyday (keeps applying)	true	${f.fromKey}	${today(f)}	${f.fromText}	${f.toText}			")
             for (f in everydayAutoNow) appendLine("${f.id}	AUTO (not stale, would wait for Always)	true	${f.fromKey}	${today(f)}	${f.fromText}	${f.toText}			")
             for (h in hits.sortedByDescending { it.lines }) {
                 appendLine("${h.fix.id}\t${h.fix.mode}\t${h.everyday}\t${h.fix.fromKey}\t${today(h.fix)}\t${h.fix.fromText}\t${h.fix.toText}\t${h.lines}\t${h.notes}\t${h.manual}")

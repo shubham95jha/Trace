@@ -263,4 +263,4 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 247 | A correction whose line is split or merged by "Transcribe again" moves with it, or is shown as not placed (you said "ok" on the phone, #review note 89, 8 Dec; merged 9 Dec) | chosen |
 | 324 | "My fixes" is on the home screen's ⋮ menu too | review |
 | 325 | The everyday-word check works on the fix's own words, through the loose-spelling folding | review |
-| 326 | Fixes saved by older builds (stale keys) and automatic fixes on everyday words | review |
+| 326 | Fixes are keyed from their words when used, and automatic fixes on everyday words wait for "Always" | review |

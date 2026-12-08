@@ -475,7 +475,8 @@ class Conversations(
         val change = if (after == modelRoman(segment)) Triple(segment.id, null, null) else Triple(segment.id, after, ConversationSegment.BY_YOU)
         dao.updateLines(segment.noteId, listOf(change), ConversationText::noteText)
         val learned = LineCorrection.learned(before, after).map { l ->
-            val old = dao.fixByKey(l.fromKey)
+            // Found by the key of its words, so a fix saved by an older build is found too (decision 326).
+            val old = dao.fixByKey(l.fromKey) ?: dao.fixes().firstOrNull { LineCorrection.keyOf(it) == l.fromKey }
             // Written by the model in many other lines: probably a real word, so only remembered (decision 173).
             val seen = if (l.common) 0 else linesWith(l, except = segment.id)
             val realWord = l.common || seen >= REAL_WORD_LINES
@@ -582,17 +583,14 @@ class Conversations(
     private suspend fun applyFixes(noteId: Long) {
         val dao = corrections ?: return
         val fixes = dao.fixes()
-        val changes = dao.segments(noteId).filter { it.correctedBy != ConversationSegment.BY_YOU }.mapNotNull { s ->
-            val fixed = LineCorrection.applyFixes(modelRoman(s), fixes)
-            if (fixed == s.correctedText) null else Triple(s.id, fixed, fixed?.let { ConversationSegment.BY_FIX_LIST })
-        }
+        val changes = LineCorrection.fixListChanges(dao.segments(noteId), fixes, ::modelRoman)
         if (changes.isNotEmpty()) dao.updateLines(noteId, changes, ConversationText::noteText)
     }
 
     /** A new transcript's lines with the fix list applied. */
     private suspend fun withFixes(rows: List<ConversationSegment>): List<ConversationSegment> {
         val fixes = corrections?.fixes().orEmpty()
-        if (fixes.none { it.applies }) return rows
+        if (fixes.none(LineCorrection::applies)) return rows
         return rows.map { r -> LineCorrection.applyFixes(modelRoman(r), fixes)?.let { r.copy(correctedText = it, correctedBy = ConversationSegment.BY_FIX_LIST) } ?: r }
     }
 
