@@ -68,6 +68,8 @@ import app.trace.ai.ask.CheckedAnswer
 import app.trace.android.R
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
+import app.trace.android.ui.components.SectionLabel
+import app.trace.android.ui.components.kindIcon
 import app.trace.android.ui.formatDateTime
 import app.trace.android.voice.formatDuration
 import kotlinx.coroutines.delay
@@ -143,11 +145,6 @@ internal fun EmptyHint(oneNote: Boolean) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-}
-
-@Composable
-private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
 }
 
 /** Your question, in a bubble on the right. Tap it to put it back in the box and change it. */
@@ -305,7 +302,7 @@ private fun SourceCard(source: AskSource, note: Note?, cited: Boolean, onClick: 
                 }
             }
             Spacer(Modifier.width(10.dp))
-            Icon(painterResource(kindIcon(note?.type)), contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            Icon(painterResource(kindIcon(note?.type ?: NoteType.TEXT)), contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -324,13 +321,6 @@ private fun SourceCard(source: AskSource, note: Note?, cited: Boolean, onClick: 
             }
         }
     }
-}
-
-private fun kindIcon(type: NoteType?): Int = when (type) {
-    NoteType.VOICE -> R.drawable.ic_mic
-    NoteType.CONVERSATION -> R.drawable.ic_ask_conversation
-    NoteType.SCREENSHOT -> R.drawable.ic_ask_screenshot
-    else -> R.drawable.ic_ask_note
 }
 
 /** The bottom of the screen: status line, the box with mic and Send/Stop, "Runs on this phone". */

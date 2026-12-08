@@ -132,7 +132,7 @@ fun rowMeta(note: Note, now: ZonedDateTime, locale: Locale = Locale.getDefault()
         add(formatShortDate(note.createdAt, now, locale))
         if (working != null) add(working) else if (note.editedAt != null) add("edited")
     }
-    return RowMeta(parts.joinToString(" · "), hashtags(note.text))
+    return RowMeta(parts.joinToString(" · "), hashtags(note.text).map { "#$it" })
 }
 
 /** The kind of note in one word or two: "Note", "Voice", "Screenshot", "Conversation" or "English meeting". */
@@ -144,22 +144,26 @@ fun kindName(note: Note): String = when (note.type) {
 }
 
 /**
- * The #tags written in a note ("#idea", "#ghar"), in order, without repeats (ignoring case), at most
- * [MAX_TAGS]. Trace has no separate tags; a word starting with # in the text is one. A # must start a
- * word and be followed by at least one letter, so "#230" (a number), "C#" and links with "#" in them
- * aren't tags. Letters of any script count, Devanagari included.
+ * The #tags written in a note ("idea", "ghar"), without the "#", in order, without repeats (ignoring
+ * case), at most [max]. The one rule for every screen: the list's meta line shows [MAX_TAGS], a note's
+ * page shows more as chips (decision 303).
+ *
+ * Trace has no separate tags; a word starting with # in the text is one. A # must start a word and be
+ * followed by at least one letter, so "#230" (a number), "C#" and links with "#" in them aren't tags.
+ * Letters of any script count, Devanagari included. A "-" or "_" at the end is dropped ("#idea-" → "idea").
  */
-fun hashtags(text: String): List<String> =
+fun hashtags(text: String, max: Int = MAX_TAGS): List<String> =
     HASHTAG.findAll(text)
-        .map { it.value }
+        .map { it.groupValues[1].trimEnd('-', '_') }
         .filter { tag -> tag.any { it.isLetter() } }
         .distinctBy { it.lowercase() }
-        .take(MAX_TAGS)
+        .take(max)
         .toList()
 
-// (?<!…) = "not preceded by": a letter, digit, # or / right before the # means it's not a tag.
-// \p{L} letters, \p{M} the vowel signs Devanagari needs, \p{N} digits.
-private val HASHTAG = Regex("""(?<![\p{L}\p{M}\p{N}_#/&])#[\p{L}\p{M}\p{N}_][\p{L}\p{M}\p{N}_-]*""")
+// (?<!…) = "not preceded by": a letter, digit, #, / or & right before the # means it's not a tag
+// ("C#", "page#top", "&#39;", "##"). \p{L} letters, \p{M} the vowel signs Devanagari needs, \p{N} digits.
+// The ( ) group is the tag without its "#".
+private val HASHTAG = Regex("""(?<![\p{L}\p{M}\p{N}_#/&])#([\p{L}\p{M}\p{N}_][\p{L}\p{M}\p{N}_-]*)""")
 
 /**
  * What Trace is doing with the conversation it's working on, for its row: "transcribing 45%",
@@ -178,7 +182,15 @@ fun workLabel(work: ConversationWork): String? {
 }
 
 /**
- * What a conversation is called in the list, its title bar and its share heading:
+ * A conversation's title on its own screen and in "Related" rows: the same as its row in this list
+ * (decision 304), so a conversation is called the same everywhere. While it is still being transcribed:
+ * "Conversation" or "English meeting" (the list's "Transcript pending…" would be an odd title).
+ */
+fun conversationTitle(note: Note): String =
+    if (note.transcriptPending) conversationName(note) else rowText(note).title
+
+/**
+ * What kind of conversation it is, in the list's meta line, its screen's meta line and its share heading:
  * "English meeting" for English recordings, plain "Conversation" for Hindi ones and
  * those from before the choice existed (#107).
  */

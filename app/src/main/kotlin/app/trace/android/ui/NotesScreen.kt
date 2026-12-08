@@ -92,6 +92,7 @@ import app.trace.android.ui.components.KindIcon
 import app.trace.android.ui.components.SectionLabel
 import app.trace.android.ui.components.TodayBanner
 import app.trace.android.ui.components.outlineBorder
+import app.trace.android.ui.detail.OpenNoteRequest
 import app.trace.android.voice.VoiceCapture
 import app.trace.android.watcher.WatcherMenuItem
 import java.time.LocalDate
@@ -123,6 +124,17 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     // the app in the background and restores it later.
     var openNoteId by rememberSaveable { mutableStateOf<Long?>(null) }
     val openNote = openNoteId?.let { id -> notes?.find { it.id == id } }
+
+    // A "Related" row under a note or conversation asked for this note (decision 284): open it here.
+    // If a search is on and the note isn't among its results, leave the search first, so the note is in
+    // the list and can open. The request is cleared at once, so it opens only once.
+    val openRequest by OpenNoteRequest.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(openRequest) {
+        val id = openRequest ?: return@LaunchedEffect
+        OpenNoteRequest.pending.value = null
+        if (searchQuery != null && notes?.none { it.id == id } != false) viewModel.setSearchQuery(null)
+        openNoteId = id
+    }
 
     // Where the list is scrolled to (decision 234). Created here, not inside NotesScreen: while a note is
     // open, NotesScreen isn't drawn at all, and everything it remembered was thrown away, so closing a
@@ -596,10 +608,10 @@ private fun CaptureArea(
             // VoiceCapture's own mic button (permission, recording, messages all stay in voice/).
             QuickButton("Voice note", Modifier.weight(1f)) { micButton() }
             QuickButton("Conversation", Modifier.weight(1f)) {
-                QuickIcon(R.drawable.ic_home_conversation, "Record a conversation", actions.onConversation)
+                QuickIcon(R.drawable.ic_conversation, "Record a conversation", actions.onConversation)
             }
             QuickButton("Screenshot", Modifier.weight(1f)) {
-                QuickIcon(R.drawable.ic_home_image, "Import screenshots or images", actions.onImportImages)
+                QuickIcon(R.drawable.ic_image, "Import screenshots or images", actions.onImportImages)
             }
             QuickButton("Ask", Modifier.weight(1f)) {
                 QuickIcon(R.drawable.ic_home_ask, "Ask your notes", actions.onAsk)

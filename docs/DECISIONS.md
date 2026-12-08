@@ -3466,3 +3466,70 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   dump (the list only builds what's visible), so scroll to an older answer first.
 - **Revisit if:** the answer is still missing from the dump. Then the cause is elsewhere, and the next thing to look
   at is how the list exposes its rows.
+
+## 300. One copy of each shared screen piece, so the three refreshed screens match (UI join; decided while you were away; review)
+- **Chose:** the pieces that Home, the note screens and Ask each wrote for themselves overnight now exist once:
+  - **Drawn pieces** in `ui/components/HomeParts.kt`: `SectionLabel` (with an optional hint), `kindIcon` and the
+    kind icons, used by all three screens.
+  - **Words** (plain functions with JVM tests) stay where the notes list keeps them: `hashtags`, `kindName` and
+    `conversationName` in `ui/NoteLabels.kt`, `formatShortDate` in `ui/DateFormat.kt` (next to `formatDateTime`,
+    which Ask uses). The note screens' own copies are gone.
+  - **Icons** get plain names: `ic_note`, `ic_conversation`, `ic_image`, instead of three copies each named
+    `ic_home_*`, `ic_detail_*` and `ic_ask_*`. The unused `ic_detail_done` is deleted. Icons used by one screen
+    only (`ic_home_ask`, `ic_detail_edit`, `ic_ask_send`) keep their names, so the files other chats are editing
+    tonight change less.
+- **Over:** moving the word functions into `ui/components/` too. They'd leave the file their tests and their other
+  callers (the list's rows) live in, for no gain; "one copy" is the point, not the folder.
+- **Why:** three copies drift apart: they already had two different text-note icons, two label sizes, two #tag rules
+  and two date styles. With one copy a change shows on every screen at once.
+- **Revisit if:** `HomeParts.kt` grows past a screenful; then rename it (e.g. `SharedParts.kt`) or split it.
+
+## 301. The text-note icon is a page with lines, on every screen (UI join; decided while you were away; review)
+- **Chose:** Material's "description" icon (a page with a folded corner and lines) for text notes everywhere: the
+  list rows, Related rows, Ask's source cards.
+- **Over:** Home's "notes" icon (three lines, no page). Only the list used it.
+- **Why:** two of the three screens already used the page, and the 2 Dec mockup draws a page ("file-text") for a text
+  note. Three plain lines also look a lot like a menu button.
+- **Revisit if:** it's hard to tell from the screenshot icon at a glance in the list (both are filled squares at
+  20 dp).
+
+## 302. Section labels are one small size everywhere; note pages keep their spacing (UI join; decided while you were away; review)
+- **Chose:** "Summary", "Transcript", "Text in the image" and "Related" on a note's or conversation's page are now
+  the same small muted label as "Recent" on Home and "Sources" in Ask (Material's labelMedium, 12 sp). The space
+  above and below them on those pages stays as it was (`Modifier.sectionLabelGap()`).
+- **Over:** the note screens' slightly bigger label (labelLarge, 14 sp).
+- **Why:** the mockup draws every section label the same size (11 px, muted), and labels are meant to be quieter
+  than the content. One size is also what lets one `SectionLabel` replace three.
+- **Revisit if:** on the phone the labels on a long conversation are too easy to miss while scrolling.
+
+## 303. One #tag rule and one short date for every screen (UI join; decided while you were away; review)
+- **Chose:**
+  - **#tags:** the notes list's rule with the note screens' one extra: a tag is "#" at the start of a word followed
+    by letters (any script) or digits, `_` or `-`, with at least one letter; not right after a letter, digit, `#`,
+    `/` or `&`. A `-` or `_` at the end is dropped ("#idea-" → "idea"). The list shows at most 3, a note's page up
+    to 8 chips: same rule, different room.
+  - **Related rows' date:** the list's short date ("10:15 am" today, "Yesterday", "5 Dec", "5 Dec 2025" for another
+    year) instead of always "5 Dec 2026".
+- **Over:** keeping both versions. They disagreed on small things ("#idea-" kept or not the dash; "#-x" was a tag on
+  one screen only), and a tag chip on a note should match the tag in its list row.
+- **Why:** a Related row is a little list row, so it reads the same as the list; and one rule means one set of tests.
+- **Revisit if:** a tag you type isn't found, or something that isn't a tag shows up as one.
+
+## 304. A conversation has the same title everywhere, and its kind moves to the line under it (UI join; decided while you were away; review)
+- **Chose:**
+  - The conversation screen and Related rows now take the list's title (finishing decision 285): the first line
+    of the summary (cut near 80 characters), or without a summary the first transcript line without its time.
+    While it's still being transcribed: "Conversation" or "English meeting".
+  - Because that title no longer says what it is, the line under it starts with the kind:
+    "Conversation · 5 Dec 2026, 10:15 am · 42:13 · Me and 2 others".
+  - Tapping a related text, voice or screenshot note now opens it (the hand-over's glue in `NotesRoute`). If a
+    search is on and that note isn't in its results, the search is closed first so the note can open; otherwise
+    the search stays.
+- **Over:**
+  - **Leaving the title "Conversation".** What you tapped in the list would not be what you see at the top.
+  - **Always closing the search.** You'd lose your search for no reason when the note is already in the results.
+  - **Giving Ask's source cards the same title rule too.** Ask uses the summary's first sentence, which is nearly
+    the same thing, and its tests pin that; not worth touching tonight.
+- **Why:** one name per conversation on every screen; the kind word keeps "is this a meeting or a Hindi chat?"
+  answered at a glance.
+- **Revisit if:** the meta line wraps to two lines too often on the phone (then drop the date's time, or the kind).

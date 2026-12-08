@@ -71,13 +71,15 @@ import app.trace.android.TraceApplication
 import app.trace.android.data.ConversationSegment
 import app.trace.android.data.Note
 import app.trace.android.models.openSpeechModels
+import app.trace.android.ui.components.SectionLabel
+import app.trace.android.ui.components.sectionLabelGap
 import app.trace.android.ui.conversationName
+import app.trace.android.ui.conversationTitle
 import app.trace.android.ui.detail.DetailHeader
 import app.trace.android.ui.detail.DetailText
 import app.trace.android.ui.detail.RelatedSection
 import app.trace.android.ui.detail.openRelatedNote
 import app.trace.android.ui.detail.rememberRelatedNotes
-import app.trace.android.ui.detail.SectionLabel
 import app.trace.android.ui.formatDateTime
 import app.trace.android.ui.ShareText
 import app.trace.android.ui.shareText
@@ -279,7 +281,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                         )
                         if (segments.isNotEmpty()) {
                             Text("The previous transcript stays below until the new one is ready.", Modifier.padding(top = 8.dp))
-                            SectionLabel("Transcript")
+                            SectionLabel("Transcript", Modifier.sectionLabelGap())
                         }
                     }
                 },
@@ -294,6 +296,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                         SummarySection(current, work.takeIf { it.noteId == noteId }, conversations.summariesAvailable(), onImportModels = { openSpeechModels(context) })
                         SectionLabel(
                             "Transcript",
+                            Modifier.sectionLabelGap(),
                             hint = when {
                                 segments.isEmpty() -> null
                                 player.failed -> "Hold a line to correct it"
@@ -411,13 +414,13 @@ private fun SegmentList(
 }
 
 /**
- * The top of the page: "Conversation" (or "English meeting"), then date · length · speakers
+ * The top of the page: the same title as in the notes list (decision 304), then kind · date · length · speakers
  * (UI refresh, decision 280). Before any line exists the speakers part is left out, not "No speakers".
  */
 @Composable
 private fun ConversationHeader(note: Note, segments: List<ConversationSegment>) {
     DetailHeader(
-        title = conversationName(note),
+        title = conversationTitle(note),
         meta = DetailText.conversationMeta(note, if (segments.isEmpty()) "" else ConversationText.speakersLine(segments), ::formatDateTime),
         modifier = Modifier.padding(bottom = 4.dp),
     )
@@ -639,7 +642,7 @@ private fun SummarySection(note: Note, work: ConversationWork?, available: Boole
     val summary = note.summary
     if (summary == "") return
     Column(Modifier.fillMaxWidth()) {
-        SectionLabel("Summary")
+        SectionLabel("Summary", Modifier.sectionLabelGap())
         when {
             summary != null -> {
                 Text(summary, style = MaterialTheme.typography.bodyLarge)

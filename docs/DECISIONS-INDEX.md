@@ -238,3 +238,8 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 294 | What the Ask screen says while it isn't ready, or when something fails | review |
 | 295 | Phone check for the new Ask screen | review |
 | 296 | The answer is one plain text node, so `uiautomator dump` can read it | review |
+| 300 | One copy of each shared screen piece, so the three refreshed screens match (UI join; decided while you were away; review) | review |
+| 301 | The text-note icon is a page with lines, on every screen (UI join; decided while you were away; review) | review |
+| 302 | Section labels are one small size everywhere; note pages keep their spacing (UI join; decided while you were away; review) | review |
+| 303 | One #tag rule and one short date for every screen (UI join; decided while you were away; review) | review |
+| 304 | A conversation has the same title everywhere, and its kind moves to the line under it (UI join; decided while you were away; review) | review |

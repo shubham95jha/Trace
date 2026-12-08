@@ -153,10 +153,35 @@ class NoteLabelsTest {
     @Test
     fun tagsAreWordsStartingWithHash() {
         val note = "#idea for #Android, and #IDEA again. Issue #230, C#, see x.com/#frag and #घर"
-        assertEquals(listOf("#idea", "#Android", "#घर"), hashtags(note))
+        assertEquals(listOf("idea", "Android", "घर"), hashtags(note))
+        // The row's meta line shows them with their "#".
         assertEquals(listOf("#idea", "#Android", "#घर"), rowMeta(text(note), now, Locale.UK).tags)
         assertEquals(MAX_TAGS, hashtags("#a #b #c #d #e").size)
         assertEquals(emptyList<String>(), hashtags("no tags here, just #1 and a#b"))
+    }
+
+    // One #tag rule for the list and a note's page (decision 303); these came from the note screens' tests.
+    @Test
+    fun hashtagsAreFoundOnceInOrder() {
+        assertEquals(listOf("idea", "android-dev"), hashtags("#idea for the weekend #android-dev #Idea"))
+        assertEquals(listOf("side_project"), hashtags("this is a #side_project."))
+        assertEquals(listOf("घर", "मम्मी"), hashtags("#घर aur #मम्मी ka kaam"))
+        assertEquals(listOf("idea"), hashtags("(#idea-)"))
+    }
+
+    @Test
+    fun thingsThatAreNotTags() {
+        // Decision numbers, C#, links with #anchors, HTML entities, "##", a lone "#" and "#-".
+        assertEquals(emptyList<String>(), hashtags("see decision #230 and #1"))
+        assertEquals(emptyList<String>(), hashtags("learning C# today"))
+        assertEquals(emptyList<String>(), hashtags("example.com/page#top and it&#39;s"))
+        assertEquals(emptyList<String>(), hashtags("## heading # alone #-"))
+    }
+
+    @Test
+    fun aNotesPageShowsUpToEightTags() {
+        val text = (1..12).joinToString(" ") { "#tag$it" }
+        assertEquals(8, hashtags(text, max = 8).size)
     }
 
     // ---- Short dates ----
