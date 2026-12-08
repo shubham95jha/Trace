@@ -3768,3 +3768,19 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   are made. An editor for a not-yet-saved note would be a much bigger change.
 - **Revisit if:** you'd rather it started a voice note, or the keyboard sometimes doesn't come up (some launchers
   start Trace in a way that delays window focus; tapping the box still works).
+
+## 320. An open note saves what you typed when Trace leaves the screen (decided while you were away; review)
+- **Chose:** while a note is open, Trace saves its text each time Trace goes off screen (home, another app, the
+  share sheet's target app, an app shortcut). The note stays open, so coming back changes nothing you can see. An
+  emptied note is **not** deleted then: only going back deletes it, with Undo, as before.
+- **Why:** the app shortcuts (decisions 308, 319) restart Trace's screens: Android always opens a static shortcut
+  as a fresh start ("clear task"). An edit only saved on back was thrown away without a word: type in a note, go
+  home, long-press the icon for "New note", and the edit was gone. Swiping Trace away from Recents lost it the same
+  way, even before the shortcuts.
+- **Over** making the shortcuts not restart Trace: Android doesn't allow that for shortcuts listed in the app's
+  files, and the Recents case would remain. **Over** saving on every keystroke: many more database writes and
+  re-indexing for no gain.
+- **Side effect:** the note's "edited" time is set when you leave Trace with a change, not only when you go back.
+  The capture box ("What's on your mind?") still isn't saved this way: a half-typed new note there is lost on an
+  app shortcut, as on swiping Trace away.
+- **Revisit if:** you see a note marked "edited" that you didn't mean to change, or you want the capture box kept too.
