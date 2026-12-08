@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import app.trace.android.TraceApplication
 import androidx.core.content.ContextCompat
 import app.trace.ai.summary.ConversationSummaryWriter
 import app.trace.android.correction.LineCorrection
@@ -559,7 +560,10 @@ class Conversations(
     private fun modelRoman(s: ConversationSegment) = Romanizer.romanize(HindiText.format(s.text))
 
     /** Deletes the conversation and (CASCADE) its segments. Its audio file goes at the next start's clean-up. */
-    suspend fun delete(noteId: Long) = dao.deleteNote(noteId)
+    suspend fun delete(noteId: Long) {
+        dao.deleteNote(noteId)
+        (context.applicationContext as TraceApplication).reminders.noteDeleted(noteId) // its reminder goes too
+    }
 
     companion object {
         private val WHITESPACE = Regex("\\s+")

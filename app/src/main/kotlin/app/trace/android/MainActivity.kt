@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
 import app.trace.android.lock.setLockedContent
+import app.trace.android.reminders.Reminders
 import app.trace.android.ui.NotesRoute
 import kotlinx.coroutines.launch
 
@@ -32,11 +33,20 @@ class MainActivity : ComponentActivity() {
         // padding where needed. Android 15+ requires this for targetSdk 35+.
         enableEdgeToEdge()
 
+        // A tapped reminder: its note opens once Trace is unlocked (reminders/). Not again on rotation.
+        if (savedInstanceState == null) Reminders.handleOpenIntent(intent)
+
         // Like setContent, plus the app lock: the notes are drawn only after
         // unlocking (lock/LockGate.kt). The theme is included.
         setLockedContent {
             NotesRoute()
         }
+    }
+
+    // A reminder tapped while Trace was already open (its notification uses "single top").
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        Reminders.handleOpenIntent(intent)
     }
 
     // Every time Trace comes on screen: transcribe conversations still waiting

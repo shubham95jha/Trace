@@ -71,6 +71,8 @@ import app.trace.android.TraceApplication
 import app.trace.android.data.ConversationSegment
 import app.trace.android.data.Note
 import app.trace.android.models.openSpeechModels
+import app.trace.android.reminders.ReminderChip
+import app.trace.android.reminders.ReminderDialogHost
 import app.trace.android.ui.conversationName
 import app.trace.android.ui.detail.DetailHeader
 import app.trace.android.ui.detail.DetailText
@@ -128,6 +130,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     // The model's exact words instead of the tidied text (DECISIONS.md #84).
     var exact by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var remind by rememberSaveable { mutableStateOf(false) } // the "Remind me" dialog (reminders/ReminderUi.kt)
     // Correcting a line (decisions 161-164): the line being edited, and what the last save taught.
     // Saved by id (rememberSaveable), so the Correct box, with what you typed, is still open after Trace's
     // lock screen (decision 230); the line itself comes from the database again.
@@ -234,6 +237,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                             )
                             // Your fix list: view it, switch entries between automatic and suggestion, delete them (decision 163).
                             DropdownMenuItem(text = { Text("My fixes") }, onClick = { menu = false; openFixList(context) })
+                            DropdownMenuItem(text = { Text("Remind me") }, enabled = current != null, onClick = { menu = false; remind = true })
                             DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; confirmDelete = true })
                         }
                     }
@@ -272,6 +276,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                 header = {
                     Column {
                         ConversationHeader(current, segments)
+                        ReminderChip(noteId, Modifier.padding(top = 8.dp))
                         WorkStatus(
                             work.takeIf { it.noteId == null || it.noteId == noteId } ?: ConversationWork(),
                             pending.coerceAtLeast(1),
@@ -291,6 +296,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                 header = {
                     Column {
                         ConversationHeader(current, segments)
+                        ReminderChip(noteId, Modifier.padding(top = 8.dp))
                         SummarySection(current, work.takeIf { it.noteId == noteId }, conversations.summariesAvailable(), onImportModels = { openSpeechModels(context) })
                         SectionLabel(
                             "Transcript",
@@ -310,6 +316,8 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
             )
         }
     }
+
+    ReminderDialogHost(current, open = remind, onClose = { remind = false })
 
     // A deleted conversation closes its screen (null before it was ever seen = still loading).
     LaunchedEffect(current) { if (current == null && seen) onBack() }

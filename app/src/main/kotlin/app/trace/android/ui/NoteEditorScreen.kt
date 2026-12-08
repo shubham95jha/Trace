@@ -54,6 +54,9 @@ import androidx.compose.ui.unit.dp
 import app.trace.android.R
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
+import app.trace.android.reminders.ReminderChip
+import app.trace.android.reminders.ReminderMenuButton
+import app.trace.android.reminders.TaskFoundBanner
 import app.trace.android.screenshots.ScreenshotImage
 import app.trace.android.ui.detail.DetailHeader
 import app.trace.android.ui.detail.DetailText
@@ -107,6 +110,8 @@ fun NoteEditorScreen(note: Note, onClose: (String) -> Unit, onDelete: () -> Unit
     // While this screen is shown, the system back gesture saves and closes
     // (instead of leaving the app).
     BackHandler { onClose(text) }
+    // A tapped reminder for another note: save this one first, as back does (ui/OpenNoteRequests.kt).
+    SaveBeforeOpeningAnother(note.id) { onClose(text) }
 
     val context = LocalContext.current
     // Voice notes: one player for both views. movableContentOf lets the same player (and what it's
@@ -142,6 +147,7 @@ fun NoteEditorScreen(note: Note, onClose: (String) -> Unit, onDelete: () -> Unit
                 onAsk = onAsk?.let { ask -> { ask(text) } }?.takeIf { text.isNotBlank() && !note.transcriptPending },
                 // The pencil, while reading: start editing with the cursor at the end.
                 onEdit = { startEditing(text.length) }.takeIf { canEdit && !editing },
+                menu = { ReminderMenuButton(note) }, // ⋮ > Remind me (reminders/ReminderUi.kt)
             )
         },
     ) { innerPadding ->
@@ -201,6 +207,9 @@ private fun ReadView(
         } else {
             DetailHeader(title = DetailText.title(shown), meta = DetailText.meta(note, ::formatDateTime), tags = tags)
         }
+        // "⏰ Tomorrow 9:00 am ×" and "Task found … Add reminder?" (reminders/ReminderUi.kt); nothing when not needed.
+        ReminderChip(note.id, Modifier.padding(top = 8.dp))
+        TaskFoundBanner(note, text, Modifier.padding(top = 8.dp))
 
         // Voice notes: the recording, playable, above its transcript.
         voicePlayer?.invoke(Modifier.padding(top = 8.dp))
@@ -324,7 +333,14 @@ private fun TappableText(text: String, style: TextStyle, onTapAt: (Int) -> Unit)
 }
 
 @Composable
-private fun EditorTopBar(onBack: () -> Unit, onDelete: () -> Unit, onShare: (() -> Unit)?, onAsk: (() -> Unit)?, onEdit: (() -> Unit)?) {
+private fun EditorTopBar(
+    onBack: () -> Unit,
+    onDelete: () -> Unit,
+    onShare: (() -> Unit)?,
+    onAsk: (() -> Unit)?,
+    onEdit: (() -> Unit)?,
+    menu: @Composable () -> Unit = {},
+) {
     Surface {
         Row(
             modifier = Modifier
@@ -358,6 +374,7 @@ private fun EditorTopBar(onBack: () -> Unit, onDelete: () -> Unit, onShare: (() 
                     Icon(painterResource(R.drawable.ic_detail_edit), contentDescription = "Edit note")
                 }
             }
+            menu()
         }
     }
 }

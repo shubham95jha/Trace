@@ -188,6 +188,15 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     val work by conversations.work.collectAsStateWithLifecycle()
     val working = work.noteId?.let { id -> workLabel(work)?.let { label -> NoteWork(id, label) } }
 
+    // A related note or a tapped reminder asks for a note: open it (ui/OpenNoteRequests.kt).
+    HandleOpenNoteRequest(
+        notes = notes,
+        allNotesShown = results?.words?.isEmpty() == true,
+        noteOpen = openNote != null,
+        clearSearch = { viewModel.setSearchQuery(null) },
+        open = { note -> if (note.type == NoteType.CONVERSATION) openConversation(context, note.id) else openNoteId = note.id },
+    )
+
     if (openNote != null) {
         NoteEditorScreen(
             note = openNote,

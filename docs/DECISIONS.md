@@ -3466,3 +3466,102 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   dump (the list only builds what's visible), so scroll to an older answer first.
 - **Revisit if:** the answer is still missing from the dump. Then the cause is elsewhere, and the next thing to look
   at is how the list exposes its rows.
+
+## 310. Reminders ring through WorkManager, not exact alarms (decided while you were away; review)
+- **Chose:** each reminder is a one-off WorkManager job booked with a delay ("reminder-42" for note 42), the same
+  way the watcher's evening review is booked (`reminders/Reminders.kt`). Setting a new time for the same note
+  replaces the old job.
+- **Over:**
+  - **Exact alarms** (AlarmManager `setExact…`). On time to the minute, but they need the "Alarms & reminders"
+    permission, which Trace doesn't have and the brief ruled out.
+  - **Inexact AlarmManager alarms** (`setAndAllowWhileIdle`). They can fire during Doze, but Android may deliver a
+    plain inexact alarm very late (its rules allow up to 75% of the waiting time), and they vanish at every reboot,
+    so Trace would also need a "phone restarted" receiver to book them again.
+- **Why:** WorkManager is already in the app, keeps its jobs through reboots and app updates by itself, and adds no
+  permission and no manifest entry. The honest cost: **it isn't to the minute.** While you're using the phone a
+  reminder shows within about a minute of its time. If the phone has been lying untouched for a while (Android's
+  battery-saving "Doze"), it can wait for Android's next maintenance window (minutes, sometimes longer), or until
+  you pick the phone up, and then shows at once. For "remind me this evening" that's fine; for "remind me at 9:00
+  sharp for a call" it isn't.
+- **Revisit if:** reminders come noticeably late in real use. The next step would be the exact-alarm permission
+  (Android asks you once in Settings), used only for reminders.
+
+## 311. Where reminders are kept: a small JSON text plus WorkManager; not in the notes database, not in backups (decided while you were away; review)
+- **Chose:**
+  - The reminders that are set live in one small JSON text in SharedPreferences (`reminders/ReminderStore.kt`):
+    note id, when, and the note's creation time. The screens read it to show the chip.
+  - **Deleting** a note or conversation cancels its reminder (and removes its notification if it already showed).
+    The list's **Undo** brings the reminder back with the note (at once if its time passed meanwhile).
+  - When a reminder rings, it checks that the note still exists and still has the same creation time. A restored
+    backup can put a different note under the same id; then the reminder is dropped instead of naming the wrong
+    note.
+- **Over:**
+  - **A column or table in trace.db.** That's a Room schema change, which only one session may make at a time, and
+    the brief ruled it out.
+  - **Asking WorkManager what's booked** each time a screen opens. Possible, but slower and clumsier than reading
+    one small text.
+- **Why:** a reminder is about this phone's next few days, not part of the note, so it doesn't belong in a backup.
+  After restoring a backup on a new phone you'd set reminders again.
+- **Revisit if:** you want reminders to travel with backups, or to see a list of all upcoming reminders (then a real
+  table is worth the schema change).
+
+## 312. The reminder notification: only the title, hidden on a private lock screen, opens the note through the lock (decided while you were away; review)
+- **Chose:**
+  - **What it shows:** the note's title as on its screen (a text note's first line; a conversation:
+    "Conversation · 5 Dec"), then "Reminder · tap to open". Never the note's text.
+  - **On the lock screen:** marked private, with a stand-in "Trace reminder · Unlock to see it". If your lock
+    screen is set to hide sensitive content, that stand-in is all it shows. If it's set to show everything, the
+    title shows.
+  - **Channel:** created the first time it's needed, as the evening review does. It's called "Reminders" in
+    Android's settings, with high importance so it pops up like a reminder app's. You can change its sound or
+    turn it off there.
+  - **Tapping it:** opens the notes screen, which opens the note (a conversation opens its own screen). The notes
+    screen is only drawn after unlocking, so the app lock always comes first. If you were in the middle of
+    editing another note, that note is saved first, as back does.
+  - The first reminder asks for notification permission if Trace doesn't have it yet. If you refuse, you get a
+    message that the reminder can't show.
+- **Also fixed on the way:** the notes screen never picked up "open this note" requests, so tapping a related text
+  note (decision 284) only returned to the list. Reminders need the same thing, so it's done now
+  (`ui/OpenNoteRequests.kt`). If another branch also adds it, keep one.
+- **Over:** opening the note in a separate screen just for reminders. Saving, Delete and Undo live in the notes
+  screen, and a second copy would drift.
+- **Revisit if:** you'd rather the title never shows on the lock screen at all, even when your lock screen shows
+  everything. That would mean using the stand-in text for every reminder.
+
+## 313. "Remind me": four choices, a chip, and the time rules (decided while you were away; review)
+- **Chose:**
+  - **Where:** ⋮ → "Remind me" on a note's screen (the note screen gets a ⋮ for this) and in the conversation
+    screen's ⋮ menu.
+  - **The choices:**
+    - "Later today (in 3 hours)": 3 hours from now, to the minute.
+    - "This evening (7 pm)": today at 7 pm. From 7 pm on, it's tomorrow at 7 pm.
+    - "Tomorrow morning (9 am)": tomorrow at 9 am. Before 4 am it means today at 9 am, because you haven't slept
+      yet and "tomorrow morning" is the one coming.
+    - "Pick a time": Android's date dialog, then its clock dialog. A time that has already passed is refused.
+  - Under each choice the dialog shows when that actually is ("Tomorrow 7:00 pm"), so the rules above are never a
+    surprise.
+  - **The chip:** once set, "⏰ Tomorrow 9:00 am ×" appears under the title (in a conversation, under its date
+    line). Tapping it cancels the reminder. Choosing "Remind me" again moves it; one reminder per note.
+  - Times on the chip are written "9:00 am", "Today / Tomorrow", then "Thu 10 Dec".
+- **Over:**
+  - **A bell icon in the top bar** instead of ⋮. The note screen's bar is already full (Ask, Share, Delete, Edit).
+  - **Tapping the chip to change the time** and only the × to cancel. The whole chip cancels because a tiny ×
+    target is hard to hit; setting it again takes three taps.
+- **Revisit if:** you often want other quick times (e.g. "this weekend"), or the 4 am rule feels wrong.
+
+## 314. "Task found: … Add reminder?" on notes, using the watcher's offline rules (decided while you were away; review)
+- **Chose:** the mockup's banner, built because it fitted cleanly. Under a text or voice note's title, if one of its
+  first 30 lines reads like something to do, it shows "Task found: check Pixel 9 RAM" with "Add reminder?" and
+  two buttons, "No thanks" and "Remind me" (which opens the same choices).
+  - "Like something to do" is decided by the notification watcher's own request rules (`RequestDetector`), line by
+    line: "check …", "call plumber kal", "doodh le aana", "please send …". No model, nothing leaves the phone.
+  - It hides once the note has a reminder, and for good for that note after "No thanks" (remembered in the same
+    small store as reminders, the newest 200).
+  - Not on conversations: their lines are other people talking, so it would fire on nearly every one.
+- **Over:**
+  - **Asking Gemma** whether a note has a task. Slower, needs the model loaded, and overkill for a banner.
+  - **Skipping it.** It's about 60 lines and reuses tested rules, so it was worth trying.
+- **Honest limit:** the rules were made for messages from other people, so they will sometimes miss a task in your
+  own words (e.g. "RAM check karna hai" reads as "I have to", not a request) or flag a line that isn't one.
+  One tap on "No thanks" hides it.
+- **Revisit if:** it shows up on notes where it's just noise. Then turn it off, or only show it for short notes.
