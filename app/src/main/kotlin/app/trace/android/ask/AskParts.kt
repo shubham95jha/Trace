@@ -190,7 +190,7 @@ internal fun AnswerBlock(
         if (turn.answer.isNotEmpty()) {
             val checked = turn.checked
             if (checked == null) {
-                Text(turn.answer, style = MaterialTheme.typography.bodyLarge) // still streaming (or stopped part-way)
+                Text(turn.answer, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) // still streaming (or stopped part-way)
             } else {
                 AnswerText(checked, MaterialTheme.colorScheme.primary, onOpenSource)
                 if (checked.uncited) {
@@ -253,6 +253,7 @@ private fun AnswerText(checked: CheckedAnswer, linkColor: Color, onOpen: (Int) -
     Text(
         styled,
         style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurface, // named, not inherited: never black on dark (decision 321)
         onTextLayout = { layout = it },
         modifier = Modifier
             .pointerInput(checked) {
