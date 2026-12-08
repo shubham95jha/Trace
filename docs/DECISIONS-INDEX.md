@@ -260,3 +260,5 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 321 | The Ask screen sits on a Surface, so its text takes the theme's colour in dark mode | review |
 | 322 | Search on the notes screen: the box shows each letter at once, the search waits for a pause and runs in the background | review |
 | 323 | Search rows: highlights follow the shown results, and snippets stop at 400 characters | review |
+| 324 | "My fixes" is on the home screen's ⋮ menu too | review |
+| 325 | The everyday-word check works on the fix's own words, through the loose-spelling folding | review |

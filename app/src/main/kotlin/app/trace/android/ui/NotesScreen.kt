@@ -82,6 +82,7 @@ import app.trace.android.conversation.ConversationMenuItem
 import app.trace.android.conversation.ConversationStatusLine
 import app.trace.android.conversation.openConversation
 import app.trace.android.conversation.openConversationMode
+import app.trace.android.conversation.openFixList
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
 import app.trace.android.lock.LockMenuItem
@@ -567,6 +568,14 @@ private fun NotesTop(
                             onClick = {
                                 menuOpen = false
                                 openSpeechModels(context)
+                            },
+                        )
+                        // Your fix list, also reachable from any conversation's ⋮ (decision 324).
+                        DropdownMenuItem(
+                            text = { Text("My fixes") },
+                            onClick = {
+                                menuOpen = false
+                                openFixList(context)
                             },
                         )
                         extraMenuItems { menuOpen = false }
