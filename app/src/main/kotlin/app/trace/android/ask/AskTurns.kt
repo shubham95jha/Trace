@@ -83,6 +83,15 @@ object AskTurns {
         else -> "Reading ${turn.sources.size} notes…"
     }
 
+    /**
+     * Which [n] a tap at character [offset] of the answer hit, or null (decision 296). A tap
+     * right next to "[2]" counts too, since the marker is only three characters wide; an exact
+     * hit wins, so in "[1][3]" each tap opens the marker it landed on.
+     */
+    fun markAt(checked: CheckedAnswer, offset: Int): Int? =
+        (checked.marks.firstOrNull { offset in it.range }
+            ?: checked.marks.firstOrNull { offset in (it.range.first - 1)..(it.range.last + 1) })?.number
+
     /** The line above the input while Gemma loads, e.g. after 12 s (decision 294). */
     fun loadingLine(seconds: Long): String =
         "Loading Gemma… $seconds s. The first time on this phone takes about 30 s, after that about 3 s. You can type meanwhile."

@@ -124,6 +124,17 @@ class AskTurnsTest {
         assertFalse(plainError(IllegalStateException("Room closed"), whileLoading = false).contains("memory"))
     }
 
+    @Test
+    fun tapsOnAMarkerOpenItsNote() {
+        // "Friday [1][3]." : [1] at 7..9, [3] at 10..12 (as Citations.check reports them).
+        val answer = CheckedAnswer("Friday [1][3].", listOf(CitationMark(1, 7..9), CitationMark(3, 10..12)), listOf(1, 3), notFound = false)
+        assertEquals(1, AskTurns.markAt(answer, 8))
+        assertEquals(3, AskTurns.markAt(answer, 10)) // exact hit on [3] beats "next to [1]"
+        assertEquals(1, AskTurns.markAt(answer, 6)) // just before the bracket still counts
+        assertEquals(3, AskTurns.markAt(answer, 13)) // the full stop right after
+        assertNull(AskTurns.markAt(answer, 2)) // a tap on "Friday" opens nothing
+    }
+
     // ---- The mic (decision 293) ----
 
     @Test

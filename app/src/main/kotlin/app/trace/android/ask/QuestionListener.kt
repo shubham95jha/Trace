@@ -60,6 +60,7 @@ class QuestionListener(
         val file = File(dir, "question.wav")
         val rec = VoiceRecorder(file, MAX_LISTEN_MS)
         recorder = rec
+        if (cancelled) rec.stop() // cancel() came between the start and here: don't record for a minute
         try {
             rec.run(onProgress)
             if (cancelled) return null

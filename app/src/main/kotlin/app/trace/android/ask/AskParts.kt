@@ -3,6 +3,7 @@ package app.trace.android.ask
 import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,24 +37,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.trace.ai.ask.AskSource
@@ -188,7 +195,7 @@ internal fun AnswerBlock(
             if (checked == null) {
                 Text(turn.answer, style = MaterialTheme.typography.bodyLarge) // still streaming (or stopped part-way)
             } else {
-                Text(answerWithLinks(checked, MaterialTheme.colorScheme.primary, onOpenSource), style = MaterialTheme.typography.bodyLarge)
+                AnswerText(checked, MaterialTheme.colorScheme.primary, onOpenSource)
                 if (checked.uncited) {
                     Text("No note cited: double-check this answer.", style = MaterialTheme.typography.bodySmall, color = error)
                 }
@@ -224,21 +231,44 @@ internal fun AnswerBlock(
     }
 }
 
-/** The answer with each [n] as a tappable link that opens note n. */
-private fun answerWithLinks(checked: CheckedAnswer, linkColor: Color, onOpen: (Int) -> Unit): AnnotatedString = buildAnnotatedString {
-    var at = 0
-    for (mark in checked.marks) {
-        append(checked.text.substring(at, mark.range.first))
-        withLink(
-            LinkAnnotation.Clickable(
-                tag = "source-${mark.number}",
-                styles = TextLinkStyles(style = SpanStyle(fontWeight = FontWeight.Bold, color = linkColor)),
-                linkInteractionListener = { onOpen(mark.number) },
-            ),
-        ) { append("[${mark.number}]") }
-        at = mark.range.last + 1
+/**
+ * The finished answer, each [n] in bold; tapping one opens note n.
+ *
+ * Deliberately ONE plain text node for accessibility (decision 296): phone QA reads answers with
+ * `adb shell uiautomator dump`, since FLAG_SECURE turns screenshots black. With LinkAnnotation (used
+ * before) Compose adds a child node per link, and the dump showed the "[1]"s but not the answer.
+ * So the taps are found with pointerInput instead, and clearAndSetSemantics sets the node's text to
+ * the plain answer, the same kind of node as the question bubble. TalkBack opens the notes through
+ * "Open note n" actions. No SelectionContainer, no merging parent.
+ */
+@Composable
+private fun AnswerText(checked: CheckedAnswer, linkColor: Color, onOpen: (Int) -> Unit) {
+    val styled = remember(checked, linkColor) {
+        buildAnnotatedString {
+            append(checked.text)
+            for (mark in checked.marks) {
+                addStyle(SpanStyle(fontWeight = FontWeight.Bold, color = linkColor), mark.range.first, mark.range.last + 1)
+            }
+        }
     }
-    append(checked.text.substring(at))
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val open by rememberUpdatedState(onOpen)
+    Text(
+        styled,
+        style = MaterialTheme.typography.bodyLarge,
+        onTextLayout = { layout = it },
+        modifier = Modifier
+            .pointerInput(checked) {
+                detectTapGestures { position ->
+                    val offset = layout?.getOffsetForPosition(position) ?: return@detectTapGestures
+                    AskTurns.markAt(checked, offset)?.let(open)
+                }
+            }
+            .clearAndSetSemantics {
+                text = AnnotatedString(checked.text)
+                customActions = checked.cited.map { n -> CustomAccessibilityAction("Open note $n") { open(n); true } }
+            },
+    )
 }
 
 /** "Sources": one small card per note Gemma read (kind icon, title, date), cited ones outlined. */
@@ -307,6 +337,12 @@ private fun kindIcon(type: NoteType?): Int = when (type) {
 @Composable
 internal fun InputArea(state: AskState, actions: AskActions) {
     val colors = MaterialTheme.colorScheme
+    // Sending puts the keyboard away, so the answer has the whole screen to stream into.
+    val keyboard = LocalSoftwareKeyboardController.current
+    val send = {
+        if (state.draft.isNotBlank()) keyboard?.hide()
+        actions.onAsk()
+    }
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp)) {
         StatusAboveInput(state, actions.onRetryLoad)
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -331,7 +367,7 @@ internal fun InputArea(state: AskState, actions: AskActions) {
                         maxLines = 4,
                         modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, capitalization = KeyboardCapitalization.Sentences),
-                        keyboardActions = KeyboardActions(onSend = { actions.onAsk() }),
+                        keyboardActions = KeyboardActions(onSend = { send() }),
                         trailingIcon = if (state.micAvailable && state.llmInstalled) {
                             {
                                 IconButton(onClick = actions.onMic) {
@@ -351,7 +387,7 @@ internal fun InputArea(state: AskState, actions: AskActions) {
                 }
             } else {
                 FilledIconButton(
-                    onClick = actions.onAsk,
+                    onClick = send,
                     enabled = state.llmInstalled && state.draft.isNotBlank() && state.listen == ListenState.Idle,
                 ) {
                     Icon(painterResource(R.drawable.ic_ask_send), contentDescription = "Ask")

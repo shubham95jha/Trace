@@ -3118,3 +3118,129 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   lines ("Thank you.", "Okay.") in English meetings.
 - **If the car shows a 4th speaker:** that is the sensitivity in #222; the next step is #219 (a stronger
   voiceprint model), not more thresholds.
+
+## 290. "Ask your notes" looks like a chat, as in the 2 Dec mockup (decided while you were away; review)
+- **Chose:** the layout of mockup screen 2.
+  - Your question sits in a bubble on the right, and the answer appears below it as plain text.
+  - Under the answer, "Sources" shows small cards (see #292).
+  - The box is pinned to the bottom of the screen, with a mic (#293) and a Send button. Send turns into Stop
+    while an answer is being written.
+  - "Runs on this phone", with a lock icon, sits under the box.
+  - Each answer has one small grey line under it: "Can be wrong: tap a number to check · 6.2 s on GPU". This
+    replaces the paragraph under the old answer card and the "Ask model ready (GPU)" line at the top.
+  - Source cards appear once the answer has finished, so they don't jump down while the text streams in.
+  - Sending puts the keyboard away and scrolls your new question to the top, so the answer has room below it.
+- **Over:** the old form (box at the top, an Ask button, then an answer card and big source cards with four lines of
+  note text each). It put the box out of thumb reach, and a second question replaced the first answer.
+- **Kept as before:** "Ask this note" (#236), now shown as a small card at the top, "Answers come from this note
+  only". Also kept: answers in Roman letters in your question's language, the [n] links and the note dialog with
+  the parts Gemma read highlighted, and an answer that keeps streaming through a rotation.
+- **Revisit if:** you miss the note text in the source cards. They now show one line; tap a card for the whole note.
+
+## 291. Earlier questions stay on screen, but each one is still answered on its own (decided while you were away; review)
+- **Chose:** this visit's questions and answers stay as a list you can scroll back through.
+  - They're kept in memory only: they survive a rotation and going to Home and back, and disappear when you close
+    the screen with Back.
+  - At most 20 are kept; the oldest drops off. Each holds the notes it read, so 20 stay well under 10 MB.
+  - Gemma still sees only the new question and the notes found for it, exactly as before.
+  - Tapping an earlier question puts it back in the box, so you can change it and ask again.
+  - The empty screen's hint says to name what you're asking about, since "what about that?" can't work.
+- **Over:**
+  - **Giving Gemma the earlier turns,** so that "and the price?" works. It doesn't fit: Gemma's window is 4,096
+    tokens, and a detailed question already uses about 4,000 of them (the arithmetic in #236). An earlier answer
+    plus its notes would push out the notes for the new question, so answers would get worse. Old answers could
+    also leak into new ones (ask.md §3). I didn't measure it because it fails on paper.
+  - **Saving chats in the database:** needs a schema change, which wasn't allowed tonight. It's also a privacy
+    question (answers stored next to notes and in backups). That's for you to decide.
+- **Revisit if:** you often want follow-ups. A cheap middle way: before searching, rewrite a follow-up with the
+  previous question's subject ("and the price?" → "price of the job offer"). Gemma's context doesn't grow, and it
+  can be measured on the summary bench.
+
+## 292. Source cards: number, kind icon, one-line title, date (decided while you were away; review)
+- **Chose:** each card shows:
+  - the number the answer uses ([2] in the text = card 2);
+  - an icon for the kind of note (text, voice note, conversation, screenshot);
+  - one line of title;
+  - "Kind · date · cited".
+
+  Cited cards get a coloured outline and number; the rest are grey. The label says "Sources · 2 cited of 5 read",
+  or "Notes read (5)" when nothing was cited.
+- **Title:** the note's first line. A conversation uses the first sentence of its summary instead, because its
+  text starts with "Me: haan", which says little. An image with no text is called "Screenshot".
+- **Over:**
+  - **The mockup's cards without numbers:** without the number you can't tell which card "[2]" means.
+  - **Hiding notes that weren't cited:** they are what Gemma read, and seeing them helps you judge a "couldn't
+    find" answer.
+- **Revisit if:** six cards feel noisy. Then fold the uncited ones under "3 more read".
+
+## 293. The mic writes your question into the box; it doesn't send it (decided while you were away; review)
+- **Chose:** a mic inside the box.
+  - Tap it and the box shows "Listening… 0:03" with a sound-level bar, ✕ to throw the recording away, and ■
+    when you're done.
+  - Your words are written down by Hinglish Swift, the voice-note model (English and Hinglish, in Roman letters),
+    and put in the box. You check them and tap Send.
+  - The mic is hidden when the voice-note speech model isn't imported. A spoken question stops by itself at 60 s.
+- **How:**
+  - The voice-note recorder writes a temporary file in the app's private cache, which is deleted right after.
+  - The speech model (~540 MB in memory) loads when you tap the mic, so its ~2 s load overlaps your speaking. It
+    is freed right after.
+  - Nothing new is downloaded and nothing leaves the phone. The microphone permission is the one voice notes use.
+- **Over:**
+  - **Sending as soon as you stop speaking:** one tap less, but a misheard name costs a 5–8 s wrong answer.
+    Checking the words first is quicker overall.
+  - **Android's own speech recognizer:** it may use Google's servers or Play services. Trace stays fully on the
+    phone.
+  - **Keeping the speech model loaded while Ask is open:** 540 MB on top of Gemma's ~2.5 GB, for no gain you'd
+    see, because the load already hides behind your speaking.
+  - **Recording into memory instead of a file:** it would need a second recorder. Reusing the voice-note recorder
+    keeps one tested piece of code, and the file lives under a minute in private storage.
+- **Revisit if:** you nearly always tap Send without changing the words. Then send by itself, with a moment to undo.
+
+## 294. What the Ask screen says while it isn't ready, or when something fails (decided while you were away; review)
+- **Gemma not imported:** a card says "Ask needs the Gemma model", what to copy, and has an **Open Models**
+  button. The box reads "Import Gemma to ask" and is switched off. When you come back from the Models screen
+  after importing, Gemma starts loading by itself.
+- **Gemma loading:** above the box: "Loading Gemma… 12 s. The first time on this phone takes about 30 s, after that
+  about 3 s. You can type meanwhile." The seconds count up. A question asked meanwhile shows "Waiting for Gemma
+  to load…" and is answered when it's ready.
+  - **Over: telling the first load apart from later ones.** That would mean peeking into LiteRT-LM's own cache
+    files, which Android may also clear. A counter that gives both times is right either way.
+- **Gemma failed to load:** the reason in plain words, with **Try again**. Before, you had to leave and reopen the
+  screen.
+- **An answer failed:** plain words (out of memory → close a few apps; model file missing → import it again;
+  anything else → a short technical detail to pass to Claude), with **Ask again**.
+- **Stopped:** the part written so far stays, with "Stopped." and **Ask again**.
+- **No search model:** "notes are found by their words only, not by meaning."
+- **Mic problems:** no permission → where to allow it; no words heard → "try again, a little closer to the phone".
+
+## 295. Phone check for the new Ask screen (decided while you were away; review)
+- **To check on Trace dev** (the screen can't be seen from the PC):
+  1. Open ⋮ → Ask your notes. Ask two questions in a row. Both should stay on screen: each bubble on the right,
+     its answer below, then source cards. Tap a [n] and a card; each opens the note with the read parts
+     highlighted.
+  2. While an answer is streaming, rotate the phone. The answer should keep going, and the earlier question should
+     still be there.
+  3. Tap the mic, say a question in English or Hinglish, and tap ■. The words should appear in the box, not sent.
+     Then tap Send.
+  4. Close Ask, open it again and ask right away. You should see the counting "Loading Gemma… N s" line, then
+     "Waiting for Gemma to load…" under the question, then the answer.
+  5. Open a note → Ask. You should see "Ask this note" with the note card at the top, and the box saying "Ask
+     about this note…".
+  6. Optional: look at it in dark mode, and with the keyboard open (the box should sit right above it).
+
+## 296. The answer is one plain text node, so `uiautomator dump` can read it (decided while you were away; review)
+- **Why it matters:** Trace hides its screens from screenshots (FLAG_SECURE), so the PC reads answers from the
+  phone's accessibility tree with `adb shell uiautomator dump`. In the 8 Dec phone check, the dump showed the
+  question and the "[1]" markers but not the answer itself.
+- **Chose:** the finished answer is drawn as one ordinary text, like the question bubble (which the dump does show).
+  - Its accessibility text is set explicitly to the plain answer (Compose's `clearAndSetSemantics`).
+  - Taps on a bold [n] are found from the tap position instead of with link objects.
+  - TalkBack still opens each cited note, through "Open note n" actions.
+  - Nothing on the screen merges or hides it: there's no SelectionContainer and no merging parent.
+- **Over:** keeping Compose's link objects (LinkAnnotation). They give every [n] its own child node, which is the
+  part that did show in the dump while the answer didn't.
+- **Not verified on the phone yet:** the PC can't run the screen. The check: ask a question, run
+  `adb shell uiautomator dump`, and look for the answer's text in the file. Rows scrolled off screen aren't in the
+  dump (the list only builds what's visible), so scroll to an older answer first.
+- **Revisit if:** the answer is still missing from the dump. Then the cause is elsewhere, and the next thing to look
+  at is how the list exposes its rows.

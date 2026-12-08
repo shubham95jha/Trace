@@ -219,3 +219,10 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 222 | All three labelled recordings now come out right, but only at diarization 0.8 | review |
 | 223 | Short replies were the cause, not English | review |
 | 224 | Phone check for the speaker fixes | review |
+| 290 | "Ask your notes" looks like a chat, as in the 2 Dec mockup | review |
+| 291 | Earlier questions stay on screen, but each one is still answered on its own | review |
+| 292 | Source cards: number, kind icon, one-line title, date | review |
+| 293 | The mic writes your question into the box; it doesn't send it | review |
+| 294 | What the Ask screen says while it isn't ready, or when something fails | review |
+| 295 | Phone check for the new Ask screen | review |
+| 296 | The answer is one plain text node, so `uiautomator dump` can read it | review |
