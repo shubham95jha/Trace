@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.trace.android.R
+import app.trace.android.checklist.Checklist
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
 import app.trace.android.reminders.ReminderChip
@@ -117,6 +118,16 @@ fun NoteEditorScreen(
         editing = true
     }
 
+    // A box ticked while reading (decision 332): "[ ]" <-> "[x]" in the text, saved at once without
+    // closing the note, the same save as leaving Trace with the note open (decision 320).
+    fun toggleBox(mark: Int) {
+        if (!canEdit) return
+        val toggled = Checklist.toggle(draft.text, mark)
+        if (toggled == draft.text) return
+        draft = draft.copy(text = toggled) // same length, so the cursor position stays valid
+        onLeaveScreen(toggled)
+    }
+
     // While this screen is shown, the system back gesture saves and closes
     // (instead of leaving the app).
     BackHandler { onClose(text) }
@@ -161,16 +172,20 @@ fun NoteEditorScreen(
                 onAsk = onAsk?.let { ask -> { ask(text) } }?.takeIf { text.isNotBlank() && !note.transcriptPending },
                 // The pencil, while reading: start editing with the cursor at the end.
                 onEdit = { startEditing(text.length) }.takeIf { canEdit && !editing },
+                // While editing: make the cursor's line a checkbox line, or back (decision 333).
+                onChecklist = { draft = toggleChecklist(draft) }.takeIf { editing },
                 menu = { ReminderMenuButton(note) }, // ⋮ > Remind me (reminders/ReminderUi.kt)
             )
         },
     ) { innerPadding ->
         if (editing) {
-            EditView(note, draft, onChange = { draft = it }, innerPadding, voicePlayer)
+            // continueChecklist: Enter on a box line starts the next box (decision 333).
+            EditView(note, draft, onChange = { draft = continueChecklist(draft, it) }, innerPadding, voicePlayer)
         } else {
             ReadView(
                 note, text, innerPadding, related, voicePlayer,
                 onEditAt = ::startEditing,
+                onToggleBox = ::toggleBox,
                 onOpenRelated = { other ->
                     // Another text, voice or screenshot note replaces this one: save this one first, as back does.
                     // A conversation opens on top instead, and back returns here.
@@ -194,9 +209,12 @@ private fun ReadView(
     related: List<Note>,
     voicePlayer: (@Composable (Modifier) -> Unit)?,
     onEditAt: (Int) -> Unit,
+    onToggleBox: (Int) -> Unit,
     onOpenRelated: (Note) -> Unit,
 ) {
     val split = remember(text) { DetailText.splitTitle(text) }
+    // A text note that starts with a box ("[ ] milk") has no title line: every line is a list item.
+    val titleIsBox = note.type == NoteType.TEXT && Checklist.isBox(split.title)
     // The title follows the text as you edit it (the saved note's title would lag until you go back).
     val shown = note.copy(text = text)
     val tags = remember(text) { if (note.type == NoteType.CONVERSATION) emptyList() else hashtags(text, DetailText.MAX_TAGS) }
@@ -208,8 +226,10 @@ private fun ReadView(
             .verticalScroll(rememberScrollState())
             .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
     ) {
-        val textNoteTitle = note.type == NoteType.TEXT && !split.isPreview && split.title.isNotEmpty()
-        if (textNoteTitle) {
+        val textNoteTitle = note.type == NoteType.TEXT && !split.isPreview && split.title.isNotEmpty() && !titleIsBox
+        if (titleIsBox) {
+            DetailHeader(title = null, meta = DetailText.meta(note, ::formatDateTime), tags = tags)
+        } else if (textNoteTitle) {
             // A text note's title IS its first line: tapping it edits it, cursor where you tapped.
             TappableText(
                 split.title,
@@ -262,8 +282,11 @@ private fun ReadView(
                 }
                 // A text note: the lines under its title. A voice or screenshot note's title is only a
                 // preview, so its text is shown whole. [start]: where the shown part begins in the text.
-                val (start, body) = if (note.type == NoteType.TEXT) split.bodyStart to split.body(text) else 0 to text
-                if (body.isNotEmpty()) TappableText(body, bodyStyle, onTapAt = { onEditAt(start + it) })
+                val (start, body) = if (note.type == NoteType.TEXT && !titleIsBox) split.bodyStart to split.body(text) else 0 to text
+                // "[ ] " lines become tappable boxes; other text is as before (decision 332).
+                if (body.isNotEmpty()) {
+                    ChecklistBody(body, bodyStyle, onTapAt = { onEditAt(start + it) }, onToggle = { onToggleBox(start + it) })
+                }
             }
         }
         RelatedSection(related, onOpen = onOpenRelated, Modifier.padding(top = 16.dp))
@@ -332,14 +355,14 @@ private fun EditView(
  * so editing can start with the cursor exactly there. TalkBack gets an "Edit" action instead.
  */
 @Composable
-private fun TappableText(text: String, style: TextStyle, onTapAt: (Int) -> Unit) {
+internal fun TappableText(text: String, style: TextStyle, onTapAt: (Int) -> Unit, modifier: Modifier = Modifier) {
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     fun at(position: Offset) = layout?.getOffsetForPosition(position) ?: text.length
     Text(
         text,
         style = style,
         onTextLayout = { layout = it },
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .pointerInput(text) { detectTapGestures(onTap = { onTapAt(at(it)) }, onLongPress = { onTapAt(at(it)) }) }
             .semantics { onClick(label = "Edit") { onTapAt(text.length); true } },
@@ -360,6 +383,7 @@ private fun EditorTopBar(
     onShare: (() -> Unit)?,
     onAsk: (() -> Unit)?,
     onEdit: (() -> Unit)?,
+    onChecklist: (() -> Unit)? = null,
     menu: @Composable () -> Unit = {},
 ) {
     Surface {
@@ -375,6 +399,12 @@ private fun EditorTopBar(
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = backButtonLabel(editing))
             }
             Spacer(modifier = Modifier.weight(1f))
+            // While editing: the cursor's line becomes a checkbox line ("[ ] "), or stops being one.
+            if (onChecklist != null) {
+                IconButton(onClick = onChecklist) {
+                    Icon(painterResource(R.drawable.ic_checkbox_line), contentDescription = "Checkbox line")
+                }
+            }
             // Ask Gemma about this note only (decision 236). A word, not an icon: clearer than any symbol.
             if (onAsk != null) {
                 TextButton(onClick = onAsk) { Text("Ask") }

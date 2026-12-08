@@ -710,7 +710,8 @@ private fun NoteRow(note: Note, highlightWords: List<String>, now: ZonedDateTime
             KindIcon(note.type)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (working != null) AnnotatedString("Processing…") else highlightMatches(text.title, highlightWords),
+                    // Checkbox lines show as ☐ / ☑, ticked ones struck through (decision 332).
+                    text = if (working != null) AnnotatedString("Processing…") else checklistRowText(text.title, highlightWords, muted),
                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                     color = if (working != null || note.transcriptPending) muted else MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
@@ -718,7 +719,7 @@ private fun NoteRow(note: Note, highlightWords: List<String>, now: ZonedDateTime
                 )
                 if (working == null && preview.isNotEmpty()) {
                     Text(
-                        text = highlightMatches(preview, highlightWords),
+                        text = checklistRowText(preview, highlightWords, muted.copy(alpha = 0.6f)),
                         style = MaterialTheme.typography.bodyMedium,
                         color = muted,
                         maxLines = 2,

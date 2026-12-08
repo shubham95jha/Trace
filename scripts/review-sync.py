@@ -125,6 +125,7 @@ def pull(args):
     for note in notes:
         note["created"] = when(note["createdAt"])
         note["edited"] = when(note.get("editedAt"))
+        note["ticked"], note["unticked"] = checklist(note["text"])
     answered = [n for n in notes if n.get("editedAt") is not None]
     unanswered = [n for n in notes if n.get("editedAt") is None]
     out = {"pulledAt": datetime.datetime.now().isoformat(timespec="seconds"),
@@ -132,7 +133,25 @@ def pull(args):
     Path(args.out).write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"{len(answered)} answered {[n['id'] for n in answered]}, "
           f"{len(unanswered)} unanswered {[n['id'] for n in unanswered]} -> {args.out}")
+    # Checklists: how many boxes each note has ticked, so finished tasks can move to Done.
+    for note in notes:
+        if note["ticked"] or note["unticked"]:
+            print(f"  note {note['id']}: {len(note['ticked'])} ticked, {len(note['unticked'])} unticked")
     return 0
+
+
+# A checkbox line, as in Checklist.kt: optional spaces and "- ", then "[ ]" or "[x]", then a space or the end.
+BOX_RE = re.compile(r"^[ \t]*(?:[-*][ \t]+)?\[([ xX])\](?:[ \t]|$)(.*)$")
+
+
+def checklist(text):
+    """The note's checkbox items: (ticked, unticked), each a list of the items' words."""
+    ticked, unticked = [], []
+    for line in text.split("\n"):
+        match = BOX_RE.match(line)
+        if match:
+            (unticked if match.group(1) == " " else ticked).append(match.group(2).strip())
+    return ticked, unticked
 
 
 def clear(args):
