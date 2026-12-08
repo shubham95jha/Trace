@@ -1,5 +1,6 @@
 package app.trace.android.ask
 
+import app.trace.ai.ask.AskImage
 import app.trace.ai.ask.AskSource
 import app.trace.ai.ask.CheckedAnswer
 import app.trace.android.data.Note
@@ -40,6 +41,8 @@ data class AskTurn(
     val message: String? = null,
     /** How long the answer took, e.g. "6.2 s on GPU". */
     val timing: String? = null,
+    /** The attached image this question was asked with (decision 431): its bubble shows it, Gemma read its text. */
+    val image: TurnImage? = null,
 ) {
     /** Still being worked on: the screen shows Stop instead of Send. */
     val inProgress: Boolean get() = phase == TurnPhase.FINDING || phase == TurnPhase.ANSWERING
@@ -58,8 +61,8 @@ object AskTurns {
     const val MAX_TURNS = 20
 
     /** Adds a new question at the bottom; the oldest drops off past [MAX_TURNS]. */
-    fun start(turns: List<AskTurn>, id: Int, question: String): List<AskTurn> =
-        (turns + AskTurn(id = id, question = question)).takeLast(MAX_TURNS)
+    fun start(turns: List<AskTurn>, id: Int, question: String, image: TurnImage? = null): List<AskTurn> =
+        (turns + AskTurn(id = id, question = question, image = image)).takeLast(MAX_TURNS)
 
     /** Changes only the turn with [id]; a turn that has dropped off is simply not found. */
     fun update(turns: List<AskTurn>, id: Int, change: (AskTurn) -> AskTurn): List<AskTurn> =
@@ -79,8 +82,26 @@ object AskTurns {
         turn.phase == TurnPhase.FINDING -> "Looking through your notes…"
         turn.phase != TurnPhase.ANSWERING || turn.answer.isNotEmpty() -> null
         gemmaLoading -> "Waiting for Gemma to load (the first time on this phone takes about 30 s)…"
-        turn.sources.size == 1 -> "Reading 1 note…"
-        else -> "Reading ${turn.sources.size} notes…"
+        turn.image != null && turn.sources.isEmpty() -> "Reading the image's text…"
+        turn.image != null -> "Reading the image's text and ${notes(turn.sources.size)}…"
+        else -> "Reading ${notes(turn.sources.size)}…"
+    }
+
+    private fun notes(n: Int) = if (n == 1) "1 note" else "$n notes"
+
+    /**
+     * The attached image chip's two lines (decision 430): what's happening, then what it means for the
+     * answer. Gemma can't see pictures yet, so an image without text is said plainly to add nothing.
+     */
+    fun imageChipLines(reading: Boolean, error: String?, text: String, expanded: Boolean): Pair<String, String> = when {
+        reading -> "Reading the text in the image…" to "On this phone, like screenshot notes."
+        error != null -> "Couldn't use this image" to error
+        text.isBlank() -> "No text found in this image" to "Gemma reads only the text in images for now, so questions won't use this one."
+        else -> {
+            val words = text.split(Regex("""\s+""")).count { it.isNotEmpty() }
+            val cut = if (AskImage.forModel(text).cut) " · Gemma reads the first part" else ""
+            "Text read from image" to "${if (words == 1) "1 word" else "$words words"}$cut · tap to ${if (expanded) "hide" else "show"}"
+        }
     }
 
     /**

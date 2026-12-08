@@ -8,6 +8,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Column
@@ -86,6 +87,10 @@ class AskActivity : ComponentActivity() {
             val context = LocalContext.current
 
             // The microphone permission: voice notes usually asked for it already.
+            // Attach an image (decision 430): Android's photo picker, so no permission; Trace sees only the image you pick.
+            val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+                if (uri != null) viewModel.attach(uri)
+            }
             val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
                 if (granted) {
                     @Suppress("MissingPermission") // just granted
@@ -117,6 +122,9 @@ class AskActivity : ComponentActivity() {
                     onDoneSpeaking = viewModel::stopListening,
                     onCancelSpeaking = viewModel::cancelListening,
                     onOpenConversation = { noteId -> openConversation(context, noteId) },
+                    onAttach = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    onRemoveImage = viewModel::removeImage,
+                    onSaveImage = viewModel::saveImage,
                 ),
             )
         }
@@ -148,6 +156,9 @@ class AskActions(
     val onDoneSpeaking: () -> Unit,
     val onCancelSpeaking: () -> Unit,
     val onOpenConversation: (noteId: Long) -> Unit,
+    val onAttach: () -> Unit,
+    val onRemoveImage: () -> Unit,
+    val onSaveImage: () -> Unit,
 )
 
 @Composable
@@ -200,7 +211,7 @@ private fun AskScreen(state: AskState, indexingLine: String?, actions: AskAction
                         AskRow.NoModel -> NoModelCard(actions.onOpenModels)
                         is AskRow.Info -> InfoLine(row.text)
                         is AskRow.Hint -> EmptyHint(oneNote = row.oneNote)
-                        is AskRow.Question -> QuestionBubble(row.turn.question, onTap = { actions.onEditQuestion(row.turn.id) })
+                        is AskRow.Question -> QuestionBubble(row.turn.question, row.turn.image, onTap = { actions.onEditQuestion(row.turn.id) })
                         is AskRow.Answer -> AnswerBlock(
                             turn = row.turn,
                             gemmaLoading = state.loadingModel,

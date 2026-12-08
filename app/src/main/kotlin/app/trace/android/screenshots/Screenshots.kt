@@ -83,6 +83,25 @@ class Screenshots(
         }
     }
 
+    /** How [importOne] went. */
+    enum class Saved { ADDED, ALREADY, FAILED }
+
+    /**
+     * One image from the Ask screen's "Save to Trace" (decision 434): saved exactly like a picked image
+     * (same folder, same text reading, dated when it was taken), but waited for, so the screen can say
+     * how it went. No message on [events]: the Ask screen says it itself.
+     */
+    suspend fun importOne(uri: Uri): Saved = withContext(Dispatchers.IO) {
+        when (val r = addToInbox(uri, pickerMeta(uri))) {
+            is Inbox.AddResult.Added -> {
+                processInbox()
+                if (notes.hasImageHash(r.hash)) Saved.ADDED else Saved.FAILED
+            }
+            Inbox.AddResult.Duplicate -> Saved.ALREADY
+            Inbox.AddResult.TooLarge, null -> Saved.FAILED
+        }
+    }
+
     /**
      * Looks for screenshots added since the last scan (auto-import only).
      * Does nothing if auto-import is off or Trace may not see photos.

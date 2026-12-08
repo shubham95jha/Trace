@@ -56,6 +56,10 @@ object AskSynthetic {
         )
     }
 
+    /** A synthetic shop bill, as ML Kit reads a photo of one (the img variant; ASK_IMAGE replaces it). */
+    const val BILL = "SHARMA GENERAL STORE\nMain Bazaar, Indore\nAtta 5 kg   Rs 240\nToor dal 1 kg   Rs 160\n" +
+        "Sugar 2 kg   Rs 90\nTotal Rs 490\nDate 08/12/2026\nThank you, visit again"
+
     /** The system instruction as it was on main 6cc5524 (answers said "11 AM" there). */
     fun oldSystem(today: String) = """
         |You answer questions using ONLY the user's own notes given below.
@@ -90,9 +94,16 @@ fun askBench(args: List<String>) {
     for (variant in variants) {
         // Variants: now = main's prompt; old = 6cc5524's system + plain message; nocap = now without maxOutputToken;
         // big = now with the conversation filling the context; greedy = now with topK 1.
-        val sources = AskSynthetic.sources(vivek, convoAsMain = variant.contains("big") || variant.contains("huge"), convoLines = if (variant.contains("huge")) 140 else 40)
-        val system = if (variant.startsWith("old")) AskSynthetic.oldSystem(today) else AskPrompt.systemInstruction(today, style)
-        val user = if (variant.startsWith("old")) AskPrompt.userMessage(sources, question) else AskPrompt.userMessage(sources, question, style.language)
+        // img: QA's notes plus a pending-bill note, and a picture's text attached (decision 432).
+        val imageText = if (variant.startsWith("img")) System.getenv("ASK_IMAGE") ?: AskSynthetic.BILL else null
+        val sources = if (imageText != null) {
+            AskSynthetic.sources(vivek, convoAsMain = false) +
+                AskSource(7, 7, "6 Dec 2026", "text", "Sharma store ka bill abhi pending hai, Friday tak dena hai")
+        } else {
+            AskSynthetic.sources(vivek, convoAsMain = variant.contains("big") || variant.contains("huge"), convoLines = if (variant.contains("huge")) 140 else 40)
+        }
+        val system = if (variant.startsWith("old")) AskSynthetic.oldSystem(today) else AskPrompt.systemInstruction(today, style, image = imageText != null)
+        val user = if (variant.startsWith("old")) AskPrompt.userMessage(sources, question) else AskPrompt.userMessage(sources, question, style.language, imageText)
         val cap = if (variant.contains("nocap") || variant.startsWith("old")) null else style.maxAnswerTokens
         val sampler = if (variant.contains("greedy")) SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0) else SamplerConfig(topK = 10, topP = 0.95, temperature = 0.2)
         var wrong = 0

@@ -1,7 +1,10 @@
 package app.trace.android.ask
 
 import android.os.SystemClock
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -40,9 +43,13 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -62,6 +69,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.trace.ai.ask.AskSource
 import app.trace.ai.ask.CheckedAnswer
@@ -147,9 +155,12 @@ internal fun EmptyHint(oneNote: Boolean) {
     }
 }
 
-/** Your question, in a bubble on the right. Tap it to put it back in the box and change it. */
+/**
+ * Your question, in a bubble on the right. Tap it to put it back in the box and change it. Asked with an
+ * image (decision 431): a small thumbnail and "With the image's text" above the words.
+ */
 @Composable
-internal fun QuestionBubble(question: String, onTap: () -> Unit) {
+internal fun QuestionBubble(question: String, image: TurnImage?, onTap: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(start = 48.dp, top = 16.dp), contentAlignment = Alignment.CenterEnd) {
         Surface(
             // The corner nearest the screen edge is less round: reads as "said by you".
@@ -157,12 +168,20 @@ internal fun QuestionBubble(question: String, onTap: () -> Unit) {
             color = MaterialTheme.colorScheme.secondaryContainer,
             modifier = Modifier.clickable(onClickLabel = "Put this question back in the box", role = Role.Button, onClick = onTap),
         ) {
-            Text(
-                question,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            )
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                if (image != null) {
+                    Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Thumbnail(image.thumbnail, 32.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "With the image's text",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+                Text(question, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
         }
     }
 }
@@ -336,7 +355,16 @@ internal fun InputArea(state: AskState, actions: AskActions) {
     }
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp)) {
         StatusAboveInput(state, actions.onRetryLoad)
+        state.image?.let { ImageChip(it, actions.onRemoveImage, actions.onSaveImage) }
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // Attach an image (decision 430): the photo picker; Gemma gets the text the phone reads in it.
+            // Not while answering: the picker covers the screen, and leaving the screen stops the answer.
+            IconButton(
+                onClick = actions.onAttach,
+                enabled = state.llmInstalled && !state.busy && state.listen == ListenState.Idle,
+            ) {
+                Icon(painterResource(R.drawable.ic_image), contentDescription = "Attach an image")
+            }
             Box(Modifier.weight(1f)) {
                 when (val listen = state.listen) {
                     is ListenState.Listening -> ListeningBox(listen, actions.onCancelSpeaking, actions.onDoneSpeaking)
@@ -348,6 +376,7 @@ internal fun InputArea(state: AskState, actions: AskActions) {
                             Text(
                                 when {
                                     !state.llmInstalled -> "Import Gemma to ask"
+                                    state.image?.usable == true -> "Ask about the image…"
                                     state.noteOnly != null -> "Ask about this note…"
                                     else -> "Ask anything…"
                                 },
@@ -492,4 +521,92 @@ internal fun SourceDialog(source: AskSource, note: Note, onClose: () -> Unit, on
             null
         },
     )
+}
+
+/**
+ * The attached image, above the box (decisions 430, 434): what the phone read in it (tap to show it all),
+ * × to remove it, and "Save to Trace" to keep it as a screenshot note.
+ */
+@Composable
+private fun ImageChip(image: AttachedImage, onRemove: () -> Unit, onSave: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    var expanded by rememberSaveable(image.id) { mutableStateOf(false) }
+    val lines = AskTurns.imageChipLines(image.reading, image.error, image.text, expanded)
+    Surface(
+        shape = CardShape,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+    ) {
+        Column(Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (image.reading) {
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    }
+                } else {
+                    Thumbnail(image.thumbnail, 48.dp)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clickable(enabled = image.usable, onClickLabel = if (expanded) "Hide the text" else "Show the text") {
+                            expanded = !expanded
+                        },
+                ) {
+                    Text(lines.first, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(lines.second, style = MaterialTheme.typography.labelSmall, color = if (image.error != null) colors.error else colors.onSurfaceVariant)
+                }
+                IconButton(onClick = onRemove) {
+                    Icon(painterResource(R.drawable.ic_close), contentDescription = "Remove the image")
+                }
+            }
+            if (expanded && image.usable) {
+                Text(
+                    image.text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 160.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = 6.dp, end = 8.dp),
+                )
+            }
+            if (!image.reading) {
+                val note = Modifier.padding(vertical = 12.dp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    when (image.save) {
+                        ImageSave.NONE -> TextButton(onClick = onSave) { Text("Save to Trace") }
+                        ImageSave.FAILED -> {
+                            Text("Couldn't save it.", style = MaterialTheme.typography.labelSmall, color = colors.error)
+                            TextButton(onClick = onSave) { Text("Try again") }
+                        }
+                        ImageSave.SAVING -> Text("Saving…", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = note)
+                        ImageSave.SAVED -> Text("Saved to Trace as a screenshot note.", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = note)
+                        ImageSave.ALREADY -> Text("Already in Trace.", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = note)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A small rounded picture, or the image icon when there's none. */
+@Composable
+private fun Thumbnail(bitmap: Bitmap?, size: Dp) {
+    val shape = RoundedCornerShape(6.dp)
+    val picture = remember(bitmap) { bitmap?.asImageBitmap() }
+    if (picture != null) {
+        Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size).clip(shape))
+    } else {
+        Box(Modifier.size(size).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+            Icon(
+                painterResource(R.drawable.ic_image),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(size / 2),
+            )
+        }
+    }
 }

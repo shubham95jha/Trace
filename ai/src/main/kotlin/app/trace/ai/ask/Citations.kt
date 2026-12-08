@@ -13,9 +13,11 @@ data class CheckedAnswer(
     val cited: List<Int>,
     /** The model said the fixed "couldn't find" sentence. */
     val notFound: Boolean,
+    /** The answer cites an attached picture's text as "(image)" (decision 432). */
+    val fromImage: Boolean = false,
 ) {
-    /** An answer that states something but cites nothing: shown with a warning. */
-    val uncited: Boolean get() = !notFound && cited.isEmpty() && text.isNotBlank()
+    /** An answer that states something but cites nothing (no note, no image): shown with a warning. */
+    val uncited: Boolean get() = !notFound && !fromImage && cited.isEmpty() && text.isNotBlank()
 }
 
 /**
@@ -28,6 +30,9 @@ object Citations {
 
     /** AskPrompt.NOT_FOUND or NOT_FOUND_IN_NOTE, straight or curly apostrophe. */
     private val NOT_FOUND = Regex("""couldn['’]t find that in (your notes|this note)""", RegexOption.IGNORE_CASE)
+
+    /** "(image)" or "[image]": a fact from an attached picture's text (decision 432). */
+    private val IMAGE = Regex("""[(\[]image[)\]]""", RegexOption.IGNORE_CASE)
 
     fun check(answer: String, sourceCount: Int): CheckedAnswer {
         val valid = 1..sourceCount
@@ -42,6 +47,6 @@ object Citations {
         val marks = Regex("""\[(\d{1,2})]""").findAll(text).map { CitationMark(it.groupValues[1].toInt(), it.range) }.toList()
         // "…in your notes", or "…in this note" as "Ask this note" shows it (AskPrompt.inOneNote).
         val notFound = NOT_FOUND.containsMatchIn(text)
-        return CheckedAnswer(text, marks, marks.map { it.number }.distinct(), notFound)
+        return CheckedAnswer(text, marks, marks.map { it.number }.distinct(), notFound, fromImage = IMAGE.containsMatchIn(text))
     }
 }
