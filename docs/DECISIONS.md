@@ -3982,3 +3982,61 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   finished), or keeping only `rememberSaveable` (lost on a shortcut or reminder tap).
 - **Why:** a long correction is real work; it should survive Trace being left, without counting as confirmed.
 - **Revisit if:** the box reopening by itself feels pushy; it could show a "Continue your correction" banner instead.
+
+## 332. Checklists are "[ ] " lines in the plain text, ticked with a tap while reading (decided while you were away; review)
+- **Chose:**
+  - **The format:** a line starting with `[ ] ` is a box and `[x] ` is a ticked one, in any note. Also counted:
+    leading spaces, a Markdown bullet (`- [ ] `, as pasted from elsewhere), `[X]`, and a bare `[ ]` at the end
+    of a line. `buy [ ] milk` and `[ ]milk` are not boxes.
+  - **Reading a note:** each box line is a real checkbox. Tapping the box flips `[ ]` ↔ `[x]` and saves at once,
+    without closing the note (the same save as decision 320). Tapping the words edits them, as with any text on
+    that screen. A ticked item is greyed and struck through.
+  - A text note that starts with a box has no title line, so its first item isn't shown as a big title.
+  - **The notes list:** boxes show as ☐ / ☑, and ticked items are struck through and dimmed in the title and
+    preview. That's two lines in the row's text, nothing else on the home list.
+  - Ticking edits the note, so `editedAt` changes. That's how review-sync's `pull` sees an answered `#task`.
+- **Over:**
+  - **A separate checklist note type or table:** that needs a schema change, and search, Ask, backup, Share and
+    the export would each have to learn it.
+  - **Hiding the `[ ]` characters while editing:** what you edit is exactly what's stored, which is simpler to
+    trust.
+- **Why:** plain text keeps working everywhere it already did. Search finds "milk", Ask reads "[x] milk" as done,
+    and backups and old versions of Trace show readable text.
+- **Revisit if:**
+  - You want to reorder items by dragging, or hide ticked items.
+  - Ticking from the notes list itself turns out to matter. That needs space in the row, and the home list is
+    being reworked (pins, bulk delete).
+
+## 333. Making boxes in the editor: a button, and Enter continues the list (decided while you were away; review)
+- **Chose:**
+  - **A ☑ button in the editor's top bar:** it turns the cursor's line into a box line, or every selected line,
+    skipping blank ones. If they're all boxes already, it removes them, like Keep's "Hide checkboxes".
+  - **Typing:** `[ ] ` by hand works too.
+  - **Enter on a box line starts the next box**, with the same indent and bullet. Enter on an empty box removes
+    it and ends the list. Enter in the middle of an item splits it into two boxes.
+  - This works by comparing the text before and after each keyboard change. It also copes with the keyboard
+    finishing a word and adding the Enter in one go.
+- **Over:**
+  - **A toolbar above the keyboard:** more layout work for one button. The top bar already has space while
+    editing, because the pencil is hidden then.
+  - **Only typing `[ ]`:** hard to remember, and fiddly on a phone keyboard.
+- **Why:** this is how Keep's lists feel. You make the first box once, then just type items and press Enter.
+- **Revisit if:** some keyboard's Enter arrives in a way that isn't recognised (then you only get a plain new
+  line, nothing breaks). Or you'd rather start a whole new note as a list from the home screen.
+
+## 334. Checklists in the Markdown export, in review-sync's pull, and the tests (decided while you were away; review)
+- **Chose:**
+  - **Export:** `[ ] milk` is written as `- [ ] milk` (and `[x]` as `- [x]`), which Markdown apps show as a
+    checklist. Those lines don't get the two-space line break that other lines get, since that would add a stray
+    break inside the item.
+  - **`review-sync.py pull`:** each note in the JSON gets `ticked` and `unticked` lists of item words, and the
+    script prints "note N: 2 ticked, 1 unticked" for notes with boxes. The coordinator can then move finished
+    MY-TASKS items to Done. It uses the same box rule as the app.
+  - **Tests:** JVM `ChecklistTest`, 10 tests: finding boxes, ticking, the button (cursor, selection, removing),
+    Enter (continue, finish a word and Enter, split, end the list, changes left alone), the Markdown items and
+    the list's ☐ / ☑. `MarkdownExportTest` still passes (7 of 7).
+- **Not tested on the phone:** the read view's boxes, the editor button and Enter with Gboard. Nothing was
+  installed; QA's checklist: tick and untick (the note's "edited" time changes), the button with the cursor and
+  with a selection, Enter on an item, Enter on an empty item, and TalkBack reading the item's words.
+- **Revisit if:** another Markdown tool shows `- [ ]` items oddly (then the export could write plain `[ ]`
+  lines).
