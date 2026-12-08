@@ -262,3 +262,4 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 323 | Search rows: highlights follow the shown results, and snippets stop at 400 characters | review |
 | 324 | "My fixes" is on the home screen's ⋮ menu too | review |
 | 325 | The everyday-word check works on the fix's own words, through the loose-spelling folding | review |
+| 326 | Fixes saved by older builds (stale keys) and automatic fixes on everyday words | review |
