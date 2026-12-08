@@ -16,6 +16,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.trace.android.R
+import app.trace.android.backup.AutoBackup
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -105,6 +106,8 @@ class EveningReviewWorker(context: Context, params: WorkerParameters) : Coroutin
         watcher.cleanUp()
         val count = watcher.pendingCount()
         if (count > 0) EveningReview.notify(applicationContext, count)
+        // While it's awake anyway: automatic backups on but none for 3 days? (decision 318)
+        AutoBackup(applicationContext).warnIfStale()
         EveningReview.bookNextFromWorker(applicationContext, watcher.settings.reviewTime)
         return Result.success()
     }

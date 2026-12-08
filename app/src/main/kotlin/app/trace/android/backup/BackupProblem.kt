@@ -1,8 +1,12 @@
 package app.trace.android.backup
 
 import java.io.FileNotFoundException
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 /**
  * Why an automatic backup didn't happen (decision 305).
@@ -124,4 +128,78 @@ object BackupFailures {
         val m = error.message ?: return false
         return "ENOSPC" in m || "No space left" in m
     }
+}
+
+/**
+ * "No backup for 3 days" (decision 317). The rules above cover a nightly job that runs and
+ * fails. This covers one that never runs at all: Android holds it back (it waits while the
+ * battery is low), or Trace was force-stopped, which cancels its scheduled jobs until Trace
+ * is opened again. Nothing fails, so nothing warned.
+ *
+ * Plain Kotlin like the rest of this file (BackupStalenessTest).
+ */
+object BackupStaleness {
+
+    /** More than this without a backup = stale. Three nights: one missed night isn't worth a warning. */
+    val LIMIT: Duration = Duration.ofDays(3)
+
+    /**
+     * Whether automatic backups are on but nothing has been saved for more than [LIMIT].
+     * [lastSuccessAt] = the last backup that worked (null = none yet); [onSince] = when a folder
+     * was last chosen. The later one counts: choosing a folder starts the clock again. Times are
+     * milliseconds since 1970, like System.currentTimeMillis().
+     */
+    fun isStale(on: Boolean, lastSuccessAt: Long?, onSince: Long?, now: Long): Boolean {
+        if (!on) return false
+        val since = listOfNotNull(lastSuccessAt, onSince).maxOrNull() ?: return false
+        return now - since > LIMIT.toMillis()
+    }
+
+    /**
+     * Whether to post the "no backup since" notification now: at most once a calendar day
+     * ([lastWarnedDay] = the day it was last posted). And not while the nightly job is still
+     * running and warning about a real failure: a "couldn't back up" warning in the last 3 nights
+     * ([lastFailureWarnedNight]; [night] = BackupFailures.nightOf(now)) means it runs, and that
+     * warning already says what's wrong. Both use the same notification, so this would replace it.
+     */
+    fun shouldNotify(today: LocalDate, lastWarnedDay: LocalDate?, night: LocalDate, lastFailureWarnedNight: LocalDate?): Boolean {
+        if (today == lastWarnedDay) return false
+        val failureWarnedLately = lastFailureWarnedNight != null &&
+            ChronoUnit.DAYS.between(lastFailureWarnedNight, night) < LIMIT.toDays()
+        return !failureWarnedLately
+    }
+
+    /** The card's title: "No backup since 4 Dec", or "No backup yet" when none has ever worked. */
+    fun title(lastSuccess: LocalDate?, today: LocalDate): String =
+        if (lastSuccess == null) "No backup yet" else "No backup since ${shortDate(lastSuccess, today)}"
+
+    /** The card's sentence. [onSince] = the day a folder was chosen. */
+    fun message(lastSuccess: LocalDate?, onSince: LocalDate?, today: LocalDate): String {
+        val first = if (lastSuccess != null) {
+            "Automatic backups are on, but none has been saved for ${days(lastSuccess, today)}."
+        } else {
+            "Automatic backups were turned on" + (onSince?.let { " on ${shortDate(it, today)}" } ?: "") +
+                ", but none has been saved yet."
+        }
+        return "$first Android may be holding the nightly backup back (it waits while the battery is low), " +
+            "or Trace was force-stopped; opening Trace sets it up again. Tap Back up now to save one today."
+    }
+
+    /** The notification's two lines. Only a date: safe on the lock screen. */
+    fun notificationText(lastSuccess: LocalDate?, appName: String, today: LocalDate): Pair<String, String> {
+        val title = if (lastSuccess == null) "$appName hasn't backed up yet" else "$appName hasn't backed up since ${shortDate(lastSuccess, today)}"
+        return title to "Automatic backups haven't run for a few days. Tap to see why and back up now."
+    }
+
+    /** "4 Dec"; with the year when it isn't this year ("28 Dec 2025"). */
+    fun shortDate(date: LocalDate, today: LocalDate): String =
+        date.format(if (date.year == today.year) DAY_MONTH else DAY_MONTH_YEAR)
+
+    private fun days(from: LocalDate, today: LocalDate): String {
+        val n = ChronoUnit.DAYS.between(from, today)
+        return if (n == 1L) "1 day" else "$n days"
+    }
+
+    private val DAY_MONTH = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+    private val DAY_MONTH_YEAR = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 }

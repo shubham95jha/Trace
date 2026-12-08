@@ -17,9 +17,11 @@ import androidx.work.WorkerParameters
 import app.trace.android.R
 import java.io.IOException
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
@@ -34,7 +36,8 @@ import kotlin.coroutines.cancellation.CancellationException
  * [KEEP] of them. It needs only the public key, so it never asks for the password.
  *
  * When a night's backup fails for good, you get one notification ([BackupAlert],
- * decisions 305-306) and the Automatic backups screen says what's wrong.
+ * decisions 305-306) and the Automatic backups screen says what's wrong. When it
+ * hasn't run at all for 3 days, [warnIfStale] gives the same kind of warning (decision 317).
  *
  * Settings live in a small SharedPreferences file (app-private key/value
  * storage, like a Java Properties file that Android saves for you).
@@ -56,10 +59,18 @@ class AutoBackup(private val context: Context) {
          * (gone, no access), else the latest attempt's problem. null = all fine.
          */
         val problem: BackupProblem?,
+        /** When a folder was last chosen (the "no backup yet" clock starts there). */
+        val onSince: Long? = null,
+        /**
+         * On, no [problem], but nothing saved for more than 3 days: the nightly job isn't
+         * running at all (decision 317).
+         */
+        val stale: Boolean = false,
     )
 
     /** Reads the settings and looks at the folder (a quick query: call it off the main thread). */
     fun status(): Status {
+        val now = System.currentTimeMillis()
         val folder = prefs.getString(KEY_FOLDER, null)?.let(Uri::parse)
         val look = folder?.let(::lookAtFolder)
         // Remember the folder's name while it exists, so the screen can still name it once it's gone.
@@ -71,15 +82,61 @@ class AutoBackup(private val context: Context) {
         val lastProblem = prefs.getString(KEY_LAST_PROBLEM, null)
             ?.let { name -> BackupProblem.entries.firstOrNull { it.name == name } }
             ?.takeIf { lastError != null }
+        val lastSuccessAt = lastSuccessAt()
+        val onSince = if (folder == null) null else onSince(now)
+        val problem = if (folder == null) null else folderProblem ?: lastProblem
         return Status(
             folder = folder,
             folderName = look?.name ?: folder?.let { prefs.getString(KEY_FOLDER_NAME, null) },
-            lastSuccessAt = prefs.getLong(KEY_LAST_SUCCESS, 0L).takeIf { it > 0 },
+            lastSuccessAt = lastSuccessAt,
             lastFileName = prefs.getString(KEY_LAST_FILE, null),
             lastError = if (folderProblem != null) BackupFailures.message(folderProblem) else lastError,
-            problem = if (folder == null) null else folderProblem ?: lastProblem,
+            problem = problem,
+            onSince = onSince,
+            // A real problem has its own card, which already says when the last backup worked.
+            stale = problem == null && BackupStaleness.isStale(folder != null, lastSuccessAt, onSince, now),
         )
     }
+
+    /**
+     * "No backup for 3 days" (decision 317): posts the warning when automatic backups are on and
+     * nothing has been saved for more than 3 days, at most once a day. Reads only these settings
+     * (no folder query), so it's cheap; MainActivity calls it each time Trace comes on screen,
+     * and the evening review job calls it too. Still a small file read: call it off the main thread.
+     */
+    fun warnIfStale() {
+        if (prefs.getString(KEY_FOLDER, null) == null) return // off
+        val now = System.currentTimeMillis()
+        val lastSuccessAt = lastSuccessAt()
+        if (!BackupStaleness.isStale(true, lastSuccessAt, onSince(now), now)) return
+        val time = LocalDateTime.now()
+        val today = time.toLocalDate()
+        val notify = BackupStaleness.shouldNotify(
+            today = today,
+            lastWarnedDay = savedDate(KEY_STALE_WARNED_DAY),
+            night = BackupFailures.nightOf(time),
+            lastFailureWarnedNight = savedDate(KEY_WARNED_NIGHT),
+        )
+        if (notify && BackupAlert.postStale(context, lastSuccessAt?.let { localDate(it) }, today)) {
+            prefs.edit().putString(KEY_STALE_WARNED_DAY, today.toString()).apply()
+        }
+    }
+
+    private fun lastSuccessAt(): Long? = prefs.getLong(KEY_LAST_SUCCESS, 0L).takeIf { it > 0 }
+
+    /**
+     * When a folder was chosen. Backups turned on before this was recorded have no date: they
+     * get today's, so updating Trace doesn't warn at once about a backup that never ran.
+     */
+    private fun onSince(now: Long): Long {
+        val saved = prefs.getLong(KEY_ON_SINCE, 0L)
+        if (saved > 0) return saved
+        prefs.edit().putLong(KEY_ON_SINCE, now).apply()
+        return now
+    }
+
+    private fun savedDate(key: String): LocalDate? =
+        prefs.getString(key, null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
 
     /**
      * Turns nightly backups on, into [folder] (a tree Uri from the folder
@@ -96,6 +153,8 @@ class AutoBackup(private val context: Context) {
             .remove(KEY_LAST_ERROR)
             .remove(KEY_LAST_PROBLEM)
             .remove(KEY_WARNED_NIGHT)
+            .putLong(KEY_ON_SINCE, System.currentTimeMillis()) // the "no backup yet" clock starts now
+            .remove(KEY_STALE_WARNED_DAY)
             .apply()
         BackupAlert.clear(context) // you've dealt with it
         schedule()
@@ -110,6 +169,8 @@ class AutoBackup(private val context: Context) {
             .remove(KEY_LAST_ERROR)
             .remove(KEY_LAST_PROBLEM)
             .remove(KEY_WARNED_NIGHT)
+            .remove(KEY_ON_SINCE)
+            .remove(KEY_STALE_WARNED_DAY)
             .apply()
         BackupAlert.clear(context)
     }
@@ -185,6 +246,7 @@ class AutoBackup(private val context: Context) {
             .remove(KEY_LAST_ERROR)
             .remove(KEY_LAST_PROBLEM)
             .remove(KEY_WARNED_NIGHT)
+            .remove(KEY_STALE_WARNED_DAY)
             .apply()
         BackupAlert.clear(context) // a backup worked: the warning is out of date
         return Attempt.Done
@@ -196,7 +258,7 @@ class AutoBackup(private val context: Context) {
      */
     internal fun afterFailure(problem: BackupProblem, attempt: Int, manual: Boolean): Boolean {
         val night = BackupFailures.nightOf(LocalDateTime.now())
-        val lastWarned = prefs.getString(KEY_WARNED_NIGHT, null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val lastWarned = savedDate(KEY_WARNED_NIGHT)
         val next = BackupFailures.afterFailure(problem, attempt, night, lastWarned)
         if (next.notify && BackupAlert.post(context, problem, manual)) {
             prefs.edit().putString(KEY_WARNED_NIGHT, night.toString()).apply()
@@ -303,7 +365,12 @@ class AutoBackup(private val context: Context) {
         private const val KEY_LAST_ERROR = "lastError"
         private const val KEY_LAST_PROBLEM = "lastProblem"
         private const val KEY_WARNED_NIGHT = "warnedNight"
+        private const val KEY_ON_SINCE = "onSince"
+        private const val KEY_STALE_WARNED_DAY = "staleWarnedDay"
         private val FILE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HHmm")
+
+        /** A saved time (milliseconds) as a date on this phone's calendar. */
+        fun localDate(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
     }
 }
 
