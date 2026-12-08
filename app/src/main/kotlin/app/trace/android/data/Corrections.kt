@@ -101,6 +101,10 @@ interface CorrectionDao {
     @Insert
     suspend fun insertEvent(event: CorrectionEvent): Long
 
+    /** One conversation's correction history, oldest first. */
+    @Query("SELECT * FROM correction_events WHERE noteId = :noteId ORDER BY createdAt, id")
+    suspend fun events(noteId: Long): List<CorrectionEvent>
+
     @Query("SELECT * FROM conversation_segments WHERE id = :id")
     suspend fun segment(id: Long): ConversationSegment?
 

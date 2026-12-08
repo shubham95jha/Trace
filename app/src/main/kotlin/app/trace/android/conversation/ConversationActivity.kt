@@ -49,6 +49,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -137,6 +138,8 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     // Saved by id (rememberSaveable), so the Correct box, with what you typed, is still open after Trace's
     // lock screen (decision 230); the line itself comes from the database again.
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    // The Correct box can start with your words from a correction that wasn't placed (decision 247).
+    var editingStart by rememberSaveable { mutableStateOf<String?>(null) }
     val editing = editingId?.let { id -> segments.find { it.id == id } }
     var learned by remember { mutableStateOf<List<Conversations.Learned>>(emptyList()) }
     var alwaysPreview by remember { mutableStateOf<Conversations.FixPreview?>(null) }
@@ -145,6 +148,10 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     val correctedByYou = segments.count { it.correctedBy == ConversationSegment.BY_YOU }
     // Fixes deleted elsewhere (My fixes, an older build) are taken out of this conversation's lines (decision 171).
     LaunchedEffect(noteId) { conversations.refreshFixes(noteId) }
+    // Corrections no line shows any more, e.g. a line "Transcribe again" cut differently (decision 247).
+    var unplaced by remember { mutableStateOf<List<Conversations.Unplaced>>(emptyList()) }
+    LaunchedEffect(noteId, segments) { unplaced = conversations.unplacedCorrections(noteId) }
+    var showUnplaced by rememberSaveable { mutableStateOf(false) }
 
     val current = note
     // Recording type (DECISIONS.md #145): an English meeting's text is already in Roman letters.
@@ -250,6 +257,16 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
             if (current != null) {
                 Surface(tonalElevation = 3.dp) {
                     Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
+                        if (unplaced.isNotEmpty() && !current.transcriptPending) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "${unplaced.size} correction${if (unplaced.size == 1) "" else "s"} couldn't be placed on a line",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { showUnplaced = true }) { Text("See") }
+                            }
+                        }
                         if (learned.isNotEmpty()) {
                             LearnedCard(
                                 learned,
@@ -325,15 +342,26 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     // A deleted conversation closes its screen (null before it was ever seen = still loading).
     LaunchedEffect(current) { if (current == null && seen) onBack() }
 
+    if (showUnplaced) {
+        UnplacedDialog(
+            unplaced,
+            onPut = { segment, start -> showUnplaced = false; editingStart = start; editingId = segment.id },
+            onForget = { u -> scope.launch { conversations.forgetUnplaced(u.event) } },
+            onDismiss = { showUnplaced = false },
+        )
+    }
+
     editing?.let { s ->
         CorrectDialog(
             segment = s,
             speakers = speakerChoices(segments),
             player = player,
-            onDismiss = { player.pause(); editingId = null },
+            startText = editingStart,
+            onDismiss = { player.pause(); editingId = null; editingStart = null },
             onSave = { text, speaker ->
                 player.pause()
                 editingId = null
+                editingStart = null
                 scope.launch { learned = conversations.correctLine(s, text, speaker) }
             },
         )
@@ -359,8 +387,9 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
             text = {
                 Text(
                     "You corrected $correctedByYou line${if (correctedByYou == 1) "" else "s"} here. Your corrections move to the new lines " +
-                        "that cover the same part of the recording. A line that is cut differently this time loses its correction " +
-                        "on screen, but it stays in your correction history. Your fix list is applied to the new transcript.",
+                        "that cover the same part of the recording. A line cut in two gets your words shared out; lines joined into one " +
+                        "get them joined. If Trace can't tell where one goes, it shows it so you can put it back. Your fix list is " +
+                        "applied to the new transcript.",
                 )
             },
             confirmButton = {
@@ -530,11 +559,13 @@ private fun SegmentRow(
  * Trace compares the old and new line itself (decision 162).
  */
 @Composable
-private fun CorrectDialog(segment: ConversationSegment, speakers: List<Int>, player: Playback, onDismiss: () -> Unit, onSave: (String, Int) -> Unit) {
+private fun CorrectDialog(segment: ConversationSegment, speakers: List<Int>, player: Playback, startText: String? = null, onDismiss: () -> Unit, onSave: (String, Int) -> Unit) {
     var speaker by rememberSaveable(segment.id) { mutableStateOf(ConversationText.speakerOf(segment)) }
     // A long turn is shown as several short boxes, cut at sentence ends (decision 169); saved as one line.
-    val start = remember(segment.id) { LineCorrection.pieces(ConversationText.romanLine(segment)) }
-    val pieces = rememberSaveable(segment.id, saver = listSaver<SnapshotStateList<String>, String>(save = { it.toList() }, restore = { it.toMutableStateList() })) { start.toMutableStateList() }
+    // [startText]: your words from a correction that wasn't placed (decision 247), instead of the line as shown.
+    val firstText = startText ?: ConversationText.romanLine(segment)
+    val start = remember(segment.id, firstText) { LineCorrection.pieces(firstText) }
+    val pieces = rememberSaveable(segment.id, firstText, saver = listSaver<SnapshotStateList<String>, String>(save = { it.toList() }, restore = { it.toMutableStateList() })) { start.toMutableStateList() }
     val times = remember(segment.id) { LineCorrection.pieceTimes(start, segment.startMs, segment.endMs) }
     // A ▶ that is playing shows ⏸. Paused (also by leaving the app or the lock screen), the same ▶
     // continues where it stopped; it starts the line over once it has played to the end (decision 230).
@@ -592,6 +623,50 @@ private fun CorrectDialog(segment: ConversationSegment, speakers: List<Int>, pla
         },
         confirmButton = { TextButton(onClick = { onSave(joined, speaker) }, enabled = joined.isNotBlank()) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/**
+ * Corrections no line shows any more (decision 247): what you wrote, for
+ * which stretch, and today's lines there. "Put on" opens the Correct box of
+ * that line, starting with the part of your words that probably belongs to
+ * it; "Forget it" stops showing it. Your text can be selected and copied.
+ */
+@Composable
+private fun UnplacedDialog(
+    unplaced: List<Conversations.Unplaced>,
+    onPut: (ConversationSegment, String?) -> Unit,
+    onForget: (Conversations.Unplaced) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Corrections not on a line") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    if (unplaced.isEmpty()) "All your corrections are on lines now."
+                    else "These lines were cut differently when the recording was transcribed again, so Trace couldn't tell " +
+                        "which new line each belongs to. Nothing is lost: put each one back, or forget it.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                unplaced.forEach { u ->
+                    Text(
+                        "About ${ConversationText.clock(u.event.startMs)}–${ConversationText.clock(u.event.endMs)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    SelectionContainer { Text(u.event.afterText, style = MaterialTheme.typography.bodyMedium) }
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        u.lines.forEach { (segment, share) ->
+                            TextButton(onClick = { onPut(segment, share) }) { Text("Put on ${ConversationText.clock(segment.startMs)}") }
+                        }
+                        TextButton(onClick = { onForget(u) }) { Text("Forget it") }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )
 }
 
