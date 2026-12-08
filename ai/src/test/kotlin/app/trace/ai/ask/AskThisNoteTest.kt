@@ -58,6 +58,17 @@ class AskThisNoteTest {
         assertTrue(Chunker.estimateTokens(s.text) <= AskRetrieval.NOTE_ONLY_BUDGET)
     }
 
+    /** Only one note was read, so "your notes" would be wrong (QA, 9 Dec). The prompt itself is unchanged. */
+    @Test fun `couldn't find is shown as "in this note"`() {
+        assertEquals(AskPrompt.NOT_FOUND_IN_NOTE, AskPrompt.inOneNote(AskPrompt.NOT_FOUND))
+        assertEquals(AskPrompt.NOT_FOUND_IN_NOTE, AskPrompt.inOneNote("I couldn’t find that in your notes.")) // curly apostrophe too
+        assertEquals("i couldn't find that in this note", AskPrompt.inOneNote("i couldn't find that in your notes").lowercase())
+        // Any other answer is left as it is, citations and all.
+        val answer = "The tent goes in front of the house [1]. Your notes are fine."
+        assertEquals(answer, AskPrompt.inOneNote(answer))
+        assertTrue(AskPrompt.systemInstruction("9 Dec 2026").contains(AskPrompt.NOT_FOUND))
+    }
+
     @Test fun `the budget fits Gemma's context with a short or a detailed answer`() {
         for (detailed in listOf(false, true)) {
             val answer = AnswerStyle(QuestionLanguage.ENGLISH, detailed).maxAnswerTokens

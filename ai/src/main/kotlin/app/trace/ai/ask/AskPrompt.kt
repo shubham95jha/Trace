@@ -27,6 +27,18 @@ object AskPrompt {
     /** The fixed sentence for "not in your notes"; the app recognises it (see [Citations]). */
     const val NOT_FOUND = "I couldn't find that in your notes."
 
+    /** The same sentence as shown in "Ask this note" (decision 236), where only one note was read. */
+    const val NOT_FOUND_IN_NOTE = "I couldn't find that in this note."
+
+    /**
+     * "Ask this note": Gemma's "couldn't find" sentence, said of the one note. The prompt still asks for
+     * [NOT_FOUND], the sentence Gemma was measured with; only what the screen shows changes.
+     */
+    fun inOneNote(answer: String): String = NOT_FOUND_ANY_QUOTE.replace(answer, NOT_FOUND_IN_NOTE.trimEnd('.'))
+
+    /** [NOT_FOUND] without its full stop, with a straight or curly apostrophe. */
+    private val NOT_FOUND_ANY_QUOTE = Regex("""I couldn['’]t find that in your notes""", RegexOption.IGNORE_CASE)
+
     /**
      * [style] (decisions 140, 142): the answer's language/script and length rule depend on the
      * question. The default is a short answer in the question's language.

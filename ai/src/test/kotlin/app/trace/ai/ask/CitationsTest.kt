@@ -34,6 +34,12 @@ class CitationsTest {
         assertFalse(Citations.check(AskPrompt.NOT_FOUND, 4).uncited) // not flagged as uncited
     }
 
+    @Test fun `the one-note version of the sentence is recognised too`() {
+        assertTrue(Citations.check(AskPrompt.NOT_FOUND_IN_NOTE, 1).notFound)
+        assertTrue(Citations.check("I couldn’t find that in this note.", 1).notFound)
+        assertFalse(Citations.check(AskPrompt.NOT_FOUND_IN_NOTE, 1).uncited)
+    }
+
     @Test fun `zero is dropped and other bracketed text is left alone`() {
         val c = Citations.check("Item [0] and [abc] and [3]", sourceCount = 3)
         assertEquals("Item and [abc] and [3]", c.text)

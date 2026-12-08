@@ -252,12 +252,15 @@ class AskViewModel(
             }
             ai.answering.value = true
             val answer = StringBuilder()
+            // An answer written in Devanagari anyway is shown romanized (decision 141). In "Ask this note",
+            // "couldn't find that in your notes" is shown as "…in this note" (only one note was read).
+            fun shown(raw: String): String = AnswerStyle.displayText(raw, Romanizer::romanize)
+                .let { if (noteOnly != null) AskPrompt.inOneNote(it) else it }
             try {
                 ai.llm.generate(system, user, maxOutputTokens = style.maxAnswerTokens).collect { piece ->
                     answer.append(piece)
-                    // An answer written in Devanagari anyway is shown romanized (decision 141).
-                    val shown = AnswerStyle.displayText(answer.toString(), Romanizer::romanize)
-                    updateTurn(id) { it.copy(answer = shown) }
+                    val text = shown(answer.toString())
+                    updateTurn(id) { it.copy(answer = text) }
                 }
             } finally {
                 ai.answering.value = false
@@ -265,7 +268,7 @@ class AskViewModel(
             // Numbers are locked to the notes each sentence cites (decisions 159, 180): "111" for note [1]'s
             // "11" is repaired, any other number not in those notes gets a warning.
             val shownBySource = sources.zip(forModel).associate { (s, m) -> s.number to listOf(s.text, m.text, s.date) }
-            val numbers = NumberCheck.check(AnswerStyle.displayText(answer.toString(), Romanizer::romanize), shownBySource, listOf(today, question))
+            val numbers = NumberCheck.check(shown(answer.toString()), shownBySource, listOf(today, question))
             if (numbers.repaired.isNotEmpty() || numbers.unverified.isNotEmpty()) {
                 Log.w(TAG, "Answer numbers: repaired ${numbers.repaired}, not in the notes ${numbers.unverified}")
             }

@@ -26,6 +26,9 @@ object Citations {
 
     private val MARKER = Regex("""\[(\d{1,2}(?:\s*,\s*\d{1,2})*)]""")
 
+    /** AskPrompt.NOT_FOUND or NOT_FOUND_IN_NOTE, straight or curly apostrophe. */
+    private val NOT_FOUND = Regex("""couldn['’]t find that in (your notes|this note)""", RegexOption.IGNORE_CASE)
+
     fun check(answer: String, sourceCount: Int): CheckedAnswer {
         val valid = 1..sourceCount
         // 1. Rewrite each marker: keep its valid numbers, drop invented ones.
@@ -37,8 +40,8 @@ object Citations {
         val text = cleaned.replace(Regex(""" +([.,;:!?])"""), "$1").replace(Regex(" {2,}"), " ").trim()
         // 3. Locate the remaining markers for the clickable chips.
         val marks = Regex("""\[(\d{1,2})]""").findAll(text).map { CitationMark(it.groupValues[1].toInt(), it.range) }.toList()
-        val notFound = text.contains(AskPrompt.NOT_FOUND.trimEnd('.'), ignoreCase = true) ||
-            text.contains("couldn’t find that in your notes", ignoreCase = true)
+        // "…in your notes", or "…in this note" as "Ask this note" shows it (AskPrompt.inOneNote).
+        val notFound = NOT_FOUND.containsMatchIn(text)
         return CheckedAnswer(text, marks, marks.map { it.number }.distinct(), notFound)
     }
 }
