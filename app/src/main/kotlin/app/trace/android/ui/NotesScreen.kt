@@ -311,7 +311,9 @@ fun NotesScreen(
 ) {
     // What's typed in the box. `remember` keeps it across redraws;
     // `Saveable` also keeps it across rotation. `var` = reassignable.
-    var draft by rememberSaveable { mutableStateOf("") }
+    // Kept in Drafts too, so a half-typed note survives an app shortcut, a reminder tap or Recents (decision 330).
+    val drafts = rememberDrafts()
+    var draft by rememberSaveable { mutableStateOf(drafts?.capture.orEmpty()) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     // Show each message once, as a snackbar. LaunchedEffect runs its block in
@@ -356,10 +358,11 @@ fun NotesScreen(
                     VoiceCapture(snackbarHostState) { micButton ->
                         CaptureArea(
                             text = draft,
-                            onTextChange = { draft = it }, // `it` = the lambda's single parameter
+                            onTextChange = { draft = it; drafts?.capture = it }, // `it` = the lambda's single parameter
                             onSave = {
                                 onAddNote(draft)
                                 draft = ""
+                                drafts?.capture = ""
                             },
                             micButton = micButton,
                             actions = quickActions,

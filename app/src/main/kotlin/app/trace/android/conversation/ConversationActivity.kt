@@ -1,5 +1,7 @@
 package app.trace.android.conversation
 
+import androidx.compose.runtime.snapshotFlow
+import app.trace.android.ui.Drafts
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -140,6 +142,11 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     // The Correct box can start with your words from a correction that wasn't placed (decision 247).
     var editingStart by rememberSaveable { mutableStateOf<String?>(null) }
+    // An unsaved Correct box survives Trace leaving the screen (decision 331): opened again with what you typed.
+    val drafts = remember { Drafts.of(context) }
+    LaunchedEffect(noteId, segments.isNotEmpty()) {
+        if (editingId == null) drafts.correction(noteId)?.takeIf { d -> segments.any { it.id == d.segmentId } }?.let { editingId = it.segmentId }
+    }
     val editing = editingId?.let { id -> segments.find { it.id == id } }
     var learned by remember { mutableStateOf<List<Conversations.Learned>>(emptyList()) }
     var alwaysPreview by remember { mutableStateOf<Conversations.FixPreview?>(null) }
@@ -357,9 +364,15 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
             speakers = speakerChoices(segments),
             player = player,
             startText = editingStart,
-            onDismiss = { player.pause(); editingId = null; editingStart = null },
+            draft = drafts.correction(noteId)?.takeIf { it.segmentId == s.id },
+            onDraft = { pieces, speaker ->
+                if (pieces == null) drafts.clearCorrection(s.id) // untouched: a draft kept for another line stays
+                else drafts.saveCorrection(Drafts.Correction(noteId, s.id, speaker, pieces))
+            },
+            onDismiss = { player.pause(); drafts.clearCorrection(s.id); editingId = null; editingStart = null },
             onSave = { text, speaker ->
                 player.pause()
+                drafts.clearCorrection(s.id)
                 editingId = null
                 editingStart = null
                 scope.launch { learned = conversations.correctLine(s, text, speaker) }
@@ -559,14 +572,34 @@ private fun SegmentRow(
  * Trace compares the old and new line itself (decision 162).
  */
 @Composable
-private fun CorrectDialog(segment: ConversationSegment, speakers: List<Int>, player: Playback, startText: String? = null, onDismiss: () -> Unit, onSave: (String, Int) -> Unit) {
-    var speaker by rememberSaveable(segment.id) { mutableStateOf(ConversationText.speakerOf(segment)) }
+private fun CorrectDialog(
+    segment: ConversationSegment,
+    speakers: List<Int>,
+    player: Playback,
+    startText: String? = null,
+    draft: Drafts.Correction? = null,
+    onDraft: (pieces: List<String>?, speaker: Int) -> Unit = { _, _ -> },
+    onDismiss: () -> Unit,
+    onSave: (String, Int) -> Unit,
+) {
+    val shownSpeaker = ConversationText.speakerOf(segment)
+    // [draft]: what you had typed before Trace left the screen (decision 331); it wins over the line as shown.
+    var speaker by rememberSaveable(segment.id) { mutableStateOf(draft?.speaker ?: shownSpeaker) }
     // A long turn is shown as several short boxes, cut at sentence ends (decision 169); saved as one line.
     // [startText]: your words from a correction that wasn't placed (decision 247), instead of the line as shown.
     val firstText = startText ?: ConversationText.romanLine(segment)
     val start = remember(segment.id, firstText) { LineCorrection.pieces(firstText) }
-    val pieces = rememberSaveable(segment.id, firstText, saver = listSaver<SnapshotStateList<String>, String>(save = { it.toList() }, restore = { it.toMutableStateList() })) { start.toMutableStateList() }
+    val pieces = rememberSaveable(segment.id, firstText, saver = listSaver<SnapshotStateList<String>, String>(save = { it.toList() }, restore = { it.toMutableStateList() })) {
+        (draft?.pieces ?: start).toMutableStateList()
+    }
     val times = remember(segment.id) { LineCorrection.pieceTimes(start, segment.startMs, segment.endMs) }
+    // Every change is kept as a draft (only a draft: nothing is saved or learned until Save); back to how it
+    // started, the draft goes.
+    LaunchedEffect(segment.id, firstText) {
+        snapshotFlow { pieces.toList() to speaker }.collect { (now, who) ->
+            onDraft(now.takeUnless { it == start && who == shownSpeaker }, who)
+        }
+    }
     // A ▶ that is playing shows ⏸. Paused (also by leaving the app or the lock screen), the same ▶
     // continues where it stopped; it starts the line over once it has played to the end (decision 230).
     fun playingNow(range: LongRange) = player.isPlayingRange(range.first, range.last)
@@ -604,10 +637,11 @@ private fun CorrectDialog(segment: ConversationSegment, speakers: List<Int>, pla
                 }
                 pieces.forEachIndexed { index, piece ->
                     if (pieces.size > 1 && !player.failed) {
-                        val on = playingNow(times[index])
-                        TextButton(onClick = { play(times[index]) }) {
+                        val range = times.getOrElse(index) { segment.startMs..segment.endMs } // a draft may have more boxes
+                        val on = playingNow(range)
+                        TextButton(onClick = { play(range) }) {
                             Icon(painterResource(if (on) R.drawable.ic_pause else R.drawable.ic_play), contentDescription = null)
-                            Text("Part ${index + 1} of ${pieces.size} (about ${ConversationText.clock(times[index].first)})", Modifier.padding(start = 4.dp))
+                            Text("Part ${index + 1} of ${pieces.size} (about ${ConversationText.clock(range.first)})", Modifier.padding(start = 4.dp))
                         }
                     }
                     OutlinedTextField(value = piece, onValueChange = { pieces[index] = it }, modifier = Modifier.fillMaxWidth())

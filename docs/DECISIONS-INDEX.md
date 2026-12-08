@@ -264,3 +264,5 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 324 | "My fixes" is on the home screen's ⋮ menu too | review |
 | 325 | The everyday-word check works on the fix's own words, through the loose-spelling folding | review |
 | 326 | Fixes are keyed from their words when used, and automatic fixes on everyday words wait for "Always" | review |
+| 330 | Half-typed text in the home capture box is kept until you save it | review |
+| 331 | An unsaved Correct box comes back as you left it, still only a draft | review |
