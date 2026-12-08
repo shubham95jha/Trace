@@ -37,6 +37,9 @@ Each variant is asked N times, and any answer with a number not in the notes is 
 - `old`: 6cc5524's prompt.
 - `nocap`: no answer cap.
 - `greedy`: topK 1.
+- `note`: "Ask this note" (decision 236) on one note, built as the app builds it (`AskRetrieval.selectInNote`,
+  without search vectors). Needs `ASK_NOTE_FILE` (the note's text) and optionally `ASK_SUMMARY_FILE` and `ASK_KIND`
+  (default `conversation`). Keep those files outside the repo and delete them afterwards: real notes are private.
 
 Environment variables:
 - `ASK_Q` / `ASK_NOTE`: change the question or note.

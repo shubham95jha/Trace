@@ -58,6 +58,24 @@ class AskThisNoteTest {
         assertTrue(Chunker.estimateTokens(s.text) <= AskRetrieval.NOTE_ONLY_BUDGET)
     }
 
+    /**
+     * What Gemma reads for one short conversation, shaped like the 2:49 English friend chat that QA asked
+     * "Where should the tent go?" (it never mentions a tent, so "couldn't find" was right; the tent is in
+     * another conversation). Everything reaches the model: the whole summary, every line, then the English line.
+     */
+    @Test fun `Gemma gets a short conversation's whole summary and transcript, then the English line`() {
+        val question = "Where should the tent go?"
+        val transcript = (0 until 12).joinToString("\n") { i ->
+            "[%d:%02d] %s: line %d about the Goa trip and the recording app.".format(i * 14 / 60, i * 14 % 60, if (i % 2 == 0) "Me" else "Speaker 1", i)
+        }
+        val summary = "- The conversation was about a recording feature.\n- A trip to Goa came up."
+        val s = AskRetrieval.selectInNote(RetrievalNote(80, transcript, 1, "conversation", summary), emptyList(), AskRetrieval.keywords(question), date)!!
+        val m = AskPrompt.userMessage(listOf(s), question, AnswerStyle.of(question).language)
+        assertTrue(m, m.contains("[1] (day 1, conversation) ${AskRetrieval.OVERVIEW} - The conversation was about a recording feature. - A trip to Goa came up. — ${AskRetrieval.TRANSCRIPT} (0:00) Me: line 0 about"))
+        for (i in 0 until 12) assertTrue("line $i", m.contains("line $i about"))
+        assertTrue(m.endsWith("Question: $question\n\n${QuestionLanguage.ENGLISH.instruction}"))
+    }
+
     @Test fun `the budget fits Gemma's context with a short or a detailed answer`() {
         for (detailed in listOf(false, true)) {
             val answer = AnswerStyle(QuestionLanguage.ENGLISH, detailed).maxAnswerTokens

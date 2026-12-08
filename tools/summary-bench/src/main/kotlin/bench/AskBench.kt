@@ -1,14 +1,17 @@
 /*
  * Replays Ask prompts on the PC with the real Gemma 4 E2B (CPU), to study wrong numbers in answers
- * ("Monday at 111 AM" for a note saying 11). Synthetic notes only: never personal ones.
+ * ("Monday at 111 AM" for a note saying 11). Synthetic notes, or with the "note" variant one note read from
+ * files you keep outside the repo (ASK_NOTE_FILE, ASK_SUMMARY_FILE): never put a personal note in this code.
  * Run: ./gradlew -p tools/summary-bench run -Porg.gradle.java.installations.paths=<jdk-25> --args="ask <model> <repeats> [variant…]"
  */
 package bench
 
 import app.trace.ai.ask.AnswerStyle
 import app.trace.ai.ask.AskPrompt
+import app.trace.ai.ask.AskRetrieval
 import app.trace.ai.ask.AskSource
 import app.trace.ai.ask.Citations
+import app.trace.ai.ask.RetrievalNote
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
@@ -56,6 +59,18 @@ object AskSynthetic {
         )
     }
 
+    /**
+     * "Ask this note" (decision 236) replayed on one note: its text from ASK_NOTE_FILE and its summary from
+     * ASK_SUMMARY_FILE (optional), as the app builds it (AskRetrieval.selectInNote, no search vectors).
+     * Keep those files outside the repo: a real note is private.
+     */
+    fun oneNote(question: String): List<AskSource> {
+        val text = File(System.getenv("ASK_NOTE_FILE") ?: error("the note variant needs ASK_NOTE_FILE")).readText()
+        val summary = System.getenv("ASK_SUMMARY_FILE")?.let { File(it).readText() }
+        val note = RetrievalNote(1, text, 0, System.getenv("ASK_KIND") ?: "conversation", summary)
+        return listOfNotNull(AskRetrieval.selectInNote(note, emptyList(), AskRetrieval.keywords(question), { "8 Dec 2026" }))
+    }
+
     /** The system instruction as it was on main 6cc5524 (answers said "11 AM" there). */
     fun oldSystem(today: String) = """
         |You answer questions using ONLY the user's own notes given below.
@@ -90,7 +105,11 @@ fun askBench(args: List<String>) {
     for (variant in variants) {
         // Variants: now = main's prompt; old = 6cc5524's system + plain message; nocap = now without maxOutputToken;
         // big = now with the conversation filling the context; greedy = now with topK 1.
-        val sources = AskSynthetic.sources(vivek, convoAsMain = variant.contains("big") || variant.contains("huge"), convoLines = if (variant.contains("huge")) 140 else 40)
+        val sources = if (variant.startsWith("note")) {
+            AskSynthetic.oneNote(question)
+        } else {
+            AskSynthetic.sources(vivek, convoAsMain = variant.contains("big") || variant.contains("huge"), convoLines = if (variant.contains("huge")) 140 else 40)
+        }
         val system = if (variant.startsWith("old")) AskSynthetic.oldSystem(today) else AskPrompt.systemInstruction(today, style)
         val user = if (variant.startsWith("old")) AskPrompt.userMessage(sources, question) else AskPrompt.userMessage(sources, question, style.language)
         val cap = if (variant.contains("nocap") || variant.startsWith("old")) null else style.maxAnswerTokens
