@@ -3,10 +3,11 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-08 07:40, main at 05bdf0a (DB v9, no schema change since); installed on Trace dev 08:40
-(before it: inbox pull + DB backup `trace-dev-db-backup-2026-12-08-am/`; notes 93–95 pushed). Morning push 01:50–10:00: the lead is the "5-hour limit reset
-schedule" chat; it owns merges, Trace dev installs, phone notes and MY-TASKS. The coordinator keeps only the
-real-Trace upgrade. Log: `NIGHT-PLAN.md` (local, not in git).
+Last updated: 2026-12-09 01:08, main at 38daa7f (DB v9, no schema change since v9); installed on Trace dev 01:07
+(before it: inbox pull, 0 answers + DB backup `trace-dev-db-backup-2026-12-09-0107/`, 68 notes). Night 9 Dec: the lead is
+the "Overnight work plan" chat (merges, Trace dev installs, phone notes, MY-TASKS, the big ideas program). The
+coordinator keeps the real-Trace upgrade and the user's note-100 requests (MY-TASKS 25). Log: `NIGHT-PLAN.md`
+(local, not in git).
 
 ## On main
 - **Notes:** text notes, edit, delete with Undo, "Save to Trace" in the text-selection menu and share sheet.
@@ -59,7 +60,7 @@ real-Trace upgrade. Log: `NIGHT-PLAN.md` (local, not in git).
   came out all "Me"). Hindi still recognises whole pieces and splits the text by word times, so the words are
   identical to before (car 00:00–07:00 WER unchanged on the PC); English recognises each stretch. PC replay: friend
   Me + 1, brothers Me + 1, car 3 main speakers (only at diarization 0.8, #222). On Trace dev since 8 Dec 01:36.
-  Phone check (#224): Transcribe again on note 80 only, until the split-line fix is merged.
+  Phone check (#224) done 8 Dec: the friend chat is now "Me and 1 other".
 - **Privacy findings 7 and 11 (#260–262):** every Trace text box asks the keyboard not to learn (set once in
   TraceTheme); LiteRT-LM's unused Play delivery components are stripped (APK −16 KB). ML Kit's usage events sit
   queued in Trace dev, never sent (finding 2 / #205 evidence). On Trace dev since 01:36; phone check: `dumpsys
@@ -83,15 +84,31 @@ real-Trace upgrade. Log: `NIGHT-PLAN.md` (local, not in git).
 - **"No backup since …" (#317–318):** automatic backups on but nothing saved for 3+ days → red card and at most one
   notification a day (checked when Trace comes on screen).
 - **Review fix (#320):** an open note saves its text whenever Trace leaves the screen (shortcuts restart the app).
-  Known small gaps, not fixed: a half-typed capture-box note and a half-typed Correct box are still lost on a
-  shortcut or a tapped reminder; "last night"/"no password" card wording.
+  The half-typed capture box and Correct box are kept too since #330–331 (below); still open: "last night"/"no
+  password" card wording.
+- **Night 8→9 Dec fixes (#247, #321–331):**
+  - **Split-line corrections (#247, user "ok" on note 89):** when "Transcribe again" splits or merges a corrected
+    line, the corrected words follow it; any that can't be placed show as a card ("See" → put back on a line).
+  - **Ask in dark mode (#321)** is readable. **Search (#322–323)** shows each letter at once and searches after a
+    pause, off the main thread.
+  - **My fixes (#324–326):** on the home ⋮ menu too. The everyday-word check folds spellings (taaim). Fixes are keyed
+    from their words when used, so 25 fixes made stale by #172's spelling fold match again. Automatic fixes on
+    everyday words wait until "Always" confirms them, so subah→subash and sirph→bas are paused until confirmed.
+  - **Remind me (#327–329):** after midnight the choices are named for the day they ring ("This morning (9 am)").
+    The note's back arrow says "Back" while reading. "Ask this note" says "I couldn't find that in this note."
+  - **Drafts (#330–331):** half-typed text in the home capture box and in the Correct box survives a shortcut, a
+    reminder tap or Recents. A Correct draft is never saved or learned until Save.
+  - Phone-checked on 542f3ba (QA, 9 Dec ~00:40): My fixes on the menu, taaim flagged, the split-line card on the
+    brothers chat, Ask this note (tent found on the brothers chat; "couldn't find" on the English meeting), keyboard
+    no-learn flag, reminders on time, no crashes. #327–331 are installed but not tried on the phone yet.
 - **Extra modules:** `:ai-bench` (`app.trace.aibench`, measuring app), `:recognizer-probe` (`app.trace.probe`,
   Google recognizer test; not adopted).
 
 ## On branches (not merged yet)
 | Branch / session | Work | Decisions | Schema |
 |---|---|---|---|
-| claude/split-line-corrections 911db89 (better-transcripts) | A corrected line split by "Transcribe again" shares out the corrected words; unplaced ones show as a card. **Parked: the user said "Not now"; asked again in #review note 89** | 247 | no |
+| coordinator's chats (text-capture, Ask, encrypted backup), started 9 Dec 01:00 | The user's note-100 requests (MY-TASKS 25): checklists you can tick in any note, select several notes to delete, pin notes, attach an image in Ask (OCR text as context) | 332–339 | **yes** (pin; text-capture holds the schema) |
+| queued: big ideas program (user approved all 10 on 9 Dec) | see "Next" | 340–429 | after pin |
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
@@ -106,7 +123,9 @@ Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and
   back to 0.8 + a main-speaker bar for long recordings; narrow margin). On Trace dev since 8 Dec; check: re-import
   `qa-subhash-talk.wav` and the car recording on the phone. Stronger voiceprint model = download, needs the user's OK (#219).
 - [ ] Live recording in Conversation mode, 1–2 min with someone — **user**
-- [ ] Speaker labels: re-run the 42-min recording on the phone to confirm 3 main speakers (PC replay matches)
+- [x] Speaker labels on the 42-min recording, on the phone (542f3ba, 9 Dec 00:44 import): Me 103 lines, Speaker 1 58,
+  Speaker 2 176, Speaker 3 40, "?" 11, so Me plus 3 others as expected. Transcription took at most 19 min and the English
+  summary about 3 min (529 words). Trace dev used 3.2 GB PSS while summarising.
 - [ ] Summaries on the phone: speed, memory, quality on a real conversation (`S-summary-phone-checklist.md`)
 - [ ] Notification watcher: access screen, detection on real WhatsApp messages, evening list (`W-watcher-phone-checklist.md`)
 - [ ] New on main, not on the phone yet: search tiers + loose Roman matching, Ask in Roman letters with longer
@@ -159,12 +178,24 @@ Goal: **usable day to day, then upgrade the real Trace** (user, 6 Dec). Roadmap,
 4. **Daily-use readiness pass** before the real Trace upgrade: one week of the user using Trace dev for real notes;
    fix whatever annoys them; check battery, storage (models 2.9 GB) and the nightly backup.
 5. **Upgrade the real Trace** (v1/v3 → current) with the user's OK; back up the release key first.
-6. Ideas the user raised 8 Dec, "not now": AI screenshot notes (OCR text → Gemma writes title + key details; image input
-   to Gemma later, may need a model download) and hiding near-duplicate screenshots (taken ≤2 min apart, ≥90 % same text).
+6. **Big ideas program (user approved all 10 plus downloads, 9 Dec ~01:00; no login/licence clicks, no INTERNET).**
+   Each idea goes to the chat that knows that part of the app, at most 4 working at once, with one schema change at a
+   time. Order:
+   - Wave 1: better Hindi speech model (340–349, trace-speech-engine; adopt only if real WER drops ≥ 2 pt) and a
+     stronger voiceprint model (350–359, trace-conversation, #219).
+   - Wave 2: AI screenshot notes + hiding near-duplicate screenshots (360–369, schema) and a daily/weekly digest,
+     "on this day" and to-dos → Remind me suggestions (370–379).
+   - Later: people pages (380–389, schema), database encryption with SQLCipher (390–399: design + PC prototype
+     first, back up before migrating, schema last), home-screen widget / quick capture (400–409), live transcript
+     (410–419) and Play Store readiness (420–429).
+   - Full table: `NIGHT-PLAN.md`; plan vs built: Trace dev note "#result Trace: the plan vs what's built".
 7. Optional later: live transcript with Google's recognizer (75–79; user, 7 Dec: "no need for now"); a debug "Review" screen with OK/Change buttons
    if editing notes proves clumsy; per-piece language switching if the English meeting button isn't enough.
 
 ## Night routine (phone review inbox, approved 7 Dec)
+**Night 9 Dec (night lead, 00:00–):** installs on Trace dev 00:29 (542f3ba) and 01:07 (38daa7f), each after a pull
+and a DB backup (`trace-dev-db-backup-2026-12-09-night/`, `-0107/`); QA phone checks on 542f3ba passed; the
+42-min recording re-imported (Me + 3). Pushed note 105 (#result plan vs built + 10 big ideas); the user approved all 10.
 **Night 8 Dec (night lead, 01:00–):** two installs on Trace dev (01:12 ae18b34, 01:36 3daf787), each after a pull
 and a DB backup (`trace-dev-db-backup-2026-12-08-night2/`, `-night3/`). Pushed notes 86 (#task subah/taim), 87–88
 (#result night summary), 89 (#review split-line fix), 90 (#task 10-min checks). The phone stayed locked, so no screen
