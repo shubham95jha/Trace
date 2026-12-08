@@ -3,9 +3,10 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-08 01:40, main at 3daf787 (DB v9); installed on Trace dev 01:36. Tonight the night lead
-("Overnight work plan") owns merges and Trace dev installs; the coordinator keeps only the real-Trace upgrade.
-Night log: `NIGHT-PLAN.md` (local, not in git).
+Last updated: 2026-12-08 07:20, main at 95b438e (DB v9, no schema change since); Trace dev still runs 3daf787
+(the phone was unplugged when the UI build was ready). Morning push 01:50–10:00: the lead is the "5-hour limit reset
+schedule" chat; it owns merges, Trace dev installs, phone notes and MY-TASKS. The coordinator keeps only the
+real-Trace upgrade. Log: `NIGHT-PLAN.md` (local, not in git).
 
 ## On main
 - **Notes:** text notes, edit, delete with Undo, "Save to Trace" in the text-selection menu and share sheet.
@@ -64,6 +65,20 @@ Night log: `NIGHT-PLAN.md` (local, not in git).
   queued in Trace dev, never sent (finding 2 / #205 evidence). On Trace dev since 01:36; phone check: `dumpsys
   input_method` shows imeOptions with 0x1000000.
 - **Measured, not built:** the audio between lines holds 1 of 116 dropped words (#250, `scripts/gap-audio.py`).
+- **UI refresh from the 2 Dec mockup (#270–304, 8 Dec morning; not on the phone yet):** `docs/design/ui-refresh.md`.
+  Home: calmer theme, "What's on your mind?" box + quick buttons (Voice note, Conversation, Screenshot, Ask), rows
+  with kind icon, title, 2-line preview and one meta line, "Processing…" for the conversation being worked on, a
+  "Today: N older notes related to …" banner (0.72 floor, a guess). Notes open for reading (tap text or ✎ to edit),
+  conversations show title, Summary, Transcript; "Related" (up to 3, 0.72 floor, logcat `TraceRelated`) under both.
+  Ask is a chat: bubbles, source cards, follow-ups kept on screen (each answered alone), mic for the question,
+  clear loading/missing-model states, answer readable by uiautomator (#296). One title per conversation everywhere.
+- **Remind me (#310–314):** ⋮ → Remind me on notes and conversations (in 3 h, 7 pm, 9 am, pick a time), WorkManager
+  (can be minutes late), chip to cancel, private notification (title only), opens through the app lock; "Task found
+  → Add reminder?" banner on text/voice notes via the watcher's detector.
+- **Backup failure warning (#305–307):** a missing folder, lost access or full storage stops the nightly backup at
+  once and posts one notification per night; red problem card on Automatic backups (also its own screen).
+- **Quick ways in (#308–309):** long-press shortcuts "Record a conversation", "Ask your notes"; Quick Settings tile
+  "Record conversation" (opens Conversation mode). All behind the app lock.
 - **Extra modules:** `:ai-bench` (`app.trace.aibench`, measuring app), `:recognizer-probe` (`app.trace.probe`,
   Google recognizer test; not adopted).
 
@@ -110,6 +125,9 @@ Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and
      answer (the LiteRT-LM rule, #95).
 
 ## Needs the user
+- **Trace dev's automatic backups stopped on 7 Dec:** their folder (Download/TraceDevQA) was deleted, and no file
+  has been written since. Pick a new folder: Trace dev → ⋮ → Automatic backups. (PC-side DB copies before each
+  install are the safety net meanwhile.)
 - **Real Trace stays on its current build** until the phone tests pass and the app is usable day to day (user, 6 Dec:
   "we can first make the app usable then make the push"). Only then upgrade `app.trace.android`, with their OK.
 - **Back up the release key** `%USERPROFILE%\.android\trace-release.jks` and its password somewhere off this PC
