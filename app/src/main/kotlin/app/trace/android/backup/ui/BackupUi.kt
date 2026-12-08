@@ -1,16 +1,21 @@
 package app.trace.android.backup.ui
 
+import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -27,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -34,7 +40,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.trace.android.R
 import app.trace.android.backup.AutoBackup
+import app.trace.android.backup.BackupAlert
+import app.trace.android.backup.BackupFailures
 import app.trace.android.backup.BackupFile
+import app.trace.android.backup.BackupProblem
 import app.trace.android.backup.BackupKeyBlock
 import app.trace.android.ui.formatDateTime
 import java.time.LocalDate
@@ -204,50 +213,130 @@ private fun ConfirmRestoreDialog(d: BackupDialog.ConfirmRestore, viewModel: Back
 
 @Composable
 private fun AutoSettingsDialog(d: BackupDialog.AutoSettings, viewModel: BackupViewModel) {
-    val s: AutoBackup.Status = d.status
-    val on = s.folder != null
     AlertDialog(
         onDismissRequest = viewModel::dismiss,
         title = { Text("Automatic backups") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (on) {
-                    Text(
-                        "On. Every night Trace saves an encrypted backup into \"${s.folderName ?: "the chosen folder"}\" " +
-                            "and keeps the newest ${AutoBackup.KEEP}. It never asks for your password.",
-                    )
-                    Text(
-                        if (s.lastSuccessAt != null) {
-                            "Last backup: ${formatDateTime(s.lastSuccessAt)} (${s.lastFileName})"
-                        } else {
-                            "No automatic backup yet."
-                        },
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    s.lastError?.let { Text("Last attempt failed: $it", color = MaterialTheme.colorScheme.error) }
-                } else {
-                    Text(
-                        "Off. Choose a folder and Trace will save an encrypted backup there every night, " +
-                            "keeping the newest ${AutoBackup.KEEP}.\n\n" +
-                            "A folder on this phone protects against app problems, not against losing the phone: " +
-                            "copy backups to your PC now and then.",
-                    )
-                }
-                // The less common actions, as a column of text buttons.
-                Column {
-                    TextButton(onClick = viewModel::chooseAutoFolder) { Text(if (on) "Change folder" else "Choose folder") }
-                    if (on) {
-                        TextButton(onClick = viewModel::runAutoBackupNow) { Text("Back up to folder now") }
-                        TextButton(onClick = viewModel::turnOffAutoBackup) { Text("Turn off") }
-                    }
-                    if (d.hasPassword) {
-                        TextButton(onClick = viewModel::changePassword) { Text("Change backup password") }
-                    }
-                }
-            }
-        },
+        // Scrolls: with a problem card on top, the content can be taller than a small screen.
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) { AutoSettingsContent(d, viewModel) } },
         confirmButton = { TextButton(onClick = viewModel::dismiss) { Text("Close") } },
     )
+}
+
+/**
+ * What the Automatic backups dialog (⋮ menu) and screen (the notification) show.
+ * A problem comes first, in a red card with the one action that fixes it
+ * (decision 307); the settings follow.
+ */
+@Composable
+fun AutoSettingsContent(d: BackupDialog.AutoSettings, viewModel: BackupViewModel) {
+    val s: AutoBackup.Status = d.status
+    val on = s.folder != null
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (on && s.problem != null) ProblemCard(s, viewModel)
+        if (on) {
+            Text(
+                if (s.problem?.needsYou == true) {
+                    "Turned on, but stopped until the problem above is fixed."
+                } else {
+                    "On. Every night Trace saves an encrypted backup into \"${s.folderName ?: "the chosen folder"}\" " +
+                        "and keeps the newest ${AutoBackup.KEEP}. It never asks for your password."
+                },
+            )
+            Text(
+                if (s.lastSuccessAt != null) {
+                    "Last backup: ${formatDateTime(s.lastSuccessAt)} (${s.lastFileName})"
+                } else {
+                    "No automatic backup yet."
+                },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            NotificationsLine()
+        } else {
+            Text(
+                "Off. Choose a folder and Trace will save an encrypted backup there every night, " +
+                    "keeping the newest ${AutoBackup.KEEP}.\n\n" +
+                    "A folder on this phone protects against app problems, not against losing the phone: " +
+                    "copy backups to your PC now and then.",
+            )
+        }
+        // The less common actions, as a column of text buttons.
+        Column {
+            TextButton(onClick = viewModel::chooseAutoFolder) { Text(if (on) "Change folder" else "Choose folder") }
+            if (on) {
+                TextButton(onClick = viewModel::runAutoBackupNow) { Text("Back up to folder now") }
+                TextButton(onClick = viewModel::turnOffAutoBackup) { Text("Turn off") }
+            }
+            if (d.hasPassword) {
+                TextButton(onClick = viewModel::changePassword) { Text("Change backup password") }
+            }
+        }
+    }
+}
+
+/** The red card at the top: what's wrong, in plain words, and the button that fixes it. */
+@Composable
+private fun ProblemCard(s: AutoBackup.Status, viewModel: BackupViewModel) {
+    val problem = s.problem ?: return
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                if (problem.needsYou) "Backups have stopped" else "The last backup failed",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(s.lastError ?: BackupFailures.message(problem))
+            if (problem == BackupProblem.FOLDER_GONE && s.folderName != null) {
+                Text("The folder was called \"${s.folderName}\".")
+            }
+            Text(
+                if (s.lastSuccessAt != null) {
+                    "Last backup that worked: ${formatDateTime(s.lastSuccessAt)}"
+                } else {
+                    "No automatic backup has worked yet."
+                },
+            )
+            when (problem) {
+                // A new password needs a folder chosen again too; the picker opens right after.
+                BackupProblem.FOLDER_GONE, BackupProblem.NO_ACCESS, BackupProblem.NO_PASSWORD ->
+                    Button(onClick = viewModel::chooseAutoFolder) { Text("Choose folder") }
+                BackupProblem.DISK_FULL, BackupProblem.WRITE_FAILED ->
+                    Button(onClick = viewModel::runAutoBackupNow) { Text("Try again now") }
+            }
+        }
+    }
+}
+
+/**
+ * Without notification permission a failed backup can only show on this screen,
+ * so say so, with a button to allow them (Android shows its own Allow / Don't
+ * allow question; after two "Don't allow"s it stops asking, hence the Settings hint).
+ */
+@Composable
+private fun NotificationsLine() {
+    val context = LocalContext.current
+    var allowed by remember { mutableStateOf(BackupAlert.allowed(context)) }
+    var refused by remember { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        allowed = granted
+        refused = !granted
+    }
+    if (allowed) return
+    Text(
+        if (refused) {
+            "Notifications are still off. Turn them on in Android Settings > Apps > ${stringResource(R.string.app_name)} > Notifications."
+        } else {
+            "Notifications are off for ${stringResource(R.string.app_name)}, so a failed backup only shows here."
+        },
+        color = MaterialTheme.colorScheme.error,
+    )
+    if (!refused) {
+        TextButton(onClick = { ask.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Allow notifications") }
+    }
 }
 
 @Composable

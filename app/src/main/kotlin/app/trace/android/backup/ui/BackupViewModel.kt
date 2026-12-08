@@ -62,6 +62,20 @@ class BackupViewModel(
     private val _state = MutableStateFlow(BackupUiState())
     val state: StateFlow<BackupUiState> = _state.asStateFlow()
 
+    /**
+     * The Automatic backups settings as last read, for the full-screen version
+     * (AutoBackupActivity, opened from the "couldn't back up" notification).
+     */
+    private val _auto = MutableStateFlow<BackupDialog.AutoSettings?>(null)
+    val auto: StateFlow<BackupDialog.AutoSettings?> = _auto.asStateFlow()
+
+    /**
+     * true = the settings are a screen of their own (AutoBackupActivity), so
+     * they update [auto] instead of opening as a dialog. Set once, before the
+     * screen draws.
+     */
+    var settingsOnScreen = false
+
     // Between the steps of a restore. Plain fields: not shown on screen.
     private var restoreUri: Uri? = null
     private var openedBackup: Backups.OpenedBackup? = null
@@ -253,7 +267,7 @@ class BackupViewModel(
         show(
             BackupDialog.Message(
                 "Backup started",
-                "It runs in the background in a moment. Open Automatic backups again to see the result.",
+                "It runs in the background in a moment. Come back to Automatic backups to see the result.",
             ),
         )
     }
@@ -273,9 +287,17 @@ class BackupViewModel(
 
     // --- Helpers --------------------------------------------------------------
 
-    private suspend fun showAutoSettings() {
+    /** Reads the settings again and looks at the folder (the full screen does this each time it comes back). */
+    fun refreshAuto() = viewModelScope.launch { readAuto() }
+
+    private suspend fun readAuto(): BackupDialog.AutoSettings {
         val status = withContext(Dispatchers.IO) { autoBackup.status() }
-        show(BackupDialog.AutoSettings(status, hasPassword = backups.currentKey() != null))
+        return BackupDialog.AutoSettings(status, hasPassword = backups.currentKey() != null).also { _auto.value = it }
+    }
+
+    private suspend fun showAutoSettings() {
+        val settings = readAuto()
+        if (!settingsOnScreen) show(settings)
     }
 
     private fun show(dialog: BackupDialog?) = _state.update { it.copy(dialog = dialog) }

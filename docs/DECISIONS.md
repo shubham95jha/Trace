@@ -3632,3 +3632,84 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   own words (e.g. "RAM check karna hai" reads as "I have to", not a request) or flag a line that isn't one.
   One tap on "No thanks" hides it.
 - **Revisit if:** it shows up on notes where it's just noise. Then turn it off, or only show it for short notes.
+
+## 305. Which backup failures "need you", and how many tries a night (decided while you were away; review)
+- **Why it matters:** Trace dev's nightly backup wrote nothing after 7 Dec because its folder (Download/TraceDevQA)
+  was deleted. Trace noted the error in a line nobody saw, retried 3 times and gave up, every night.
+- **Chose:** before writing, Trace asks Android about the folder itself. Each failure is then sorted into one of five
+  kinds (`backup/BackupProblem.kt`):
+  - **Needs you, so stop at once for the night:** the folder is gone (deleted, renamed, moved, SD card out),
+    Android took back Trace's access to it, the phone's storage is full, or there's no backup password.
+  - **Might be a one-off, so retry:** anything else. Up to 3 tries a night in total (30 s and 1 min apart), then stop.
+  - Every kind of error is now caught and written down. Before, an unexpected one crashed the job without a word.
+  - A half-written backup file is deleted, so it can't later pass for a damaged backup or push a good one out of the
+    7 kept.
+- **Over:** retrying everything 3 times, as before. Retrying a deleted folder can't work, and only delays the warning.
+- **Revisit if:** a "needs you" warning turns out to be wrong (the folder was fine and a retry would have worked).
+  Then that kind of error should move to "retry".
+
+## 306. One notification per failed night, cleared by the next good backup (decided while you were away; review)
+- **Chose:** when a night's backup stops for good, Trace posts "Trace couldn't back up last night", with one line
+  saying why and what to tap, for example "The backup folder is gone. Tap to choose a new one."
+  - Tapping it opens the Automatic backups screen (decision 307), behind the app lock.
+  - **At most one a night.** A night runs from noon to noon, so a "Back up to folder now" the next morning doesn't
+    post a second one.
+  - **It goes away by itself** after the next backup that works, or when you choose a folder or turn automatic
+    backups off.
+  - **Built like the evening reminder:** its own channel, "Backup problems", which you can silence in Android's
+    settings. Nothing is posted if notifications aren't allowed.
+  - **Safe on the lock screen:** no folder name and no note text in it.
+  - The Automatic backups screen says when notifications are off, with an "Allow notifications" button.
+- **Over:** a notification on every failed try (noisy: up to 3 a night, every night). Over posting nothing and
+  relying on the screen (that's what failed this time).
+- **Revisit if:** you'd rather not be reminded every night while the problem lasts. Then it could repeat only every
+  few days.
+
+## 307. Automatic backups also as a screen, with the problem at the top (decided while you were away; review)
+- **Chose:** a new screen, `backup/ui/AutoBackupActivity.kt`, for the notification to open. It holds the same
+  content as the ⋮ menu's Automatic backups dialog. Both now start with a red card when something's wrong:
+  - "Backups have stopped" (or "The last backup failed"), the reason in plain words, the old folder's name and the
+    last backup that worked.
+  - One button that fixes it: **Choose folder** (folder gone, no access) or **Try again now** (storage full, other
+    errors).
+  - The folder is checked each time the screen or dialog opens, so a deleted folder shows up during the day, before
+    a night fails.
+- **Over:** opening the notes screen and popping the dialog there. That needs a change in `MainActivity`, which
+  another session owns right now. One screen more is cheap, and it can't disturb the notes screen.
+- **Revisit if:** the ⋮ menu should open the screen too, so there's only one version. That's a two-line change in the
+  notes screen, once nobody else is editing it.
+
+## 308. App shortcuts: Record a conversation, Ask your notes; no "New note" yet (decided while you were away; review)
+- **Chose:** two fixed shortcuts when you long-press the Trace icon (`res/xml/shortcuts.xml`). You can also drag
+  them onto the home screen as icons of their own.
+  - **Record a conversation** opens Conversation mode; **Ask your notes** opens Ask.
+  - Each opens the notes list underneath, so Back goes to your notes.
+  - Android starts a shortcut as a fresh start of Trace: Trace screens that were open close first. A recording keeps
+    going, because it lives in its own service.
+- **Why it's safe:**
+  - **No new front door.** Both target screens stay `exported="false"`: Android starts a shortcut on Trace's behalf,
+    so no other app can use it to get in.
+  - **The app lock still applies.** Both screens draw through the app lock, so a locked Trace shows its lock screen
+    first.
+  - A JVM test (`ShortcutsTest`) checks both points, and that Trace dev's shortcuts open Trace dev.
+- **Over "New note":** no existing screen opens with an empty note. "Save to Trace" closes with "Nothing to save"
+  when it gets no text. Adding it means changing the notes screen (`MainActivity`/`ui`), which another session owns
+  right now.
+- **Over adding shortcuts from code at run time:** fixed ones need no code and can't go stale.
+- **Revisit if:** you want "New note" (a small change in the notes screen, later), or a shortcut you never use.
+
+## 309. A Quick Settings tile that opens Conversation mode, not one that records at once (decided while you were away; review)
+- **Chose:** a "Record conversation" tile. Add it from the pencil in the Quick Settings panel.
+  - Tapping it closes the panel and opens Conversation mode, where you tap Record.
+  - While a recording runs, the tile shows as on, with "Recording" under it.
+  - **Phone locked:** Android asks for the phone's own unlock first.
+  - **Trace locked:** the app lock comes up next.
+- **Over a tile that starts recording straight away:**
+  - It needs a change in the Conversation mode screen, which this session doesn't own.
+  - Android only lets the microphone start while a Trace screen is in front, so the screen has to open anyway.
+  - Starting with no screen to look at could record when you didn't mean it to.
+- **Why it's safe:** the tile is the one new exported part (`shortcuts/RecordTileService.kt`). Android's system UI has
+  to bind it, so it's exported, but it requires `BIND_QUICK_SETTINGS_TILE`, a permission only the system holds.
+  `ManifestSecurityTest` now lists it.
+- **Revisit if:** after a week of use the extra tap on Record feels like too much. Then the tile could pass a "start
+  now" flag that Conversation mode acts on once it's unlocked.

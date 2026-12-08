@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  App shortcuts (decision 308): long-press the Trace icon. Fixed ("static"): Android reads them
+  from this file when the app is installed; no code adds or changes them.
+
+  Each shortcut lists two screens: the notes list first, then the one you asked for, so Back
+  goes to your notes instead of leaving Trace. Android opens them as a fresh start of Trace
+  (Trace screens that were open close first), and only the last one is drawn straight away.
+
+  Both target screens are not exported: Android starts a shortcut on behalf of Trace itself,
+  so no other app gets a new way in. Both draw through the app lock (setLockedContent), so a
+  locked Trace shows its lock screen first and nothing behind it.
+
+  "New note" isn't here: no existing screen opens with an empty note (the "Save to Trace"
+  popup closes with "Nothing to save" when it gets no text), and adding that means changing
+  the notes screen, which another session owns right now.
+-->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="record_conversation"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_record"
+        android:shortcutShortLabel="@string/shortcut_record_short"
+        android:shortcutLongLabel="@string/shortcut_record_long">
+        <!-- Android requires an action on shortcut intents; VIEW = "show this". -->
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="@string/shortcut_target_package"
+            android:targetClass="app.trace.android.MainActivity" />
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="@string/shortcut_target_package"
+            android:targetClass="app.trace.android.conversation.ConversationModeActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="ask_notes"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_ask"
+        android:shortcutShortLabel="@string/shortcut_ask_short"
+        android:shortcutLongLabel="@string/shortcut_ask_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="@string/shortcut_target_package"
+            android:targetClass="app.trace.android.MainActivity" />
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="@string/shortcut_target_package"
+            android:targetClass="app.trace.android.ask.AskActivity" />
+    </shortcut>
+</shortcuts>

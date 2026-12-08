@@ -97,6 +97,10 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Long-press the icon: Record a conversation, Ask your notes (res/xml/shortcuts.xml, decision 308). -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <!--
@@ -173,6 +177,11 @@
             android:name=".lock.LockSettingsActivity"
             android:exported="false" />
 
+        <!-- Automatic backups as a screen (decision 307). Only opened from Trace's own "couldn't back up" notification. -->
+        <activity
+            android:name=".backup.ui.AutoBackupActivity"
+            android:exported="false" />
+
         <!--
           Requests from messages (docs/DECISIONS.md #8, #120): Android hands this service
           the phone's notifications once you switch Trace on in "Notification access".
@@ -194,6 +203,22 @@
             <meta-data
                 android:name="android.service.notification.disabled_filter_types"
                 android:value="ongoing|silent" />
+        </service>
+
+        <!--
+          "Record conversation" Quick Settings tile (decision 309): opens Conversation mode.
+          exported="true" because Android's system UI must bind it; the BIND_ permission means
+          only the system can (no app holds it). No intent-filter beyond the tile's own action.
+        -->
+        <service
+            android:name=".shortcuts.RecordTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_mic"
+            android:label="@string/tile_record"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
         </service>
 
         <!-- The evening review list, and its settings. Only opened from inside Trace (or its notification). -->

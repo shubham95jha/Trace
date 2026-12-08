@@ -87,6 +87,8 @@ class ManifestSecurityTest {
         "app.trace.android.capture.CaptureActivity" to null,
         // only Android itself may bind it
         "app.trace.android.watcher.RequestListenerService" to "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE",
+        // Quick Settings tile (#309): only the system UI may bind it; it opens a lock-gated screen
+        "app.trace.android.shortcuts.RecordTileService" to "android.permission.BIND_QUICK_SETTINGS_TILE",
     )
 
     private val expectedExportedDebug = mapOf(

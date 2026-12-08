@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  "Record a conversation" app shortcut icon (decision 308): the app icon's colour
+  (teal; orange in Trace dev) with a white microphone, cut to the launcher's shape.
+-->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_shortcut_record_glyph" />
+</adaptive-icon>

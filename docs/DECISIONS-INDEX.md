@@ -248,3 +248,8 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 312 | The reminder notification: only the title, hidden on a private lock screen, opens the note through the lock | review |
 | 313 | "Remind me": four choices, a chip, and the time rules | review |
 | 314 | "Task found: … Add reminder?" on notes, using the watcher's offline rules | review |
+| 305 | Which backup failures "need you", and how many tries a night | review |
+| 306 | One notification per failed night, cleared by the next good backup | review |
+| 307 | Automatic backups also as a screen, with the problem at the top | review |
+| 308 | App shortcuts: Record a conversation, Ask your notes; no "New note" yet | review |
+| 309 | A Quick Settings tile that opens Conversation mode, not one that records at once | review |
