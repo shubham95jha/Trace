@@ -173,6 +173,11 @@
             android:name=".lock.LockSettingsActivity"
             android:exported="false" />
 
+        <!-- Automatic backups as a screen (decision 307). Only opened from Trace's own "couldn't back up" notification. -->
+        <activity
+            android:name=".backup.ui.AutoBackupActivity"
+            android:exported="false" />
+
         <!--
           Requests from messages (docs/DECISIONS.md #8, #120): Android hands this service
           the phone's notifications once you switch Trace on in "Notification access".

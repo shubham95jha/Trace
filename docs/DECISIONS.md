@@ -3466,3 +3466,49 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   dump (the list only builds what's visible), so scroll to an older answer first.
 - **Revisit if:** the answer is still missing from the dump. Then the cause is elsewhere, and the next thing to look
   at is how the list exposes its rows.
+
+## 305. Which backup failures "need you", and how many tries a night (decided while you were away; review)
+- **Why it matters:** Trace dev's nightly backup wrote nothing after 7 Dec because its folder (Download/TraceDevQA)
+  was deleted. Trace noted the error in a line nobody saw, retried 3 times and gave up, every night.
+- **Chose:** before writing, Trace asks Android about the folder itself. Each failure is then sorted into one of five
+  kinds (`backup/BackupProblem.kt`):
+  - **Needs you, so stop at once for the night:** the folder is gone (deleted, renamed, moved, SD card out),
+    Android took back Trace's access to it, the phone's storage is full, or there's no backup password.
+  - **Might be a one-off, so retry:** anything else. Up to 3 tries a night in total (30 s and 1 min apart), then stop.
+  - Every kind of error is now caught and written down. Before, an unexpected one crashed the job without a word.
+  - A half-written backup file is deleted, so it can't later pass for a damaged backup or push a good one out of the
+    7 kept.
+- **Over:** retrying everything 3 times, as before. Retrying a deleted folder can't work, and only delays the warning.
+- **Revisit if:** a "needs you" warning turns out to be wrong (the folder was fine and a retry would have worked).
+  Then that kind of error should move to "retry".
+
+## 306. One notification per failed night, cleared by the next good backup (decided while you were away; review)
+- **Chose:** when a night's backup stops for good, Trace posts "Trace couldn't back up last night", with one line
+  saying why and what to tap, for example "The backup folder is gone. Tap to choose a new one."
+  - Tapping it opens the Automatic backups screen (decision 307), behind the app lock.
+  - **At most one a night.** A night runs from noon to noon, so a "Back up to folder now" the next morning doesn't
+    post a second one.
+  - **It goes away by itself** after the next backup that works, or when you choose a folder or turn automatic
+    backups off.
+  - **Built like the evening reminder:** its own channel, "Backup problems", which you can silence in Android's
+    settings. Nothing is posted if notifications aren't allowed.
+  - **Safe on the lock screen:** no folder name and no note text in it.
+  - The Automatic backups screen says when notifications are off, with an "Allow notifications" button.
+- **Over:** a notification on every failed try (noisy: up to 3 a night, every night). Over posting nothing and
+  relying on the screen (that's what failed this time).
+- **Revisit if:** you'd rather not be reminded every night while the problem lasts. Then it could repeat only every
+  few days.
+
+## 307. Automatic backups also as a screen, with the problem at the top (decided while you were away; review)
+- **Chose:** a new screen, `backup/ui/AutoBackupActivity.kt`, for the notification to open. It holds the same
+  content as the ⋮ menu's Automatic backups dialog. Both now start with a red card when something's wrong:
+  - "Backups have stopped" (or "The last backup failed"), the reason in plain words, the old folder's name and the
+    last backup that worked.
+  - One button that fixes it: **Choose folder** (folder gone, no access) or **Try again now** (storage full, other
+    errors).
+  - The folder is checked each time the screen or dialog opens, so a deleted folder shows up during the day, before
+    a night fails.
+- **Over:** opening the notes screen and popping the dialog there. That needs a change in `MainActivity`, which
+  another session owns right now. One screen more is cheap, and it can't disturb the notes screen.
+- **Revisit if:** the ⋮ menu should open the screen too, so there's only one version. That's a two-line change in the
+  notes screen, once nobody else is editing it.

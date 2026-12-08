@@ -7,6 +7,7 @@ import android.provider.DocumentsContract
 import android.util.Log
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -21,6 +22,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Automatic nightly backups (design: docs/design/backup.md).
@@ -30,6 +32,9 @@ import java.util.concurrent.TimeUnit
  * WorkManager runs [NightlyBackupWorker], which writes
  * "Trace auto-backup 2026-12-05 0215.tracebackup" there and keeps the newest
  * [KEEP] of them. It needs only the public key, so it never asks for the password.
+ *
+ * When a night's backup fails for good, you get one notification ([BackupAlert],
+ * decisions 305-306) and the Automatic backups screen says what's wrong.
  *
  * Settings live in a small SharedPreferences file (app-private key/value
  * storage, like a Java Properties file that Android saves for you).
@@ -46,16 +51,33 @@ class AutoBackup(private val context: Context) {
         val lastFileName: String?,
         /** Set when the latest attempt failed; cleared by the next success. */
         val lastError: String?,
+        /**
+         * What's wrong right now, if anything: the folder as checked this moment
+         * (gone, no access), else the latest attempt's problem. null = all fine.
+         */
+        val problem: BackupProblem?,
     )
 
+    /** Reads the settings and looks at the folder (a quick query: call it off the main thread). */
     fun status(): Status {
         val folder = prefs.getString(KEY_FOLDER, null)?.let(Uri::parse)
+        val look = folder?.let(::lookAtFolder)
+        // Remember the folder's name while it exists, so the screen can still name it once it's gone.
+        if (look?.name != null && look.name != prefs.getString(KEY_FOLDER_NAME, null)) {
+            prefs.edit().putString(KEY_FOLDER_NAME, look.name).apply()
+        }
+        val folderProblem = look?.let { BackupFailures.fromFolderCheck(it.check) }
+        val lastError = prefs.getString(KEY_LAST_ERROR, null)
+        val lastProblem = prefs.getString(KEY_LAST_PROBLEM, null)
+            ?.let { name -> BackupProblem.entries.firstOrNull { it.name == name } }
+            ?.takeIf { lastError != null }
         return Status(
             folder = folder,
-            folderName = folder?.let(::displayName),
+            folderName = look?.name ?: folder?.let { prefs.getString(KEY_FOLDER_NAME, null) },
             lastSuccessAt = prefs.getLong(KEY_LAST_SUCCESS, 0L).takeIf { it > 0 },
             lastFileName = prefs.getString(KEY_LAST_FILE, null),
-            lastError = prefs.getString(KEY_LAST_ERROR, null),
+            lastError = if (folderProblem != null) BackupFailures.message(folderProblem) else lastError,
+            problem = if (folder == null) null else folderProblem ?: lastProblem,
         )
     }
 
@@ -68,19 +90,35 @@ class AutoBackup(private val context: Context) {
         context.contentResolver.takePersistableUriPermission(folder, flags)
         val old = prefs.getString(KEY_FOLDER, null)?.let(Uri::parse)
         if (old != null && old != folder) releaseAccess(old)
-        prefs.edit().putString(KEY_FOLDER, folder.toString()).remove(KEY_LAST_ERROR).apply()
+        prefs.edit()
+            .putString(KEY_FOLDER, folder.toString())
+            .remove(KEY_FOLDER_NAME)
+            .remove(KEY_LAST_ERROR)
+            .remove(KEY_LAST_PROBLEM)
+            .remove(KEY_WARNED_NIGHT)
+            .apply()
+        BackupAlert.clear(context) // you've dealt with it
         schedule()
     }
 
     fun disable() {
         WorkManager.getInstance(context).cancelUniqueWork(NIGHTLY_WORK)
         prefs.getString(KEY_FOLDER, null)?.let { releaseAccess(Uri.parse(it)) }
-        prefs.edit().remove(KEY_FOLDER).remove(KEY_LAST_ERROR).apply()
+        prefs.edit()
+            .remove(KEY_FOLDER)
+            .remove(KEY_FOLDER_NAME)
+            .remove(KEY_LAST_ERROR)
+            .remove(KEY_LAST_PROBLEM)
+            .remove(KEY_WARNED_NIGHT)
+            .apply()
+        BackupAlert.clear(context)
     }
 
     /** Runs one automatic backup soon (for "Back up to folder now" and phone testing). */
     fun runNow() {
-        val request = OneTimeWorkRequestBuilder<NightlyBackupWorker>().build()
+        val request = OneTimeWorkRequestBuilder<NightlyBackupWorker>()
+            .setInputData(Data.Builder().putBoolean(NightlyBackupWorker.KEY_MANUAL, true).build())
+            .build()
         WorkManager.getInstance(context).enqueueUniqueWork(NOW_WORK, ExistingWorkPolicy.REPLACE, request)
     }
 
@@ -102,37 +140,103 @@ class AutoBackup(private val context: Context) {
             .enqueueUniquePeriodicWork(NIGHTLY_WORK, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, request)
     }
 
-    /** What the worker does: one backup into the folder, then remove the oldest extras. */
-    internal suspend fun runOnce(): Outcome {
+    /**
+     * What the worker does: look at the folder, write one backup into it, then
+     * remove the oldest extras. Never throws (except when WorkManager cancels it):
+     * every failure comes back as [Attempt.Failed] and is written down for the
+     * Automatic backups screen.
+     */
+    internal suspend fun runOnce(): Attempt {
         val folder = prefs.getString(KEY_FOLDER, null)?.let(Uri::parse)
-            ?: return Outcome.GIVE_UP // turned off meanwhile
+            ?: return Attempt.Off // turned off meanwhile
         val backups = Backups.get(context)
-        if (backups.currentKey() == null) return fail("No backup password set", Outcome.GIVE_UP)
+        if (backups.currentKey() == null) return failed(BackupProblem.NO_PASSWORD, null)
+
+        // Before writing: is the folder still there, and may we still write in it?
+        // A deleted folder (what silently stopped Trace dev's backups after 7 Dec) is
+        // found here and reported as "needs you", instead of three pointless retries.
+        BackupFailures.fromFolderCheck(lookAtFolder(folder).check)?.let { return failed(it, null) }
 
         val prefix = context.getString(R.string.app_name) + " auto-backup "
         val name = prefix + LocalDateTime.now().format(FILE_TIME) + "." + BackupFile.FILE_EXTENSION
-        return try {
-            val resolver = context.contentResolver
+        var file: Uri? = null
+        try {
             val parent = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
-            val file = DocumentsContract.createDocument(resolver, parent, BackupFile.MIME_TYPE, name)
+            file = DocumentsContract.createDocument(context.contentResolver, parent, BackupFile.MIME_TYPE, name)
                 ?: throw IOException("Couldn't create $name")
             backups.backUpTo(file)
-            prune(folder, prefix)
-            prefs.edit()
-                .putLong(KEY_LAST_SUCCESS, System.currentTimeMillis())
-                .putString(KEY_LAST_FILE, name)
-                .remove(KEY_LAST_ERROR)
-                .apply()
-            Outcome.DONE
-        } catch (e: SecurityException) {
-            // Access to the folder is gone (folder deleted, SD card removed,
-            // permission revoked). Retrying won't help; tomorrow's run tries again.
-            Log.w(TAG, "Automatic backup: no access to the folder", e)
-            fail("Trace can no longer write to the backup folder. Choose it again.", Outcome.GIVE_UP)
-        } catch (e: IOException) {
+        } catch (e: CancellationException) {
+            deletePartial(file)
+            throw e // WorkManager stopped the job: let it; it runs the job again later
+        } catch (e: Exception) {
             Log.w(TAG, "Automatic backup failed", e)
-            fail("The backup couldn't be written (${e.message})", Outcome.RETRY)
+            deletePartial(file)
+            return failed(BackupFailures.classify(e), e.message)
         }
+        // The backup is written and checked; a failed clean-up of old ones is harmless.
+        try {
+            prune(folder, prefix)
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't remove old automatic backups", e)
+        }
+        prefs.edit()
+            .putLong(KEY_LAST_SUCCESS, System.currentTimeMillis())
+            .putString(KEY_LAST_FILE, name)
+            .remove(KEY_LAST_ERROR)
+            .remove(KEY_LAST_PROBLEM)
+            .remove(KEY_WARNED_NIGHT)
+            .apply()
+        BackupAlert.clear(context) // a backup worked: the warning is out of date
+        return Attempt.Done
+    }
+
+    /**
+     * After a failed attempt: retry soon, or stop for tonight and warn you (once a
+     * night). Returns true = retry. [manual] = "Back up to folder now".
+     */
+    internal fun afterFailure(problem: BackupProblem, attempt: Int, manual: Boolean): Boolean {
+        val night = BackupFailures.nightOf(LocalDateTime.now())
+        val lastWarned = prefs.getString(KEY_WARNED_NIGHT, null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val next = BackupFailures.afterFailure(problem, attempt, night, lastWarned)
+        if (next.notify && BackupAlert.post(context, problem, manual)) {
+            prefs.edit().putString(KEY_WARNED_NIGHT, night.toString()).apply()
+        }
+        return next.retry
+    }
+
+    /** A half-written backup would look like a damaged one later: remove it. */
+    private fun deletePartial(file: Uri?) {
+        if (file == null) return
+        try {
+            DocumentsContract.deleteDocument(context.contentResolver, file)
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't delete the unfinished backup", e)
+        }
+    }
+
+    private class FolderLook(val check: FolderCheck, val name: String?)
+
+    /**
+     * Asks the folder's owner (Android's file provider) about the folder itself.
+     * No answer = it's gone; "permission denied" = Trace's access was taken back.
+     */
+    private fun lookAtFolder(folder: Uri): FolderLook = try {
+        val doc = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
+        val projection = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE)
+        context.contentResolver.query(doc, projection, null, null, null)?.use { c ->
+            when {
+                !c.moveToFirst() -> FolderLook(FolderCheck.MISSING, null)
+                // Something else now has that name, but it isn't a folder.
+                c.getString(1) != DocumentsContract.Document.MIME_TYPE_DIR -> FolderLook(FolderCheck.MISSING, null)
+                else -> FolderLook(FolderCheck.OK, c.getString(0))
+            }
+        } ?: FolderLook(FolderCheck.MISSING, null) // the provider found nothing (it logs "Missing file")
+    } catch (e: SecurityException) {
+        FolderLook(FolderCheck.NO_PERMISSION, null)
+    } catch (e: IllegalArgumentException) {
+        FolderLook(FolderCheck.MISSING, null) // e.g. its storage (an SD card) was removed
+    } catch (e: IllegalStateException) {
+        FolderLook(FolderCheck.MISSING, null)
     }
 
     /** Keeps the newest [KEEP] automatic backups made by this app; older ones are deleted. */
@@ -159,9 +263,12 @@ class AutoBackup(private val context: Context) {
         }
     }
 
-    private fun fail(message: String, outcome: Outcome): Outcome {
-        prefs.edit().putString(KEY_LAST_ERROR, message).apply()
-        return outcome
+    private fun failed(problem: BackupProblem, detail: String?): Attempt {
+        prefs.edit()
+            .putString(KEY_LAST_ERROR, BackupFailures.message(problem, detail))
+            .putString(KEY_LAST_PROBLEM, problem.name)
+            .apply()
+        return Attempt.Failed(problem)
     }
 
     private fun releaseAccess(folder: Uri) {
@@ -173,14 +280,14 @@ class AutoBackup(private val context: Context) {
         }
     }
 
-    /** The folder's name as the picker showed it, e.g. "Trace backups". */
-    private fun displayName(folder: Uri): String? = runCatching {
-        val doc = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
-        context.contentResolver.query(doc, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)
-            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-    }.getOrNull()
+    internal sealed interface Attempt {
+        data object Done : Attempt
 
-    internal enum class Outcome { DONE, RETRY, GIVE_UP }
+        /** Automatic backups were turned off before the job ran. */
+        data object Off : Attempt
+
+        data class Failed(val problem: BackupProblem) : Attempt
+    }
 
     companion object {
         /** How many automatic backups to keep: a week of nights. */
@@ -190,9 +297,12 @@ class AutoBackup(private val context: Context) {
         private const val NIGHTLY_WORK = "nightly-backup"
         private const val NOW_WORK = "backup-now"
         private const val KEY_FOLDER = "folder"
+        private const val KEY_FOLDER_NAME = "folderName"
         private const val KEY_LAST_SUCCESS = "lastSuccessAt"
         private const val KEY_LAST_FILE = "lastFile"
         private const val KEY_LAST_ERROR = "lastError"
+        private const val KEY_LAST_PROBLEM = "lastProblem"
+        private const val KEY_WARNED_NIGHT = "warnedNight"
         private val FILE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HHmm")
     }
 }
@@ -206,12 +316,24 @@ class AutoBackup(private val context: Context) {
  * background thread.
  */
 class NightlyBackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result =
-        when (AutoBackup(applicationContext).runOnce()) {
-            AutoBackup.Outcome.DONE -> Result.success()
-            // Retry with WorkManager's growing delays, but give up after 3 tries;
-            // the next night starts fresh.
-            AutoBackup.Outcome.RETRY -> if (runAttemptCount < 3) Result.retry() else Result.failure()
-            AutoBackup.Outcome.GIVE_UP -> Result.failure()
+    override suspend fun doWork(): Result {
+        val auto = AutoBackup(applicationContext)
+        return when (val attempt = auto.runOnce()) {
+            AutoBackup.Attempt.Done, AutoBackup.Attempt.Off -> Result.success()
+            // Retry with WorkManager's growing delays (30 s, then 1 min) when that could
+            // help, up to BackupFailures.MAX_ATTEMPTS tries; otherwise stop for tonight and
+            // warn (decision 305). The next night starts fresh either way.
+            is AutoBackup.Attempt.Failed ->
+                if (auto.afterFailure(attempt.problem, runAttemptCount, inputData.getBoolean(KEY_MANUAL, false))) {
+                    Result.retry()
+                } else {
+                    Result.failure()
+                }
         }
+    }
+
+    companion object {
+        /** Set on "Back up to folder now" runs: the warning then doesn't say "last night". */
+        const val KEY_MANUAL = "manual"
+    }
 }
