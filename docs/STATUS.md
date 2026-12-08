@@ -3,7 +3,7 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-08 07:20, main at 95b438e (DB v9, no schema change since); Trace dev still runs 3daf787
+Last updated: 2026-12-08 07:40, main at 05bdf0a (DB v9, no schema change since); Trace dev still runs 3daf787
 (the phone was unplugged when the UI build was ready). Morning push 01:50–10:00: the lead is the "5-hour limit reset
 schedule" chat; it owns merges, Trace dev installs, phone notes and MY-TASKS. The coordinator keeps only the
 real-Trace upgrade. Log: `NIGHT-PLAN.md` (local, not in git).
@@ -77,8 +77,14 @@ real-Trace upgrade. Log: `NIGHT-PLAN.md` (local, not in git).
   → Add reminder?" banner on text/voice notes via the watcher's detector.
 - **Backup failure warning (#305–307):** a missing folder, lost access or full storage stops the nightly backup at
   once and posts one notification per night; red problem card on Automatic backups (also its own screen).
-- **Quick ways in (#308–309):** long-press shortcuts "Record a conversation", "Ask your notes"; Quick Settings tile
-  "Record conversation" (opens Conversation mode). All behind the app lock.
+- **Quick ways in (#308–309, #319):** long-press shortcuts "New note" (capture box focused), "Record a
+  conversation", "Ask your notes"; Quick Settings tile "Record conversation" (opens Conversation mode). All behind
+  the app lock.
+- **"No backup since …" (#317–318):** automatic backups on but nothing saved for 3+ days → red card and at most one
+  notification a day (checked when Trace comes on screen).
+- **Review fix (#320):** an open note saves its text whenever Trace leaves the screen (shortcuts restart the app).
+  Known small gaps, not fixed: a half-typed capture-box note and a half-typed Correct box are still lost on a
+  shortcut or a tapped reminder; "last night"/"no password" card wording.
 - **Extra modules:** `:ai-bench` (`app.trace.aibench`, measuring app), `:recognizer-probe` (`app.trace.probe`,
   Google recognizer test; not adopted).
 
