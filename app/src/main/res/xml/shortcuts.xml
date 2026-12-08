@@ -11,9 +11,9 @@
   so no other app gets a new way in. Both draw through the app lock (setLockedContent), so a
   locked Trace shows its lock screen first and nothing behind it.
 
-  "New note" isn't here: no existing screen opens with an empty note (the "Save to Trace"
-  popup closes with "Nothing to save" when it gets no text), and adding that means changing
-  the notes screen, which another session owns right now.
+  "New note" (decision 319) opens only the notes list, with an extra that asks it to put the
+  cursor in "What's on your mind?" and bring up the keyboard, once Trace is unlocked
+  (shortcuts/NewNoteShortcut.kt).
 -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
@@ -46,5 +46,21 @@
             android:action="android.intent.action.VIEW"
             android:targetPackage="@string/shortcut_target_package"
             android:targetClass="app.trace.android.ask.AskActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="new_note"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_new_note"
+        android:shortcutShortLabel="@string/shortcut_new_note_short"
+        android:shortcutLongLabel="@string/shortcut_new_note_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="@string/shortcut_target_package"
+            android:targetClass="app.trace.android.MainActivity">
+            <!-- Must match NewNoteShortcut.EXTRA (ShortcutsTest checks). -->
+            <extra
+                android:name="app.trace.android.NEW_NOTE"
+                android:value="true" />
+        </intent>
     </shortcut>
 </shortcuts>

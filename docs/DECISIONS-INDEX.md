@@ -255,3 +255,4 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 309 | A Quick Settings tile that opens Conversation mode, not one that records at once | review |
 | 317 | "No backup since 4 Dec": a warning when the nightly backup hasn't run for more than 3 days | review |
 | 318 | The "no backup" check runs when Trace comes on screen and in the evening job, once a day at most | review |
+| 319 | A "New note" app shortcut: the notes list with the cursor in "What's on your mind?" | review |

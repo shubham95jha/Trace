@@ -53,7 +53,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -87,6 +91,7 @@ import app.trace.android.screenshots.ScreenshotMenuItems
 import app.trace.android.screenshots.ScreenshotStatusLine
 import app.trace.android.screenshots.ScreenshotThumbnail
 import app.trace.android.screenshots.rememberScreenshotController
+import app.trace.android.shortcuts.NewNoteShortcut
 import app.trace.android.ui.components.AccentBanner
 import app.trace.android.ui.components.KindIcon
 import app.trace.android.ui.components.SectionLabel
@@ -586,11 +591,24 @@ private fun CaptureArea(
     micButton: @Composable () -> Unit,
     actions: QuickActions,
 ) {
+    // The "New note" shortcut (decision 319): once this box is on screen (after the app lock) and the
+    // window has focus (the keyboard won't open before that), take the cursor and open the keyboard. Once.
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val newNote by NewNoteShortcut.pending.collectAsStateWithLifecycle()
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(newNote, windowFocused) {
+        if (newNote && windowFocused) {
+            NewNoteShortcut.pending.value = false
+            runCatching { focusRequester.requestFocus() } // throws only if the box left the screen meanwhile
+            keyboard?.show()
+        }
+    }
     Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
         OutlinedTextField(
             value = text,
             onValueChange = onTextChange,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
             placeholder = { Text("What's on your mind?") },
             maxLines = 5,
             shape = MaterialTheme.shapes.medium,

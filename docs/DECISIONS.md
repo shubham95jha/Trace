@@ -3752,3 +3752,19 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   adds little. Opening Trace is when Android sets a force-stopped Trace's jobs up again anyway.
 - **Revisit if:** you go days without opening Trace and the watcher is off. Then nothing checks, and a small daily job
   of its own would be worth adding.
+
+## 319. A "New note" app shortcut: the notes list with the cursor in "What's on your mind?" (decided while you were away; review)
+- **Chose:** a third shortcut when you long-press the Trace icon, **New note**, with a white pencil icon. It opens the
+  notes list with the cursor already in the "What's on your mind?" box and the keyboard up, so you can start typing.
+  - **Behind the app lock:** the request waits until the notes screen is actually drawn, which is only after
+    unlocking. Then the box takes the cursor once the window has focus (Android won't open the keyboard before that).
+  - **Only once:** MainActivity reads the shortcut's extra on a fresh start and removes it, and the box clears the
+    request as soon as it has acted on it. Turning the phone sideways doesn't bring the keyboard back.
+  - **No new front door:** it opens `MainActivity`, which the launcher icon opens anyway. `ShortcutsTest` checks the
+    extra's name matches the code (`shortcuts/NewNoteShortcut.kt`) and that every shortcut has its words and icon.
+- **Over opening the "Save to Trace" popup:** it closes with "Nothing to save" when it gets no text, and a note typed
+  there is a second way of doing what the capture box already does.
+- **Over opening the note editor:** it only opens notes that already exist; the capture box is where new text notes
+  are made. An editor for a not-yet-saved note would be a much bigger change.
+- **Revisit if:** you'd rather it started a voice note, or the keyboard sometimes doesn't come up (some launchers
+  start Trace in a way that delays window focus; tapping the box still works).

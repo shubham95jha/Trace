@@ -97,7 +97,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Long-press the icon: Record a conversation, Ask your notes (res/xml/shortcuts.xml, decision 308). -->
+            <!-- Long-press the icon: Record a conversation, Ask your notes, New note (res/xml/shortcuts.xml, decisions 308, 319). -->
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
