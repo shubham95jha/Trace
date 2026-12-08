@@ -3,11 +3,10 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-09 01:08, main at 38daa7f (DB v9, no schema change since v9); installed on Trace dev 01:07
-(before it: inbox pull, 0 answers + DB backup `trace-dev-db-backup-2026-12-09-0107/`, 68 notes). Night 9 Dec: the lead is
-the "Overnight work plan" chat (merges, Trace dev installs, phone notes, MY-TASKS, the big ideas program). The
-coordinator keeps the real-Trace upgrade and the user's note-100 requests (MY-TASKS 25). Log: `NIGHT-PLAN.md`
-(local, not in git).
+Last updated: 2026-12-09 05:22, main at f2c34d6 (**DB v10**: notes.pinnedAt); installed on Trace dev 05:20 (before it:
+pull, 0 answers + DB backup `trace-dev-db-backup-2026-12-09-0520/`; after it the v9→v10 migration ran, 71 notes,
+quick_check ok). Notes pushed: "#result Trace: the plan vs what's built (updated 9 Dec morning)", "#result Night 9 Dec:
+what changed", "#task Try tonight's new things". Log: `NIGHT-PLAN.md` (local, not in git).
 
 ## On main
 - **Notes:** text notes, edit, delete with Undo, "Save to Trace" in the text-selection menu and share sheet.
@@ -101,14 +100,19 @@ coordinator keeps the real-Trace upgrade and the user's note-100 requests (MY-TA
   - Phone-checked on 542f3ba (QA, 9 Dec ~00:40): My fixes on the menu, taaim flagged, the split-line card on the
     brothers chat, Ask this note (tent found on the brothers chat; "couldn't find" on the English meeting), keyboard
     no-learn flag, reminders on time, no crashes. #327–331 are installed but not tried on the phone yet.
+- **Note-100 requests (MY-TASKS 25, 9 Dec morning):** checklists: "[ ] "/"[x] " lines you tick in any note, ☑ button
+  in the editor, boxes on the home list and in Markdown, review-sync pull reports ticks (#332–334). Long-press to
+  select notes → Delete with one Undo, or Pin; Pinned section on top; Pin/Unpin in ⋮ too (schema v10, #335–339).
+  Attach an image in Ask: ML Kit text as context, cited [image], "Save to Trace" (OCR only, no vision; #430–434).
+  On Trace dev since 05:20; not tried on the phone yet (`#task Try tonight's new things`).
 - **Extra modules:** `:ai-bench` (`app.trace.aibench`, measuring app), `:recognizer-probe` (`app.trace.probe`,
   Google recognizer test; not adopted).
 
 ## On branches (not merged yet)
 | Branch / session | Work | Decisions | Schema |
 |---|---|---|---|
-| coordinator's chats, started 9 Dec 01:00 (MY-TASKS 25) | Checklists you can tick in any note (local_c96aa9c5, 332–334); select several notes to delete + pin notes (local_2d190c50, 335–339); attach an image in Ask, OCR text only (local_fe52e141, 430–434) | 332–339, 430–434 | **yes: v10 `pinnedAt`, held by the pin chat** |
-| queued: big ideas program (user approved all 10 on 9 Dec) | see "Next" | 350–429, 440–449 | after pin |
+| trace-speech-engine (local_67dca8c5), started 05:01, told to pause at the usage limit | Big idea #1: better Hindi speech model. IndicConformer 600M downloaded (SHA-256 matches), baseline + 600M running on the PC car clip; 2 more candidates downloading. Notes due in `local-models/speech-candidates-2026-12-09.md` or a WIP commit | 350–359 | no |
+| queued: big ideas #2–#10 (see "Next") | resume in the next usage window, with the user | 360–429, 440–449 | free (v10 merged) |
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
