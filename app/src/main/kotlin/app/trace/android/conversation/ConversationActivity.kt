@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -71,6 +72,12 @@ import app.trace.android.data.ConversationSegment
 import app.trace.android.data.Note
 import app.trace.android.models.openSpeechModels
 import app.trace.android.ui.conversationName
+import app.trace.android.ui.detail.DetailHeader
+import app.trace.android.ui.detail.DetailText
+import app.trace.android.ui.detail.RelatedSection
+import app.trace.android.ui.detail.openRelatedNote
+import app.trace.android.ui.detail.rememberRelatedNotes
+import app.trace.android.ui.detail.SectionLabel
 import app.trace.android.ui.formatDateTime
 import app.trace.android.ui.ShareText
 import app.trace.android.ui.shareText
@@ -92,10 +99,11 @@ fun openConversation(context: Context, noteId: Long) {
 private const val EXTRA_NOTE_ID = "noteId"
 
 /**
- * One conversation: a player on top, then the turns with speaker and time.
- * Tap a turn to play from there; while playing, the current turn is
- * highlighted. "Roman" switches the text between the model's Devanagari and
- * Roman letters. DECISIONS.md #64.
+ * One conversation, as one scrolling page (UI refresh, decision 280): the title with
+ * date · length · speakers, then "Summary", then "Transcript" with the turns (speaker and time).
+ * The player sits at the bottom. Tap a turn to play from there; while playing, the current
+ * turn is highlighted. "Roman" switches the text between the model's Devanagari and
+ * Roman letters. DECISIONS.md #64. At the very end, "Related": up to 3 notes close in meaning (decision 283).
  */
 class ConversationActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -146,6 +154,8 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     val listState = rememberLazyListState()
     var seen by remember { mutableStateOf(false) }
     if (current != null) seen = true
+    // Up to 3 notes close in meaning to this conversation's summary, found in the background (decision 283).
+    val related = rememberRelatedNotes(current)
 
     Scaffold(
         topBar = {
@@ -155,17 +165,9 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
-                    Column(Modifier.weight(1f)) {
-                        Text(if (language == ConversationLanguage.ENGLISH) language.label else "Conversation", style = MaterialTheme.typography.titleLarge)
-                        if (current != null) {
-                            Text(
-                                listOf(formatDateTime(current.createdAt), formatDuration(current.audioDurationMs ?: 0), ConversationText.speakersLine(segments))
-                                    .joinToString(" · "),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    // The title and its date · length · speakers line moved into the page, at the top of the
+                    // transcript (ConversationHeader, UI refresh decision 280); the bar keeps only the buttons.
+                    Spacer(Modifier.weight(1f))
                     if (language == ConversationLanguage.HINDI) {
                         TextButton(onClick = { roman = !roman }) { Text(if (roman) "देवनागरी" else "Roman") }
                     }
@@ -261,25 +263,51 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
             }
         },
     ) { padding ->
+        // One scrolling page in every state (UI refresh, decision 280): the title and meta line, then
+        // "Summary", then "Transcript" with the lines. Only what's under the title changes with the state.
         when {
             current == null -> Unit // loading, or deleted (then the screen closes)
-            current.transcriptPending -> Column(Modifier.padding(padding).padding(16.dp)) {
-                WorkStatus(
-                    work.takeIf { it.noteId == null || it.noteId == noteId } ?: ConversationWork(),
-                    pending.coerceAtLeast(1),
-                    onImportModels = { openSpeechModels(context) },
-                )
-                if (segments.isNotEmpty()) Text("The previous transcript stays below until the new one is ready.", Modifier.padding(top = 8.dp))
-                SegmentList(segments, roman, exact, player, listState, PaddingValues(top = 8.dp), onCorrect = null, onUndo = null)
-            }
-            segments.isEmpty() -> Text(current.text, modifier = Modifier.padding(padding).padding(16.dp))
+            current.transcriptPending -> SegmentList(
+                segments, roman, exact, player, listState, padding, onCorrect = null, onUndo = null,
+                header = {
+                    Column {
+                        ConversationHeader(current, segments)
+                        WorkStatus(
+                            work.takeIf { it.noteId == null || it.noteId == noteId } ?: ConversationWork(),
+                            pending.coerceAtLeast(1),
+                            onImportModels = { openSpeechModels(context) },
+                        )
+                        if (segments.isNotEmpty()) {
+                            Text("The previous transcript stays below until the new one is ready.", Modifier.padding(top = 8.dp))
+                            SectionLabel("Transcript")
+                        }
+                    }
+                },
+            )
             else -> SegmentList(
                 segments, roman, exact, player, listState, padding,
                 onCorrect = { editingId = it.id },
                 onUndo = { s -> scope.launch { conversations.undoCorrection(s) } },
-            ) {
-                SummaryCard(current, work.takeIf { it.noteId == noteId }, conversations.summariesAvailable(), onImportModels = { openSpeechModels(context) })
-            }
+                header = {
+                    Column {
+                        ConversationHeader(current, segments)
+                        SummarySection(current, work.takeIf { it.noteId == noteId }, conversations.summariesAvailable(), onImportModels = { openSpeechModels(context) })
+                        SectionLabel(
+                            "Transcript",
+                            hint = when {
+                                segments.isEmpty() -> null
+                                player.failed -> "Hold a line to correct it"
+                                else -> "Tap a line to play it · hold to correct"
+                            },
+                        )
+                        // A conversation without lines (from before speaker labels, or nothing heard): its text.
+                        if (segments.isEmpty()) Text(current.text, style = MaterialTheme.typography.bodyLarge)
+                    }
+                },
+                footer = {
+                    RelatedSection(related, onOpen = { openRelatedNote(context, it, fromOutsideMain = true) }, Modifier.padding(top = 12.dp))
+                },
+            )
         }
     }
 
@@ -366,18 +394,33 @@ private fun SegmentList(
     onCorrect: ((ConversationSegment) -> Unit)?,
     onUndo: ((ConversationSegment) -> Unit)?,
     header: @Composable () -> Unit = {},
+    footer: @Composable () -> Unit = {},
 ) {
     val active = if (player.isPlaying) ConversationText.segmentAt(segments, player.positionMs) else null
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 8.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         item(key = "header") { header() }
         items(segments, key = { it.id }) { s ->
             SegmentRow(s, s.id == active?.id, roman, exact, player, onCorrect, onUndo)
         }
+        item(key = "footer") { footer() }
     }
+}
+
+/**
+ * The top of the page: "Conversation" (or "English meeting"), then date · length · speakers
+ * (UI refresh, decision 280). Before any line exists the speakers part is left out, not "No speakers".
+ */
+@Composable
+private fun ConversationHeader(note: Note, segments: List<ConversationSegment>) {
+    DetailHeader(
+        title = conversationName(note),
+        meta = DetailText.conversationMeta(note, if (segments.isEmpty()) "" else ConversationText.speakersLine(segments), ::formatDateTime),
+        modifier = Modifier.padding(bottom = 4.dp),
+    )
 }
 
 /**
@@ -587,43 +630,42 @@ private fun LearnedCard(
  * The English summary above the transcript (DECISIONS.md #111, #115), or what's
  * happening with it: being written now, waiting, or Gemma not imported.
  * Nothing for a conversation with nothing to summarise (summary = "").
+ *
+ * UI refresh (decision 280): a small "Summary" label and the text on the page, as in the mockup,
+ * instead of a filled card; the summary itself in the reading size, since it's what you read first.
  */
 @Composable
-private fun SummaryCard(note: Note, work: ConversationWork?, available: Boolean, onImportModels: () -> Unit) {
+private fun SummarySection(note: Note, work: ConversationWork?, available: Boolean, onImportModels: () -> Unit) {
     val summary = note.summary
     if (summary == "") return
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        Column(Modifier.padding(12.dp)) {
-            Text("Summary", style = MaterialTheme.typography.titleSmall)
-            when {
-                summary != null -> {
-                    Text(summary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
-                    Text(
-                        "Written on this phone by Gemma from the transcript; it can contain mistakes.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
-                work?.phase == ConversationWork.Phase.SUMMARIZING -> {
-                    Text("Writing an English summary…", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
-                    work.progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) }
-                }
-                available -> Text(
-                    "An English summary will be written in the background.",
-                    style = MaterialTheme.typography.bodyMedium,
+    Column(Modifier.fillMaxWidth()) {
+        SectionLabel("Summary")
+        when {
+            summary != null -> {
+                Text(summary, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Written on this phone by Gemma from the transcript; it can contain mistakes.",
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                 )
-                else -> {
-                    Text(
-                        "Import the Ask model (Gemma 4 E2B) to get an English summary of each conversation.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                    TextButton(onClick = onImportModels) { Text("Import models") }
-                }
+            }
+            work?.phase == ConversationWork.Phase.SUMMARIZING -> {
+                Text("Writing an English summary…", style = MaterialTheme.typography.bodyMedium)
+                work.progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) }
+            }
+            available -> Text(
+                "An English summary will be written in the background.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            else -> {
+                Text(
+                    "Import the Ask model (Gemma 4 E2B) to get an English summary of each conversation.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = onImportModels) { Text("Import models") }
             }
         }
     }
