@@ -1,5 +1,6 @@
 package app.trace.android.export
 
+import app.trace.android.checklist.Checklist
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
 import app.trace.android.ui.conversationName
@@ -85,7 +86,8 @@ object MarkdownExport {
                 when {
                     note.transcriptPending -> "_(transcript not ready yet)_"
                     note.type == NoteType.SCREENSHOT && note.text.isBlank() -> "_(no text found in the image)_"
-                    else -> keepLineBreaks(note.text)
+                    // "[ ] milk" lines become "- [ ] milk", a checklist in Markdown apps (decision 334).
+                    else -> keepLineBreaks(Checklist.toMarkdown(note.text))
                 },
             )
         }
@@ -104,7 +106,8 @@ object MarkdownExport {
         val lines = text.lines() // also turns Windows "\r\n" line ends into plain lines
         return lines.mapIndexed { index, line ->
             val next = lines.getOrNull(index + 1)
-            if (line.isNotBlank() && next != null && next.isNotBlank()) "$line  " else line
+            // A checklist item is its own line already; two spaces would add a stray line break inside it.
+            if (line.isNotBlank() && next != null && next.isNotBlank() && !Checklist.isMarkdownItem(line)) "$line  " else line
         }.joinToString("\n")
     }
 }
