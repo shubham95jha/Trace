@@ -100,20 +100,23 @@ private fun FixListScreen(conversations: Conversations, onBack: () -> Unit) {
             items(fixes, key = { it.id }) { f ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                     Text("${f.fromText} → ${f.toText}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+                    // An automatic fix on an everyday word is paused until you confirm it (decision 326).
+                    val paused = LineCorrection.paused(f)
                     Text(
-                        when (f.mode) {
-                            Fix.ALWAYS -> "Always fixed"
-                            Fix.AUTO -> if (LineCorrection.isEveryday(f.fromText)) "Fixed automatically · everyday word: check it" else "Fixed automatically"
+                        when {
+                            paused -> "Everyday word: paused until you confirm. Check every line it would change with Confirm."
+                            f.mode == Fix.ALWAYS -> "Always fixed"
+                            f.mode == Fix.AUTO -> "Fixed automatically"
                             else -> "Suggestion only (common word)"
                         } + if (f.timesSeen > 1) " · corrected ${f.timesSeen} times" else "",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (paused) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Row {
-                        if (f.applies) {
-                            TextButton(onClick = { scope.launch { conversations.setFixMode(f.id, Fix.SUGGEST) } }) { Text("Only suggest") }
-                        } else {
-                            TextButton(onClick = { scope.launch { preview = conversations.previewAlways(f.id) } }) { Text("Always fix this") }
+                        when {
+                            paused -> TextButton(onClick = { scope.launch { preview = conversations.previewAlways(f.id) } }) { Text("Confirm (always fix)") }
+                            f.applies -> TextButton(onClick = { scope.launch { conversations.setFixMode(f.id, Fix.SUGGEST) } }) { Text("Only suggest") }
+                            else -> TextButton(onClick = { scope.launch { preview = conversations.previewAlways(f.id) } }) { Text("Always fix this") }
                         }
                         TextButton(onClick = { scope.launch { conversations.deleteFix(f.id) } }) { Text("Delete") }
                     }
