@@ -218,6 +218,8 @@ before the first word. That's the main wait, and the reason to keep retrieval ti
   - **Short notes:** the whole note.
   - **Long ones:** the summary, then the pieces closest to the question, up to 2,400 tokens.
 - **No gate:** the note is always given, and Gemma answers "couldn't find" itself.
+  - The screen shows that answer as "I couldn't find that in this note." (`AskPrompt.inOneNote`). The prompt still
+    asks for "…in your notes.", the sentence Gemma was measured with.
 - **Same screen:** it's the same `AskActivity`, with an extra note id.
 
 ### Avoiding made-up answers (summary)

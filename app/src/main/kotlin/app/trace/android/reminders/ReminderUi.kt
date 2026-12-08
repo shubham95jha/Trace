@@ -112,7 +112,7 @@ fun ReminderDialogHost(note: Note?, open: Boolean, onClose: () -> Unit) {
             Column {
                 ReminderChoice.entries.forEach { choice ->
                     val due = ReminderTimes.at(choice, now)
-                    ChoiceRow(choice.label, ReminderTimes.label(due, now)) { onClose(); set(due) }
+                    ChoiceRow(ReminderTimes.title(choice, now), ReminderTimes.label(due, now)) { onClose(); set(due) }
                 }
                 ChoiceRow("Pick a time", "Any day and time") {
                     onClose()

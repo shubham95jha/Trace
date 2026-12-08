@@ -3929,3 +3929,34 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   changes.
 - **Revisit if:** you want "aisi → se" or "subah → subash" back. "Always fix this" on each restores it after the
   preview.
+
+## 327. "Remind me" after midnight: "This morning (9 am)" until 9 am (decided while you were away; review)
+- **What QA saw:** at 00:20 the choice read "Tomorrow morning (9 am)" while the time under it said "Today 9:00 am".
+- **Chose:**
+  - From midnight until 9 am the choice is called "This morning (9 am)" and rings today at 9:00.
+  - From 9 am on it's "Tomorrow morning (9 am)" and rings tomorrow at 9:00.
+  - This replaces decision 313's 4 am cut-off: at 4–9 am the choice used to ring tomorrow.
+  - The name now comes from the same rule as the time, so the two can't disagree.
+- **Over:**
+  - **Keeping the 4 am cut-off and only renaming the choice:** then at 6 am "morning" would mean tomorrow, which
+    nobody expects.
+  - **Hiding the choice when 9 am is only minutes away:** at 08:59 "This morning" rings in one minute. That's what
+    the name says, and "Later today (in 3 hours)" sits right above it.
+- **Revisit if:** you want a different morning hour, or the choice hidden close to 9 am.
+
+## 328. The note screen's back arrow says "Back" while reading (decided while you were away; review)
+- **Chose:**
+  - When you're reading a note, the back arrow is called "Back": there's nothing to save.
+  - While you're editing, it's still "Save and go back".
+  - This is the name TalkBack reads out and that a uiautomator dump shows. The arrow looks the same.
+- **Over:** "Save and go back" always. In read mode it promises a save that doesn't happen.
+- **Revisit if:** the screen gets a visible label for the arrow.
+
+## 329. The other "Remind me" choices are named for the day they ring too (decided while you were away; review)
+- **Chose:** the same fix as decision 327, for the other two choices:
+  - From 7 pm on, "This evening (7 pm)" rings tomorrow, so it's now called "Tomorrow evening (7 pm)".
+  - From 9 pm on, "Later today (in 3 hours)" lands after midnight, so it's now called "Later (in 3 hours)".
+  - The times and rules themselves are unchanged from decision 313.
+- **Over:** fixing only the morning choice, which QA reported. The same mismatch would remain for the other two,
+  e.g. "This evening" above "Tomorrow 7:00 pm".
+- **Revisit if:** you'd rather the evening choice disappear after 7 pm instead.

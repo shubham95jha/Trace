@@ -7,11 +7,14 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-/** The quick choices under "Remind me" (decision 313). "Pick a time" is separate: it opens Android's date and clock dialogs. */
-enum class ReminderChoice(val label: String) {
-    LATER_TODAY("Later today (in 3 hours)"),
-    THIS_EVENING("This evening (7 pm)"),
-    TOMORROW_MORNING("Tomorrow morning (9 am)"),
+/**
+ * The quick choices under "Remind me" (decision 313). "Pick a time" is separate: it opens Android's date and clock
+ * dialogs. What each is called depends on the time now (decisions 327, 329): ReminderTimes.title.
+ */
+enum class ReminderChoice {
+    LATER_TODAY,
+    EVENING,
+    MORNING,
 }
 
 /**
@@ -22,18 +25,29 @@ object ReminderTimes {
     val EVENING: LocalTime = LocalTime.of(19, 0)
     val MORNING: LocalTime = LocalTime.of(9, 0)
 
-    /** Before 4 am you haven't slept yet: "tomorrow morning" means the morning that's coming, today's date. */
-    val NIGHT_ENDS: LocalTime = LocalTime.of(4, 0)
-
     fun at(choice: ReminderChoice, now: LocalDateTime): LocalDateTime {
         val today = now.toLocalDate()
         val time = now.toLocalTime()
         return when (choice) {
             // To the minute: "4:15 pm" on the chip, not "4:15:37".
             ReminderChoice.LATER_TODAY -> now.plusHours(3).truncatedTo(ChronoUnit.MINUTES)
-            // After 7 pm, "this evening" has gone: tomorrow's.
-            ReminderChoice.THIS_EVENING -> if (time.isBefore(EVENING)) today.atTime(EVENING) else today.plusDays(1).atTime(EVENING)
-            ReminderChoice.TOMORROW_MORNING -> if (time.isBefore(NIGHT_ENDS)) today.atTime(MORNING) else today.plusDays(1).atTime(MORNING)
+            // After 7 pm, this evening has gone: tomorrow's.
+            ReminderChoice.EVENING -> if (time.isBefore(EVENING)) today.atTime(EVENING) else today.plusDays(1).atTime(EVENING)
+            // Before 9 am (after midnight too) it's this morning, today's date; from 9 am on, tomorrow's (decision 327).
+            ReminderChoice.MORNING -> if (time.isBefore(MORNING)) today.atTime(MORNING) else today.plusDays(1).atTime(MORNING)
+        }
+    }
+
+    /**
+     * What a choice is called right now, so its name always agrees with the time shown under it
+     * (decisions 327, 329). At 00:20 the morning choice is "This morning (9 am)", above "Today 9:00 am".
+     */
+    fun title(choice: ReminderChoice, now: LocalDateTime): String {
+        val today = at(choice, now).toLocalDate() == now.toLocalDate()
+        return when (choice) {
+            ReminderChoice.LATER_TODAY -> if (today) "Later today (in 3 hours)" else "Later (in 3 hours)"
+            ReminderChoice.EVENING -> if (today) "This evening (7 pm)" else "Tomorrow evening (7 pm)"
+            ReminderChoice.MORNING -> if (today) "This morning (9 am)" else "Tomorrow morning (9 am)"
         }
     }
 

@@ -143,6 +143,7 @@ fun NoteEditorScreen(
     Scaffold(
         topBar = {
             EditorTopBar(
+                editing = editing,
                 onBack = { onClose(text) },
                 onDelete = onDelete,
                 // What's on screen now, unsaved edits included (DECISIONS.md #116), after a short context (#212).
@@ -345,8 +346,15 @@ private fun TappableText(text: String, style: TextStyle, onTapAt: (Int) -> Unit)
     )
 }
 
+/**
+ * What TalkBack (and a uiautomator dump) calls the top bar's back arrow (decision 328). While reading there's
+ * nothing to save, so it's just "Back"; while editing, back saves the text first.
+ */
+internal fun backButtonLabel(editing: Boolean): String = if (editing) "Save and go back" else "Back"
+
 @Composable
 private fun EditorTopBar(
+    editing: Boolean,
     onBack: () -> Unit,
     onDelete: () -> Unit,
     onShare: (() -> Unit)?,
@@ -364,7 +372,7 @@ private fun EditorTopBar(
         ) {
             // contentDescription is what TalkBack (the screen reader) says.
             IconButton(onClick = onBack) {
-                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Save and go back")
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = backButtonLabel(editing))
             }
             Spacer(modifier = Modifier.weight(1f))
             // Ask Gemma about this note only (decision 236). A word, not an icon: clearer than any symbol.
