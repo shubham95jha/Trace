@@ -3118,3 +3118,122 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   lines ("Thank you.", "Okay.") in English meetings.
 - **If the car shows a 4th speaker:** that is the sensitivity in #222; the next step is #219 (a stronger
   voiceprint model), not more thresholds.
+
+## 280. Note and conversation screens look like screen 3 of the 2 Dec mockup (UI refresh; decided while you were away; review)
+- **What changes for you:**
+  - **A conversation** is now one scrolling page: "Conversation" (or "English meeting") with
+    date · length · speakers under it, then a small "Summary" label with the summary in normal reading size, then
+    "Transcript" with a hint ("Tap a line to play it · hold to correct") and the lines. The top bar keeps only ←,
+    Roman/देवनागरी and ⋮. The player stays at the bottom.
+  - **A note** opens as a page: a title, a meta line ("Voice note · 0:42 · 5 Dec 2026, 10:15 am · edited …"),
+    the #tags typed in it as small chips (#281), the ▶ player or the image, then the text under "Transcript" or
+    "Text in the image" (text notes: just the lines under the title). Editing: #282.
+  - **Both** end with "Related" (#283).
+- **Chose:** the mockup's calm look with theme colours only: small muted section labels, thin outline lines, no
+  filled summary card. Everything the screens did before is still there (speaker labels, tap to play, long-press →
+  Correct with "Who said this?", "Show exact model text", every ⋮ item, the keep-your-place audio position,
+  Share, Ask this note, Delete with Undo).
+- **Over:** keeping the title in the top bar. In the bar it had to be short ("Conversation") and the date line was
+  squeezed into small print beside the buttons; on the page it has room, and it scrolls away to leave room for the
+  transcript.
+- **Why:** it's the layout you liked on 2 Dec, and it puts what you read first (title, summary) first.
+- **Not done:** the mockup's "Task found: … Add reminder?" banner. It needs reminders at a set time (alarms and a
+  new permission) and a way to find tasks in a note; a later idea, best built together with the watcher's
+  request detection. Also not done: tapping a #tag chip to search for it (it needs the notes list's search).
+- **Revisit if:** you miss seeing the title while deep in a long transcript (a small title can come back to the bar
+  once the page title has scrolled away).
+
+## 281. #tags are the hashtags you type in a note (UI refresh; decided while you were away; review)
+- **Chose:** chips under the title for every `#word` in the note's text (any script: `#घर` works), each once, at
+  most 8. Not tags: decision numbers like `#230` (a tag needs a letter), `C#`, `page#top`. Shown, not tappable yet.
+  Conversations show none (spoken text has no hashtags).
+- **Over:**
+  - **A tag field per note.** Needs a database change (not allowed in this round) and a way to type tags.
+  - **Tags made by Gemma** (the mockup's "idea", "android"). Slow on every note, can be wrong, and needs Gemma
+    imported; the hashtags you type are always right.
+- **Why:** it costs nothing, works offline with any note, and gives the mockup's chips wherever you already tag.
+- **Revisit if:** you want to filter the list by tag (then make chips tappable → search for `#tag`), or want tags
+  without typing them.
+
+## 282. Notes open for reading; tap the text (or ✎) to edit, cursor where you tapped (UI refresh; decided while you were away; review)
+- **Chose:** a read view first (title, meta line, chips, player/image, text, Related). Tapping anywhere on the text
+  switches to the editor you had before, with the keyboard open and the cursor at the word you tapped. The ✎
+  pencil (top right, as in the mockup) does the same with the cursor at the end. Back saves and closes from both,
+  as before.
+- **Over:**
+  - **Straight into the editor, as before.** Already almost a read view (the keyboard didn't open by itself), but
+    the editor is one big text box, so there was no place for a title, chips or Related.
+  - **Read view where only ✎ edits.** That adds a tap to every fix, and fixing a word in a voice transcript is
+    something you do often.
+- **My honest opinion:** the read view is better for daily use only because tapping the text still edits; a
+  pencil-only read view would be worse than before. Two small costs remain: in the read view a long-press no longer
+  selects text for copying (it starts editing; long-press again there, or use Share), and a text note's first line
+  is shown big as its title, so a note whose first line isn't a heading looks a bit odd. One long first line (over
+  80 characters) is treated as having no title: a short preview is the title and the whole text follows.
+  The voice player keeps playing when you tap the transcript to edit (one player for both views).
+- **Revisit if:** you find yourself editing by accident, or the big first line bothers you (then: title only for
+  voice notes and screenshots, text notes shown whole).
+
+## 283. "Related": up to 3 notes close in meaning, under every note and conversation (UI refresh; decided while you were away; review)
+- **Chose:** at the bottom of both screens, under a small "Related" label, up to 3 notes found by meaning on the
+  phone. How:
+  - the note's text (a conversation: its English summary; without one, the start of its transcript), at most ~250
+    words, is turned into a vector by the search model, as if you had typed it into search;
+  - it is compared with every stored piece of every note (vectors.db), exactly like a meaning search;
+  - kept: never the note itself; only notes that still exist and have their text; similarity at least **0.72**
+    (search uses 0.60); within 0.10 of the best other note (search's window); at most 3, best first.
+  - Worked out in the background after the screen opens (it never slows opening), and the last few results are
+    remembered. Nothing at all is shown without the search model, or when nothing is close enough.
+- **Over:**
+  - **Comparing the note's stored vectors with the others directly** (no model call). Faster, but the similarity
+    numbers measured on the Pixel are for "search words vs note", not "note vs note", so the bar would be a blind
+    guess; and a 40-minute conversation's pieces average out to mush, while its summary is on topic.
+  - **Search's own 0.60 bar.** Unrelated notes score up to ~0.73 with this model, so almost every note would show 3
+    "related" notes even when nothing is. These appear unasked under every note, so a wrong one costs more than a
+    missed one.
+- **Why:** it's the mockup's "Related", made from parts Trace already has (EmbeddingGemma, vectors.db), with no
+  internet and no new library.
+- **Cost:** one model call per note opened (a fraction of a second, in the background). The first note opened after
+  Trace starts may load the search model if nothing else has yet (a second or two, still in the background).
+- **To tune it:** Trace dev writes the best scores to logcat under the tag `TraceRelated` (note ids and numbers only,
+  never text), e.g. `note 12: 40=0.781, 7=0.744 (bar 0.72)`. The release app doesn't.
+- **Revisit if:** Related shows notes that aren't related (raise 0.72 toward 0.76), or is almost always empty
+  although you know of related notes (lower toward 0.68). Both are one number, `RelatedNotes.FLOOR`.
+
+## 284. Tapping a related note: a conversation opens on top; any other note replaces the one you're in (UI refresh; decided while you were away; review)
+- **Chose:**
+  - **A related conversation** opens on its own screen on top, so back returns to where you were.
+  - **A related text, voice or screenshot note** opens in the notes screen: the note you're in is saved first (as
+    back does) and the other one opens in its place; back from it returns to the list. From a conversation, the
+    conversation closes first.
+  - Done with a small request value (`OpenNoteRequest`) that the notes screen picks up, not a new Activity.
+- **Over:**
+  - **A back-stack of notes** (back from the related note returns to the first note). The notes screen shows one
+    note at a time with no navigation library; a stack would be a bigger change to Home's code.
+  - **A separate note Activity** for related notes. It would duplicate saving and Delete with Undo, which live in the
+    notes screen.
+- **Why:** smallest change that works from both screens; the notes screen keeps the only copy of save/delete logic.
+- **Needs at merge:** the notes screen (Home's file, `ui/NotesScreen.kt`) must pick up the request; until it does,
+  tapping a related note other than a conversation just returns to the list. The exact lines are in the hand-over
+  note for the lead.
+- **Revisit if:** you often want to go back from a related note to the note you came from.
+
+## 285. Titles: a note's first line, a voice note's first words, "Screenshot from Chrome", a conversation as in the list (UI refresh; decided while you were away; review)
+- **Chose:**
+  - **Text note:** its first line (blank lines at the top skipped), the lines after it as the text;
+  - **Voice note:** the start of the transcript (about 60 characters, cut at a word, "…"); "Voice note" while it's
+    being transcribed;
+  - **Screenshot:** "Screenshot from Chrome" (or just "Screenshot");
+  - **Conversation:** the same title as its row in the notes list. On this branch that is still "Conversation" or
+    "English meeting"; the Home refresh (a parallel chat) titles a conversation's row by the first sentence of its
+    summary, so at merge the screen and its Related rows take the list's title (one line, in the lead's hand-over
+    note). What you tapped is then what you see at the top.
+
+  Related rows use the same titles.
+- **Over:**
+  - **A screenshot's first line of text.** It's nearly always the status bar ("10:42 ▼ 85%").
+  - **"Conversation" on the screen while the list shows the summary's first sentence.** I first chose this (the
+    summary is right under the title, so it says the same thing twice), but a screen that doesn't match the row
+    you tapped is more confusing than a repeated sentence.
+- **Why:** titles you recognise, matching the list, which never change unless the note (or its summary) does.
+- **Revisit if:** a wrong summary gives a conversation a misleading title (then a title you type would help).
