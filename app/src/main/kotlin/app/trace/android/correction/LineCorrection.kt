@@ -73,7 +73,16 @@ object LineCorrection {
      * Time words and other everyday words are here since "subah" (morning),
      * corrected once to a name, became an automatic fix (decision 246).
      */
-    fun isCommon(key: String): Boolean = key.length <= 2 || key in COMMON
+    fun isCommon(key: String): Boolean = key.length <= 2 || key in COMMON || WordAlign.key(key).let { it.length <= 2 || it in COMMON }
+
+    /**
+     * Whether a fix's words ([fromText], as the model wrote them) are all
+     * everyday words. Keyed afresh through the loose-spelling folding, not
+     * from the fix's stored key: a fix saved by an older build has an older
+     * key ("taim" from before "ai" = "e"), so "taaim → time peak" wasn't
+     * flagged while "subah → subash" was (decision 325).
+     */
+    fun isEveryday(fromText: String): Boolean = WordAlign.words(fromText).let { w -> w.isNotEmpty() && w.all { isCommon(WordAlign.key(it)) } }
 
     private val COMMON: Set<String> = """
         hai hain ho hoon tha thi the ka ki ke ko se mein main mai ne par pe toh bhi hi na nahi nahin mat

@@ -3858,3 +3858,34 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Why:** a correction is your work, and losing it silently, even once, makes every correction feel unsafe.
 - **Revisit if:** "Put on" is needed often. Then lines that straddle the old one could be shared out too, keeping
   the words outside the stretch.
+
+## 324. "My fixes" is on the home screen's ⋮ menu too (decided while you were away; review)
+- **Chose:** a "My fixes" item on the notes screen's ⋮ menu, after Models, in the same style. It opens the same list
+  as a conversation's ⋮ → My fixes.
+- **Over:** only inside a conversation. You wrote on the phone that you couldn't find it anywhere: a list that
+  applies to every conversation shouldn't hide inside one.
+- **Why:** one tap from home, and nothing else on the menu moves.
+- **Revisit if:** the menu grows too long. My fixes could then move to a settings screen, next to Models.
+
+## 325. The everyday-word check works on the fix's own words, through the loose-spelling folding (decided while you were away; review)
+- **Bug:** on the phone, "subah → subash" was marked "everyday word: check it" (decision 246), but "taaim → time peak"
+  wasn't.
+  - The check used each fix's stored key. A fix saved by an older build keeps the key of that build: "taim" from
+    before "ai" was folded to "e" (decision 172). Today's everyday list holds today's keys ("tem").
+  - So the old key matched nothing, even though "taaim", "taim" and "time" are all on the list.
+- **Chose:**
+  - Check the fix's words as the model wrote them, keyed afresh through the same folding search and learning use
+    (`LineCorrection.isEveryday`). That folding already covers long vowels and doubled letters: taaim, subaah,
+    gharr, kaaam, baaje.
+  - A stored key is also re-folded before it's looked up.
+  - Used in My fixes ("everyday word: check it") and in the "Always fix this" preview (decision 246: every line
+    listed for an everyday word).
+  - The "written by the model in 3+ lines" count already keys each correction afresh, so it had no such gap.
+- **Over:** rewriting every stored fix's key. It would change your fix list's data (no schema change, but a data
+  rewrite), and it would also wake up old fixes that quietly stopped matching. See the note below.
+- **Note:** for the same reason, a fix whose stored key is from an older build no longer changes any line. That is
+  why "taaim → time peak" changed 0 lines on the phone. It's harmless for that one, but it means a few old fixes may
+  have quietly stopped working. They are listed in My fixes, and correcting the word once again saves it with
+  today's key.
+- **Revisit if:** old fixes you want to keep stopped working. A one-time re-key, after asking you, would bring them
+  back.

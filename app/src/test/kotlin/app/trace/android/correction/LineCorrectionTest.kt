@@ -30,6 +30,20 @@ class LineCorrectionTest {
         assertTrue(l[0].common)
     }
 
+    /** Decision 325: spellings the model writes for everyday words count as everyday too, and old fixes' keys don't matter. */
+    @Test fun `everyday words are found through the loose-spelling folding`() {
+        for (w in listOf("taaim", "taim", "time", "subaah", "subah", "gharr", "ghar", "kaaam", "baaje", "shaaam")) {
+            assertTrue(w, LineCorrection.isEveryday(w))
+        }
+        assertTrue(LineCorrection.isEveryday("taaim"))   // the fix from the phone: "taaim -> time peak"
+        assertTrue(LineCorrection.isCommon("taim"))      // a key stored by an older build (before "ai" = "e")
+        assertTrue(LineCorrection.isEveryday("subah subah"))
+        assertFalse(LineCorrection.isEveryday("subhash"))
+        assertFalse(LineCorrection.isEveryday("mobaail"))
+        assertFalse(LineCorrection.isEveryday("taaim mobaail")) // one uncommon word: not an everyday fix
+        assertFalse(LineCorrection.isEveryday(""))
+    }
+
     @Test fun `time words and other everyday words are common, so never fixed automatically`() {
         // "subah" (morning) corrected once to a name had become an automatic fix and changed every morning (decision 246).
         val l = LineCorrection.learned("sabse pehle subah kya hoga", "sabse pehle subash kya hoga")

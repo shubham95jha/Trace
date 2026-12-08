@@ -417,7 +417,7 @@ class Conversations(
         val all = dao.conversationIds().associateWith { dao.segments(it) }
         // An everyday word (common, or written by the model in several lines) shows EVERY line it would change, not a
         // sample: one wrong "Always" on such a word damages every conversation and every search for it (decision 246).
-        val commonWords = fix.fromKey.split(' ').all(LineCorrection::isCommon)
+        val commonWords = LineCorrection.isEveryday(fix.fromText)
         return withContext(Dispatchers.Default) {
             val samples = ArrayList<String>()
             var lines = 0

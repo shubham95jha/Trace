@@ -103,7 +103,7 @@ private fun FixListScreen(conversations: Conversations, onBack: () -> Unit) {
                     Text(
                         when (f.mode) {
                             Fix.ALWAYS -> "Always fixed"
-                            Fix.AUTO -> if (f.fromKey.split(' ').all(LineCorrection::isCommon)) "Fixed automatically · everyday word: check it" else "Fixed automatically"
+                            Fix.AUTO -> if (LineCorrection.isEveryday(f.fromText)) "Fixed automatically · everyday word: check it" else "Fixed automatically"
                             else -> "Suggestion only (common word)"
                         } + if (f.timesSeen > 1) " · corrected ${f.timesSeen} times" else "",
                         style = MaterialTheme.typography.labelMedium,
