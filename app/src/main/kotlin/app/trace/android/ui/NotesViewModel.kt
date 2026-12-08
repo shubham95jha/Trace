@@ -3,6 +3,9 @@ package app.trace.android.ui
 import android.content.ContentResolver
 import android.net.Uri
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -18,8 +21,8 @@ import app.trace.android.data.Note
 import app.trace.android.data.NoteRepository
 import app.trace.android.data.NoteType
 import app.trace.android.export.MarkdownExport
-import app.trace.android.search.KeywordSearch
 import app.trace.android.search.NoteMatcher
+import app.trace.android.search.SearchFlow
 import app.trace.android.ui.components.TodayBanner
 import app.trace.android.ui.components.todayBanner
 import java.io.IOException
@@ -34,11 +37,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,61 +85,67 @@ class NotesViewModel(
 ) : ViewModel() {
 
     /**
-     * The search box: null = closed, "" = open but empty (shows every note).
+     * What's in the search box, exactly as typed: null = closed, "" = open but empty (shows every note).
      * Changed by the screen through [setSearchQuery].
+     *
+     * Compose state that the box reads directly (decision 322). It used to be a StateFlow the screen
+     * collected: each letter then reached the box a frame late (the keyboard and the box disagreed for
+     * a moment, which made typing stutter), and the whole notes screen redrew for every letter. Now the
+     * letter shows in the same frame, and only the search bar redraws.
      */
+    var searchText by mutableStateOf<String?>(null)
+        private set
+
+    // The same text as a Flow, for the search itself: waiting for a pause, cancelling, background threads.
     private val _searchQuery = MutableStateFlow<String?>(null)
 
     // Caches each note's loose Roman key between searches (decision 151).
     private val matcher = NoteMatcher()
-    val searchQuery: StateFlow<String?> = _searchQuery.asStateFlow()
 
     /**
-     * The words actually being searched for (see KeywordSearch.words), also
-     * used to highlight them. Empty = no search, show every note.
-     *
-     * Debounced: while you type, a new search starts only once you've paused
-     * for SEARCH_DELAY_MS, instead of hitting the database at every keystroke.
-     * Clearing the box (no words) applies at once. distinctUntilChanged skips
-     * changes that don't change the words, like typing a trailing space.
-     *
-     * @OptIn: debounce with a per-value delay is marked "preview" API by the
-     * coroutines library (it may still change in a future version); the
-     * annotation says we accept that. The build fails without it.
+     * The words actually being searched for (see KeywordSearch.words). Empty = no search, show every note.
+     * A new search starts only once you've paused typing for SEARCH_DELAY_MS (SearchFlow.words);
+     * clearing the box applies at once.
      */
-    @OptIn(FlowPreview::class)
-    val searchWords: StateFlow<List<String>> = _searchQuery
-        .map { KeywordSearch.words(it.orEmpty()) } // orEmpty(): null becomes ""
-        .distinctUntilChanged()
-        .debounce { words -> if (words.isEmpty()) 0L else SEARCH_DELAY_MS }
+    private val searchWords: StateFlow<List<String>> = SearchFlow.words(_searchQuery, SEARCH_DELAY_MS)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialValue = emptyList())
+
+    /**
+     * Every note, from one database query shared by all searches (decision 322). Each search used to
+     * start its own query and load every note again. Room still sends a fresh list whenever a note
+     * changes. replay = 1: a new search gets the current list at once. replayExpirationMillis = 0: once
+     * nobody listens (5 s after the screen goes away), the old list is dropped, never shown stale.
+     */
+    private val allNotes = repository.observeAll()
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), replay = 1)
 
     /**
      * The notes to show, newest first: every note, or only the ones matching
      * the search (exact matches, then "Related" ones found by meaning: see
      * NoteResults, decision 135). null = still loading, which is different from an empty list
-     * ("you have no notes").
+     * ("you have no notes"). The results carry the words they were found with, which the rows highlight.
      *
-     * flatMapLatest: for each new list of words, switch to that search's
-     * database Flow and stop listening to the previous one.
-     * stateIn turns the database Flow into a StateFlow: it always holds the
-     * latest value (so the old results stay on screen until the new ones
-     * arrive, no flicker). WhileSubscribed(5_000) stops listening to the
+     * SearchFlow.latest: each new list of words cancels the search before it, and the whole search runs
+     * on a background thread (decision 322; the meaning part used to run on the main thread).
+     * stateIn turns it into a StateFlow: it always holds the latest value (so the old results stay on
+     * screen until the new ones arrive, no flicker). WhileSubscribed(5_000) stops listening to the
      * database 5 s after the screen goes away, but keeps listening through a rotation.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val notes: StateFlow<NoteResults?> = searchWords
-        .flatMapLatest { words ->
-            // With the search model, notes similar in meaning are merged in (HybridSearch);
-            // without it, this is exactly the keyword search.
-            val query = _searchQuery.value.orEmpty().trim()
+    val notes: StateFlow<NoteResults?> = SearchFlow.latest(searchWords) { words ->
+        // With the search model, notes similar in meaning are merged in (HybridSearch);
+        // without it, this is exactly the keyword search.
+        val query = _searchQuery.value.orEmpty().trim()
+        if (words.isEmpty()) {
+            allNotes.map { NoteResults(it, words = words) }
+        } else {
             // Keyword matches are found in memory (NoteMatcher), so "tamatar" also finds
-            // टमाटर and "tamaatar" (decision 150). Off the main thread: flowOn.
-            val keywordHits = if (words.isEmpty()) repository.observeAll()
-            else repository.observeAll().map { all -> matcher.search(all, words) }.flowOn(Dispatchers.Default)
-            if (hybrid == null || words.isEmpty()) keywordHits.map { NoteResults(it, words = words) }
+            // टमाटर and "tamaatar" (decision 150).
+            val keywordHits = allNotes.map { all -> matcher.search(all, words) }
+            if (hybrid == null) keywordHits.map { NoteResults(it, words = words) }
             else keywordHits.mapLatest { hits -> hybrid.search(query, words, hits).copy(words = words) }
         }
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialValue = null)
 
     /**
@@ -167,7 +176,8 @@ class NotesViewModel(
 
     /** Opens ("" ), changes, or closes (null) the search. */
     fun setSearchQuery(query: String?) {
-        _searchQuery.value = query
+        searchText = query // the box, this frame
+        _searchQuery.value = query // the search, after a pause
     }
 
     fun addNote(text: String) {

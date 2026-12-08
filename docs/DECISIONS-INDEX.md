@@ -257,3 +257,6 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 318 | The "no backup" check runs when Trace comes on screen and in the evening job, once a day at most | review |
 | 319 | A "New note" app shortcut: the notes list with the cursor in "What's on your mind?" | review |
 | 320 | An open note saves what you typed when Trace leaves the screen | review |
+| 321 | The Ask screen sits on a Surface, so its text takes the theme's colour in dark mode | review |
+| 322 | Search on the notes screen: the box shows each letter at once, the search waits for a pause and runs in the background | review |
+| 323 | Search rows: highlights follow the shown results, and snippets stop at 400 characters | review |

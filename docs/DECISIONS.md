@@ -3784,3 +3784,50 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   The capture box ("What's on your mind?") still isn't saved this way: a half-typed new note there is lost on an
   app shortcut, as on swiping Trace away.
 - **Revisit if:** you see a note marked "edited" that you didn't mean to change, or you want the capture box kept too.
+
+## 321. The Ask screen sits on a Surface, so its text takes the theme's colour in dark mode (decided while you were away; review)
+- **Chose:** the Ask screen's whole page is a Material `Surface` (the same colour as before), and the answer text
+  also names its colour (`onSurface`) itself.
+- **Why:** in dark mode the answer, the "Ask your notes" title, the back arrow and the first hint line were black
+  on a dark background. Text and icons that don't name a colour take the colour of the nearest `Surface` (or
+  `Scaffold`) around them. Every other Trace screen has one; the Ask screen, redone this morning (decision 290),
+  only painted a background colour, so they fell back to Compose's default: black. Light mode hid it.
+- **Over** giving each piece of text its own colour: easy to forget on the next one added. The `Surface` covers
+  everything on the page at once; the answer names its colour as well because it's the part that matters most.
+  The sweep found no other screen without a `Surface` or `Scaffold`, and both borderless text boxes (the search
+  bar, the note editor) already name their text and cursor colours.
+- **Revisit if:** anything on Ask still looks wrong in dark mode.
+
+## 322. Search on the notes screen: the box shows each letter at once, the search waits for a pause and runs in the background (decided while you were away; review)
+- **Chose:**
+  - The search box's text is kept as Compose state in the ViewModel and read only by the search bar.
+  - The search itself starts once typing pauses for 250 ms (as before), cancels the search before it, and now runs
+    entirely on a background thread: keyword and loose Roman matching, the meaning model, and the ranking.
+  - All searches share one database query for the notes instead of each loading every note again.
+- **Why:** typing in the home search bar was slow and stuttery. Three causes:
+  - The text went through a Flow, so each letter reached the box a frame late, and the keyboard and the box
+    briefly disagreed. The whole notes screen also redrew for every letter.
+  - The meaning half of the search (the vector search over every indexed piece, keyword ranking, merging) ran on
+    the main thread, which also draws the box. So each little pause while typing froze the screen for a moment,
+    right as you went on typing.
+  - Each new search loaded every note from the database again.
+- **Over** a longer pause (500 ms): it would hide the freeze, not remove it, and results would feel slower.
+  **Over** keeping the text in the search bar itself: the ViewModel owning it keeps the search through rotation and
+  coming back from a note, as now.
+- **Results stay exactly the same:** exact matches first, then "Related", with loose Roman matching. Only where and
+  when the work runs changed. A JVM test (`SearchFlowTest`) checks that a typed word runs one search, that a newer
+  search cancels an older one, and that emptying the box shows every note at once.
+- **Revisit if:** typing still stutters with many notes, or search results feel late.
+
+## 323. Search rows: highlights follow the shown results, and snippets stop at 400 characters (decided while you were away; review)
+- **Chose:** the rows highlight the words their results were found with (redone once, when the results arrive),
+  and a snippet around a match deep inside a note keeps at most 400 characters after its start.
+- **Why:** before, the rows redid their highlights twice per search: once when the new words were known (still
+  showing the old results) and again when the results arrived. And a snippet kept the whole rest of a note: for a
+  long conversation, many thousands of characters were searched for highlights on the main thread, for each row,
+  although a row only ever shows two lines (~70–100 characters) ending in "…".
+- **Over** working out the rows' previews on a background thread: a bigger change, for little more gain once the
+  snippets are short.
+- **What you see:** the same rows, the same two lines. The highlights now appear together with the results, not a
+  moment before them on the old ones.
+- **Revisit if:** a snippet ever shows its end too early (a very wide screen), or highlights look wrong.

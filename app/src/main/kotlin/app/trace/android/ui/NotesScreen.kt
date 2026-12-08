@@ -117,8 +117,6 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     val results by viewModel.notes.collectAsStateWithLifecycle()
     val notes = results?.notes
     val message by viewModel.message.collectAsStateWithLifecycle()
-    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
-    val searchWords by viewModel.searchWords.collectAsStateWithLifecycle()
     // "Today: 3 older notes related to …" (decision 275), or null.
     val today by viewModel.today.collectAsStateWithLifecycle()
 
@@ -229,8 +227,9 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
             listWords = results?.words.orEmpty(),
             listState = listState,
             message = message,
-            searchQuery = searchQuery,
-            searchWords = searchWords,
+            // A function, not the text itself: only the search bar reads it, so only the search bar
+            // redraws for each letter typed, not this whole screen (decision 322).
+            searchQuery = { viewModel.searchText },
             onSearchQueryChange = viewModel::setSearchQuery,
             onAddNote = viewModel::addNote, // function reference, like Java's this::method
             // Conversations open their own screen (speakers, times, tap to play).
@@ -275,7 +274,7 @@ data class NoteWork(val noteId: Long, val label: String)
  *   transcribing, reading images); the capture box "What's on your mind?"; four quick buttons
  *   (voice note, conversation, screenshot, Ask);
  * - the list, which scrolls: a small "Recent" label, then one row per note.
- * While searching ([searchQuery] not null), the search box replaces the whole top part (see SearchBar.kt).
+ * While searching ([searchQuery] gives text, not null), the search box replaces the whole top part (see SearchBar.kt).
  *
  * `onAddNote: (String) -> Unit` is a function type: "a function that takes
  * a String and returns nothing" (Unit = Java's void).
@@ -286,11 +285,12 @@ fun NotesScreen(
     notes: List<Note>?,
     // Notes in [notes] found only by meaning: listed under "Related" (RelatedResults.kt).
     relatedIds: Set<Long>,
-    // The search words [notes] were found with (empty = every note); see shouldScrollToTop.
+    // The search words [notes] were found with (empty = every note): highlighted in the rows; see also
+    // shouldScrollToTop.
     listWords: List<String>,
     message: UserMessage?,
-    searchQuery: String?,
-    searchWords: List<String>,
+    // What's in the search box (null = search closed). Read only inside the top bar (decision 322).
+    searchQuery: () -> String?,
     onSearchQueryChange: (String?) -> Unit,
     onAddNote: (String) -> Unit,
     onOpenNote: (Note) -> Unit,
@@ -334,9 +334,11 @@ fun NotesScreen(
 
     Scaffold(
         topBar = {
-            if (searchQuery != null) {
+            // Read here, inside the top bar: a letter typed redraws the top bar, not the list.
+            val query = searchQuery()
+            if (query != null) {
                 SearchBar(
-                    query = searchQuery,
+                    query = query,
                     onQueryChange = onSearchQueryChange,
                     onClose = { onSearchQueryChange(null) },
                 )
@@ -427,11 +429,13 @@ fun NotesScreen(
             if (notes != null) {
                 // key = id lets Compose track each row, so a new or restored note
                 // slides into place without rebuilding every other row.
+                // listWords: the words these results were found with, so the rows redo their highlights and
+                // snippets once, together with the new results, not a moment earlier as well (decision 323).
                 items(exact, key = { it.id }) { note ->
-                    NoteRow(note, searchWords, now, working?.label?.takeIf { working.noteId == note.id }, onClick = { onOpenNote(note) })
+                    NoteRow(note, listWords, now, working?.label?.takeIf { working.noteId == note.id }, onClick = { onOpenNote(note) })
                 }
                 relatedResults(notes.filter { it.id in relatedIds }) { note ->
-                    NoteRow(note, searchWords, now, working?.label?.takeIf { working.noteId == note.id }, onClick = { onOpenNote(note) })
+                    NoteRow(note, listWords, now, working?.label?.takeIf { working.noteId == note.id }, onClick = { onOpenNote(note) })
                 }
             }
         }
