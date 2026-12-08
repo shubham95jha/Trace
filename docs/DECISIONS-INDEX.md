@@ -219,3 +219,22 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 222 | All three labelled recordings now come out right, but only at diarization 0.8 | review |
 | 223 | Short replies were the cause, not English | review |
 | 224 | Phone check for the speaker fixes | review |
+| 270 | A calmer theme: evenly rounded corners and medium-weight titles (home refresh; decided while you were away; review) | review |
+| 271 | The capture box and quick buttons sit at the top and stay there (home refresh; decided while you were away; review) | review |
+| 272 | Quick buttons: icons with small captions; every ⋮ item stays (home refresh; decided while you were away; review) | review |
+| 273 | List rows: kind icon, title, two-line preview, one meta line; short dates; #tags from the text (home refresh; decided while you were away; review) | review |
+| 274 | "Processing…" only for the conversation Trace is working on right now (home refresh; decided while you were away; review) | review |
+| 275 | A "Today" banner from the meaning index already in memory, with a cautious bar (home refresh; decided while you were away; review) | review |
+| 280 | Note and conversation screens look like screen 3 of the 2 Dec mockup (UI refresh; decided while you were away; review) | review |
+| 281 | #tags are the hashtags you type in a note (UI refresh; decided while you were away; review) | review |
+| 282 | Notes open for reading; tap the text (or ✎) to edit, cursor where you tapped (UI refresh; decided while you were away; review) | review |
+| 283 | "Related": up to 3 notes close in meaning, under every note and conversation (UI refresh; decided while you were away; review) | review |
+| 284 | Tapping a related note: a conversation opens on top; any other note replaces the one you're in (UI refresh; decided while you were away; review) | review |
+| 285 | Titles: a note's first line, a voice note's first words, "Screenshot from Chrome", a conversation as in the list (UI refresh; decided while you were away; review) | review |
+| 290 | "Ask your notes" looks like a chat, as in the 2 Dec mockup | review |
+| 291 | Earlier questions stay on screen, but each one is still answered on its own | review |
+| 292 | Source cards: number, kind icon, one-line title, date | review |
+| 293 | The mic writes your question into the box; it doesn't send it | review |
+| 294 | What the Ask screen says while it isn't ready, or when something fails | review |
+| 295 | Phone check for the new Ask screen | review |
+| 296 | The answer is one plain text node, so `uiautomator dump` can read it | review |

@@ -1,0 +1,184 @@
+package app.trace.android.ask
+
+import app.trace.ai.ask.AskSource
+import app.trace.ai.ask.CheckedAnswer
+import app.trace.android.data.Note
+import app.trace.android.data.NoteType
+import java.io.FileNotFoundException
+
+/**
+ * Where one question is in its life on the Ask screen.
+ *
+ * FINDING   = looking through the notes (a moment).
+ * ANSWERING = Gemma is reading the notes and writing (the answer streams in).
+ * DONE      = finished: an answer, or a plain message such as "couldn't find anything".
+ * STOPPED   = you pressed Stop (or left the screen); any partial answer stays.
+ * FAILED    = something broke; [AskTurn.message] says what in plain words.
+ */
+enum class TurnPhase { FINDING, ANSWERING, DONE, STOPPED, FAILED }
+
+/**
+ * One question and its answer, as the chat on the Ask screen shows it (decision 291).
+ * Kept in memory only, for this visit to the screen: nothing is saved to the database.
+ */
+data class AskTurn(
+    /** Unique on this screen; the list uses it to keep each row's place. */
+    val id: Int,
+    val question: String,
+    val phase: TurnPhase = TurnPhase.FINDING,
+    /** The answer as it streams in (already in Roman letters), before checking. */
+    val answer: String = "",
+    /** The finished answer with its [n] markers checked (null while streaming). */
+    val checked: CheckedAnswer? = null,
+    /** Numbers in the answer that aren't in the notes (decision 159): shown with a warning. */
+    val unverifiedNumbers: List<String> = emptyList(),
+    /** The notes (and parts of them) Gemma read for this question. */
+    val sources: List<AskSource> = emptyList(),
+    /** The notes behind [sources], for the source cards and the "open note" dialog. */
+    val sourceNotes: Map<Long, Note> = emptyMap(),
+    /** A plain sentence instead of (or after) an answer: nothing found, an error. */
+    val message: String? = null,
+    /** How long the answer took, e.g. "6.2 s on GPU". */
+    val timing: String? = null,
+) {
+    /** Still being worked on: the screen shows Stop instead of Send. */
+    val inProgress: Boolean get() = phase == TurnPhase.FINDING || phase == TurnPhase.ANSWERING
+}
+
+/**
+ * The turn list's rules, kept apart from the ViewModel so plain JVM tests can check them
+ * (AskTurnsTest). Every function returns a new list; nothing is changed in place.
+ */
+object AskTurns {
+
+    /**
+     * How many questions stay on screen. Each turn holds the notes it read (a long
+     * conversation is ~60 KB of text), so 20 turns stay well under 10 MB.
+     */
+    const val MAX_TURNS = 20
+
+    /** Adds a new question at the bottom; the oldest drops off past [MAX_TURNS]. */
+    fun start(turns: List<AskTurn>, id: Int, question: String): List<AskTurn> =
+        (turns + AskTurn(id = id, question = question)).takeLast(MAX_TURNS)
+
+    /** Changes only the turn with [id]; a turn that has dropped off is simply not found. */
+    fun update(turns: List<AskTurn>, id: Int, change: (AskTurn) -> AskTurn): List<AskTurn> =
+        turns.map { if (it.id == id) change(it) else it }
+
+    /** Stop pressed: an unfinished turn keeps what it has so far and is marked stopped. */
+    fun stop(turn: AskTurn): AskTurn = if (turn.inProgress) turn.copy(phase = TurnPhase.STOPPED) else turn
+
+    /** True while the newest question is still being answered (only one at a time). */
+    fun busy(turns: List<AskTurn>): Boolean = turns.lastOrNull()?.inProgress == true
+
+    /**
+     * The small grey line shown under a question while there is no answer text yet,
+     * or null when there is nothing to say (the answer itself is showing).
+     */
+    fun progressLine(turn: AskTurn, gemmaLoading: Boolean): String? = when {
+        turn.phase == TurnPhase.FINDING -> "Looking through your notes…"
+        turn.phase != TurnPhase.ANSWERING || turn.answer.isNotEmpty() -> null
+        gemmaLoading -> "Waiting for Gemma to load (the first time on this phone takes about 30 s)…"
+        turn.sources.size == 1 -> "Reading 1 note…"
+        else -> "Reading ${turn.sources.size} notes…"
+    }
+
+    /**
+     * Which [n] a tap at character [offset] of the answer hit, or null (decision 296). A tap
+     * right next to "[2]" counts too, since the marker is only three characters wide; an exact
+     * hit wins, so in "[1][3]" each tap opens the marker it landed on.
+     */
+    fun markAt(checked: CheckedAnswer, offset: Int): Int? =
+        (checked.marks.firstOrNull { offset in it.range }
+            ?: checked.marks.firstOrNull { offset in (it.range.first - 1)..(it.range.last + 1) })?.number
+
+    /** The line above the input while Gemma loads, e.g. after 12 s (decision 294). */
+    fun loadingLine(seconds: Long): String =
+        "Loading Gemma… $seconds s. The first time on this phone takes about 30 s, after that about 3 s. You can type meanwhile."
+
+    /** Spoken words go after anything already typed, with one space between. */
+    fun appendSpoken(draft: String, heard: String): String =
+        listOf(draft.trim(), heard.trim()).filter { it.isNotEmpty() }.joinToString(" ")
+
+    /**
+     * A source card's title (decision 292): a conversation's first summary sentence (its
+     * transcript starts with speaker names, which say little), a screenshot without text
+     * "Screenshot", otherwise the note's first non-empty line. The card cuts it to one line.
+     */
+    fun sourceTitle(note: Note?, fallbackText: String): String {
+        val summary = note?.summary?.takeIf { note.type == NoteType.CONVERSATION && it.isNotBlank() }
+        if (summary != null) return firstSentence(summary)
+        val text = note?.text ?: fallbackText
+        if (note?.type == NoteType.SCREENSHOT && text.isBlank()) return "Screenshot"
+        return text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }?.take(120) ?: "(empty note)"
+    }
+
+    private fun firstSentence(text: String): String {
+        val trimmed = text.trim()
+        val end = Regex("""[.!?।](\s|$)""").find(trimmed)?.range?.first
+        return (if (end != null) trimmed.substring(0, end + 1) else trimmed.lineSequence().first()).take(120)
+    }
+
+    /** "Sources" label for a finished turn: what Gemma read, and how many it cited. */
+    fun sourcesLabel(turn: AskTurn, oneNote: Boolean): String {
+        val cited = turn.checked?.cited?.size ?: 0
+        val read = turn.sources.size
+        return when {
+            oneNote -> "What Gemma read of this note"
+            turn.checked == null || cited == 0 -> if (read == 1) "Note read" else "Notes read ($read)"
+            cited == read -> "Sources"
+            else -> "Sources · $cited cited of $read read"
+        }
+    }
+}
+
+/**
+ * Turns an exception into a sentence the user can act on (decision 294). The technical
+ * detail still goes to the log; the screen keeps a short version at the end only for
+ * cases we don't recognise, so a bug report has something to go on.
+ */
+fun plainError(t: Throwable, whileLoading: Boolean): String {
+    val detail = (t.message ?: t.javaClass.simpleName).take(120)
+    val lower = detail.lowercase()
+    return when {
+        t is OutOfMemoryError || "out of memory" in lower || "failed to allocate" in lower ->
+            "The phone ran out of memory for Gemma. Close a few apps (camera, games) and try again."
+        t is FileNotFoundException || "no such file" in lower || "not found" in lower && "model" in lower ->
+            "Gemma's model file is missing or damaged. Import it again on the Models screen."
+        "closed while starting" in lower ->
+            "Gemma was closed while starting. Ask again."
+        whileLoading -> "Gemma couldn't start on this phone. Try again; if it keeps failing, import the model again. ($detail)"
+        else -> "Something went wrong while answering. Ask again; if it keeps happening, tell Claude: $detail"
+    }
+}
+
+/** One row of the chat list. [key] keeps each row's place (and scroll position) as the list grows. */
+sealed class AskRow(val key: String) {
+    class AboutNote(val label: String) : AskRow("about")
+    data object NoModel : AskRow("no-model")
+    class Info(val text: String, id: String) : AskRow("info-$id")
+    class Hint(val oneNote: Boolean) : AskRow("hint")
+    class Question(val turn: AskTurn) : AskRow("q${turn.id}")
+    class Answer(val turn: AskTurn) : AskRow("a${turn.id}")
+    class Sources(val turn: AskTurn) : AskRow("s${turn.id}")
+}
+
+/**
+ * What the chat list shows, top to bottom: which note (Ask this note), a missing model, small
+ * status lines, a hint before the first question, then each question with its answer and sources.
+ * Sources appear once the answer has finished, so the cards don't jump down as the text streams in.
+ */
+fun askRows(state: AskState, indexingLine: String?): List<AskRow> = buildList {
+    state.noteOnlyLabel?.let { add(AskRow.AboutNote(it)) }
+    if (!state.llmInstalled) add(AskRow.NoModel)
+    if (state.llmInstalled && !state.embeddingInstalled && state.noteOnly == null) {
+        add(AskRow.Info("Search model not imported: notes are found by their words only, not by meaning.", "search"))
+    }
+    indexingLine?.let { add(AskRow.Info(it, "indexing")) }
+    if (state.turns.isEmpty() && state.llmInstalled) add(AskRow.Hint(oneNote = state.noteOnly != null))
+    for (turn in state.turns) {
+        add(AskRow.Question(turn))
+        add(AskRow.Answer(turn))
+        if (turn.sources.isNotEmpty() && turn.phase != TurnPhase.ANSWERING) add(AskRow.Sources(turn))
+    }
+}

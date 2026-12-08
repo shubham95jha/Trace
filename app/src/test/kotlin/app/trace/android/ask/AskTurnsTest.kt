@@ -1,0 +1,187 @@
+package app.trace.android.ask
+
+import app.trace.ai.ask.AskSource
+import app.trace.ai.ask.CheckedAnswer
+import app.trace.ai.ask.CitationMark
+import app.trace.android.data.Note
+import app.trace.android.data.NoteType
+import java.io.FileNotFoundException
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The Ask screen's chat rules (decisions 290-295): pure logic, no phone needed. */
+class AskTurnsTest {
+
+    private fun source(n: Int) = AskSource(number = n, noteId = n.toLong(), date = "4 Dec 2026", kind = "text", text = "note $n")
+
+    private fun checked(vararg cited: Int) =
+        CheckedAnswer(text = "answer", marks = cited.map { CitationMark(it, 0..2) }, cited = cited.toList(), notFound = false)
+
+    // ---- Turn history (decision 291) ----
+
+    @Test
+    fun aNewQuestionGoesAtTheBottomAndKeepsEarlierOnes() {
+        var turns = AskTurns.start(emptyList(), 1, "first")
+        turns = AskTurns.update(turns, 1) { it.copy(phase = TurnPhase.DONE, answer = "one") }
+        turns = AskTurns.start(turns, 2, "second")
+        assertEquals(listOf("first", "second"), turns.map { it.question })
+        assertEquals("one", turns[0].answer) // the earlier answer stays on screen
+        assertEquals(TurnPhase.FINDING, turns[1].phase)
+    }
+
+    @Test
+    fun theOldestQuestionsDropOffPastTheLimit() {
+        var turns = emptyList<AskTurn>()
+        for (id in 1..AskTurns.MAX_TURNS + 3) {
+            turns = AskTurns.start(turns, id, "q$id")
+            turns = AskTurns.update(turns, id) { it.copy(phase = TurnPhase.DONE) }
+        }
+        assertEquals(AskTurns.MAX_TURNS, turns.size)
+        assertEquals("q4", turns.first().question)
+        assertEquals("q${AskTurns.MAX_TURNS + 3}", turns.last().question)
+    }
+
+    @Test
+    fun anUpdateChangesOnlyItsOwnTurn() {
+        var turns = AskTurns.start(AskTurns.start(emptyList(), 1, "a"), 2, "b")
+        turns = AskTurns.update(turns, 2) { it.copy(answer = "streamed") }
+        assertEquals("", turns[0].answer)
+        assertEquals("streamed", turns[1].answer)
+        // A turn that has dropped off the list is simply not found: nothing changes, nothing crashes.
+        assertEquals(turns, AskTurns.update(turns, 99) { it.copy(answer = "x") })
+    }
+
+    @Test
+    fun stopKeepsThePartialAnswerAndOnlyTouchesUnfinishedTurns() {
+        val streaming = AskTurn(1, "q", phase = TurnPhase.ANSWERING, answer = "half an ans")
+        val stopped = AskTurns.stop(streaming)
+        assertEquals(TurnPhase.STOPPED, stopped.phase)
+        assertEquals("half an ans", stopped.answer)
+        val done = AskTurn(2, "q", phase = TurnPhase.DONE, answer = "full")
+        assertEquals(done, AskTurns.stop(done)) // leaving the screen after an answer doesn't mark it stopped
+    }
+
+    @Test
+    fun busyOnlyWhileTheNewestQuestionIsBeingAnswered() {
+        assertFalse(AskTurns.busy(emptyList()))
+        val finding = listOf(AskTurn(1, "q"))
+        assertTrue(AskTurns.busy(finding))
+        assertTrue(AskTurns.busy(AskTurns.update(finding, 1) { it.copy(phase = TurnPhase.ANSWERING) }))
+        for (phase in listOf(TurnPhase.DONE, TurnPhase.STOPPED, TurnPhase.FAILED)) {
+            assertFalse(phase.name, AskTurns.busy(AskTurns.update(finding, 1) { it.copy(phase = phase) }))
+        }
+        // The state's busy follows the turns (it decides Send vs Stop).
+        assertTrue(AskState(turns = finding).busy)
+        assertFalse(AskState().busy)
+    }
+
+    // ---- What the answer area says (decision 294) ----
+
+    @Test
+    fun progressLineFollowsThePhase() {
+        val turn = AskTurn(1, "q")
+        assertEquals("Looking through your notes…", AskTurns.progressLine(turn, gemmaLoading = false))
+        val answering = turn.copy(phase = TurnPhase.ANSWERING, sources = listOf(source(1), source(2)))
+        assertEquals("Reading 2 notes…", AskTurns.progressLine(answering, gemmaLoading = false))
+        assertEquals("Reading 1 note…", AskTurns.progressLine(answering.copy(sources = listOf(source(1))), gemmaLoading = false))
+        assertTrue(AskTurns.progressLine(answering, gemmaLoading = true)!!.startsWith("Waiting for Gemma to load"))
+        // Once text streams in, or the turn ended, the answer speaks for itself.
+        assertNull(AskTurns.progressLine(answering.copy(answer = "Kal"), gemmaLoading = false))
+        assertNull(AskTurns.progressLine(answering.copy(phase = TurnPhase.DONE), gemmaLoading = false))
+        assertNull(AskTurns.progressLine(answering.copy(phase = TurnPhase.STOPPED), gemmaLoading = true))
+    }
+
+    @Test
+    fun sourcesLabelSaysHowManyWereCited() {
+        val three = AskTurn(1, "q", phase = TurnPhase.DONE, sources = listOf(source(1), source(2), source(3)))
+        assertEquals("Sources · 2 cited of 3 read", AskTurns.sourcesLabel(three.copy(checked = checked(1, 3)), oneNote = false))
+        assertEquals("Sources", AskTurns.sourcesLabel(three.copy(checked = checked(1, 2, 3)), oneNote = false))
+        assertEquals("Notes read (3)", AskTurns.sourcesLabel(three.copy(checked = checked()), oneNote = false))
+        assertEquals("Notes read (3)", AskTurns.sourcesLabel(three.copy(phase = TurnPhase.STOPPED), oneNote = false))
+        assertEquals("What Gemma read of this note", AskTurns.sourcesLabel(three, oneNote = true))
+    }
+
+    @Test
+    fun loadingLineCountsSecondsAndSetsExpectations() {
+        val line = AskTurns.loadingLine(12)
+        assertTrue(line, line.startsWith("Loading Gemma… 12 s."))
+        assertTrue(line, "about 30 s" in line)
+    }
+
+    @Test
+    fun errorsAreInPlainWords() {
+        assertTrue(plainError(OutOfMemoryError(), whileLoading = true).startsWith("The phone ran out of memory"))
+        assertTrue(plainError(RuntimeException("Failed to allocate 512 MB"), whileLoading = false).startsWith("The phone ran out of memory"))
+        assertTrue(plainError(FileNotFoundException("gemma.litertlm"), whileLoading = true).startsWith("Gemma's model file is missing"))
+        assertTrue(plainError(IllegalStateException("Model closed while starting"), whileLoading = false).startsWith("Gemma was closed"))
+        // Unknown problems keep a short detail for a bug report.
+        assertTrue(plainError(IllegalStateException("weird"), whileLoading = false).endsWith("tell Claude: weird"))
+        assertTrue(plainError(IllegalStateException("weird"), whileLoading = true).startsWith("Gemma couldn't start"))
+        // "room" must not read as "out of memory" (an earlier draft matched "oom").
+        assertFalse(plainError(IllegalStateException("Room closed"), whileLoading = false).contains("memory"))
+    }
+
+    @Test
+    fun tapsOnAMarkerOpenItsNote() {
+        // "Friday [1][3]." : [1] at 7..9, [3] at 10..12 (as Citations.check reports them).
+        val answer = CheckedAnswer("Friday [1][3].", listOf(CitationMark(1, 7..9), CitationMark(3, 10..12)), listOf(1, 3), notFound = false)
+        assertEquals(1, AskTurns.markAt(answer, 8))
+        assertEquals(3, AskTurns.markAt(answer, 10)) // exact hit on [3] beats "next to [1]"
+        assertEquals(1, AskTurns.markAt(answer, 6)) // just before the bracket still counts
+        assertEquals(3, AskTurns.markAt(answer, 13)) // the full stop right after
+        assertNull(AskTurns.markAt(answer, 2)) // a tap on "Friday" opens nothing
+    }
+
+    // ---- The mic (decision 293) ----
+
+    @Test
+    fun spokenWordsGoAfterWhatsTyped() {
+        assertEquals("kal ki meeting", AskTurns.appendSpoken("", " kal ki meeting "))
+        assertEquals("What did Ravi say about kal ki meeting", AskTurns.appendSpoken("What did Ravi say about ", "kal ki meeting"))
+        assertEquals("typed", AskTurns.appendSpoken("typed", ""))
+    }
+
+    // ---- Source cards (decision 292) ----
+
+    @Test
+    fun sourceTitles() {
+        val text = Note(text = "\n  Offer call notes  \nPay is better", createdAt = 0, type = NoteType.TEXT)
+        assertEquals("Offer call notes", AskTurns.sourceTitle(text, "x"))
+        val talk = Note(text = "Me: haan\nRavi: kal", createdAt = 0, type = NoteType.CONVERSATION, summary = "Ravi and you planned the trip. Then food.")
+        assertEquals("Ravi and you planned the trip.", AskTurns.sourceTitle(talk, "x"))
+        val talkNoSummary = talk.copy(summary = null)
+        assertEquals("Me: haan", AskTurns.sourceTitle(talkNoSummary, "x"))
+        val blankShot = Note(text = "", createdAt = 0, type = NoteType.SCREENSHOT)
+        assertEquals("Screenshot", AskTurns.sourceTitle(blankShot, "x"))
+        // The note was deleted meanwhile: the excerpt Gemma read stands in.
+        assertEquals("excerpt", AskTurns.sourceTitle(null, "excerpt\nmore"))
+    }
+
+    // ---- What the chat list shows (decision 290) ----
+
+    @Test
+    fun rowsBeforeTheFirstQuestion() {
+        val noModel = askRows(AskState(llmInstalled = false), indexingLine = null)
+        assertEquals(listOf("no-model"), noModel.map { it.key }) // no hint: you can't ask yet
+        val ready = askRows(AskState(llmInstalled = true, embeddingInstalled = true), indexingLine = "Indexing 3 of 9")
+        assertEquals(listOf("info-indexing", "hint"), ready.map { it.key })
+        val keywordsOnly = askRows(AskState(llmInstalled = true, embeddingInstalled = false), indexingLine = null)
+        assertEquals(listOf("info-search", "hint"), keywordsOnly.map { it.key })
+        val oneNote = askRows(AskState(llmInstalled = true, embeddingInstalled = false, noteOnly = 5, noteOnlyLabel = "Voice note · 4 Dec"), indexingLine = null)
+        assertEquals(listOf("about", "hint"), oneNote.map { it.key }) // keyword note is about all notes: not shown here
+    }
+
+    @Test
+    fun sourcesShowOnceTheAnswerHasFinished() {
+        val streaming = AskTurn(1, "q1", phase = TurnPhase.ANSWERING, sources = listOf(source(1)), answer = "Kal")
+        val done = AskTurn(2, "q2", phase = TurnPhase.DONE, sources = listOf(source(1)), checked = checked(1))
+        val nothing = AskTurn(3, "q3", phase = TurnPhase.DONE, message = "I couldn't find anything about that in your notes.")
+        val rows = askRows(AskState(llmInstalled = true, embeddingInstalled = true, turns = listOf(done, nothing, streaming)), null)
+        assertEquals(listOf("q2", "a2", "s2", "q3", "a3", "q1", "a1"), rows.map { it.key })
+        // Every key is unique: the list needs that to keep each row's place.
+        assertEquals(rows.size, rows.map { it.key }.toSet().size)
+    }
+}
