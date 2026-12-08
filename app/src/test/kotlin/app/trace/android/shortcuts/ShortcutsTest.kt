@@ -1,0 +1,70 @@
+package app.trace.android.shortcuts
+
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.w3c.dom.Element
+
+/**
+ * The app shortcuts (decision 308), checked without a phone: Android ignores a
+ * shortcut with a mistake in it without saying anything, and a shortcut to the wrong
+ * package would open the real Trace from Trace dev (or not open at all).
+ */
+class ShortcutsTest {
+
+    private val android = "http://schemas.android.com/apk/res/android"
+
+    private fun parse(path: String): Element {
+        val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+        return factory.newDocumentBuilder().parse(File(path)).documentElement
+    }
+
+    private fun Element.all(tag: String): List<Element> {
+        val nodes = getElementsByTagName(tag)
+        return (0 until nodes.length).map { nodes.item(it) as Element }
+    }
+
+    private fun Element.android(attr: String): String = getAttributeNS(android, attr)
+
+    private val intents = parse("src/main/res/xml/shortcuts.xml").all("intent")
+
+    private fun packageString(path: String): String =
+        parse(path).all("string").single { it.getAttribute("name") == "shortcut_target_package" }.textContent.trim()
+
+    @Test
+    fun everyIntentHasAnActionAndNamesTheAppThroughTheStringResource() {
+        assertTrue(intents.isNotEmpty())
+        for (intent in intents) {
+            assertTrue("Android skips shortcut intents without an action", intent.android("action").isNotEmpty())
+            assertEquals("@string/shortcut_target_package", intent.android("targetPackage"))
+        }
+    }
+
+    @Test
+    fun thePackageMatchesEachBuild() {
+        val gradle = File("build.gradle.kts").readText()
+        val appId = Regex("""applicationId\s*=\s*"([^"]+)"""").find(gradle)!!.groupValues[1]
+        val suffix = Regex("""applicationIdSuffix\s*=\s*"([^"]+)"""").find(gradle)!!.groupValues[1]
+        assertEquals(appId, packageString("src/main/res/values/shortcuts.xml"))
+        assertEquals(appId + suffix, packageString("src/debug/res/values/shortcuts.xml"))
+    }
+
+    @Test
+    fun shortcutsOpenOnlyTraceScreensThatNoOtherAppCanOpen() {
+        val activities = parse("src/main/AndroidManifest.xml").all("activity").associateBy {
+            val name = it.android("name")
+            if (name.startsWith(".")) "app.trace.android$name" else name
+        }
+        for (intent in intents) {
+            val target = intent.android("targetClass")
+            val activity = activities[target]
+            assertTrue("$target is not a screen in the manifest", activity != null)
+            // MainActivity is the launcher icon anyway; every other target stays closed to other apps.
+            if (target != "app.trace.android.MainActivity") {
+                assertEquals("$target must not be exported", "false", activity!!.android("exported"))
+            }
+        }
+    }
+}

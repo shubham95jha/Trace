@@ -3512,3 +3512,38 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   another session owns right now. One screen more is cheap, and it can't disturb the notes screen.
 - **Revisit if:** the ⋮ menu should open the screen too, so there's only one version. That's a two-line change in the
   notes screen, once nobody else is editing it.
+
+## 308. App shortcuts: Record a conversation, Ask your notes; no "New note" yet (decided while you were away; review)
+- **Chose:** two fixed shortcuts when you long-press the Trace icon (`res/xml/shortcuts.xml`). You can also drag
+  them onto the home screen as icons of their own.
+  - **Record a conversation** opens Conversation mode; **Ask your notes** opens Ask.
+  - Each opens the notes list underneath, so Back goes to your notes.
+  - Android starts a shortcut as a fresh start of Trace: Trace screens that were open close first. A recording keeps
+    going, because it lives in its own service.
+- **Why it's safe:**
+  - **No new front door.** Both target screens stay `exported="false"`: Android starts a shortcut on Trace's behalf,
+    so no other app can use it to get in.
+  - **The app lock still applies.** Both screens draw through the app lock, so a locked Trace shows its lock screen
+    first.
+  - A JVM test (`ShortcutsTest`) checks both points, and that Trace dev's shortcuts open Trace dev.
+- **Over "New note":** no existing screen opens with an empty note. "Save to Trace" closes with "Nothing to save"
+  when it gets no text. Adding it means changing the notes screen (`MainActivity`/`ui`), which another session owns
+  right now.
+- **Over adding shortcuts from code at run time:** fixed ones need no code and can't go stale.
+- **Revisit if:** you want "New note" (a small change in the notes screen, later), or a shortcut you never use.
+
+## 309. A Quick Settings tile that opens Conversation mode, not one that records at once (decided while you were away; review)
+- **Chose:** a "Record conversation" tile. Add it from the pencil in the Quick Settings panel.
+  - Tapping it closes the panel and opens Conversation mode, where you tap Record.
+  - While a recording runs, the tile shows as on, with "Recording" under it.
+  - **Phone locked:** Android asks for the phone's own unlock first.
+  - **Trace locked:** the app lock comes up next.
+- **Over a tile that starts recording straight away:**
+  - It needs a change in the Conversation mode screen, which this session doesn't own.
+  - Android only lets the microphone start while a Trace screen is in front, so the screen has to open anyway.
+  - Starting with no screen to look at could record when you didn't mean it to.
+- **Why it's safe:** the tile is the one new exported part (`shortcuts/RecordTileService.kt`). Android's system UI has
+  to bind it, so it's exported, but it requires `BIND_QUICK_SETTINGS_TILE`, a permission only the system holds.
+  `ManifestSecurityTest` now lists it.
+- **Revisit if:** after a week of use the extra tap on Record feels like too much. Then the tile could pass a "start
+  now" flag that Conversation mode acts on once it's unlocked.

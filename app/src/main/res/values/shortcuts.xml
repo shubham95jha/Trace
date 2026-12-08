@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Quick ways in (decisions 308-309): the app shortcuts (long-press the icon, res/xml/shortcuts.xml)
+  and the Quick Settings tile. Their own file, so the main strings.xml stays as it was.
+-->
+<resources>
+    <!--
+      Which app the shortcuts open. A shortcut must name its app's package, and Trace dev has a
+      different one (app.trace.android.debug), so src/debug/res/values/shortcuts.xml replaces this.
+      translatable="false": it's an ID, not words.
+    -->
+    <string name="shortcut_target_package" translatable="false">app.trace.android</string>
+
+    <string name="shortcut_record_short">Record</string>
+    <string name="shortcut_record_long">Record a conversation</string>
+    <string name="shortcut_ask_short">Ask</string>
+    <string name="shortcut_ask_long">Ask your notes</string>
+
+    <!-- The Quick Settings tile's name (under its icon, and in the tile picker). -->
+    <string name="tile_record">Record conversation</string>
+</resources>
