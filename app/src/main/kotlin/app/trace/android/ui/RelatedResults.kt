@@ -4,13 +4,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.trace.android.data.Note
+import app.trace.android.ui.components.SectionLabel
 
 /**
  * The second tier of search results (decision 135): notes found only by
@@ -21,7 +21,7 @@ import app.trace.android.data.Note
  * it adds the heading row plus one row per note. Nothing is added when
  * [related] is empty, so a plain keyword search looks exactly as before.
  *
- * [card] draws one note; NotesScreen passes its own NoteCard, so related notes
+ * [card] draws one note; NotesScreen passes its own NoteRow, so related notes
  * look like every other note.
  */
 fun LazyListScope.relatedResults(related: List<Note>, card: @Composable (Note) -> Unit) {
@@ -33,14 +33,9 @@ fun LazyListScope.relatedResults(related: List<Note>, card: @Composable (Note) -
 
 @Composable
 private fun RelatedHeading() {
-    Column(modifier = Modifier.padding(top = 8.dp)) {
-        HorizontalDivider()
-        Text(
-            text = "Related",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(top = 12.dp),
-        )
+    // The same small muted label as "Recent" (decision 273), with the reason under it.
+    Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp)) {
+        SectionLabel("Related")
         Text(
             text = "Similar in meaning; they don't contain your words",
             style = MaterialTheme.typography.bodySmall,

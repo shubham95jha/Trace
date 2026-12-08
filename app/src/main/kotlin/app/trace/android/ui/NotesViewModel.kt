@@ -9,7 +9,9 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.trace.ai.SearchTuning
 import app.trace.android.TraceApplication
+import app.trace.android.ai.AiServices
 import app.trace.android.ai.HybridSearch
 import app.trace.android.ai.NoteResults
 import app.trace.android.data.Note
@@ -18,6 +20,8 @@ import app.trace.android.data.NoteType
 import app.trace.android.export.MarkdownExport
 import app.trace.android.search.KeywordSearch
 import app.trace.android.search.NoteMatcher
+import app.trace.android.ui.components.TodayBanner
+import app.trace.android.ui.components.todayBanner
 import java.io.IOException
 import java.time.ZonedDateTime
 import kotlinx.coroutines.Dispatchers
@@ -27,9 +31,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -71,6 +77,8 @@ class NotesViewModel(
     private val hybrid: HybridSearch? = null,
     // A conversation's text without your corrections, or null if it has none (decision 175).
     private val modelText: (suspend (Long) -> String?)? = null,
+    // Trace's AI pieces, for the "Today" banner (decision 275); null in tests and without them.
+    private val ai: AiServices? = null,
 ) : ViewModel() {
 
     /**
@@ -130,6 +138,27 @@ class NotesViewModel(
             else keywordHits.mapLatest { hits -> hybrid.search(query, words, hits).copy(words = words) }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialValue = null)
+
+    /**
+     * The "Today" banner (decision 275): your newest note from today and up to 3 older notes close to it in
+     * meaning, or null (no note today, nothing related, or the search model isn't imported).
+     *
+     * Cheap and off the screen's path: it reuses the meaning vectors already in memory (no model runs, no
+     * database query of its own), waits half a second after the notes or the index change (debounce), and
+     * works on a background thread (flowOn). The list draws first; the banner appears when it's ready.
+     * combine(...) recomputes whenever the notes, the model's presence, or the indexing progress change;
+     * the index fills in after the notes, so a new note gets its banner once it's been indexed.
+     */
+    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+    val today: StateFlow<TodayBanner?> = (
+        ai?.let { ai ->
+            combine(ai.allNotes, ai.embedder, ai.progress) { all, embedder, _ -> if (embedder == null) null else all }
+                .debounce(TODAY_DELAY_MS)
+                .mapLatest { all -> all?.let { todayBanner(it, ZonedDateTime.now()) { id -> similarNotes(ai, id) } } }
+                .distinctUntilChanged()
+                .flowOn(Dispatchers.Default)
+        } ?: flowOf(null)
+        ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialValue = null)
 
     // The usual pair: a private MutableStateFlow only this class can change,
     // exposed as a read-only StateFlow (like a private field + public getter).
@@ -212,11 +241,46 @@ class NotesViewModel(
         _message.compareAndSet(message, null)
     }
 
+    /**
+     * Ids of notes close in meaning to note [noteId], best first: each of its first few pieces ("chunks", as
+     * indexed for search) is compared with every indexed piece, in memory. The bar is higher than search's
+     * (TODAY_FLOOR): two whole notes are compared here, which score higher than a short query does, and a
+     * banner that points at loosely related notes would just be noise. Short pieces need the even higher
+     * bar search uses for them (decision 136).
+     */
+    private fun similarNotes(ai: AiServices, noteId: Long): List<Long> {
+        val own = ai.index.chunksOf(noteId)
+        // The note's own pieces match themselves best; ask for that many more, so they can't crowd others out.
+        val depth = own.size + TODAY_DEPTH
+        return own.take(TODAY_CHUNKS)
+            .flatMap { chunk -> ai.index.search(chunk.vector, depth, TODAY_FLOOR, shortChunk = SearchTuning.SHORT_CHUNK_BAR) }
+            .filter { it.noteId != noteId }
+            .sortedByDescending { it.score }
+            .map { it.noteId }
+            .distinct()
+    }
+
     companion object {
         private const val TAG = "Trace"
 
         /** Pause in typing before a search runs. ~250 ms feels instant yet skips most keystrokes. */
         private const val SEARCH_DELAY_MS = 250L
+
+        /** Wait for the notes and the index to settle before working out the Today banner. */
+        private const val TODAY_DELAY_MS = 500L
+
+        /**
+         * How similar (0–1) an older note must be to today's to be "related". A guess, not measured yet:
+         * search uses 0.60 for a query (SearchTuning.SIMILARITY_FLOOR); note-to-note scores run higher.
+         * Tune on the phone (decision 275).
+         */
+        private const val TODAY_FLOOR = 0.72f
+
+        /** Pieces of today's note to compare (a long conversation has dozens; the first few say what it's about). */
+        private const val TODAY_CHUNKS = 8
+
+        /** Closest pieces kept per comparison. */
+        private const val TODAY_DEPTH = 10
 
         /**
          * Tells Android how to build this ViewModel: it needs the repository,
@@ -226,7 +290,13 @@ class NotesViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as TraceApplication
-                NotesViewModel(app.notes, app.contentResolver, HybridSearch(app.ai), modelText = { app.conversations.modelNoteText(it) })
+                NotesViewModel(
+                    app.notes,
+                    app.contentResolver,
+                    HybridSearch(app.ai),
+                    modelText = { app.conversations.modelNoteText(it) },
+                    ai = app.ai,
+                )
             }
         }
     }
