@@ -243,3 +243,8 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 302 | Section labels are one small size everywhere; note pages keep their spacing (UI join; decided while you were away; review) | review |
 | 303 | One #tag rule and one short date for every screen (UI join; decided while you were away; review) | review |
 | 304 | A conversation has the same title everywhere, and its kind moves to the line under it (UI join; decided while you were away; review) | review |
+| 310 | Reminders ring through WorkManager, not exact alarms | review |
+| 311 | Where reminders are kept: a small JSON text plus WorkManager; not in the notes database, not in backups | review |
+| 312 | The reminder notification: only the title, hidden on a private lock screen, opens the note through the lock | review |
+| 313 | "Remind me": four choices, a chip, and the time rules | review |
+| 314 | "Task found: … Add reminder?" on notes, using the watcher's offline rules | review |

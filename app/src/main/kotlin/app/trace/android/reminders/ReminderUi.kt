@@ -1,0 +1,210 @@
+package app.trace.android.reminders
+
+import android.Manifest
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.content.Context
+import android.content.pm.PackageManager
+import android.text.format.DateFormat
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.trace.android.R
+import app.trace.android.TraceApplication
+import app.trace.android.data.Note
+import app.trace.android.data.NoteType
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+
+/*
+ * "Remind me" on screen (decision 313): the ⋮ button with "Remind me" for the note screen, the dialog with
+ * the choices, the "⏰ Tomorrow 9:00 am ×" chip, and the "Task found" banner (decision 314). The note and
+ * conversation screens only place these; everything else is here.
+ */
+
+private fun reminders(context: Context) = (context.applicationContext as TraceApplication).reminders
+
+private fun toMillis(time: LocalDateTime) = time.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+private fun toLocal(millis: Long) = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault())
+
+/** The note screen's ⋮ button. Its one item for now: "Remind me". */
+@Composable
+fun ReminderMenuButton(note: Note) {
+    var menu by remember { mutableStateOf(false) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menu = true }) {
+            Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More options")
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text("Remind me") }, onClick = { menu = false; choosing = true })
+        }
+    }
+    ReminderDialogHost(note, open = choosing, onClose = { choosing = false })
+}
+
+/**
+ * The "Remind me" dialog, shown while [open]. Call it always (not only while open): it also holds the
+ * request for notification permission, whose answer comes back after the dialog has closed.
+ * [note] null (still loading) = nothing to set.
+ */
+@Composable
+fun ReminderDialogHost(note: Note?, open: Boolean, onClose: () -> Unit) {
+    val context = LocalContext.current
+    // Android's "Allow Trace to send you notifications?" (asked by the first reminder if it wasn't yet).
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) {
+            Toast.makeText(
+                context,
+                "Notifications are off for Trace, so the reminder can't show. Turn them on in Android's settings for Trace.",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+    fun set(due: LocalDateTime) {
+        if (note == null) return
+        reminders(context).set(note, toMillis(due))
+        val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (!allowed) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+    if (!open || note == null) return
+    val now = LocalDateTime.now()
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Remind me") },
+        text = {
+            Column {
+                ReminderChoice.entries.forEach { choice ->
+                    val due = ReminderTimes.at(choice, now)
+                    ChoiceRow(choice.label, ReminderTimes.label(due, now)) { onClose(); set(due) }
+                }
+                ChoiceRow("Pick a time", "Any day and time") {
+                    onClose()
+                    pickTime(context, onPicked = ::set)
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+    )
+}
+
+/** One choice: what you tap, and under it when that is ("Today 7:00 pm"), so "this evening" at 10 pm says "Tomorrow". */
+@Composable
+private fun ChoiceRow(label: String, detail: String, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Android's own date dialog, then its clock dialog (as the watcher's evening time uses). A past time is refused. */
+private fun pickTime(context: Context, onPicked: (LocalDateTime) -> Unit) {
+    val now = LocalDateTime.now()
+    val today = now.toLocalDate()
+    DatePickerDialog(context, { _, year, month, day ->
+        val date = LocalDate.of(year, month + 1, day) // Android counts months from 0
+        // Suggested: an hour from now today, otherwise 9 am.
+        val suggest = if (date == today) now.toLocalTime().plusHours(1) else ReminderTimes.MORNING
+        TimePickerDialog(context, { _, hour, minute ->
+            val due = ReminderTimes.picked(date, LocalTime.of(hour, minute), LocalDateTime.now())
+            if (due == null) Toast.makeText(context, "That time has already passed", Toast.LENGTH_SHORT).show()
+            else onPicked(due)
+        }, suggest.hour, suggest.minute, DateFormat.is24HourFormat(context)).show()
+    }, today.year, today.monthValue - 1, today.dayOfMonth).apply {
+        datePicker.minDate = System.currentTimeMillis() - 1_000 // no days in the past
+    }.show()
+}
+
+/** "⏰ Tomorrow 9:00 am ×" while note [noteId] has a reminder; tapping it cancels the reminder. Nothing otherwise. */
+@Composable
+fun ReminderChip(noteId: Long, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val state by remember { reminders(context).state }.collectAsStateWithLifecycle()
+    val reminder = state.reminders[noteId] ?: return
+    val label = ReminderTimes.label(toLocal(reminder.at), LocalDateTime.now())
+    InputChip(
+        selected = false,
+        onClick = {
+            reminders(context).cancel(noteId)
+            Toast.makeText(context, "Reminder cancelled", Toast.LENGTH_SHORT).show()
+        },
+        label = { Text("⏰ $label") },
+        trailingIcon = { Icon(painterResource(R.drawable.ic_close), contentDescription = "Cancel reminder", Modifier.size(18.dp)) },
+        modifier = modifier,
+    )
+}
+
+/**
+ * The mockup's "Task found: check Pixel 9 RAM. Add reminder?" (decision 314), under a note's title: shown when
+ * a line of the note reads like a task (the message watcher's own offline rules, [TaskFinder]), the note has no
+ * reminder yet, and you haven't closed the banner for this note. Text and voice notes only.
+ * Call it always: its dialog lives here.
+ */
+@Composable
+fun TaskFoundBanner(note: Note, text: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val state by remember { reminders(context).state }.collectAsStateWithLifecycle()
+    var choosing by rememberSaveable(note.id) { mutableStateOf(false) }
+    ReminderDialogHost(note, open = choosing, onClose = { choosing = false })
+    if (note.type != NoteType.TEXT && note.type != NoteType.VOICE) return
+    if (note.id in state.reminders || note.id in state.dismissedTasks) return
+    val task = remember(text) { TaskFinder.find(text) } ?: return
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 2.dp)) {
+            Text("Task found: $task", style = MaterialTheme.typography.bodyMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Add reminder?", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { reminders(context).dismissTask(note.id) }) { Text("No thanks") }
+                Spacer(Modifier.width(4.dp))
+                TextButton(onClick = { choosing = true }) { Text("Remind me") }
+            }
+        }
+    }
+}

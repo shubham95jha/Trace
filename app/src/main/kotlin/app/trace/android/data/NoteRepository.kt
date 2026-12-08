@@ -14,10 +14,15 @@ import kotlinx.coroutines.flow.Flow
  * `appScope` belongs to the whole app (see TraceApplication). Every write runs
  * there, so it finishes even if the screen that asked for it closes a moment
  * later. That matters for the popup, which closes right after you tap Undo.
+ *
+ * [onDeleted] / [onRestored]: told the note's id after a delete or its Undo (the app cancels and
+ * restores the note's reminder there).
  */
 class NoteRepository(
     private val dao: NoteDao,
     private val appScope: CoroutineScope,
+    private val onDeleted: (Long) -> Unit = {},
+    private val onRestored: (Long) -> Unit = {},
 ) {
 
     /** What happened to an edit. `enum class` = a Java enum. */
@@ -130,11 +135,13 @@ class NoteRepository(
 
     suspend fun delete(note: Note) {
         write { dao.deleteById(note.id) }
+        onDeleted(note.id)
     }
 
     /** Undo for delete: puts the note back with its original id and dates. */
     suspend fun restore(note: Note) {
         write { dao.insert(note) }
+        onRestored(note.id)
     }
 
     /**

@@ -9,6 +9,7 @@ import app.trace.android.conversation.speakerDir
 import app.trace.android.data.NoteRepository
 import app.trace.android.data.TraceDatabase
 import app.trace.android.lock.AppLock
+import app.trace.android.reminders.Reminders
 import app.trace.android.screenshots.Screenshots
 import app.trace.android.voice.TranscriptionQueue
 import app.trace.android.voice.VoiceNotes
@@ -48,8 +49,15 @@ class TraceApplication : Application() {
      */
     val database: TraceDatabase by lazy { TraceDatabase.create(this) }
 
-    /** What screens use to read and write notes. */
-    val notes: NoteRepository by lazy { NoteRepository(database.noteDao(), appScope) }
+    /**
+     * What screens use to read and write notes. Deleting a note cancels its reminder; Undo brings it back.
+     */
+    val notes: NoteRepository by lazy {
+        NoteRepository(database.noteDao(), appScope, onDeleted = { reminders.noteDeleted(it) }, onRestored = { reminders.noteRestored(it) })
+    }
+
+    /** "Remind me" on notes and conversations (reminders/). */
+    val reminders: Reminders by lazy { Reminders(this) }
 
     /** Where the speech models live: files/models/ (imported via the Speech models screen). */
     val speechModels: SpeechModels by lazy { SpeechModels(File(filesDir, "models")) }
