@@ -44,6 +44,7 @@ import app.trace.android.backup.BackupAlert
 import app.trace.android.backup.BackupFailures
 import app.trace.android.backup.BackupFile
 import app.trace.android.backup.BackupProblem
+import app.trace.android.backup.BackupStaleness
 import app.trace.android.backup.BackupKeyBlock
 import app.trace.android.ui.formatDateTime
 import java.time.LocalDate
@@ -233,6 +234,7 @@ fun AutoSettingsContent(d: BackupDialog.AutoSettings, viewModel: BackupViewModel
     val on = s.folder != null
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (on && s.problem != null) ProblemCard(s, viewModel)
+        if (on && s.stale) StaleCard(s, viewModel)
         if (on) {
             Text(
                 if (s.problem?.needsYou == true) {
@@ -277,6 +279,50 @@ fun AutoSettingsContent(d: BackupDialog.AutoSettings, viewModel: BackupViewModel
 @Composable
 private fun ProblemCard(s: AutoBackup.Status, viewModel: BackupViewModel) {
     val problem = s.problem ?: return
+    RedCard {
+        Text(
+            if (problem.needsYou) "Backups have stopped" else "The last backup failed",
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(s.lastError ?: BackupFailures.message(problem))
+        if (problem == BackupProblem.FOLDER_GONE && s.folderName != null) {
+            Text("The folder was called \"${s.folderName}\".")
+        }
+        Text(
+            if (s.lastSuccessAt != null) {
+                "Last backup that worked: ${formatDateTime(s.lastSuccessAt)}"
+            } else {
+                "No automatic backup has worked yet."
+            },
+        )
+        when (problem) {
+            // A new password needs a folder chosen again too; the picker opens right after.
+            BackupProblem.FOLDER_GONE, BackupProblem.NO_ACCESS, BackupProblem.NO_PASSWORD ->
+                Button(onClick = viewModel::chooseAutoFolder) { Text("Choose folder") }
+            BackupProblem.DISK_FULL, BackupProblem.WRITE_FAILED ->
+                Button(onClick = viewModel::runAutoBackupNow) { Text("Try again now") }
+        }
+    }
+}
+
+/**
+ * The same red card when nothing failed but no backup has been saved for more than 3 days:
+ * the nightly job isn't running at all (decision 317). "No backup since 4 Dec".
+ */
+@Composable
+private fun StaleCard(s: AutoBackup.Status, viewModel: BackupViewModel) {
+    val today = LocalDate.now()
+    val lastSuccess = s.lastSuccessAt?.let { AutoBackup.localDate(it) }
+    RedCard {
+        Text(BackupStaleness.title(lastSuccess, today), style = MaterialTheme.typography.titleMedium)
+        Text(BackupStaleness.message(lastSuccess, s.onSince?.let { AutoBackup.localDate(it) }, today))
+        Button(onClick = viewModel::runAutoBackupNow) { Text("Back up now") }
+    }
+}
+
+/** The red frame both cards share. */
+@Composable
+private fun RedCard(content: @Composable () -> Unit) {
     Card(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.errorContainer,
@@ -284,30 +330,7 @@ private fun ProblemCard(s: AutoBackup.Status, viewModel: BackupViewModel) {
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                if (problem.needsYou) "Backups have stopped" else "The last backup failed",
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(s.lastError ?: BackupFailures.message(problem))
-            if (problem == BackupProblem.FOLDER_GONE && s.folderName != null) {
-                Text("The folder was called \"${s.folderName}\".")
-            }
-            Text(
-                if (s.lastSuccessAt != null) {
-                    "Last backup that worked: ${formatDateTime(s.lastSuccessAt)}"
-                } else {
-                    "No automatic backup has worked yet."
-                },
-            )
-            when (problem) {
-                // A new password needs a folder chosen again too; the picker opens right after.
-                BackupProblem.FOLDER_GONE, BackupProblem.NO_ACCESS, BackupProblem.NO_PASSWORD ->
-                    Button(onClick = viewModel::chooseAutoFolder) { Text("Choose folder") }
-                BackupProblem.DISK_FULL, BackupProblem.WRITE_FAILED ->
-                    Button(onClick = viewModel::runAutoBackupNow) { Text("Try again now") }
-            }
-        }
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
     }
 }
 

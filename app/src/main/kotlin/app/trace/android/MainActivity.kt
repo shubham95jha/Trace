@@ -5,9 +5,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
+import app.trace.android.backup.AutoBackup
 import app.trace.android.lock.setLockedContent
 import app.trace.android.reminders.Reminders
+import app.trace.android.shortcuts.NewNoteShortcut
 import app.trace.android.ui.NotesRoute
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
@@ -35,6 +38,8 @@ class MainActivity : ComponentActivity() {
 
         // A tapped reminder: its note opens once Trace is unlocked (reminders/). Not again on rotation.
         if (savedInstanceState == null) Reminders.handleOpenIntent(intent)
+        // The "New note" shortcut: cursor in the capture box once unlocked. Not again on rotation.
+        if (savedInstanceState == null) NewNoteShortcut.handleIntent(intent)
 
         // Like setContent, plus the app lock: the notes are drawn only after
         // unlocking (lock/LockGate.kt). The theme is included.
@@ -58,6 +63,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { (application as TraceApplication).conversations.kickIfPending() }
         // Auto-import (if on): pick up screenshots taken since Trace was last open.
         (application as TraceApplication).screenshots.onAppVisible()
+        // Automatic backups on but none for 3 days: one notification a day at most (decision 318).
+        lifecycleScope.launch(Dispatchers.IO) { AutoBackup(applicationContext).warnIfStale() }
     }
 }
 

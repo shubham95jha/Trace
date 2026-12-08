@@ -3713,3 +3713,58 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   `ManifestSecurityTest` now lists it.
 - **Revisit if:** after a week of use the extra tap on Record feels like too much. Then the tile could pass a "start
   now" flag that Conversation mode acts on once it's unlocked.
+
+## 317. "No backup since 4 Dec": a warning when the nightly backup hasn't run for more than 3 days (decided while you were away; review)
+- **The gap:** decisions 305-306 warn when the nightly backup runs and fails. If it never runs at all, nothing fails,
+  so nothing warns. That happens when Android holds the job back (it waits while the battery is low) or when Trace is
+  force-stopped, which cancels its scheduled jobs until Trace is opened again.
+- **Chose:** when automatic backups are on and nothing has been saved for **more than 3 days**:
+  - The Automatic backups screen (and the ⋮ dialog) shows the same red card: "No backup since 4 Dec", a sentence on
+    the likely reasons, and a **Back up now** button.
+  - The same "Backup problems" notification is posted: "Trace hasn't backed up since 4 Dec. ... Tap to see why and back
+    up now." Only a date in it, so it's safe on the lock screen. Tapping opens the Automatic backups screen, behind the
+    app lock. It goes away by itself after the next backup that works, like the failure warning.
+  - **No backup has ever worked:** the clock starts when the folder was chosen ("No backup yet"). Choosing a folder
+    again also restarts it, so a new folder gets a few nights first.
+  - **Updating Trace doesn't warn at once:** backups turned on before this change have no "turned on" date, so they
+    get the date of the first check.
+  - **When there's already a real problem** (folder gone, storage full...), its own card shows instead. That card
+    already says when the last backup worked.
+- **Over 2 days:** one missed night (a low battery overnight) is normal and not worth a warning; two in a row is.
+  **Over a week:** a week of notes without a backup is too much to lose.
+- **Over a new kind of `BackupProblem`:** those are reasons an attempt failed, each with its own fix. "Hasn't run" isn't
+  an attempt, so it's a separate small rule (`BackupStaleness` in `backup/BackupProblem.kt`, tested by
+  `BackupStalenessTest`).
+- **Revisit if:** the warning comes after nights you know were fine (then the nightly job is running later than
+  expected), or 3 days feels too long or too short.
+
+## 318. The "no backup" check runs when Trace comes on screen and in the evening job, once a day at most (decided while you were away; review)
+- **Chose:** the check reads only the backup settings (no folder look-up), so it costs almost nothing. It runs:
+  - each time Trace's notes screen comes on screen (`MainActivity.onStart`);
+  - in the evening review job, if the notification watcher is on (it wakes up then anyway).
+- **At most one a day.** And none while the nightly job is still running and failing: a "couldn't back up" warning in
+  the last 3 nights means the job runs, and that warning already says what's wrong. Without this you'd get two
+  warnings a day for the same problem.
+- **Over checking whenever the app's process starts** (`TraceApplication`): Android also starts it at 02:00 for the
+  nightly backup itself. The check would post "no backup since..." seconds before that backup worked, with a sound,
+  at 2 in the morning.
+- **Over a job of its own:** a new daily job could be held back by the same things that hold back the backup, so it
+  adds little. Opening Trace is when Android sets a force-stopped Trace's jobs up again anyway.
+- **Revisit if:** you go days without opening Trace and the watcher is off. Then nothing checks, and a small daily job
+  of its own would be worth adding.
+
+## 319. A "New note" app shortcut: the notes list with the cursor in "What's on your mind?" (decided while you were away; review)
+- **Chose:** a third shortcut when you long-press the Trace icon, **New note**, with a white pencil icon. It opens the
+  notes list with the cursor already in the "What's on your mind?" box and the keyboard up, so you can start typing.
+  - **Behind the app lock:** the request waits until the notes screen is actually drawn, which is only after
+    unlocking. Then the box takes the cursor once the window has focus (Android won't open the keyboard before that).
+  - **Only once:** MainActivity reads the shortcut's extra on a fresh start and removes it, and the box clears the
+    request as soon as it has acted on it. Turning the phone sideways doesn't bring the keyboard back.
+  - **No new front door:** it opens `MainActivity`, which the launcher icon opens anyway. `ShortcutsTest` checks the
+    extra's name matches the code (`shortcuts/NewNoteShortcut.kt`) and that every shortcut has its words and icon.
+- **Over opening the "Save to Trace" popup:** it closes with "Nothing to save" when it gets no text, and a note typed
+  there is a second way of doing what the capture box already does.
+- **Over opening the note editor:** it only opens notes that already exist; the capture box is where new text notes
+  are made. An editor for a not-yet-saved note would be a much bigger change.
+- **Revisit if:** you'd rather it started a voice note, or the keyboard sometimes doesn't come up (some launchers
+  start Trace in a way that delays window focus; tapping the box still works).

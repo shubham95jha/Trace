@@ -43,6 +43,32 @@ class ShortcutsTest {
     }
 
     @Test
+    fun newNoteOpensOnlyTheNotesListWithTheExtraMainActivityReads() {
+        // Decision 319: one screen (the notes list), and the extra NewNoteShortcut looks for.
+        val shortcut = parse("src/main/res/xml/shortcuts.xml").all("shortcut").single { it.android("shortcutId") == "new_note" }
+        val intent = shortcut.all("intent").single()
+        assertEquals("app.trace.android.MainActivity", intent.android("targetClass"))
+        val extra = intent.all("extra").single()
+        assertEquals(NewNoteShortcut.EXTRA, extra.android("name"))
+        assertEquals("true", extra.android("value"))
+    }
+
+    @Test
+    fun everyShortcutHasItsWordsAndIcon() {
+        val strings = parse("src/main/res/values/shortcuts.xml").all("string").map { it.getAttribute("name") }.toSet()
+        val shortcuts = parse("src/main/res/xml/shortcuts.xml").all("shortcut")
+        assertEquals(listOf("record_conversation", "ask_notes", "new_note"), shortcuts.map { it.android("shortcutId") })
+        for (shortcut in shortcuts) {
+            for (attr in listOf("shortcutShortLabel", "shortcutLongLabel")) {
+                val ref = shortcut.android(attr)
+                assertTrue("$ref: no such string", ref.startsWith("@string/") && ref.removePrefix("@string/") in strings)
+            }
+            val icon = shortcut.android("icon")
+            assertTrue("$icon: no such drawable", File("src/main/res/drawable/${icon.removePrefix("@drawable/")}.xml").exists())
+        }
+    }
+
+    @Test
     fun thePackageMatchesEachBuild() {
         val gradle = File("build.gradle.kts").readText()
         val appId = Regex("""applicationId\s*=\s*"([^"]+)"""").find(gradle)!!.groupValues[1]

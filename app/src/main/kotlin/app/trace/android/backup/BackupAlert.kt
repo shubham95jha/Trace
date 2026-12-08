@@ -12,6 +12,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import app.trace.android.R
 import app.trace.android.backup.ui.AutoBackupActivity
+import java.time.LocalDate
 
 /**
  * The "couldn't back up" notification (decision 306). Built like the watcher's
@@ -31,21 +32,32 @@ object BackupAlert {
 
     /** Posts (or replaces) the warning. Returns false if notifications aren't allowed. */
     fun post(context: Context, problem: BackupProblem, manual: Boolean): Boolean {
+        val (title, text) = BackupFailures.notificationText(problem, context.getString(R.string.app_name), manual)
+        return show(context, title, text)
+    }
+
+    /**
+     * Posts "Trace hasn't backed up since 4 Dec" (decision 317): the same channel and the same
+     * notification, so there's never more than one backup warning. [lastSuccess] null = none yet.
+     */
+    fun postStale(context: Context, lastSuccess: LocalDate?, today: LocalDate): Boolean {
+        val (title, text) = BackupStaleness.notificationText(lastSuccess, context.getString(R.string.app_name), today)
+        return show(context, title, text)
+    }
+
+    private fun show(context: Context, title: String, text: String): Boolean {
         if (!allowed(context)) return false
-        val manager = context.getSystemService(NotificationManager::class.java)
-        if (manager.getNotificationChannel(CHANNEL) == null) {
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Backup problems", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "When the nightly automatic backup couldn't be saved"
-                },
-            )
-        }
+        // Creating a channel that exists only updates its name and description, so it's done every time.
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL, "Backup problems", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "When an automatic backup couldn't be saved, or hasn't run for days"
+            },
+        )
         val open = PendingIntent.getActivity(
             context, 0,
             Intent(context, AutoBackupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val (title, text) = BackupFailures.notificationText(problem, context.getString(R.string.app_name), manual)
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_backup_problem)
             .setContentTitle(title)
