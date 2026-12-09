@@ -282,3 +282,6 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 337 | Undo after a new note took a deleted note's id: the old note comes back with a new id | review |
 | 338 | The selection keeps only notes you can see | review |
 | 339 | Pin and the selection bar's icons are drawn from Google's Material icons | review |
+| 350 | Better Hindi speech model: none of the three candidates beats IndicConformer, so it stays and nothing is built | review |
+| 351 | The word aligner never crashes on a word with no letters left (found in the bake-off; decided while you were away; review) | review |
+| 352 | Not tested, and what could come later | review |
