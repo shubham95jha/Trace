@@ -305,3 +305,13 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 373 | Where "attach an image in Ask" fails on Hindi and numbers: measured on the PC | review |
 | 374 | Gemma vision stays out of the product for now; recommendation | review |
 | 375 | No prompt change for numbers | review |
+| 450 | A private error log on the phone, in a file (not the database) | review |
+| 451 | What one entry holds | review |
+| 452 | Privacy: what can never be in the log, and how error messages are cleaned | review |
+| 453 | Where the log lives and how big it gets | review |
+| 454 | A failure that repeats is written once per 10 minutes, with a count | review |
+| 455 | Android's exit records: which are written, each only once | review |
+| 456 | Android is told what Trace is busy with, so a low-memory kill says what was running | review |
+| 457 | Which failures are written | review |
+| 458 | ⋮ → Error log: the screen, Share and Clear | review |
+| 459 | The PC copies the log at every pull; the night routine reads it | review |
