@@ -269,3 +269,9 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 329 | The other "Remind me" choices are named for the day they ring too | review |
 | 330 | Half-typed text in the home capture box is kept until you save it | review |
 | 331 | An unsaved Correct box comes back as you left it, still only a draft | review |
+| 332 | Checklists are "[ ] " lines in the plain text, ticked with a tap while reading | review |
+| 333 | Making boxes in the editor: a button, and Enter continues the list | review |
+| 334 | Checklists in the Markdown export, in review-sync's pull, and the tests | review |
+| 350 | Better Hindi speech model: none of the three candidates beats IndicConformer, so it stays and nothing is built | review |
+| 351 | The word aligner never crashes on a word with no letters left (found in the bake-off; decided while you were away; review) | review |
+| 352 | Not tested, and what could come later | review |

@@ -4040,3 +4040,48 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   with a selection, Enter on an item, Enter on an empty item, and TalkBack reading the item's words.
 - **Revisit if:** another Markdown tool shows `- [ ]` items oddly (then the export could write plain `[ ]`
   lines).
+
+## 350. Better Hindi speech model: none of the three candidates beats IndicConformer, so it stays and nothing is built (decided while you were away; review)
+- **Goal (big idea #1, approved 9 Dec):** a model that runs on the Pixel 9, fully offline, and lowers the word error rate on real family Hindi by at least 2 points on the same input, with speed and memory still fine for a 42-minute recording.
+- **Candidates** (all run by sherpa-onnx 2.0.3, the version already in `:speech`; downloads checked against the published SHA-256):
+  - **IndicConformer 600M, Hindi** (AI4Bharat's newer multilingual model; CTC branch with the Hindi vocabulary baked in, exported by a third party, "Sporer" on Hugging Face; MIT; 676 MB). Its card claims 10.9 % WER on FLEURS Hindi.
+  - **Omnilingual ASR 300M CTC v2** (Meta, 1,600 languages; k2-fsa's sherpa-onnx export; Apache-2.0; 366 MB).
+  - **Qwen3-ASR 0.6B** (Alibaba, 30 languages including Hindi; k2-fsa's export; Apache-2.0; 987 MB). Writes with an LLM decoder, so it's the slowest kind.
+- **Downloads** (approved for this task; in `local-models/bakeoff-2026-12-09/`, never committed; each matched the published SHA-256):
+  - 600M: Hugging Face `Sporer/sherpa-onnx-indic-conformer-600m-ctc-hi-int8` at commit `d9a1a93`: `model.int8.onnx` `ac2655dc…6c73` (published LFS hash), `tokens.txt` matches its published git hash.
+  - Omnilingual: k2-fsa's GitHub release `asr-models`, `sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-v2-int8-2026-02-05.tar.bz2`, `951b3240…c631` (GitHub's digest).
+  - Qwen3: same release, `sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2`, `393f8a14…ee96` (GitHub's digest).
+- **How measured:** `scripts/model-bakeoff.py` on the PC. Same input for every model: the first 8 minutes of the 5 Dec car recording (`first8min.wav`, the one the speaker-cut check #222 used), cut into the same 63 pieces by the voice detector with the phone's settings (Silero 0.5 / 0.3 s / 0.25 s / max 20 s, 10-minute windows, 4 threads). Each piece is recognised whole, one process per model. Scored with `tools/transcript-score` against your corrections of 00:00–07:00 (1,154 words). Today's model gives 36.3 % here (the #222 check had 36.4 %), so the bar is **34.3 % or lower**. These are PC numbers, comparable only with each other: the phone's 26.6 % is a different measurement.
+
+  | model | size | WER | right / wrong / missed / extra | PC time for 8 min | peak memory (PC process) | verdict |
+  |---|---|---|---|---|---|---|
+  | IndicConformer (today) | 198 MB | **36.3 %** | 779 / 228 / 117 / 44 | 17.6 s (1x) | 593 MB | keep |
+  | IndicConformer 600M Hindi | 676 MB | 47.9 % | 629 / 260 / 226 / 28 | 29.1 s (1.7x) | 1,016 MB | rejected: +11.6 pt |
+  | Omnilingual 300M CTC v2 | 366 MB | 78.9 % | 252 / 405 / 467 / 8 | 63.7 s (3.6x) | 1,123 MB | rejected: +42.6 pt |
+  | Qwen3-ASR 0.6B | 987 MB | 57.2 % | 559 / 367 / 191 / 65 | 385 s (22x) | 2,942 MB | rejected: +20.9 pt, and far too slow |
+
+  Times: the 8-minute clip, 4 threads, each model alone on the PC, model loading not included (0.5-4 s). The Python process itself takes about 170 MB of the memory column. On the phone today's model is about 8x faster than real time (#7), so these factors scale its recognition share of the 16-minute transcription of the 42-minute recording.
+- **Why each lost:**
+  - **600M:** not a broken export: it writes about 10 % fewer words, spread evenly over the pieces (median 0.91 of today's per piece), and gets far fewer right. The newer multilingual model is simply weaker on this noisy family audio than the Hindi-only model. It would also take 1.7x as long and about 420 MB more memory.
+  - **Omnilingual:** its CTC version has no language setting, and Hindi and Urdu are the same spoken language: about half of what it wrote is in Urdu (Arabic) script, which Trace can't use. The 1B version has the same blind spot; only Meta's LLM versions take a language, and sherpa-onnx can't run those.
+  - **Qwen3:** it guesses the language for each piece and sometimes guesses wrong: some pieces came out in Korean script, one repeated a word 32 times. It wrote 1,627 words where today's model writes 1,286. It is also 22x slower than today's model with 2.9 GB peak memory: the 42-minute recording would need well over an hour on the phone for the words alone.
+- **Chose:** keep IndicConformer (today's model) and build nothing: no new setting, no import, no change to the default.
+- **Over:** wiring in the "least bad" candidate behind a setting anyway: none is better, and each would add 0.3–1 GB to the models you copy over.
+- **Only one clip:** the car recording is the only audio with your corrections. One stretch of one recording is thin evidence for a small difference, but these differences are 11 points or more, far beyond noise.
+- **Revisit if:** AI4Bharat's own Hindi model with its RNNT decoder can be tested (#352), or a Hindi model clearly better on conversational audio appears in sherpa-onnx's releases. Re-running is cheap: download, one `model-bakeoff.py` run, one score.
+
+## 351. The word aligner never crashes on a word with no letters left (found in the bake-off; decided while you were away; review)
+- **Bug:** `WordAlign.near()` read the first letter of both words' comparison keys. A word whose key is empty, here the 600M model's "अः" ("ah!", whose final "h" is folded away), threw as soon as it was compared with a word of 3+ letters. The PC scorer uses this same code; so does the phone's Correct feature, which lines up the model's words with yours. Today's model could write such a word too.
+- **Chose:** an empty key is never "near" anything (`if (a.isEmpty() || b.isEmpty()) return false`); the word then counts as a changed word, as the alignment already intended. Two empty keys are unchanged (they were already "near"). Test added in `WordAlignTest`.
+- **Revisit if:** never; it only removes a crash.
+
+## 352. Not tested, and what could come later (decided while you were away; review)
+- **Maybe later (behind a Hugging Face login and "agree" click, so skipped):**
+  - **AI4Bharat's own Hindi IndicConformer** (`ai4bharat/indicconformer_stt_hi_hybrid_ctc_rnnt_large`, 523 MB, MIT). It's the model we use today, but with its second decoder (RNNT), which the community export we use leaves out; AI4Bharat report RNNT decoding as a little more accurate. The only ungated exports (ours, OpenVoiceOS's) are CTC only. Testing it needs you to log in and click "agree" on that page; then a PC-side export with NVIDIA NeMo (a multi-GB install). **The most promising next step**, if you want it.
+  - **AI4Bharat 600M multilingual**, the source of #350's 600M (also gated): its RNNT decoder might do better than the CTC branch tested, but it would be about twice as slow as today's model.
+- **Not worth testing now:**
+  - Meta's Omnilingual LLM versions (they take a language, which fixes the Urdu script): sherpa-onnx can't run them, and they're 1–7 B parameters.
+  - IndicWhisper (Vistaar, a Whisper-medium fine-tune, 769 M parameters): too big and slow for a 42-minute recording on the phone; no sherpa-onnx export.
+  - Whisper-small Hindi fine-tunes (e.g. vasista22, Apache-2.0): ONNX copies exist only in the browser (transformers.js) format, so they'd need a sherpa-onnx export; Whisper also pays per piece (Hinglish Swift runs at ~3x real time on the phone).
+  - Hinglish Apex: already tested in #7 and dropped (repetition loops, 1 GB).
+  - Dolphin small (191 MB, Apache-2.0): Hindi is a small part of its 40 languages; left out to keep to 3 serious candidates. Cohere Transcribe: no Hindi.

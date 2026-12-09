@@ -75,6 +75,9 @@ object WordAlign {
      */
     fun near(a: String, b: String): Boolean {
         if (a == b) return true
+        // A word with no letters left after folding ("अः" = "ah", whose "h" is dropped) has an empty key:
+        // it's never near anything. Without this, first() below threw on it (found with a new speech model, #351).
+        if (a.isEmpty() || b.isEmpty()) return false
         val longer = maxOf(a.length, b.length)
         if (longer < 3 || a.first() != b.first() || a.last() != b.last()) return false
         val allowed = maxOf(1, longer / 4)
