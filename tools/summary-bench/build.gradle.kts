@@ -8,7 +8,8 @@ val wt = "$rootDir/../../ai/src/main/kotlin"
 kotlin {
     jvmToolchain(25)
     sourceSets["main"].kotlin.srcDir(wt)
-    sourceSets["main"].kotlin.include("app/trace/ai/Chunker.kt", "app/trace/ai/VectorIndex.kt", "app/trace/ai/SearchTuning.kt", "app/trace/ai/summary/**", "app/trace/ai/ask/**", "bench/**")
+    sourceSets["main"].kotlin.srcDir("$rootDir/../../speech/src/main/kotlin") // Romanizer only (vision bench)
+    sourceSets["main"].kotlin.include("app/trace/ai/Chunker.kt", "app/trace/ai/VectorIndex.kt", "app/trace/ai/SearchTuning.kt", "app/trace/ai/summary/**", "app/trace/ai/ask/**", "bench/**", "app/trace/speech/Romanizer.kt")
 }
 dependencies {
     implementation("com.google.ai.edge.litertlm:litertlm-jvm:0.20.1")

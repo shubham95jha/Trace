@@ -4300,3 +4300,56 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** a thumbnail strip (more layout work on the list), and Gemma vision describing text-less photos (waits
   for your OK on vision, #374).
 - **Revisit if:** you'd like to see the folded ones at a glance, or vision is approved.
+
+## 372. Image text is read across side-by-side blocks, so a bill keeps each item next to its price (decided while you were away; review)
+- **Chose:** when ML Kit returns text blocks side by side (a bill's item column and its amount column, a
+  message and its time), Trace now joins their lines by height, left to right with two spaces
+  ("Chini  3 kilo  44  132"), instead of writing the whole left block, then the whole right block. A block with
+  nothing beside it reads exactly as before. Applies to new screenshots, images attached to notes and images in Ask;
+  existing notes keep their text.
+- **Over:** leaving it (the text listed every item, then every amount, so the pairing was lost before Gemma saw
+  it); asking Gemma to pair them (a 2B model can't reliably count down two lists); reading everything line by line
+  regardless of blocks (would interleave two-column layouts that are really separate paragraphs).
+- **Why:** "not good with numbers" on bills is mostly this pairing problem, not misread digits; see #373 for the
+  measurement. The change is pure layout code, tested on the PC (OcrLayoutTest).
+- **Revisit if:** a screenshot with two real text columns (a two-column article, a split-screen) comes out mixed
+  line by line; then only join blocks whose lines line up one-for-one.
+
+## 373. Where "attach an image in Ask" fails on Hindi and numbers: measured on the PC (decided while you were away; review)
+- **What was measured:** 6 synthetic images (`scripts/make-ocr-test-images.py`; printed Hindi bill, a blurred
+  tilted "phone photo" of it, the same bill with Devanagari digits ४५०, an English pharmacy receipt, a Hindi school
+  notice, and an English list in a script *font*), 27 questions with known answers, Gemma 4 E2B (the app's own
+  model file) on the PC CPU through LiteRT-LM 0.20.1, Ask's real prompt, greedy. Each question three ways: Gemma
+  looking at the picture (vision), the true text row by row (= perfect OCR, item next to its price), and the true
+  text in column blocks (= how OCR text of a table came out before #372). Results:
+  `local-audio/images-2026-12-10/vision-results.md` (not in git).
+  - **Row-by-row text: 27/27 right. Column blocks: 20/27; all 7 misses are on tables** (sugar → "₹1779", arhar dal
+    → "couldn't find", cough syrup → another item's rate). So "not good with numbers" is mostly the layout, which
+    #372 fixes, not Gemma reading digits.
+  - **Gemma vision: 23/27**, 2–3× slower (11–32 s per answer vs 5–17 s on this PC). Its own "write out the text"
+    got only 21–28 of 36–39 numbers on the bills (fine on short texts: 9/9, 12/12), and on the Devanagari-digit
+    bill it read 2417 as 2897, 08/12 as 06/12, 142 as 182 and the total as ₹19769. Hindi words: 44–61 of 48–73.
+  - **Romanizing** before Gemma (decision 156) keeps every digit (४५० → 450): not a cause.
+- **Not measured, and why:** ML Kit itself only runs on Android (no PC build, no emulator image on this PC), so
+  how well ML Kit reads Devanagari, Devanagari digits and blurred photos needs the phone (checks in the
+  hand-over). **Handwriting can't be faked:** a script font isn't handwriting (both read it perfectly), and ML Kit's
+  text recognition is made for printed text (Google's handwriting model, Digital Ink, reads pen strokes, not
+  pictures), so handwriting is expected to stay weak with OCR.
+- **Revisit if:** the phone checks show ML Kit misreading Devanagari or digits; then #374 changes.
+
+## 374. Gemma vision stays out of the product for now; recommendation (decided while you were away; review)
+- **Recommendation (needs your OK before anything is built):** keep OCR text as Ask's input. With #372, text
+  beat vision 27 to 23 on these images and answers come 2–3× faster; vision also made up numbers on the bill with
+  Hindi digits. Where vision should help is what OCR can't do at all: handwriting and photos with no readable text.
+  So the useful next step would be a **"Look at the picture" button** shown when OCR found little or no text (or
+  on request), not vision for every image. Cost: the vision encoder is already inside the model file (no
+  download); it adds memory and ~10–20 s per answer on the phone (to be measured).
+- **Over:** vision by default (slower, worse on numbers here); a second OCR engine (download, and ML Kit's
+  Devanagari isn't shown to be the problem yet).
+- **Revisit if:** you approve the button, or the phone shows ML Kit itself is the weak link on Hindi.
+
+## 375. No prompt change for numbers (decided while you were away; review)
+- **Chose:** Ask's prompt stays as it is. With row-by-row text Gemma answered all 27 questions, numbers exact.
+- **Over:** extra wording like "items and prices may be in separate lists": it would only patch the column-block
+  problem #372 removes, and every prompt change needs the Ask replays re-run.
+- **Revisit if:** phone answers about bills are still wrong after #372.
