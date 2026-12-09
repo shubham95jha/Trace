@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.MediaStore
 import android.util.Log
 import app.trace.android.data.NoteRepository
+import app.trace.android.errors.ErrorLog
 import java.io.File
 import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
@@ -227,6 +228,7 @@ class Screenshots(
         inbox.add(input, meta) { hash -> notes.hasImageHash(hash) }
     } catch (e: Exception) {
         Log.w(TAG, "Couldn't import $uri", e)
+        ErrorLog.caught(ErrorLog.Feature.SCREENSHOT_IMPORT, e)
         null
     }
 
@@ -291,6 +293,7 @@ class Screenshots(
             store.decode(entry.image)
         } catch (e: Exception) {
             Log.w(TAG, "Not a readable image: ${entry.image.name}", e)
+            ErrorLog.caught(ErrorLog.Feature.SCREENSHOT_IMPORT, e)
             inbox.remove(entry)
             return
         }
@@ -300,6 +303,7 @@ class Screenshots(
             } catch (e: Exception) {
                 // Keep the image as a note without text rather than losing it; say so once.
                 Log.e(TAG, "OCR failed for ${entry.image.name}", e)
+                ErrorLog.caught(ErrorLog.Feature.OCR, e)
                 _events.tryEmit(Event.OcrFailed(e.message ?: e.javaClass.simpleName))
                 ""
             }

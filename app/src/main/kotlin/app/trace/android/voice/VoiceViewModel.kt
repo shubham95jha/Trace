@@ -11,6 +11,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.trace.android.TraceApplication
 import app.trace.android.data.NoteRepository
+import app.trace.android.errors.ErrorLog
 import app.trace.speech.SpeechModels
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -111,6 +112,7 @@ class VoiceViewModel(
                 _message.value = VoiceMessage.PERMISSION_NEEDED
             } catch (e: Exception) {
                 Log.e(TAG, "Recording failed", e)
+                ErrorLog.caught(ErrorLog.Feature.RECORDING, e)
                 // Keep whatever audio got written, if it's long enough to matter.
                 val saved = runCatching { voiceNotes.finish(file, Wav.repair(file)) }.getOrNull()
                 if (saved == null) _message.value = VoiceMessage.MIC_FAILED

@@ -15,6 +15,7 @@ import app.trace.ai.AiModels
 import app.trace.android.TraceApplication
 import app.trace.android.ai.AiServices
 import app.trace.android.conversation.Conversations
+import app.trace.android.errors.ErrorLog
 import app.trace.android.voice.TranscriptionQueue
 import app.trace.speech.ModelCatalog
 import app.trace.speech.ModelFile
@@ -131,6 +132,7 @@ class ModelsViewModel(
             } catch (e: Exception) {
                 // IOException (storage), SecurityException (access to the picked file withdrawn)...
                 Log.e(TAG, "Import failed", e)
+                ErrorLog.caught(ErrorLog.Feature.MODEL_IMPORT, e)
                 report += "✗ Import failed: ${e.message ?: e.javaClass.simpleName}"
             } finally {
                 _state.update { it.copy(busy = null, progress = null, report = report) }

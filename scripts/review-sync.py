@@ -10,7 +10,10 @@ ReviewSyncReceiver (app/src/debug). Never to the real Trace app.
         A note that's already there with the same text isn't added twice.
     python scripts/review-sync.py pull <out.json>
         Writes every inbox note: "answered" (edited by you since it was added)
-        and "unanswered".
+        and "unanswered". Also copies Trace dev's error log (crashes, failures,
+        times Android closed it; no note text) into local-audio/error-logs/<date>/.
+    python scripts/review-sync.py errors
+        Copies only the error log, as above.
     python scripts/review-sync.py clear <id> [<id> ...]
         Deletes those notes. The phone refuses any note without a tag.
 
@@ -36,6 +39,10 @@ TAG_RE = re.compile(r"(?<![\w#])#(review|task|result|correct)(?!\w)", re.IGNOREC
 TAGS = ("review", "task", "result", "correct")
 MAX_LINES = 8
 MAX_CHARS = 4000
+# Trace dev's error log (app/src/main/kotlin/app/trace/android/errors/LogFiles.kt): in the app's private
+# "no backup" folder. `run-as` (debug builds only) starts in the app's data folder, so these paths are relative.
+ERROR_LOG_FILES = ("no_backup/error-log/errors.1.jsonl", "no_backup/error-log/errors.jsonl")
+REPO = Path(__file__).resolve().parent.parent
 
 
 class SyncError(Exception):
@@ -137,6 +144,117 @@ def pull(args):
     for note in notes:
         if note["ticked"] or note["unticked"]:
             print(f"  note {note['id']}: {len(note['ticked'])} ticked, {len(note['unticked'])} unticked")
+    # The error log comes along at every pull; a problem with it never fails the inbox pull.
+    try:
+        pull_error_log(args.package)
+    except SyncError as e:
+        print(f"error log: not copied ({e})")
+    return 0
+
+
+def private_folder():
+    """local-audio/ (gitignored). From a worktree, the main checkout's one."""
+    local = REPO / "local-audio"
+    if not local.exists():
+        for parent in REPO.parents:
+            if (parent / "local-audio").exists():
+                return parent / "local-audio"
+    return local
+
+
+def read_app_file(package, path):
+    """One file from Trace dev's private storage, through run-as (debug builds only). None if it isn't there."""
+    if package != PACKAGE:
+        raise SyncError(f"refusing package {package!r}: this script only talks to {PACKAGE}")
+    env = adb_env()
+    adb = shutil.which("adb", path=env["PATH"])
+    if not adb:
+        raise SyncError("adb not found (looked on PATH and in the Android SDK's platform-tools)")
+    done = subprocess.run([adb, "exec-out", "run-as", package, "cat", path], capture_output=True, env=env, timeout=90)
+    out = done.stdout
+    if done.returncode != 0 or out.startswith(b"cat:") or out.startswith(b"run-as:"):
+        if b"No such file" in out or b"No such file" in done.stderr:
+            return None
+        if b"device" in done.stderr and (b"not found" in done.stderr or b"offline" in done.stderr):
+            raise SyncError("no phone connected")
+        return None
+    return out
+
+
+def error_entries(raw_lines):
+    """The log's JSON lines as dicts; a line cut short by a crash is skipped."""
+    entries = []
+    for line in raw_lines:
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(entry, dict) and "t" in entry and "what" in entry:
+            entries.append((line, entry))
+    return entries
+
+
+def entry_text(e):
+    """One entry as readable text, like Trace's own Share."""
+    lines = [f"{when(e['t'])}  {e['what']}" + (f"  (and {e['repeats']} more times)" if e.get("repeats") else "")]
+    details = [e.get("kind", "").lower(), e.get("feature", "")]
+    for key, label in (("area", "code"), ("doing", "busy"), ("thread", "thread")):
+        if e.get(key):
+            details.append(f"{label}: {e[key]}")
+    lines.append("  " + " · ".join(d for d in details if d))
+    mem = e.get("mem", {})
+    mem_text = ", ".join(f"{k} {v}" for k, v in mem.items())
+    lines.append(f"  Trace {e.get('app')} ({e.get('build')}) · Android {e.get('android')} · {mem_text or 'memory unknown'}")
+    if e.get("exit"):
+        lines.append(f"  exit: {json.dumps(e['exit'], ensure_ascii=False)}")
+    if e.get("error"):
+        lines.append(f"  {e['error']}")
+    lines += [f"    {s}" for s in e.get("stack", [])]
+    return "\n".join(lines)
+
+
+def pull_error_log(package):
+    """Copies Trace dev's error log into local-audio/error-logs/<date>/: errors.jsonl (raw, merged with any
+    earlier pull of the same day, so a second pull or a Clear in the app loses nothing) and errors.txt (readable,
+    newest first). Prints what is new since the last pull."""
+    raw = []
+    found = False
+    for path in ERROR_LOG_FILES:
+        data = read_app_file(package, path)
+        if data is not None:
+            found = True
+            raw += data.decode("utf-8", errors="replace").splitlines()
+    if not found:
+        print("error log: none on the phone (nothing recorded yet, or a Trace dev older than the error log)")
+        return
+    root = private_folder() / "error-logs"
+    seen_before = set()
+    if root.exists():
+        for old in root.glob("*/errors.jsonl"):
+            seen_before.update(old.read_text(encoding="utf-8").splitlines())
+    folder = root / datetime.date.today().isoformat()
+    folder.mkdir(parents=True, exist_ok=True)
+    jsonl = folder / "errors.jsonl"
+    earlier = jsonl.read_text(encoding="utf-8").splitlines() if jsonl.exists() else []
+    merged = {}
+    for line, entry in error_entries(earlier + raw):
+        merged[line] = entry
+    ordered = sorted(merged.items(), key=lambda item: item[1]["t"])
+    jsonl.write_text("".join(line + "\n" for line, _ in ordered), encoding="utf-8")
+    newest_first = [entry for _, entry in reversed(ordered)]
+    (folder / "errors.txt").write_text(
+        f"Trace dev error log, pulled {datetime.datetime.now().isoformat(timespec='seconds')}, newest first.\n\n"
+        + "\n\n".join(entry_text(e) for e in newest_first) + "\n", encoding="utf-8")
+    new = [entry for line, entry in ordered if line not in seen_before]
+    print(f"error log: {len(ordered)} entries, {len(new)} new since the last pull -> {folder}")
+    for e in new[-15:]:
+        print(f"  {when(e['t'])}  {e['what']}" + (f" (x{e['repeats'] + 1})" if e.get("repeats") else ""))
+    if len(new) > 15:
+        print(f"  … and {len(new) - 15} older new ones (see errors.txt)")
+
+
+def errors(args):
+    pull_error_log(args.package)
     return 0
 
 
@@ -180,6 +298,8 @@ def main():
     p = sub.add_parser("pull", help="write the inbox notes, answered and unanswered, to a JSON file")
     p.add_argument("out")
     p.set_defaults(run=pull)
+    p = sub.add_parser("errors", help="copy only Trace dev's error log into local-audio/error-logs/<date>/")
+    p.set_defaults(run=errors)
     p = sub.add_parser("clear", help="delete processed notes by id")
     p.add_argument("ids", nargs="+", type=int)
     p.set_defaults(run=clear)

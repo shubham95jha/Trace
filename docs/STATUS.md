@@ -223,6 +223,7 @@ where), `#result`, `#correct mm:ss–mm:ss` (transcript stretches; private, from
 `local-audio/review-outbox/<date>/` (gitignored). When the user says "plugged in":
 1. `scripts/review-sync.py pull` → act on answers → `clear` processed notes → `push` the next batch (~8 reviews/night,
    phone tests as ~10-min missions). The debug-only hook lives in `app/src/debug/` (merged; first batch of 27 notes pushed 7 Dec).
+   **Error log (#450–459):** the pull also copies Trace dev's error log to `local-audio/error-logs/<date>/`; at each plug-in read `errors.txt` (new entries are printed) and fix what it shows.
 2. QA upgrade-installs the newest Trace dev (never during a transcription; mCallState 0 before taps) and runs checks.
 3. Results go back as `#result` notes by morning. `MY-TASKS.md` stays the master list; `#task` notes mirror it.
 

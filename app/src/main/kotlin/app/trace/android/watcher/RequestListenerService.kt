@@ -5,6 +5,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import app.trace.android.errors.ErrorLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -75,6 +76,7 @@ class RequestListenerService : NotificationListenerService() {
         } catch (e: RuntimeException) {
             // Some app's odd notification must never crash the listener.
             Log.w(Watcher.TAG, "Couldn't read a notification from ${sbn.packageName}", e)
+            ErrorLog.caught(ErrorLog.Feature.WATCHER, e)
             return
         }
         if (messages.isEmpty()) return

@@ -17,6 +17,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.trace.android.R
 import app.trace.android.backup.AutoBackup
+import app.trace.android.errors.ErrorLog
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -101,14 +102,20 @@ object EveningReview {
 /** The daily job itself. WorkManager creates it by name, so it needs this exact constructor. */
 class EveningReviewWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        val watcher = Watcher.get(applicationContext)
-        if (!watcher.settings.enabled) return Result.success() // turned off: nothing booked after this
-        watcher.cleanUp()
-        val count = watcher.pendingCount()
-        if (count > 0) EveningReview.notify(applicationContext, count)
-        // While it's awake anyway: automatic backups on but none for 3 days? (decision 318)
-        AutoBackup(applicationContext).warnIfStale()
-        EveningReview.bookNextFromWorker(applicationContext, watcher.settings.reviewTime)
-        return Result.success()
+        try {
+            val watcher = Watcher.get(applicationContext)
+            if (!watcher.settings.enabled) return Result.success() // turned off: nothing booked after this
+            watcher.cleanUp()
+            val count = watcher.pendingCount()
+            if (count > 0) EveningReview.notify(applicationContext, count)
+            // While it's awake anyway: automatic backups on but none for 3 days? (decision 318)
+            AutoBackup(applicationContext).warnIfStale()
+            EveningReview.bookNextFromWorker(applicationContext, watcher.settings.reviewTime)
+            return Result.success()
+        } catch (e: Exception) {
+            // Written to the error log (decision 457), then failed as before.
+            ErrorLog.caught(ErrorLog.Feature.EVENING_REVIEW, e)
+            throw e
+        }
     }
 }

@@ -275,6 +275,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
                 ScreenshotMenuItems(screenshots, closeMenu)
                 BackupMenuItems(backup, closeMenu)
                 LockMenuItem(closeMenu)
+                app.trace.android.errors.ErrorLogMenuItem(closeMenu) // decision 458
                 WatcherMenuItem(closeMenu)
                 DigestMenuItem(onOpen = { digestOpen = true }, closeMenu)
             },

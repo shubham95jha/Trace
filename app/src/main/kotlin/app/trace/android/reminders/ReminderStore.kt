@@ -1,5 +1,6 @@
 package app.trace.android.reminders
 
+import app.trace.android.errors.ErrorLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -100,6 +101,7 @@ class ReminderStore(private val storage: Storage) {
                 }
                 State(reminders, dismissed)
             } catch (e: org.json.JSONException) {
+                ErrorLog.caught(ErrorLog.Feature.REMINDER, e) // the saved reminders were unreadable
                 State()
             }
         }

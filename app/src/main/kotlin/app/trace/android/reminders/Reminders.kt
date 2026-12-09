@@ -22,6 +22,7 @@ import app.trace.android.R
 import app.trace.android.TraceApplication
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
+import app.trace.android.errors.ErrorLog
 import app.trace.android.ui.detail.DetailText
 import app.trace.android.ui.detail.OpenNoteRequest
 import app.trace.android.ui.formatShortDate
@@ -200,7 +201,13 @@ class Reminders(private val context: Context) {
 class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val noteId = inputData.getLong("noteId", -1)
-        if (noteId >= 0) (applicationContext as TraceApplication).reminders.ring(noteId)
+        try {
+            if (noteId >= 0) (applicationContext as TraceApplication).reminders.ring(noteId)
+        } catch (e: Exception) {
+            // A reminder that didn't ring: written to the error log (decision 457), then failed as before.
+            ErrorLog.caught(ErrorLog.Feature.REMINDER, e)
+            throw e
+        }
         return Result.success()
     }
 }

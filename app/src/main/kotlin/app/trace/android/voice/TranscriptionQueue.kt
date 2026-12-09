@@ -2,6 +2,7 @@ package app.trace.android.voice
 
 import android.util.Log
 import app.trace.android.data.NoteRepository
+import app.trace.android.errors.ErrorLog
 import app.trace.speech.SpeechModels
 import app.trace.speech.Transcriber
 import java.io.File
@@ -90,6 +91,7 @@ class TranscriptionQueue(
                 } catch (e: Exception) {
                     // A broken model is not the note's fault: leave every note pending.
                     Log.e(TAG, "Loading the speech model failed", e)
+                    ErrorLog.caught(ErrorLog.Feature.SPEECH_MODEL_LOAD, e)
                     _status.value = Status.MODEL_FAILED
                     return
                 }
@@ -102,6 +104,7 @@ class TranscriptionQueue(
                     // A broken or missing audio file: say so in the note rather than
                     // retrying it forever. The text can be edited like any note.
                     Log.e(TAG, "Transcribing note ${note.id} failed", e)
+                    ErrorLog.caught(ErrorLog.Feature.VOICE_TRANSCRIPTION, e)
                     "$FAILED_PREFIX ${e.message ?: e.javaClass.simpleName})"
                 }
                 repository.setTranscript(note.id, text)

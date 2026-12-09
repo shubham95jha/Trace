@@ -14,6 +14,7 @@ import app.trace.ai.db.VectorDatabase
 import app.trace.android.data.Note
 import app.trace.android.data.NoteRepository
 import app.trace.android.data.searchableText
+import app.trace.android.errors.ErrorLog
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.NonCancellable
@@ -158,6 +159,7 @@ class AiServices(
                     } catch (t: Throwable) {
                         // A model that won't load must not crash Trace: search stays keyword-only.
                         Log.e(TAG, "Indexing failed", t)
+                        ErrorLog.caught(ErrorLog.Feature.EMBEDDING, t)
                         _progress.value = IndexProgress() // not "indexing" forever after a failure
                     }
                 }

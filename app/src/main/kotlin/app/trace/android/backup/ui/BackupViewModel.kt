@@ -12,6 +12,7 @@ import app.trace.android.backup.AutoBackup
 import app.trace.android.backup.BackupException
 import app.trace.android.backup.BackupKeyBlock
 import app.trace.android.backup.Backups
+import app.trace.android.errors.ErrorLog
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -114,6 +115,7 @@ class BackupViewModel(
                     )
                 } catch (e: Exception) {
                     Log.w(TAG, "Backup failed", e)
+                    ErrorLog.caught(ErrorLog.Feature.BACKUP, e)
                     BackupDialog.Message("Backup failed", "The file couldn't be written. Nothing was saved. (${e.message})")
                 },
             )
@@ -161,6 +163,7 @@ class BackupViewModel(
                 backups.createKey(chars)
             } catch (e: Exception) {
                 Log.w(TAG, "Key creation failed", e)
+                ErrorLog.caught(ErrorLog.Feature.BACKUP_KEY, e)
                 show(BackupDialog.Message("Couldn't set the password", "${e.message}"))
                 return@launch
             } finally {
@@ -191,6 +194,7 @@ class BackupViewModel(
                     BackupDialog.ConfirmRestore(backups.preview(opened))
                 } catch (e: BackupException) {
                     Log.w(TAG, "Backup not usable: ${e.reason}", e)
+                    if (e.reason == BackupException.Reason.DAMAGED) ErrorLog.caught(ErrorLog.Feature.BACKUP_OPEN, e)
                     when (e.reason) {
                         BackupException.Reason.WRONG_PASSWORD -> BackupDialog.EnterPassword(
                             "Wrong password. (If you're sure it's right, this file may be damaged.)",
@@ -210,6 +214,7 @@ class BackupViewModel(
                     }
                 } catch (e: IOException) {
                     Log.w(TAG, "Backup unreadable", e)
+                    ErrorLog.caught(ErrorLog.Feature.BACKUP_OPEN, e)
                     BackupDialog.Message("Couldn't read the file", "${e.message}")
                 } finally {
                     chars.fill(' ')
@@ -239,6 +244,7 @@ class BackupViewModel(
                 } catch (e: Exception) {
                     // The restore runs in one transaction: a failure adds nothing.
                     Log.w(TAG, "Restore failed", e)
+                    ErrorLog.caught(ErrorLog.Feature.RESTORE, e)
                     BackupDialog.Message("Restore failed", "No notes were added or changed. (${e.message})")
                 } finally {
                     openedBackup = null

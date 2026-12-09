@@ -20,6 +20,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import app.trace.android.R
 import app.trace.android.TraceApplication
+import app.trace.android.errors.ErrorLog
 import app.trace.android.voice.VoiceRecorder
 import app.trace.android.voice.Wav
 import app.trace.speech.ConversationLanguage
@@ -74,6 +75,7 @@ class ConversationService : Service() {
         } catch (e: Exception) {
             // Never fail silently: whatever went wrong, say so in the log and stop cleanly.
             Log.e(TAG, "Conversation service couldn't handle ${intent?.action}", e)
+            ErrorLog.caught(ErrorLog.Feature.CONVERSATION_SERVICE, e)
             if (intent?.action == ACTION_IMPORT) conversations.importFailed("Couldn't import that file: ${e.message ?: e.javaClass.simpleName}")
             stopIfIdle()
         }
@@ -132,6 +134,7 @@ class ConversationService : Service() {
                 conversations.finish(part, durationMs, startedAt)
             } catch (e: Exception) {
                 Log.e(TAG, "Conversation recording failed", e)
+                ErrorLog.caught(ErrorLog.Feature.CONVERSATION_RECORDING, e)
                 // Keep whatever audio reached the file.
                 runCatching { conversations.finish(part, Wav.repair(part), startedAt) }
             } finally {
@@ -181,6 +184,7 @@ class ConversationService : Service() {
                 // ("…/Recordings/<name>.m4a"), often a person's name. Release builds log only the
                 // error's type; the full detail goes to the screen, which is behind the lock (#203).
                 if (isDebugBuild()) Log.e(TAG, "Importing $uri failed", e) else Log.e(TAG, "Import failed: ${e.javaClass.simpleName}")
+                ErrorLog.caught(ErrorLog.Feature.AUDIO_IMPORT, e)
                 part.delete()
                 conversations.importFailed("Couldn't import that file: ${e.message ?: "Android couldn't decode it"}")
                 notifyImportFailed()
@@ -276,6 +280,7 @@ class ConversationService : Service() {
         // ForegroundServiceStartNotAllowedException / SecurityException: e.g. the
         // microphone type requested while Trace isn't on screen.
         Log.e(TAG, "Couldn't go foreground", e)
+        ErrorLog.caught(ErrorLog.Feature.FOREGROUND, e)
         false
     }
 

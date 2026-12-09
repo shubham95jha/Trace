@@ -10,6 +10,7 @@ import app.trace.ai.ask.AskRetrieval
 import app.trace.ai.ask.RetrievalNote
 import app.trace.android.data.Note
 import app.trace.android.data.searchableText
+import app.trace.android.errors.ErrorLog
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -83,6 +84,7 @@ class HybridSearch(private val ai: AiServices) {
             throw e
         } catch (t: Throwable) {
             Log.e("TraceAi", "Semantic search failed; keyword results only", t)
+            ErrorLog.caught(ErrorLog.Feature.SEARCH, t)
             keywordOnly
         }
     }
