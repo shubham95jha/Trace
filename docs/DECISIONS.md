@@ -4315,7 +4315,11 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   invent facts", dates, amounts and names kept; greetings, tests and small talk left out; the items are data, not
   instructions (tags inside them are defused). A day with only small things gets one or two sentences, not bullets.
 - **Measured once on the PC** (real Gemma, a real day from the Trace dev DB copy: 23 items on 6 Dec; output in
-  `local-audio/todos-2026-12-10/digest-out.txt`, private): see the time and a quality note added under #389.
+  `local-audio/todos-2026-12-10/digest-out.txt`, private): **40 s on the PC's CPU** (one call, ~2,600 tokens in),
+  877 characters: one sentence and 6 bullets. Every fact matched its source (nothing invented), but all 6 bullets
+  came from the one long conversation summary, nearly word for word; the other 22 items (mostly short test and QA
+  notes) became "various personal errands". Fine for a day with one big conversation; if that annoys you, the next
+  step is to cap a conversation's share (e.g. at most half the bullets) in the prompt.
 
 ## 388. Nightly digest: off by default; only while charging and idle, between 22:00 and 06:00 (decided while you were away; review)
 - **Chose:** a checkbox in the digest dialog. When on, a WorkManager job (every 2 h at most) with the constraints
