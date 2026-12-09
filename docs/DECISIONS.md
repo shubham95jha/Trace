@@ -4295,3 +4295,45 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** showing the notes open by default (pushes the list down every day); a wider window (±1 day) or more
   days (3 months, 6 months): more often something, but less "on this day".
 - **Revisit if:** the card is hidden almost every day (then it should start collapsed further, or go to the digest).
+
+## 386. Daily digest: ⋮ → "Daily digest", Gemma writes one short English digest, saved as a normal note tagged #digest (decided while you were away; review)
+- **Chose:** a dialog with "Write today's digest", "Write this week's digest" and the nightly switch (#388). The
+  digest is a text note: first line "Daily digest · Thu 10 Dec 2026" (its title), then one sentence and at most 6
+  bullets, then "#digest". So it's searchable (keyword and meaning), backed up, exported and shareable like any
+  note, with no new storage. Writing the same day again replaces that note's text instead of adding a second one.
+  The new or updated note opens when it's ready.
+- **What Gemma reads:** the day's notes oldest first, each as "[14:05, Conversation, 42:00 (its summary)]" + text;
+  a conversation by its English summary (its transcript only when it has none); earlier #digest notes left out.
+  One call: everything is packed into ~2,600 estimated tokens (short items whole, long ones share the rest
+  equally, newest 40 at most), so it fits Gemma's 4,096-token window with the answer.
+- **Over:** a digest screen of its own (more code, and digests wouldn't be found by search); several calls per day
+  (chunk + merge like summaries: slower, and a day's notes are usually short).
+- **Revisit if:** days with several long conversations lose too much (then summarise per item first).
+
+## 387. The digest's prompt rules (decided while you were away; review)
+- **Chose:** English only (Hindi items translated; a Devanagari answer is asked for once more, as #114); "never
+  invent facts", dates, amounts and names kept; greetings, tests and small talk left out; the items are data, not
+  instructions (tags inside them are defused). A day with only small things gets one or two sentences, not bullets.
+- **Measured once on the PC** (real Gemma, a real day from the Trace dev DB copy: 23 items on 6 Dec; output in
+  `local-audio/todos-2026-12-10/digest-out.txt`, private): see the time and a quality note added under #389.
+
+## 388. Nightly digest: off by default; only while charging and idle, between 22:00 and 06:00 (decided while you were away; review)
+- **Chose:** a checkbox in the digest dialog. When on, a WorkManager job (every 2 h at most) with the constraints
+  **requires charging** and **requires device idle** (Android's idle: screen off and not used for a while). If you
+  pick the phone up, Android stops the job and Gemma (~3 GB) stops with it; it tries again at a later run. The job
+  itself also checks: between 22:00 and 06:00, screen off, charging, and not done yet tonight. After midnight it
+  writes the day before. On Sunday nights it also writes the week's digest. Nothing is written for a day with no
+  notes.
+- **Over:** a fixed time (e.g. 21:00, like the evening review): could load Gemma while you're using the phone.
+- **Revisit if:** the phone rarely goes "idle" while charging at night (then no digest appears; the logcat tag
+  `TraceDigest` says what each run did).
+
+## 389. Weekly digest: written from the week's daily digests (cheap), otherwise from the week's notes (decided while you were away; review)
+- **Chose:** "Weekly digest · 4–10 Dec 2026" from the 7 days ending today (or Sunday night), one Gemma call over
+  that week's daily digests when there are at least two (short, already English), else over the week's notes
+  packed the same way. Same #digest tag, replaced when written again.
+- **Over:** leaving it out (it costs one call and no new code paths beyond the input choice).
+- **Phone checks:** (1) ⋮ → Daily digest → "Write today's digest": toast, then the note opens, titled "Daily digest
+  · …", ending in #digest; search "digest" finds it. (2) Write it again: still one note. (3) Tick the nightly box,
+  plug in, leave the phone overnight: a digest for the day appears by morning (logcat `TraceDigest`). (4) Pick the
+  phone up while it runs: the job stops (logcat), no half-written note.

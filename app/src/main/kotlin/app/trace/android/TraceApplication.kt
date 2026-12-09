@@ -59,6 +59,9 @@ class TraceApplication : Application() {
     /** "Remind me" on notes and conversations (reminders/). */
     val reminders: Reminders by lazy { Reminders(this) }
 
+    /** Daily and weekly digests by Gemma, saved as #digest notes (digest/Digests.kt, decisions 386-389). */
+    val digests: app.trace.android.digest.Digests by lazy { app.trace.android.digest.Digests(this) }
+
     /** "Suggested reminders" found in conversation summaries (reminders/SuggestedTodos.kt, decision 380). */
     val suggestedTodos: app.trace.android.reminders.SuggestedTodoStore by lazy { app.trace.android.reminders.SuggestedTodoStore.create(this) }
 

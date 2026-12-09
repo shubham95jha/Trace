@@ -79,6 +79,8 @@ import app.trace.android.TraceApplication
 import app.trace.android.ask.openAsk
 import app.trace.android.ask.openAskAbout
 import app.trace.android.backup.ui.BackupHost
+import app.trace.android.digest.DigestDialog
+import app.trace.android.digest.DigestMenuItem
 import app.trace.android.backup.ui.BackupMenuItems
 import app.trace.android.backup.ui.backupViewModel
 import app.trace.android.conversation.ConversationMenuItem
@@ -189,6 +191,9 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     // Screenshot notes: photo picker, auto-import dialog, messages (screenshots/ScreenshotUi.kt).
     val screenshots = rememberScreenshotController()
     ScreenshotHost(screenshots)
+    // Daily digest dialog (digest/DigestUi.kt, decision 386): opened from the ⋮ menu, which closes first.
+    var digestOpen by rememberSaveable { mutableStateOf(false) }
+    DigestDialog(digestOpen, onClose = { digestOpen = false })
 
     // The conversation Trace is transcribing or summarising right now, if any: its row says
     // "Processing…" (decision 274). Conversations already publish this for their status line, so
@@ -270,6 +275,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
                 BackupMenuItems(backup, closeMenu)
                 LockMenuItem(closeMenu)
                 WatcherMenuItem(closeMenu)
+                DigestMenuItem(onOpen = { digestOpen = true }, closeMenu)
             },
         )
     }
