@@ -31,6 +31,13 @@ class WordAlignTest {
         assertFalse(WordAlign.near(WordAlign.key("hai"), WordAlign.key("ha")))
     }
 
+    @Test fun `a word whose key is empty is never near and doesn't crash`() {
+        // "अः" (an "ah!") folds to an empty key; a new speech model wrote it and the alignment threw (#351).
+        assertFalse(WordAlign.near("", "final"))
+        assertFalse(WordAlign.near("final", ""))
+        assertEquals(listOf(Op.SAME, Op.CHANGED, Op.SAME), ops("ek अः ka", "ek mehndi ka"))
+    }
+
     @Test fun `identical text is all same`() {
         assertEquals(List(4) { Op.SAME }, ops("kal meeting hai na", "kal meeting hai na"))
     }
