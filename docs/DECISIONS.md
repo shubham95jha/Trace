@@ -4285,3 +4285,13 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   ⏰, and the notification at the time names the task.
 - Record or import a short conversation with a clear task: after the summary the cards appear without a button.
 - Logcat `TraceConversations` (or the class tag) says "N suggested reminders in … ms" after a summary.
+
+## 385. "On this day": a one-line card above the home list, notes from exactly a week, a month and a year ago (decided while you were away; review)
+- **Chose:** a card "On this day: 2 notes from a week ago, 1 from a year ago" above the "Today" banner; tap it to
+  show those notes (at most 3 per day, newest first, opened like any row); ✕ hides it until tomorrow (the day is
+  kept in SharedPreferences "home"). No card when none of the three days has a note, and none while searching.
+  No AI: one pass over the notes already loaded. Same calendar day in the phone's time zone; "a month ago" from
+  31 Dec is 30 Nov (Java's minusMonths).
+- **Over:** showing the notes open by default (pushes the list down every day); a wider window (±1 day) or more
+  days (3 months, 6 months): more often something, but less "on this day".
+- **Revisit if:** the card is hidden almost every day (then it should start collapsed further, or go to the digest).

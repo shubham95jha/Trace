@@ -99,6 +99,7 @@ import app.trace.android.screenshots.rememberScreenshotController
 import app.trace.android.shortcuts.NewNoteShortcut
 import app.trace.android.ui.components.AccentBanner
 import app.trace.android.ui.components.KindIcon
+import app.trace.android.ui.components.OnThisDayCard
 import app.trace.android.ui.components.SectionLabel
 import app.trace.android.ui.components.TodayBanner
 import app.trace.android.ui.components.outlineBorder
@@ -551,6 +552,9 @@ private fun ListTop(
             modifier = modifier,
         )
         else -> Column {
+            // A week, a month, a year ago today (decision 385); hides itself when there's nothing.
+            val now = remember(notes) { ZonedDateTime.now() }
+            OnThisDayCard(notes, now, Modifier.padding(top = 8.dp), row)
             if (today != null) {
                 AccentBanner(
                     text = today.text,
