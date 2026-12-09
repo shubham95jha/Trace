@@ -10,6 +10,7 @@ import app.trace.android.data.NoteRepository
 import app.trace.android.data.TraceDatabase
 import app.trace.android.lock.AppLock
 import app.trace.android.reminders.Reminders
+import app.trace.android.screenshots.ScreenshotTitles
 import app.trace.android.screenshots.Screenshots
 import app.trace.android.voice.TranscriptionQueue
 import app.trace.android.voice.VoiceNotes
@@ -78,7 +79,10 @@ class TraceApplication : Application() {
     }
 
     /** Screenshot notes: import, OCR, auto-import (screenshots/). */
-    val screenshots: Screenshots by lazy { Screenshots(this, notes, appScope) }
+    val screenshots: Screenshots by lazy { Screenshots(this, notes, appScope, onNewNotes = { screenshotTitles.kick() }) }
+
+    /** AI titles and key details for screenshot notes, by Gemma when it's imported (decision 376). */
+    val screenshotTitles: ScreenshotTitles by lazy { ScreenshotTitles(ai, database.noteDao(), appScope) }
 
     /**
      * The app lock (lock/AppLock.kt). Lazy because a Context isn't usable yet

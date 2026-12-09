@@ -4257,3 +4257,46 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   changed.
 - **Revisit if:** you remove images by mistake (add Undo), or want "Attach image" in the capture box or the share
   sheet.
+
+## 376. AI screenshot notes: Gemma writes a title and key details into `summary` (decided while you were away; review)
+- **Chose:** when the Gemma model is imported, each screenshot note gets a short title and up to 4 key details
+  (amounts, dates, names, numbers, codes) written by Gemma from the text the phone read in it, stored in the
+  existing `summary` column as "title" then "- detail" lines (`""` = nothing worth a title: under 25 letters or
+  digits, or Gemma said NONE). The row shows the title and the details as its preview; the note screen shows
+  "Key details (by Gemma)" above the text read from the image; search finds the title words; the Markdown export
+  writes "Gemma's title" and the details. One screenshot at a time, newest first.
+  - **When it runs:** only while Trace is in use: after "Import images" or "Save to Trace", and each time Trace
+    comes on screen (which also catches what the background auto-import brought in). Never from the background
+    screenshot watch or at process start, so Gemma (about 2.5 GB while loaded) never starts behind your back.
+    Without the model, a file-size check returns at once: no slowdown.
+  - **Guard:** a detail whose number isn't in the screenshot's text is dropped, and a title with a made-up number
+    means no title, the same idea as Ask's number check (#159). Hindi is sent in a-z letters, as in Ask (#156).
+  - **Editing** a screenshot's text clears its title, so a fresh one is written from the corrected text.
+  - Ask doesn't get the title as an overview (only conversations' summaries go there): it's Gemma's own reading of
+    text Ask already sees.
+- **Over:** a new column (`summary` is null for every screenshot so far, and backups, search and the index already
+  handle it); writing titles in the background watch (battery and memory while you use other apps); Gemma vision
+  on the picture (#374: not approved yet, and slower).
+- **Why:** a title like "Electricity bill for November" finds and reads better than "Screenshot from Chrome",
+  costs nothing when the model is missing, and reuses everything conversations' summaries built.
+- **Revisit if:** titles are wrong or slow on the phone (logcat `TraceAi` "Screenshot N: title written in … ms"),
+  or you want titles for older screenshots only on request.
+
+## 377. Near-duplicate screenshots fold under the newest as "N similar" (decided while you were away; review)
+- **Chose:** on the home list (not in search results, not pinned notes), screenshots taken at most 2 minutes after
+  the previous one in a run, whose words are at least 90 % the same as the run's newest (shared words, with
+  repeats, over the longer text's word count; both need 5+ words), fold under the newest. A small "N similar ▾"
+  under its row opens them, indented; "Hide N similar ▴" folds them again. Nothing is deleted or changed, and
+  "Select all" ticks only what's on screen (folded ones are not deleted by mistake).
+- **Over:** comparing pictures (needs another model; text is what the brief names); a letter-by-letter edit
+  distance (slow for long chat scrolls, and the word count is easy to explain); hiding them in search too (in a
+  search you want every match).
+- **Why:** scrolling a chat or retrying a payment page leaves 3–6 nearly identical screenshots that bury the rest.
+- **Revisit if:** different screenshots fold together (raise 90 %), or a run spans more than 2-minute gaps.
+
+## 378. Not built: thumbnails of folded screenshots and AI titles for photos without text (decided while you were away; review)
+- **Chose:** a folded run shows only the count, not small pictures of the others; a screenshot with no text gets
+  no AI title (it is skipped; one with very little text gets "" and is not tried again).
+- **Over:** a thumbnail strip (more layout work on the list), and Gemma vision describing text-less photos (waits
+  for your OK on vision, #374).
+- **Revisit if:** you'd like to see the folded ones at a glance, or vision is approved.

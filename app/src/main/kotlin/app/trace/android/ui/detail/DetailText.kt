@@ -69,7 +69,8 @@ object DetailText {
      */
     fun title(note: Note): String = when (note.type) {
         NoteType.CONVERSATION -> conversationTitle(note)
-        NoteType.SCREENSHOT -> note.sourceApp?.let { "Screenshot from $it" } ?: "Screenshot"
+        // Gemma's title when there is one (decision 376); the app it came from shows in the meta line anyway.
+        NoteType.SCREENSHOT -> screenshotTitle(note) ?: note.sourceApp?.let { "Screenshot from $it" } ?: "Screenshot"
         NoteType.VOICE ->
             if (note.transcriptPending || note.text.isBlank()) "Voice note" else preview(note.text)
         NoteType.TEXT -> splitTitle(note.text).title.ifEmpty { if (note.imageFile != null) "Image note" else "Empty note" }
@@ -118,4 +119,13 @@ object DetailText {
 
     /** The most #tag chips shown under a note's title; more would push the note itself down the screen. */
     const val MAX_TAGS = 8
+
+    /** A screenshot's AI title (decision 376): the first line of its summary; null when there's none. */
+    fun screenshotTitle(note: Note): String? =
+        note.summary?.lineSequence()?.firstOrNull()?.trim()?.takeIf { note.type == NoteType.SCREENSHOT && it.isNotEmpty() }
+
+    /** A screenshot's AI key details (decision 376): the summary's "- " lines, without the dash. */
+    fun screenshotDetails(note: Note): List<String> =
+        if (note.type != NoteType.SCREENSHOT) emptyList()
+        else note.summary.orEmpty().lines().drop(1).map { it.trim().removePrefix("- ").trim() }.filter { it.isNotEmpty() }
 }

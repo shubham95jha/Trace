@@ -95,6 +95,7 @@ import app.trace.android.screenshots.ScreenshotHost
 import app.trace.android.screenshots.ScreenshotMenuItems
 import app.trace.android.screenshots.ScreenshotStatusLine
 import app.trace.android.screenshots.ScreenshotThumbnail
+import app.trace.android.screenshots.SimilarScreenshots
 import app.trace.android.screenshots.rememberScreenshotController
 import app.trace.android.shortcuts.NewNoteShortcut
 import app.trace.android.ui.components.AccentBanner
@@ -372,10 +373,17 @@ fun NotesScreen(
     // Without a search, pinned notes go first under their own label (decision 335); a search keeps its order.
     val searching = listWords.isNotEmpty()
     val sections = remember(notes, searching) { if (notes == null || searching) null else homeSections(notes) }
+    // Near-duplicate screenshots (decision 377): without a search, the older ones of a run fold under the newest
+    // as "N similar". Nothing is deleted. groupOf: newest's id -> the older ones; folded: every older one's id.
+    val similar = remember(sections) { sections?.let { SimilarScreenshots.groups(it.recent) }.orEmpty() }
+    val folded = remember(similar) { similar.values.flatten().map { it.id }.toSet() }
+    var openGroups by remember { mutableStateOf(emptySet<Long>()) }
 
     // Selecting (decision 336). Only notes still in the list count: one deleted elsewhere, or hidden by a
     // new search, drops out of the selection, so Delete never removes a note you can't see.
-    val shownIds = remember(notes) { notes?.map { it.id }?.toSet().orEmpty() }
+    // A folded screenshot counts as shown only while its group is open (so Select all never ticks a hidden one).
+    val hiddenIds = remember(similar, openGroups) { similar.filterKeys { it !in openGroups }.values.flatten().map { it.id }.toSet() }
+    val shownIds = remember(notes, hiddenIds) { notes?.map { it.id }?.toSet().orEmpty() - hiddenIds }
     val selected = selection?.selected.orEmpty()
     val selecting = selection != null && selected.isNotEmpty()
     LaunchedEffect(shownIds, selected) {
@@ -384,7 +392,7 @@ fun NotesScreen(
     // Back stops selecting instead of leaving the screen.
     BackHandler(enabled = selecting) { selection?.onClear() }
     // One row, the same everywhere in the list: a tap opens the note, or ticks it while selecting.
-    val row: @Composable (Note, List<String>) -> Unit = { note, words ->
+    val oneRow: @Composable (Note, List<String>) -> Unit = { note, words ->
         NoteRow(
             note, words, now, working?.label?.takeIf { working.noteId == note.id },
             selected = note.id in selected,
@@ -392,13 +400,27 @@ fun NotesScreen(
             onLongClick = selection?.let { s -> { if (selecting) s.onToggle(note.id) else s.onStart(note.id) } },
         )
     }
+    // A row, plus "N similar" under the newest screenshot of a run; opened, the older ones show under it, indented.
+    val row: @Composable (Note, List<String>) -> Unit = { note, words ->
+        val group = similar[note.id]
+        if (group == null) {
+            oneRow(note, words)
+        } else {
+            Column {
+                oneRow(note, words)
+                val open = note.id in openGroups
+                SimilarToggle(group.size, open) { openGroups = if (open) openGroups - note.id else openGroups + note.id }
+                if (open) group.forEach { older -> Box(Modifier.padding(start = 24.dp)) { oneRow(older, words) } }
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
             // Read here, inside the top bar: a letter typed redraws the top bar, not the list.
             val query = searchQuery()
             if (selecting && selection != null) {
-                val shownNotes = notes.orEmpty()
+                val shownNotes = notes.orEmpty().filter { it.id in shownIds }
                 SelectionBar(
                     count = selected.size,
                     allSelected = selected.size >= shownNotes.size,
@@ -506,14 +528,14 @@ fun NotesScreen(
                     item(key = "recent-label") {
                         SectionLabel("Recent", Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp))
                     }
-                    items(sections.recent, key = { it.id }) { note -> row(note, listWords) }
+                    items(sections.recent.filter { it.id !in folded }, key = { it.id }) { note -> row(note, listWords) }
                 }
             } else if (notes != null) {
                 // key = id lets Compose track each row, so a new or restored note
                 // slides into place without rebuilding every other row.
                 // listWords: the words these results were found with, so the rows redo their highlights and
                 // snippets once, together with the new results, not a moment earlier as well (decision 323).
-                items(exact, key = { it.id }) { note -> row(note, listWords) }
+                items(exact.filter { it.id !in folded }, key = { it.id }) { note -> row(note, listWords) }
                 relatedResults(notes.filter { it.id in relatedIds }) { note -> row(note, listWords) }
             }
         }
@@ -878,3 +900,14 @@ internal fun shouldScrollToTop(
 ): Boolean =
     if (wordsBefore != wordsAfter) before != after
     else after.firstOrNull() != null && after.firstOrNull() != before.firstOrNull() && firstVisibleIndex <= 1
+
+/**
+ * "3 similar ▾" under the newest of a run of near-identical screenshots (decision 377); tap to show or hide the
+ * older ones. Lined up with the row's text, past the kind icon.
+ */
+@Composable
+private fun SimilarToggle(count: Int, open: Boolean, onToggle: () -> Unit) {
+    TextButton(onClick = onToggle, modifier = Modifier.padding(start = 56.dp)) {
+        Text(if (open) "Hide $count similar ▴" else "$count similar ▾", style = MaterialTheme.typography.labelMedium)
+    }
+}

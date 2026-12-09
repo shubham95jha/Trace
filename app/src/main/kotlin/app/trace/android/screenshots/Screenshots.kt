@@ -36,6 +36,10 @@ class Screenshots(
     private val context: Context,
     private val notes: NoteRepository,
     private val appScope: CoroutineScope,
+    // New screenshot notes may want an AI title (decision 376). Called only while Trace is in use: after
+    // "Import images", "Save to Trace" and when Trace comes on screen; never from the background watch or at
+    // process start (a background job can start the process too).
+    private val onNewNotes: () -> Unit = {},
 ) {
     val store = ImageStore(File(context.filesDir, "screenshots"))
     private val inbox = Inbox(File(context.filesDir, "screenshots-inbox"))
@@ -81,6 +85,7 @@ class Screenshots(
             processInbox()
             val added = queued.count { notes.hasImageHash(it) }
             _events.tryEmit(Event.Imported(added, duplicates, failed + queued.size - added))
+            if (added > 0) onNewNotes()
         }
     }
 
@@ -96,18 +101,13 @@ class Screenshots(
         when (val r = addToInbox(uri, pickerMeta(uri))) {
             is Inbox.AddResult.Added -> {
                 processInbox()
-                if (notes.hasImageHash(r.hash)) Saved.ADDED else Saved.FAILED
+                if (notes.hasImageHash(r.hash)) Saved.ADDED.also { onNewNotes() } else Saved.FAILED
             }
             Inbox.AddResult.Duplicate -> Saved.ALREADY
             Inbox.AddResult.TooLarge, null -> Saved.FAILED
         }
     }
 
-    /**
-     * Looks for screenshots added since the last scan (auto-import only).
-     * Does nothing if auto-import is off or Trace may not see photos.
-     */
-    suspend fun scan() = withContext(Dispatchers.IO) {
     /** How [attachToNote] went. */
     enum class Attached { ATTACHED, NO_TEXT, TOO_LARGE, FAILED }
 
@@ -168,6 +168,11 @@ class Screenshots(
         }
     }
 
+    /**
+     * Looks for screenshots added since the last scan (auto-import only).
+     * Does nothing if auto-import is off or Trace may not see photos.
+     */
+    suspend fun scan() = withContext(Dispatchers.IO) {
         if (!settings.autoImport || mediaAccess(context) == MediaAccess.NONE) return@withContext
         scanning.withLock {
             val nowSec = System.currentTimeMillis() / 1000
@@ -320,9 +325,13 @@ class Screenshots(
 
     /** Each time Trace comes on screen: catch up on screenshots, and make sure the background watch is set. */
     fun onAppVisible() {
+        onNewNotes() // screenshots the background watch imported while Trace was away
         if (!settings.autoImport) return
         ScreenshotWatch.arm(context, ScreenshotWatch.Arm.IF_MISSING)
-        appScope.launch { scan() }
+        appScope.launch {
+            scan()
+            onNewNotes()
+        }
     }
 
     fun enableAutoImport() {

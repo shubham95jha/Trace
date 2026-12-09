@@ -426,7 +426,7 @@ class AskViewModel(
         val byId = notes.associateBy { it.id }
         // textWithImage: a text note's attached image is read too (decision 370), after the typed text.
         // The summary goes separately: retrieval shows it whole and drops vector chunks that fall inside it.
-        val retrievalNotes = notes.map { RetrievalNote(it.id, it.textWithImage, it.createdAt, kindOf(it), it.summary) }
+        val retrievalNotes = notes.map { RetrievalNote(it.id, it.textWithImage, it.createdAt, kindOf(it), summaryForAsk(it)) }
         // By meaning: the question, plus the start of an attached image's text (decision 433).
         val queryVector = ai.embedder.value?.embed(searchText, EmbedKind.QUERY)
         val hits = queryVector?.let {
@@ -464,7 +464,7 @@ class AskViewModel(
             ai.index.chunksOf(noteId).map { c -> ChunkHit(noteId, c.ordinal, c.start, c.end, Vectors.dot(q, c.vector)) }
         }.orEmpty()
         val source = AskRetrieval.selectInNote(
-            note = RetrievalNote(note.id, note.textWithImage, note.createdAt, kindOf(note), note.summary),
+            note = RetrievalNote(note.id, note.textWithImage, note.createdAt, kindOf(note), summaryForAsk(note)),
             scored = scored,
             keywords = AskRetrieval.keywords(question),
             formatDate = { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(promptDate) },
@@ -485,6 +485,12 @@ class AskViewModel(
         val preview = if (start.length > 60) start.take(60).trimEnd() + "…" else start
         return listOf(kind, date, preview).filter { it.isNotEmpty() }.joinToString(" · ")
     }
+
+    /**
+     * Only a conversation's summary goes to Gemma as an overview (decisions 115, 143). A screenshot's AI title
+     * (decision 376) was written by Gemma itself from the text Ask already reads, so it would add nothing.
+     */
+    private fun summaryForAsk(note: Note): String? = note.summary.takeIf { note.type == NoteType.CONVERSATION }
 
     private fun kindOf(note: Note) = when (note.type) {
         NoteType.TEXT -> "text"

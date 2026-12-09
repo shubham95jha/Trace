@@ -83,6 +83,14 @@ object MarkdownExport {
                 appendLine("**Transcript:**")
                 appendLine()
             }
+            // A screenshot's title and key details by Gemma (decision 376), above the text read in it.
+            if (note.type == NoteType.SCREENSHOT && !summary.isNullOrBlank()) {
+                appendLine("**Gemma's title:** ${summary.lineSequence().first().trim()}")
+                summary.lines().drop(1).map { it.trim() }.filter { it.startsWith("- ") }.forEach { appendLine(it) }
+                appendLine()
+                appendLine("**Text in the image:**")
+                appendLine()
+            }
             appendLine(
                 when {
                     note.transcriptPending -> "_(transcript not ready yet)_"
@@ -91,14 +99,6 @@ object MarkdownExport {
                     else -> keepLineBreaks(Checklist.toMarkdown(note.text))
                 },
             )
-        }
-    }
-
-    private fun format(epochMillis: Long, zone: ZoneId): String =
-        Instant.ofEpochMilli(epochMillis).atZone(zone).format(dateTime)
-
-    /**
-     * In Markdown, lines that follow each other directly are joined into one
             // An image attached to a text note (decision 370): named, and the text read in it under its own
             // label, apart from what was typed. The picture itself stays in Trace and its encrypted backup.
             if (note.hasAttachedImage) {
@@ -112,6 +112,14 @@ object MarkdownExport {
                     appendLine(keepLineBreaks(imageText))
                 }
             }
+        }
+    }
+
+    private fun format(epochMillis: Long, zone: ZoneId): String =
+        Instant.ofEpochMilli(epochMillis).atZone(zone).format(dateTime)
+
+    /**
+     * In Markdown, lines that follow each other directly are joined into one
      * paragraph: a shopping list typed line by line would show up as
      * "milk eggs atta". Two spaces at the end of a line keep the line break.
      * They're invisible in a text editor and change nothing else.

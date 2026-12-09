@@ -40,6 +40,9 @@ class NoteDraftSaveTest {
         override suspend fun attachImage(id: Long, imageFile: String, imageHash: String, imageText: String?) {
             notes[id]?.takeIf { it.type != NoteType.SCREENSHOT }?.let { notes[id] = it.copy(imageFile = imageFile, imageHash = imageHash, imageText = imageText) }
         }
+        // AI screenshot titles (decision 376): not used by these tests.
+        override suspend fun newestUntitledScreenshot(skip: List<Long>): Note? = null
+        override suspend fun setScreenshotSummary(id: Long, summary: String, fromText: String) = Unit
         override suspend fun removeImage(id: Long) {
             notes[id]?.takeIf { it.type != NoteType.SCREENSHOT }?.let { notes[id] = it.copy(imageFile = null, imageHash = null, imageText = null) }
         }

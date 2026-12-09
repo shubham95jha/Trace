@@ -262,6 +262,14 @@ private fun ReadView(
         note.imageFile?.let { ScreenshotImage(it, Modifier.padding(top = 12.dp)) }
         if (note.hasAttachedImage) AttachedImageControls(note)
         if (attacher.busy) AttachingImageLine(Modifier.padding(top = 12.dp))
+        // A screenshot's key details written by Gemma (decision 376), above the text they came from.
+        val details = remember(note.type, note.summary) { DetailText.screenshotDetails(note) }
+        if (details.isNotEmpty()) {
+            SectionLabel("Key details (by Gemma)", Modifier.sectionLabelGap())
+            for (detail in details) {
+                Text("• $detail", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            }
+        }
 
         when {
             note.transcriptPending -> {
