@@ -59,6 +59,9 @@ class TraceApplication : Application() {
     /** "Remind me" on notes and conversations (reminders/). */
     val reminders: Reminders by lazy { Reminders(this) }
 
+    /** "Suggested reminders" found in conversation summaries (reminders/SuggestedTodos.kt, decision 380). */
+    val suggestedTodos: app.trace.android.reminders.SuggestedTodoStore by lazy { app.trace.android.reminders.SuggestedTodoStore.create(this) }
+
     /** Where the speech models live: files/models/ (imported via the Speech models screen). */
     val speechModels: SpeechModels by lazy { SpeechModels(File(filesDir, "models")) }
 
@@ -74,7 +77,7 @@ class TraceApplication : Application() {
     /** Conversation mode: recording, import, transcription queue, your voiceprint (conversation/). */
     val conversations: Conversations by lazy {
         // GemmaSummarizer: English summaries once the Gemma model is imported (DECISIONS.md #111).
-        Conversations(this, voiceDir, database.conversationDao(), speechModels, VoiceprintStore(speakerDir(filesDir)), GemmaSummarizer(ai), database.correctionDao())
+        Conversations(this, voiceDir, database.conversationDao(), speechModels, VoiceprintStore(speakerDir(filesDir)), GemmaSummarizer(ai), database.correctionDao(), suggestedTodos)
     }
 
     /** Screenshot notes: import, OCR, auto-import (screenshots/). */

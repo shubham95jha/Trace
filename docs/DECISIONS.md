@@ -4221,3 +4221,67 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   - Whisper-small Hindi fine-tunes (e.g. vasista22, Apache-2.0): ONNX copies exist only in the browser (transformers.js) format, so they'd need a sherpa-onnx export; Whisper also pays per piece (Hinglish Swift runs at ~3x real time on the phone).
   - Hinglish Apex: already tested in #7 and dropped (repetition loops, 1 GB).
   - Dolphin small (191 MB, Apache-2.0): Hindi is a small part of its 40 languages; left out to keep to 3 serious candidates. Cohere Transcribe: no Hindi.
+
+## 380. To-dos in conversations: one extra Gemma call on the English summary, right after it is written (decided while you were away; review)
+- **Chose:** after a conversation's summary is saved, Gemma reads the summary (not the transcript) once more and
+  lists concrete things still to do (`ai/.../summary/TodoFinder.kt`). It runs in the same model load as the summary
+  (`holding`), so it adds one short call: 1.5–12 s on the PC's CPU per summary, less on the phone's GPU.
+- **Over:** (a) the watcher's rule-based request detector on the summary bullets: measured on the same 9 summaries
+  it found **0** tasks (its rules are for short chat messages like "bhej do", not "Payment for Diwali is pending");
+  (b) Gemma on the whole transcript: 4–6 calls on noisy Hindi text, slower and more room to invent things;
+  (c) asking for tasks inside the summary prompt itself: would change summaries that are already tuned (#114).
+- **Why:** the summary is short, already English and what you read on screen, so a suggestion never names
+  something the summary doesn't say.
+- **Revisit if:** summaries get worse at keeping tasks (then a per-chunk task list during chunking is the next step).
+
+## 381. Precision before recall: Gemma's list passes fixed checks, and what was measured (decided while you were away; review)
+- **Chose:** every item Gemma returns must (1) start with an action verb from a fixed list (buy, bring, pay, call,
+  book, confirm, send, order, arrange, finalize, check, clean, carry…; not go, attend, wear, discuss, plan, skip);
+  (2) be 2–12 words, English; (3) have **all** its own words in the summary (at most 1 in 4 missing when longer);
+  (4) not come from a summary line that says it is done ("Henna cones were bought", "the vendor is confirmed");
+  (5) not be vague ("Order some information"). At most 5, near-repeats merged.
+- **Measured (PC, real Gemma 4 E2B, app sampler; `tools/summary-bench` "todos" mode; files in
+  `local-audio/todos-2026-12-10/`, private):** 5 real summaries from Trace dev's DB copy (the 42-min family
+  recording twice, an order-clothes voice test, the tent chat, the English demo) plus 4 synthetic ones with traps
+  (already-paid bills, someone else's errand, two with no tasks).
+  - **Real summaries: 9 suggestions, 1 wrong** ("Speak to Vivek Bhabhi regarding photographer": the summary says
+    the photographer should speak to her) → **89 % right or reasonable**. Of the 8, 4 are clearly useful (Pay for
+    Diwali, Finalize tent and tent person, Arrange stage decoration, Order clothes for brother's wedding) and 4 are
+    right but weak (Arrange snacks for ladies, Check with local people about overcrowding, Prepare vegetables for
+    event, Check and open pending work on the sheet). Strictly counted (only clearly useful): 4 of 9.
+  - **Synthetic: 5 of 5 right**, nothing on the two chats with no tasks, the already-paid bill never suggested.
+  - The checks removed 2 wrong items from the first version (bought henna cones, "Order some information") and a
+    made-up "Buy cricket match tickets" from a chat that only mentioned a match.
+  - **Missed:** "utensils, broom and dustpan" (Gemma wrote "Address pending utensils…"; "address" isn't an action
+    verb, kept out because it also lets "Handle wedding preparations" for someone else through) and "bring groceries"
+    (its summary line also says "a list was finalized", which reads as done).
+  - Small sample (9 summaries, one family recording dominating): treat 89 % as a first reading, not a promise.
+- **Over:** showing Gemma's raw list (2–3 wrong items per long conversation in the first run).
+- **Revisit if:** "No thanks" is used on more than one suggestion in three on the phone.
+
+## 382. Where they show: "Suggested reminders" under the summary; never set on their own; "No thanks" is remembered (decided while you were away; review)
+- **Chose:** a small card per task under the conversation's summary, with "No thanks" and "Remind me" (the usual
+  choices: in 3 h, 7 pm, 9 am, pick a time). Closed tasks are remembered per conversation and stay closed even after
+  "Redo summary". Conversations summarised before this change show a "Look for things to do" button instead (on
+  demand only: Gemma takes ~30 s to load and ~3 GB).
+- **Kept in:** a small JSON text in SharedPreferences (`suggested_todos`), like the reminders (#311). No database
+  change (another session owns the schema tonight), not backed up (they can be found again from the summary).
+- **Over:** running the search for every old conversation in the background (would load Gemma without you asking).
+- **Revisit if:** the database is next changed for another reason; the list could move into it then.
+
+## 383. "Remind me" on a suggestion saves the task as a small #todo note and puts the reminder on that note (decided while you were away; review)
+- **Chose:** tapping a time saves a text note "Pay for Diwali", a blank line, "From the conversation “…” (9 Dec).
+  #todo", and sets the reminder on it.
+- **Over:** a reminder on the conversation itself: the notification would only say the conversation's name, and a
+  conversation can hold only one reminder (one per note, #311), while a family planning talk has several tasks.
+- **Why:** the notification names the task; tasks are found with one search (#todo); tapping the notification opens
+  the task note, which names the conversation.
+- **Revisit if:** you'd rather not get extra notes (then a reminder could carry its own text, a store change).
+
+## 384. Phone checks for suggested reminders (decided while you were away; review)
+- Open the 42-min family conversation: "Look for things to do" → after ~30–40 s, cards appear (on the PC: Pay for
+  Diwali, Finalize tent…, etc.). "No thanks" on one: it goes and doesn't come back after leaving and reopening.
+- "Remind me" → "Later today": a toast "Reminder set…", a new note "Pay for Diwali … #todo" on the home list with
+  ⏰, and the notification at the time names the task.
+- Record or import a short conversation with a clear task: after the summary the cards appear without a button.
+- Logcat `TraceConversations` (or the class tag) says "N suggested reminders in … ms" after a summary.
