@@ -3,6 +3,7 @@ package app.trace.android.export
 import app.trace.android.checklist.Checklist
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
+import app.trace.android.data.hasAttachedImage
 import app.trace.android.ui.conversationName
 import app.trace.android.voice.formatDuration
 import java.time.Instant
@@ -82,6 +83,14 @@ object MarkdownExport {
                 appendLine("**Transcript:**")
                 appendLine()
             }
+            // A screenshot's title and key details by Gemma (decision 376), above the text read in it.
+            if (note.type == NoteType.SCREENSHOT && !summary.isNullOrBlank()) {
+                appendLine("**Gemma's title:** ${summary.lineSequence().first().trim()}")
+                summary.lines().drop(1).map { it.trim() }.filter { it.startsWith("- ") }.forEach { appendLine(it) }
+                appendLine()
+                appendLine("**Text in the image:**")
+                appendLine()
+            }
             appendLine(
                 when {
                     note.transcriptPending -> "_(transcript not ready yet)_"
@@ -90,6 +99,19 @@ object MarkdownExport {
                     else -> keepLineBreaks(Checklist.toMarkdown(note.text))
                 },
             )
+            // An image attached to a text note (decision 370): named, and the text read in it under its own
+            // label, apart from what was typed. The picture itself stays in Trace and its encrypted backup.
+            if (note.hasAttachedImage) {
+                appendLine()
+                appendLine("_Attached image: ${note.imageFile} (kept in Trace and its encrypted backup)._")
+                val imageText = note.imageText
+                if (!imageText.isNullOrBlank()) {
+                    appendLine()
+                    appendLine("**Text in the image** (read on the phone):")
+                    appendLine()
+                    appendLine(keepLineBreaks(imageText))
+                }
+            }
         }
     }
 

@@ -69,6 +69,25 @@ class OcrLayoutTest {
         assertEquals(listOf("left", "right"), texts(OcrLayout.readingOrder(blocks)))
     }
 
+    /** Decision 372: a bill whose columns came back as separate blocks reads row by row, each item with its price. */
+    @Test
+    fun toText_sideBySideColumnBlocks_readAcrossLineByLine() {
+        fun column(left: Int, width: Int, vararg cells: String) =
+            OcrBlock(cells.mapIndexed { i, t -> OcrLine(t, OcrBox(left, 300 + i * 60, left + width, 340 + i * 60)) })
+        val items = column(40, 400, "Item", "Basmati chawal", "Chini", "Chai patti")
+        val amounts = column(800, 150, "Amount", "480", "132", "260")
+        val total = block("Total 872", 600, 600, width = 350)
+        val title = block("Sharma Kirana Store", 200, 100, width = 600)
+        assertEquals(
+            "Sharma Kirana Store\n\nItem  Amount\nBasmati chawal  480\nChini  132\nChai patti  260\n\nTotal 872",
+            OcrLayout.toText(listOf(amounts, total, items, title)),
+        )
+        // A message with its time beside it: one line now.
+        assertEquals("first message  10:42", OcrLayout.toText(listOf(block("10:42", 900, 105, width = 100, height = 30), block("first message", 40, 100))))
+        // One block alone is unchanged: its own lines, in order.
+        assertEquals("Item\nBasmati chawal\nChini\nChai patti", OcrLayout.toText(listOf(items)))
+    }
+
     @Test
     fun toText_tidiesSpacesAndDropsEmptyLines() {
         val b = OcrBlock(listOf(OcrLine("  hi  ", OcrBox(0, 0, 10, 10)), OcrLine(" ", OcrBox(0, 10, 10, 20))))

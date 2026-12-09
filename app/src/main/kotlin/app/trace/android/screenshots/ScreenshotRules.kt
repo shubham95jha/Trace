@@ -76,6 +76,16 @@ object ScreenshotRules {
         return "shot-$time-${sha256Hex.take(8)}.webp"
     }
 
+    /**
+     * The file name of an image attached to a text note (decision 370): "note-20261210-221500-3f2a9c1e.webp",
+     * dated when it was attached. Its own prefix, so a file manager (and a person reading a backup) can tell
+     * it from a screenshot note's image; it lives in the same folder and is backed up the same way.
+     */
+    fun attachedImageFileName(attachedAt: Long, sha256Hex: String, zone: ZoneId): String {
+        val time = java.time.Instant.ofEpochMilli(attachedAt).atZone(zone).format(FILE_TIME)
+        return "note-$time-${sha256Hex.take(8)}.webp"
+    }
+
     /** Largest image Trace decodes and keeps: 12 megapixels (48 MB in memory while it's read). */
     const val MAX_PIXELS = 12_000_000L
 

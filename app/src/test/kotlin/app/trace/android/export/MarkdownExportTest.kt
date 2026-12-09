@@ -32,6 +32,20 @@ class MarkdownExportTest {
         assertTrue(md, md.contains("## 2026-12-05 10:00 · screenshot from Chrome\n\nOTP 4821\n"))
     }
 
+    /** Decision 370: the typed text, then the attached image's name and the text read in it, apart. */
+    @Test
+    fun attachedImageIsNamed_withItsTextApart() {
+        val note = Note(
+            id = 1, text = "Parking today", createdAt = at, type = NoteType.TEXT,
+            imageFile = "note-20261205-100000-ab12cd34.webp", imageHash = "ab12", imageText = "Level B2\nBay 41",
+        )
+        val md = MarkdownExport.render(listOf(note), exportedAt)
+        assertTrue(md, md.contains(
+            "## 2026-12-05 10:00\n\nParking today\n\n_Attached image: note-20261205-100000-ab12cd34.webp (kept in Trace and its encrypted backup)._\n\n" +
+                "**Text in the image** (read on the phone):\n\nLevel B2  \nBay 41\n",
+        ))
+    }
+
     @Test
     fun screenshotsWithoutTextSaySo() {
         val note = Note(id = 1, text = "", createdAt = at, type = NoteType.SCREENSHOT, imageFile = "shot.webp")

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -35,6 +36,10 @@ class Screenshots(
     private val context: Context,
     private val notes: NoteRepository,
     private val appScope: CoroutineScope,
+    // New screenshot notes may want an AI title (decision 376). Called only while Trace is in use: after
+    // "Import images", "Save to Trace" and when Trace comes on screen; never from the background watch or at
+    // process start (a background job can start the process too).
+    private val onNewNotes: () -> Unit = {},
 ) {
     val store = ImageStore(File(context.filesDir, "screenshots"))
     private val inbox = Inbox(File(context.filesDir, "screenshots-inbox"))
@@ -80,6 +85,7 @@ class Screenshots(
             processInbox()
             val added = queued.count { notes.hasImageHash(it) }
             _events.tryEmit(Event.Imported(added, duplicates, failed + queued.size - added))
+            if (added > 0) onNewNotes()
         }
     }
 
@@ -95,10 +101,70 @@ class Screenshots(
         when (val r = addToInbox(uri, pickerMeta(uri))) {
             is Inbox.AddResult.Added -> {
                 processInbox()
-                if (notes.hasImageHash(r.hash)) Saved.ADDED else Saved.FAILED
+                if (notes.hasImageHash(r.hash)) Saved.ADDED.also { onNewNotes() } else Saved.FAILED
             }
             Inbox.AddResult.Duplicate -> Saved.ALREADY
             Inbox.AddResult.TooLarge, null -> Saved.FAILED
+        }
+    }
+
+    /** How [attachToNote] went. */
+    enum class Attached { ATTACHED, NO_TEXT, TOO_LARGE, FAILED }
+
+    /** [attachToNote] in the app-wide scope: it finishes even if the note is closed meanwhile. */
+    fun attachInBackground(noteId: Long, uri: Uri): kotlinx.coroutines.Deferred<Attached> =
+        appScope.async { attachToNote(noteId, uri) }
+
+    /**
+     * An image picked in a text note's editor (decision 370): copied into `files/screenshots/` as a WebP,
+     * its text read with the same OCR as screenshots, and both put on the note. The typed text is never
+     * touched. Waited for, so the editor can say how it went. Replaces an image the note already had (the
+     * old file goes at the next start, like a deleted note's).
+     */
+    suspend fun attachToNote(noteId: Long, uri: Uri): Attached = withContext(Dispatchers.IO) {
+        val copy = File.createTempFile("attach-", ".part", context.cacheDir)
+        try {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            var size = 0L
+            val input = context.contentResolver.openInputStream(uri) ?: throw java.io.IOException("No stream for $uri")
+            java.security.DigestInputStream(input, digest).use { source ->
+                copy.outputStream().use { out ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = source.read(buffer)
+                        if (n < 0) break
+                        size += n
+                        if (size > Inbox.MAX_BYTES) return@withContext Attached.TOO_LARGE
+                        out.write(buffer, 0, n)
+                    }
+                }
+            }
+            val hash = ScreenshotRules.hex(digest.digest())
+            val bitmap = store.decode(copy)
+            try {
+                // One OCR run at a time, shared with screenshot import (two would double the memory).
+                val text = processing.withLock {
+                    try {
+                        Ocr().use { it.read(bitmap) }
+                    } catch (e: Exception) {
+                        Log.e(TAG, "OCR failed for an attached image", e)
+                        "" // keep the image without text rather than losing it
+                    }
+                }
+                val name = ScreenshotRules.attachedImageFileName(System.currentTimeMillis(), hash, ZoneId.systemDefault())
+                store.save(bitmap, name)
+                notes.attachImage(noteId, name, hash, text)
+                if (text.isBlank()) Attached.NO_TEXT else Attached.ATTACHED
+            } finally {
+                bitmap.recycle()
+            }
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't attach an image to a note", e)
+            Attached.FAILED
+        } finally {
+            copy.delete()
         }
     }
 
@@ -259,9 +325,13 @@ class Screenshots(
 
     /** Each time Trace comes on screen: catch up on screenshots, and make sure the background watch is set. */
     fun onAppVisible() {
+        onNewNotes() // screenshots the background watch imported while Trace was away
         if (!settings.autoImport) return
         ScreenshotWatch.arm(context, ScreenshotWatch.Arm.IF_MISSING)
-        appScope.launch { scan() }
+        appScope.launch {
+            scan()
+            onNewNotes()
+        }
     }
 
     fun enableAutoImport() {

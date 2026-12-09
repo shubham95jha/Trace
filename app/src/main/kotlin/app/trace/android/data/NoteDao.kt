@@ -69,8 +69,17 @@ interface NoteDao {
      * Note object: an editor holding an old copy of a note would then undo
      * anything else that changed meanwhile (e.g. a future search index column).
      */
-    @Query("UPDATE notes SET text = :text, editedAt = :editedAt WHERE id = :id")
+    // A screenshot's AI title (decision 376) was written from its old text: editing clears it, so it's written again.
+    @Query("UPDATE notes SET text = :text, editedAt = :editedAt, summary = CASE WHEN type = 'SCREENSHOT' THEN NULL ELSE summary END WHERE id = :id")
     suspend fun updateText(id: Long, text: String, editedAt: Long)
+
+    /** The newest screenshot with text and no AI title yet (decision 376), skipping [skip]. */
+    @Query("SELECT * FROM notes WHERE type = 'SCREENSHOT' AND summary IS NULL AND text != '' AND id NOT IN (:skip) ORDER BY createdAt DESC, id DESC LIMIT 1")
+    suspend fun newestUntitledScreenshot(skip: List<Long>): Note?
+
+    /** Stores a screenshot's AI title and details, unless its text changed since [fromText] was read. */
+    @Query("UPDATE notes SET summary = :summary WHERE id = :id AND type = 'SCREENSHOT' AND summary IS NULL AND text = :fromText")
+    suspend fun setScreenshotSummary(id: Long, summary: String, fromText: String)
 
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun deleteById(id: Long)
@@ -163,10 +172,20 @@ interface NoteDao {
     fun observePendingTranscripts(): Flow<Int>
 
     /** Whether a note already holds the image with this SHA-256 (screenshot duplicates). */
-    @Query("SELECT EXISTS(SELECT 1 FROM notes WHERE imageHash = :hash)")
+    // Only screenshot notes count (decision 370): an image attached to a text note may still be
+    // imported as a screenshot of its own.
+    @Query("SELECT EXISTS(SELECT 1 FROM notes WHERE imageHash = :hash AND type = 'SCREENSHOT')")
     suspend fun hasImageHash(hash: String): Boolean
 
     /** Every image file name that a note refers to (for cleaning up unused files). */
+    /** Attaches an image to a text note (decision 370); replaces the one it had. */
+    @Query("UPDATE notes SET imageFile = :imageFile, imageHash = :imageHash, imageText = :imageText WHERE id = :id AND type != 'SCREENSHOT'")
+    suspend fun attachImage(id: Long, imageFile: String, imageHash: String, imageText: String?)
+
+    /** Takes a text note's image off (decision 370). The file goes at the next start (ImageStore.cleanUnused). */
+    @Query("UPDATE notes SET imageFile = NULL, imageHash = NULL, imageText = NULL WHERE id = :id AND type != 'SCREENSHOT'")
+    suspend fun removeImage(id: Long)
+
     @Query("SELECT imageFile FROM notes WHERE imageFile IS NOT NULL")
     suspend fun allImageFiles(): List<String>
 

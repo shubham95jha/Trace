@@ -86,13 +86,16 @@ object OcrLayout {
      * Deliberately not column-aware: phone screenshots are almost always one
      * column, and in chats "row by row" is also the order things were said.
      */
-    fun readingOrder(blocks: List<OcrBlock>): List<OcrBlock> {
+    fun readingOrder(blocks: List<OcrBlock>): List<OcrBlock> = rows(blocks).flatten()
+
+    /** The blocks in rows (see [readingOrder]), each row left to right. */
+    private fun rows(blocks: List<OcrBlock>): List<List<OcrBlock>> {
         val rows = mutableListOf<MutableList<OcrBlock>>()
         for (block in blocks.sortedWith(compareBy({ it.box.top }, { it.box.left }))) {
             val row = rows.lastOrNull()
             if (row != null && sameRow(row.first().box, block.box)) row += block else rows += mutableListOf(block)
         }
-        return rows.flatMap { row -> row.sortedBy { it.box.left } }
+        return rows.map { row -> row.sortedBy { it.box.left } }
     }
 
     private fun sameRow(a: OcrBox, b: OcrBox): Boolean {
@@ -101,12 +104,32 @@ object OcrLayout {
         return shorter > 0 && overlap >= shorter / 2.0
     }
 
-    /** The note's text: blocks in reading order, a blank line between blocks, blank lines and spaces tidied. */
+    /**
+     * The note's text: blocks in reading order, a blank line between blocks, blank lines and spaces tidied.
+     *
+     * Blocks side by side (decision 372) are read line by line across: OCR often returns a bill's columns as
+     * separate blocks (item names in one, amounts in another), and read block after block the text listed every
+     * item, then every amount, so nobody (Gemma included) could tell which price went with which item. Lines at
+     * the same height are joined left to right with two spaces: "Chini  3 kilo  44  132".
+     */
     fun toText(blocks: List<OcrBlock>): String =
-        readingOrder(blocks)
-            .map { block -> block.lines.map { it.text.trim() }.filter { it.isNotEmpty() }.joinToString("\n") }
+        rows(blocks)
+            .map { row -> if (row.size == 1) blockText(row.single()) else acrossText(row) }
             .filter { it.isNotEmpty() }
             .joinToString("\n\n")
+
+    private fun blockText(block: OcrBlock) = block.lines.map { it.text.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+
+    /** Side-by-side blocks as one text: their lines grouped by height, each group left to right. */
+    private fun acrossText(row: List<OcrBlock>): String {
+        val lines = row.flatMap { it.lines }.filter { it.text.isNotBlank() }.sortedWith(compareBy({ it.box.centerY }, { it.box.left }))
+        val groups = mutableListOf<MutableList<OcrLine>>()
+        for (line in lines) {
+            val group = groups.lastOrNull()
+            if (group != null && sameRow(group.first().box, line.box)) group += line else groups += mutableListOf(line)
+        }
+        return groups.joinToString("\n") { g -> g.sortedBy { it.box.left }.joinToString("  ") { it.text.trim() } }
+    }
 
     // -----------------------------------------------------------------------
     // Tall screenshots ("scroll capture"): read in overlapping slices

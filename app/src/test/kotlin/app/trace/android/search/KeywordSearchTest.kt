@@ -90,8 +90,8 @@ class KeywordSearchTest {
     fun `one LIKE per word, joined with AND, newest first`() {
         val sql = KeywordSearch.sql(listOf("doodh", "50%"))
         assertEquals(
-            "SELECT * FROM notes WHERE (text || ' ' || IFNULL(summary, '')) LIKE ? ESCAPE '\\' " +
-                "AND (text || ' ' || IFNULL(summary, '')) LIKE ? ESCAPE '\\' " +
+            "SELECT * FROM notes WHERE (text || ' ' || IFNULL(imageText, '') || ' ' || IFNULL(summary, '')) LIKE ? ESCAPE '\\' " +
+                "AND (text || ' ' || IFNULL(imageText, '') || ' ' || IFNULL(summary, '')) LIKE ? ESCAPE '\\' " +
                 "ORDER BY createdAt DESC, id DESC",
             sql.sql,
         )

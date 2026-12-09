@@ -10,7 +10,8 @@ kotlin {
     sourceSets["main"].kotlin.srcDir(wt)
     // The watcher's rule-based request detector, as the no-model baseline for "Suggested reminders" (TodoBench).
     sourceSets["main"].kotlin.srcDir("$rootDir/../../app/src/main/kotlin")
-    sourceSets["main"].kotlin.include("app/trace/android/watcher/RequestDetector.kt", "app/trace/ai/Chunker.kt", "app/trace/ai/VectorIndex.kt", "app/trace/ai/SearchTuning.kt", "app/trace/ai/summary/**", "app/trace/ai/ask/**", "bench/**")
+    sourceSets["main"].kotlin.srcDir("$rootDir/../../speech/src/main/kotlin") // Romanizer only (vision bench)
+    sourceSets["main"].kotlin.include("app/trace/android/watcher/RequestDetector.kt", "app/trace/ai/Chunker.kt", "app/trace/ai/VectorIndex.kt", "app/trace/ai/SearchTuning.kt", "app/trace/ai/summary/**", "app/trace/ai/ask/**", "bench/**", "app/trace/speech/Romanizer.kt")
 }
 dependencies {
     implementation("com.google.ai.edge.litertlm:litertlm-jvm:0.20.1")

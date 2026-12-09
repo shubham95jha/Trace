@@ -243,10 +243,43 @@ class MigrationTest {
         }
     }
 
-    /** Keyword search's real SQL on a version 6 database: words in the summary count, NULL summaries don't break it. */
+    /** 10 -> 11 (decision 370): no existing note has an attached image's text; nothing else changes. */
+    @Test
+    fun version10To11_noNoteHasImageText_andMatchesSchema11() {
+        createVersion(10)
+        exec("INSERT INTO notes (id, text, createdAt, type, transcriptPending, pinnedAt) VALUES (7, 'buy milk', 1, 'TEXT', 0, 5)")
+        exec("INSERT INTO notes (id, text, createdAt, type, imageFile, imageHash, transcriptPending) VALUES (8, 'bill total 450', 2, 'SCREENSHOT', 'shot-1.webp', 'abc', 0)")
+
+        db.autoCommit = false
+        exec(TraceDatabase.MIGRATION_10_11_SQL)
+        db.commit()
+
+        for (table in listOf("notes", "conversation_segments", "fixes", "correction_events")) {
+            assertEquals(table, expected(11, table, "fields"), columns(table))
+        }
+        db.createStatement().use { s ->
+            s.executeQuery("SELECT id, text, pinnedAt, imageFile, imageText FROM notes ORDER BY id").use { r ->
+                r.next()
+                assertEquals(7, r.getInt(1))
+                assertEquals("buy milk", r.getString(2))
+                assertEquals(5L, r.getLong(3))
+                assertNull(r.getObject(5))
+                r.next()
+                assertEquals(8, r.getInt(1))
+                assertEquals("shot-1.webp", r.getString(4))
+                assertNull(r.getObject(5))
+            }
+        }
+    }
+
+    /**
+     * Keyword search's real SQL on the newest database: words in the summary and in an attached image's
+     * text (decision 370) count, NULL summaries and image texts don't break it.
+     */
     @Test
     fun keywordSearchFindsWordsInTheSummary() {
-        createVersion(6)
+        createVersion(11)
+        exec("INSERT INTO notes (id, text, createdAt, type, imageFile, imageText) VALUES (3, 'parking slip', 3, 'TEXT', 'note-1.webp', 'Level B2 bay 41')")
         exec("INSERT INTO notes (id, text, createdAt, type, summary) VALUES (1, '[0:01] Me: shaadi ki taiyari', 1, 'CONVERSATION', 'They planned the wedding hall booking.')")
         exec("INSERT INTO notes (id, text, createdAt, type) VALUES (2, 'buy milk for the wedding', 2, 'TEXT')")
         fun search(vararg words: String): List<Long> {
@@ -261,6 +294,8 @@ class MigrationTest {
         assertEquals(listOf(1L), search("shaadi", "BOOKING")) // one word in each part, any case
         assertEquals(listOf(2L), search("milk")) // a note without summary (NULL) still matches
         assertEquals(emptyList<Long>(), search("taiyariThey")) // no match across the seam
+        assertEquals(listOf(3L), search("bay", "parking")) // the attached image's text and the typed text
+        assertEquals(emptyList<Long>(), search("slipLevel")) // no match across that seam either
     }
 
     /**

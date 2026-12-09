@@ -60,7 +60,12 @@ import app.trace.android.data.NoteType
 import app.trace.android.reminders.ReminderChip
 import app.trace.android.reminders.ReminderMenuButton
 import app.trace.android.reminders.TaskFoundBanner
+import app.trace.android.data.hasAttachedImage
+import app.trace.android.screenshots.AttachedImageControls
+import app.trace.android.screenshots.AttachingImageLine
+import app.trace.android.screenshots.ImageAttacher
 import app.trace.android.screenshots.ScreenshotImage
+import app.trace.android.screenshots.rememberImageAttacher
 import app.trace.android.ui.detail.DetailHeader
 import app.trace.android.ui.detail.DetailText
 import app.trace.android.ui.detail.RelatedSection
@@ -150,6 +155,8 @@ fun NoteEditorScreen(
     }
     // Up to 3 notes close in meaning, found in the background (decision 283); empty = no section.
     val related = rememberRelatedNotes(note)
+    // Text notes can carry one image (decision 370): the picker, and "Reading the image…" meanwhile.
+    val attacher = rememberImageAttacher(note.id)
 
     Scaffold(
         topBar = {
@@ -174,16 +181,18 @@ fun NoteEditorScreen(
                 onEdit = { startEditing(text.length) }.takeIf { canEdit && !editing },
                 // While editing: make the cursor's line a checkbox line, or back (decision 333).
                 onChecklist = { draft = toggleChecklist(draft) }.takeIf { editing },
+                // Attach an image to a text note that has none yet (decision 370); "Remove image" sits under it.
+                onAttachImage = attacher.pick.takeIf { note.type == NoteType.TEXT && note.imageFile == null && !attacher.busy },
                 menu = { ReminderMenuButton(note) }, // ⋮ > Remind me (reminders/ReminderUi.kt)
             )
         },
     ) { innerPadding ->
         if (editing) {
             // continueChecklist: Enter on a box line starts the next box (decision 333).
-            EditView(note, draft, onChange = { draft = continueChecklist(draft, it) }, innerPadding, voicePlayer)
+            EditView(note, draft, onChange = { draft = continueChecklist(draft, it) }, innerPadding, voicePlayer, attacher)
         } else {
             ReadView(
-                note, text, innerPadding, related, voicePlayer,
+                note, text, innerPadding, related, voicePlayer, attacher,
                 onEditAt = ::startEditing,
                 onToggleBox = ::toggleBox,
                 onOpenRelated = { other ->
@@ -208,6 +217,7 @@ private fun ReadView(
     innerPadding: PaddingValues,
     related: List<Note>,
     voicePlayer: (@Composable (Modifier) -> Unit)?,
+    attacher: ImageAttacher,
     onEditAt: (Int) -> Unit,
     onToggleBox: (Int) -> Unit,
     onOpenRelated: (Note) -> Unit,
@@ -247,8 +257,19 @@ private fun ReadView(
 
         // Voice notes: the recording, playable, above its transcript.
         voicePlayer?.invoke(Modifier.padding(top = 8.dp))
-        // Screenshot notes: the image (tap to zoom) above the text read from it.
+        // Screenshot notes: the image (tap to zoom) above the text read from it. A text note's attached image
+        // (decision 370) shows the same way, with its own text folded under it, apart from what you typed.
         note.imageFile?.let { ScreenshotImage(it, Modifier.padding(top = 12.dp)) }
+        if (note.hasAttachedImage) AttachedImageControls(note)
+        if (attacher.busy) AttachingImageLine(Modifier.padding(top = 12.dp))
+        // A screenshot's key details written by Gemma (decision 376), above the text they came from.
+        val details = remember(note.type, note.summary) { DetailText.screenshotDetails(note) }
+        if (details.isNotEmpty()) {
+            SectionLabel("Key details (by Gemma)", Modifier.sectionLabelGap())
+            for (detail in details) {
+                Text("• $detail", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            }
+        }
 
         when {
             note.transcriptPending -> {
@@ -269,7 +290,7 @@ private fun ReadView(
                 )
             }
             note.type == NoteType.TEXT && text.isBlank() -> Text(
-                "This note is empty. Tap here to write, or go back to delete it.",
+                if (note.hasAttachedImage) "Tap here to write about this image." else "This note is empty. Tap here to write, or go back to delete it.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 12.dp).fillMaxWidth().pointerInput(Unit) { detectTapGestures { onEditAt(0) } },
@@ -305,6 +326,7 @@ private fun EditView(
     onChange: (TextFieldValue) -> Unit,
     innerPadding: PaddingValues,
     voicePlayer: (@Composable (Modifier) -> Unit)?,
+    attacher: ImageAttacher,
 ) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -333,6 +355,8 @@ private fun EditView(
         voicePlayer?.invoke(Modifier.padding(bottom = 12.dp))
         // Screenshot notes: the image (tap to zoom) above the text read from it.
         note.imageFile?.let { ScreenshotImage(it, Modifier.padding(bottom = 12.dp)) }
+        if (note.hasAttachedImage) AttachedImageControls(note)
+        if (attacher.busy) AttachingImageLine(Modifier.padding(bottom = 12.dp))
         // BasicTextField: a text field with no box or underline, so the
         // note reads like a page. It scrolls by itself when the text is long.
         BasicTextField(
@@ -384,6 +408,7 @@ private fun EditorTopBar(
     onAsk: (() -> Unit)?,
     onEdit: (() -> Unit)?,
     onChecklist: (() -> Unit)? = null,
+    onAttachImage: (() -> Unit)? = null,
     menu: @Composable () -> Unit = {},
 ) {
     Surface {
@@ -403,6 +428,12 @@ private fun EditorTopBar(
             if (onChecklist != null) {
                 IconButton(onClick = onChecklist) {
                     Icon(painterResource(R.drawable.ic_checkbox_line), contentDescription = "Checkbox line")
+                }
+            }
+            // Attach an image (decision 370): only on a text note without one.
+            if (onAttachImage != null) {
+                IconButton(onClick = onAttachImage) {
+                    Icon(painterResource(R.drawable.ic_image), contentDescription = "Attach image")
                 }
             }
             // Ask Gemma about this note only (decision 236). A word, not an icon: clearer than any symbol.

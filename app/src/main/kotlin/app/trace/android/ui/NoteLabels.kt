@@ -92,7 +92,9 @@ private fun displayLines(note: Note): List<String> {
     val textLines = note.text.lines().map { line ->
         if (note.type == NoteType.CONVERSATION) line.replace(TIME_PREFIX, "") else line
     }
-    val summaryLines = if (note.type == NoteType.CONVERSATION) note.summary.orEmpty().lines().map { it.removePrefix("- ") } else emptyList()
+    // A screenshot's AI title and details (decision 376) lead its row the same way: title, then the details.
+    val hasSummary = note.type == NoteType.CONVERSATION || note.type == NoteType.SCREENSHOT
+    val summaryLines = if (hasSummary) note.summary.orEmpty().lines().map { it.removePrefix("- ") } else emptyList()
     return (summaryLines + textLines).map { it.trim() }.filter { it.isNotEmpty() }
 }
 
@@ -103,7 +105,7 @@ private fun emptyTitle(note: Note): String = when (note.type) {
     NoteType.SCREENSHOT -> "No text found in this image"
     NoteType.VOICE -> "No words recognised"
     NoteType.CONVERSATION -> conversationName(note)
-    NoteType.TEXT -> "Empty note"
+    NoteType.TEXT -> if (note.imageFile != null) "Image note" else "Empty note" // an image with nothing typed (decision 370)
 }
 
 /**

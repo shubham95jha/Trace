@@ -115,6 +115,12 @@ object SampleNotes {
             10, "id" to 20L, "text" to "Gate code 4417, Wi-Fi: chai-time", "createdAt" to 1_733_450_000_000L, "type" to "TEXT",
             "pinnedAt" to 1_733_460_000_000L,
         ),
+        // Version 11: a text note with an attached image and the text read in it (decision 370).
+        note(
+            11, "id" to 21L, "text" to "Parking today", "createdAt" to 1_733_470_000_000L, "type" to "TEXT",
+            "imageFile" to "note-20261210-221500-3f2a9c1e.webp", "imageHash" to "3f2a9c1e" + "0".repeat(56),
+            "imageText" to "Level B2 · Bay 41 · ₹60",
+        ),
     )
 
     /**

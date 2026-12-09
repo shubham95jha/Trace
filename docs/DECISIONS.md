@@ -4371,3 +4371,135 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   · …", ending in #digest; search "digest" finds it. (2) Write it again: still one note. (3) Tick the nightly box,
   plug in, leave the phone overnight: a digest for the day appears by morning (logcat `TraceDigest`). (4) Pick the
   phone up while it runs: the job stops (logcat), no half-written note.
+
+## 370. An image in a text note: one per note, reusing the screenshot columns plus `imageText` (database version 11) (decided while you were away; review)
+- **Chose:** a text note can carry **one** image. It reuses the screenshot notes' `imageFile` (the WebP in
+  `files/screenshots/`, named `note-<date>-<hash>.webp`) and `imageHash`, plus one new nullable column
+  `notes.imageText` for the words the phone read in it (same ML Kit OCR as screenshots, Latin + Devanagari). Your
+  typed `text` is never touched. Hand-written migration 10 → 11, one `ADD COLUMN`. Keyword search, meaning-based
+  search and Ask read the typed text, then "Text in the attached image: …", then the summary; the Markdown export
+  names the image and puts its text under its own label. Backups need no new code: they copy every column and
+  every `imageFile` already.
+- **Over:**
+  - *Several images per note* (a `note_images` table with its own migration, backup table, restore file mapping,
+    delete/Undo, search join and a small gallery on screen). About twice the code and twice the risk tonight, for
+    something you didn't ask for ("attach an image"). Moving to several later is a plain v12 migration that copies
+    these three columns into a new table, so nothing is lost by starting with one.
+  - *No schema change* (putting the image's text into `text`, or into `summary`): the first mixes it with what you
+    typed, which the brief ruled out, and the second is already the conversation summary and (#376) the AI
+    screenshot title.
+- **Why:** the screenshot pipeline already stores, shows, zooms, cleans up and backs up exactly this kind of
+  image, so the new parts are small: the picker, the OCR call and the column. Duplicate checks for screenshot
+  import now look only at screenshot notes, so a picture attached to a note can still be imported as a
+  screenshot of its own.
+- **Revisit if:** you want several pictures in one note, or the picture's text merged into the note.
+
+## 371. How attaching and removing work in the note screen (decided while you were away; review)
+- **Chose:** an image icon in a text note's top bar ("Attach image", shown only while the note has none) opens
+  Android's photo picker (no permission needed). "Reading the image…" shows while it's copied and read; it carries
+  on even if you close the note. The image shows like a screenshot's (tap to zoom); under it, "Text in the image"
+  (folded; tap to see the words, which can be selected) and "Remove image", which asks first ("What you typed
+  stays") and has no Undo; the file goes at the next app start, like a deleted note's. A note with only an image
+  and no words is kept when you go back (titled "Image note"), as a screenshot is.
+- **Over:** an Undo snackbar for Remove (the editor has no snackbar; the question is enough for a rare action);
+  attaching from the home screen's capture box (a second place to keep in step; can come later).
+- **Why:** the fewest new screens, the same picker and viewer as screenshots and Ask, and nothing typed is ever
+  changed.
+- **Revisit if:** you remove images by mistake (add Undo), or want "Attach image" in the capture box or the share
+  sheet.
+
+## 376. AI screenshot notes: Gemma writes a title and key details into `summary` (decided while you were away; review)
+- **Chose:** when the Gemma model is imported, each screenshot note gets a short title and up to 4 key details
+  (amounts, dates, names, numbers, codes) written by Gemma from the text the phone read in it, stored in the
+  existing `summary` column as "title" then "- detail" lines (`""` = nothing worth a title: under 25 letters or
+  digits, or Gemma said NONE). The row shows the title and the details as its preview; the note screen shows
+  "Key details (by Gemma)" above the text read from the image; search finds the title words; the Markdown export
+  writes "Gemma's title" and the details. One screenshot at a time, newest first.
+  - **When it runs:** only while Trace is in use: after "Import images" or "Save to Trace", and each time Trace
+    comes on screen (which also catches what the background auto-import brought in). Never from the background
+    screenshot watch or at process start, so Gemma (about 2.5 GB while loaded) never starts behind your back.
+    Without the model, a file-size check returns at once: no slowdown.
+  - **Guard:** a detail whose number isn't in the screenshot's text is dropped, and a title with a made-up number
+    means no title, the same idea as Ask's number check (#159). Hindi is sent in a-z letters, as in Ask (#156).
+  - **Editing** a screenshot's text clears its title, so a fresh one is written from the corrected text.
+  - Ask doesn't get the title as an overview (only conversations' summaries go there): it's Gemma's own reading of
+    text Ask already sees.
+- **Over:** a new column (`summary` is null for every screenshot so far, and backups, search and the index already
+  handle it); writing titles in the background watch (battery and memory while you use other apps); Gemma vision
+  on the picture (#374: not approved yet, and slower).
+- **Why:** a title like "Electricity bill for November" finds and reads better than "Screenshot from Chrome",
+  costs nothing when the model is missing, and reuses everything conversations' summaries built.
+- **Revisit if:** titles are wrong or slow on the phone (logcat `TraceAi` "Screenshot N: title written in … ms"),
+  or you want titles for older screenshots only on request.
+
+## 377. Near-duplicate screenshots fold under the newest as "N similar" (decided while you were away; review)
+- **Chose:** on the home list (not in search results, not pinned notes), screenshots taken at most 2 minutes after
+  the previous one in a run, whose words are at least 90 % the same as the run's newest (shared words, with
+  repeats, over the longer text's word count; both need 5+ words), fold under the newest. A small "N similar ▾"
+  under its row opens them, indented; "Hide N similar ▴" folds them again. Nothing is deleted or changed, and
+  "Select all" ticks only what's on screen (folded ones are not deleted by mistake).
+- **Over:** comparing pictures (needs another model; text is what the brief names); a letter-by-letter edit
+  distance (slow for long chat scrolls, and the word count is easy to explain); hiding them in search too (in a
+  search you want every match).
+- **Why:** scrolling a chat or retrying a payment page leaves 3–6 nearly identical screenshots that bury the rest.
+- **Revisit if:** different screenshots fold together (raise 90 %), or a run spans more than 2-minute gaps.
+
+## 378. Not built: thumbnails of folded screenshots and AI titles for photos without text (decided while you were away; review)
+- **Chose:** a folded run shows only the count, not small pictures of the others; a screenshot with no text gets
+  no AI title (it is skipped; one with very little text gets "" and is not tried again).
+- **Over:** a thumbnail strip (more layout work on the list), and Gemma vision describing text-less photos (waits
+  for your OK on vision, #374).
+- **Revisit if:** you'd like to see the folded ones at a glance, or vision is approved.
+
+## 372. Image text is read across side-by-side blocks, so a bill keeps each item next to its price (decided while you were away; review)
+- **Chose:** when ML Kit returns text blocks side by side (a bill's item column and its amount column, a
+  message and its time), Trace now joins their lines by height, left to right with two spaces
+  ("Chini  3 kilo  44  132"), instead of writing the whole left block, then the whole right block. A block with
+  nothing beside it reads exactly as before. Applies to new screenshots, images attached to notes and images in Ask;
+  existing notes keep their text.
+- **Over:** leaving it (the text listed every item, then every amount, so the pairing was lost before Gemma saw
+  it); asking Gemma to pair them (a 2B model can't reliably count down two lists); reading everything line by line
+  regardless of blocks (would interleave two-column layouts that are really separate paragraphs).
+- **Why:** "not good with numbers" on bills is mostly this pairing problem, not misread digits; see #373 for the
+  measurement. The change is pure layout code, tested on the PC (OcrLayoutTest).
+- **Revisit if:** a screenshot with two real text columns (a two-column article, a split-screen) comes out mixed
+  line by line; then only join blocks whose lines line up one-for-one.
+
+## 373. Where "attach an image in Ask" fails on Hindi and numbers: measured on the PC (decided while you were away; review)
+- **What was measured:** 6 synthetic images (`scripts/make-ocr-test-images.py`; printed Hindi bill, a blurred
+  tilted "phone photo" of it, the same bill with Devanagari digits ४५०, an English pharmacy receipt, a Hindi school
+  notice, and an English list in a script *font*), 27 questions with known answers, Gemma 4 E2B (the app's own
+  model file) on the PC CPU through LiteRT-LM 0.20.1, Ask's real prompt, greedy. Each question three ways: Gemma
+  looking at the picture (vision), the true text row by row (= perfect OCR, item next to its price), and the true
+  text in column blocks (= how OCR text of a table came out before #372). Results:
+  `local-audio/images-2026-12-10/vision-results.md` (not in git).
+  - **Row-by-row text: 27/27 right. Column blocks: 20/27; all 7 misses are on tables** (sugar → "₹1779", arhar dal
+    → "couldn't find", cough syrup → another item's rate). So "not good with numbers" is mostly the layout, which
+    #372 fixes, not Gemma reading digits.
+  - **Gemma vision: 23/27**, 2–3× slower (11–32 s per answer vs 5–17 s on this PC). Its own "write out the text"
+    got only 21–28 of 36–39 numbers on the bills (fine on short texts: 9/9, 12/12), and on the Devanagari-digit
+    bill it read 2417 as 2897, 08/12 as 06/12, 142 as 182 and the total as ₹19769. Hindi words: 44–61 of 48–73.
+  - **Romanizing** before Gemma (decision 156) keeps every digit (४५० → 450): not a cause.
+- **Not measured, and why:** ML Kit itself only runs on Android (no PC build, no emulator image on this PC), so
+  how well ML Kit reads Devanagari, Devanagari digits and blurred photos needs the phone (checks in the
+  hand-over). **Handwriting can't be faked:** a script font isn't handwriting (both read it perfectly), and ML Kit's
+  text recognition is made for printed text (Google's handwriting model, Digital Ink, reads pen strokes, not
+  pictures), so handwriting is expected to stay weak with OCR.
+- **Revisit if:** the phone checks show ML Kit misreading Devanagari or digits; then #374 changes.
+
+## 374. Gemma vision stays out of the product for now; recommendation (decided while you were away; review)
+- **Recommendation (needs your OK before anything is built):** keep OCR text as Ask's input. With #372, text
+  beat vision 27 to 23 on these images and answers come 2–3× faster; vision also made up numbers on the bill with
+  Hindi digits. Where vision should help is what OCR can't do at all: handwriting and photos with no readable text.
+  So the useful next step would be a **"Look at the picture" button** shown when OCR found little or no text (or
+  on request), not vision for every image. Cost: the vision encoder is already inside the model file (no
+  download); it adds memory and ~10–20 s per answer on the phone (to be measured).
+- **Over:** vision by default (slower, worse on numbers here); a second OCR engine (download, and ML Kit's
+  Devanagari isn't shown to be the problem yet).
+- **Revisit if:** you approve the button, or the phone shows ML Kit itself is the weak link on Hindi.
+
+## 375. No prompt change for numbers (decided while you were away; review)
+- **Chose:** Ask's prompt stays as it is. With row-by-row text Gemma answered all 27 questions, numbers exact.
+- **Over:** extra wording like "items and prices may be in separate lists": it would only patch the column-block
+  problem #372 removes, and every prompt change needs the Ask replays re-run.
+- **Revisit if:** phone answers about bills are still wrong after #372.
