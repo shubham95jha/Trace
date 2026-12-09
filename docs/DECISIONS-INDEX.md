@@ -296,3 +296,12 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 387 | The digest's prompt rules | review |
 | 388 | Nightly digest: off by default; only while charging and idle, between 22:00 and 06:00 | review |
 | 389 | Weekly digest: written from the week's daily digests (cheap), otherwise from the week's notes | review |
+| 370 | An image in a text note: one per note, reusing the screenshot columns plus `imageText` (database version 11) | review |
+| 371 | How attaching and removing work in the note screen | review |
+| 376 | AI screenshot notes: Gemma writes a title and key details into `summary` | review |
+| 377 | Near-duplicate screenshots fold under the newest as "N similar" | review |
+| 378 | Not built: thumbnails of folded screenshots and AI titles for photos without text | review |
+| 372 | Image text is read across side-by-side blocks, so a bill keeps each item next to its price | review |
+| 373 | Where "attach an image in Ask" fails on Hindi and numbers: measured on the PC | review |
+| 374 | Gemma vision stays out of the product for now; recommendation | review |
+| 375 | No prompt change for numbers | review |
