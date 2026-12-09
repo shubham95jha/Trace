@@ -27,6 +27,7 @@ import app.trace.ai.ask.NumberCheck
 import app.trace.ai.ask.RetrievalNote
 import app.trace.android.TraceApplication
 import app.trace.android.ai.AiServices
+import app.trace.android.errors.ErrorLog
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
 import app.trace.speech.Romanizer
@@ -172,6 +173,7 @@ class AskViewModel(
                 ai.llm.load()
             } catch (t: Throwable) {
                 Log.e(TAG, "Gemma failed to load", t)
+                ErrorLog.caught(ErrorLog.Feature.GEMMA_LOAD, t)
                 _state.update { it.copy(loadError = plainError(t, whileLoading = true)) }
             } finally {
                 _state.update { it.copy(loadingSince = null) }
@@ -367,6 +369,7 @@ class AskViewModel(
             throw e
         } catch (t: Throwable) {
             Log.e(TAG, "Ask failed", t)
+            ErrorLog.caught(ErrorLog.Feature.ASK, t)
             updateTurn(id) { it.copy(phase = TurnPhase.FAILED, message = plainError(t, whileLoading = !ai.llm.isLoaded)) }
         }
     }
@@ -398,6 +401,7 @@ class AskViewModel(
                 micPermissionDenied()
             } catch (t: Throwable) {
                 Log.e(TAG, "Listening failed", t)
+                ErrorLog.caught(ErrorLog.Feature.ASK_MIC, t)
                 _state.update {
                     it.copy(inputNote = "The microphone or the speech model didn't work (${t.message ?: t.javaClass.simpleName}). You can type the question instead.")
                 }

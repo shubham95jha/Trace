@@ -15,6 +15,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.trace.android.R
+import app.trace.android.errors.ErrorLog
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
@@ -231,6 +232,7 @@ class AutoBackup(private val context: Context) {
             throw e // WorkManager stopped the job: let it; it runs the job again later
         } catch (e: Exception) {
             Log.w(TAG, "Automatic backup failed", e)
+            ErrorLog.caught(ErrorLog.Feature.AUTO_BACKUP, e)
             deletePartial(file)
             return failed(BackupFailures.classify(e), e.message)
         }
@@ -385,7 +387,15 @@ class AutoBackup(private val context: Context) {
 class NightlyBackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val auto = AutoBackup(applicationContext)
-        return when (val attempt = auto.runOnce()) {
+        val attempt = try {
+            auto.runOnce()
+        } catch (e: Exception) {
+            // runOnce catches the backup's own failures; anything else is written to the error log
+            // (decision 457), then fails the job as before.
+            ErrorLog.caught(ErrorLog.Feature.AUTO_BACKUP, e)
+            throw e
+        }
+        return when (attempt) {
             AutoBackup.Attempt.Done, AutoBackup.Attempt.Off -> Result.success()
             // Retry with WorkManager's growing delays (30 s, then 1 min) when that could
             // help, up to BackupFailures.MAX_ATTEMPTS tries; otherwise stop for tonight and

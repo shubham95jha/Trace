@@ -177,6 +177,11 @@
             android:name=".lock.LockSettingsActivity"
             android:exported="false" />
 
+        <!-- Error log: crashes and failures, newest first; Share and Clear (decision 458). Only opened from inside Trace. -->
+        <activity
+            android:name=".errors.ErrorLogActivity"
+            android:exported="false" />
+
         <!-- Automatic backups as a screen (decision 307). Only opened from Trace's own "couldn't back up" notification. -->
         <activity
             android:name=".backup.ui.AutoBackupActivity"

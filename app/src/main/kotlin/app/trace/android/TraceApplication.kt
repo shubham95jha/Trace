@@ -94,6 +94,8 @@ class TraceApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // First: from here on crashes and failures go to the private error log (errors/ErrorLog.kt, decision 450).
+        app.trace.android.errors.ErrorLog.install(this)
         // Before any screen exists: from now on Android tells the lock about
         // every Trace activity (DECISIONS.md #67). Background work doesn't
         // pass through it, so backups and transcription run while locked.

@@ -4221,3 +4221,190 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   - Whisper-small Hindi fine-tunes (e.g. vasista22, Apache-2.0): ONNX copies exist only in the browser (transformers.js) format, so they'd need a sherpa-onnx export; Whisper also pays per piece (Hinglish Swift runs at ~3x real time on the phone).
   - Hinglish Apex: already tested in #7 and dropped (repetition loops, 1 GB).
   - Dolphin small (191 MB, Apache-2.0): Hindi is a small part of its 40 languages; left out to keep to 3 serious candidates. Cohere Transcribe: no Hindi.
+
+## 450. A private error log on the phone, in a file (not the database) (decided while you were away; review)
+- **Goal:** every crash or failure you hit during the day can be read on the PC at night, without you describing it.
+  Today the evidence is lost: logcat, Android's own log, keeps only about 3 minutes.
+- **Chose:** Trace writes three kinds of events to a small file in its private storage (code in
+  `app/src/main/kotlin/app/trace/android/errors/`):
+  - **Crashes** in Kotlin/Java code: a handler put in front of Android's own (`Thread.setDefaultUncaughtExceptionHandler`)
+    writes the crash, then passes it on unchanged, so Android still closes Trace and shows its usual message.
+  - **Failures Trace catches and survives** (a transcription, a summary, a backup…): one `ErrorLog.caught(…)` line at
+    each place that already catches the error (#457).
+  - **What no handler can catch:** native crashes in sherpa-onnx or LiteRT-LM, "Trace isn't responding" (ANR) and
+    low-memory kills. Android keeps its own record of each, read at the next start (#455).
+- **Over:**
+  - **A Room table:** the images chat owns the schema change tonight (v11), and a log must keep working when the
+    database itself is what's failing.
+  - **A crash-reporting library (ACRA, Sentry, Firebase Crashlytics):** they are built to send reports over the
+    internet, which Trace can't and won't do (#4). ACRA can write locally, but it's a dependency for what is about
+    300 lines of our own code.
+  - **Keeping logcat longer** (a bigger buffer, or a PC capturing it all day): needs the phone plugged in, and logcat
+    has other apps' lines too.
+- **Why:** you use Trace dev every day now and have made Claude the decision maker this week, so bugs must be fixable
+  from evidence. Installing it the first time also brings in a few days of history: Android still holds its last
+  exit records for Trace (#455).
+- **Revisit if:** Trace goes on the Play Store: Play Console's "Android vitals" then shows crashes and ANRs from other
+  people's phones without any code. This log stays for the daily dev loop.
+
+## 451. What one entry holds (decided while you were away; review)
+- **Chose:** each entry has: the time; Trace's version and build ("0.1.0-dev (1)", dev or release); Android's version;
+  memory (free and total on the phone, "low" if Android says so, Trace's own Java and native memory; for an exit, what
+  Trace used when it was closed); which feature ("SUMMARY", "OCR"…); a plain-English line ("Conversation summary
+  failed"); what Trace was busy with (#456); the thread; the part of Trace's code at the top of the stack
+  ("conversation", "speech", "ai"); the exception's class with its cleaned message (#452); and the stack.
+- **Stack size:** at most 40 lines for the error and 15 for each "Caused by", following at most 4 causes, with Java's
+  "… 12 more" for shared lines. An entry stays a few KB.
+- **Stored as JSON Lines** (one JSON object per line), read back as text for Share and on the PC.
+- **Over:** plain text in the file (harder to read back reliably on the phone and the PC; JSON is just as readable
+  once turned into text). One file per crash (many small files; harder to cap).
+- **Why JSON Lines:** a line cut short by a crash is simply skipped; every other line stays readable.
+- **Revisit if:** we need something the entry lacks (e.g. the screen that was open); adding a field doesn't break old
+  lines.
+
+## 452. Privacy: what can never be in the log, and how error messages are cleaned (decided while you were away; review)
+- **Never in the log:** note text, transcripts, summaries, titles, searches, Ask questions or answers, file names,
+  contact or sender names, notification text.
+- **How that's guaranteed:**
+  - The plain-English lines and the "busy with" words are fixed text in Trace's code, never built from data.
+  - The exception's class and the stack are kept as they are: they are names of Trace's code and line numbers.
+  - The exception's **message** is the risky part (security review finding 3: Android's file errors quote the full
+    path, and recordings are often named after people; code can put anything in a message). `Redact.message` cleans
+    it in two passes:
+    1. Quoted text → `"…"`, addresses (`content://…`) → `<uri>`, paths → `<path>`, file names → `<file>`, e-mail
+       addresses → `<email>`, numbers → `#`.
+    2. **Default deny, word by word:** a word stays only if it is on a fixed list of about 500 technical English words
+       ("open", "failed", "permission", "memory", "model"…) or plainly looks like code (`java.io.IOException`,
+       `LlmEngine`, `ERROR_GPU_INIT`, `ENOENT`). Every other word becomes "…".
+  - So `/storage/…/Ravi call.m4a: open failed: ENOENT (No such file or directory)` becomes
+    `<path> call <file>: open failed: ENOENT (No such file or directory)`, and a Hindi or Hinglish line becomes "…".
+    `RedactTest` checks a fake transcript line with a file path, a Devanagari line, quotes, addresses, numbers, names.
+- **Over:**
+  - **Dropping messages entirely:** they often hold the whole diagnosis ("No space left on device", "ENOENT").
+  - **Removing only paths and quoted text:** a message can contain any text, e.g. a transcript line, unquoted.
+- **Cost:** sometimes a harmless word turns into "…" ("lateinit property … has not been initialized"). The stack still
+  points at the exact line of code.
+- **Also:** Android's native-crash and ANR reports go through the same rules (#455); Trace's own logcat lines are
+  unchanged (the security review found them clean apart from finding 3, already fixed).
+- **Revisit if:** a message that matters keeps coming out as "…": add its words to the list (a word can't leak
+  anything personal unless it is on the list).
+
+## 453. Where the log lives and how big it gets (decided while you were away; review)
+- **Chose:** two files in Trace's private "no backup" folder (`no_backup/error-log/errors.jsonl` and
+  `errors.1.jsonl`), at most 512 KB each. When the first would pass 512 KB it becomes the second (the old second is
+  deleted) and a new first starts. So the log never passes about 1 MB, and the newest 512 KB–1 MB of errors are kept.
+- **Not in backups or exports:**
+  - Trace's encrypted backup lists exactly what it takes (notes, conversation lines, recordings, images); the log's
+    folder isn't among them.
+  - The Markdown export reads only the database.
+  - Android's own backup and phone-to-phone transfer are off for every folder already (#4); "no backup" is Android's
+    name for a folder it never copies anyway.
+- **Leaves the phone only by:** "Share" on the Error log screen (your choice each time, #458), or the PC's USB pull of
+  Trace dev (#459).
+- **Over:** one file trimmed from the front (rewrites the whole file at every write); shared storage like Download
+  (other apps could read it); a bigger cap (1 MB is several hundred entries, days of normal use).
+- **Revisit if:** the log turns over within a single day; then the cause is a flood to fix, not a bigger cap.
+
+## 454. A failure that repeats is written once per 10 minutes, with a count (decided while you were away; review)
+- **Chose:** the first failure is written; the same one again within 10 minutes is only counted; the next one after
+  that is written with "and 37 more times". "The same" means the same feature, exception class and top stack line.
+  Crashes and Android's exit records are always written.
+- **Over:**
+  - **Writing every one:** a broken search model fails at every search, possibly every few letters, and would push
+    the morning's crash out of the log.
+  - **Dropping repeats silently:** hides how often it happened.
+- **Revisit if:** a real problem only shows in the timing between repeats.
+
+## 455. Android's exit records: which are written, each only once (decided while you were away; review)
+- **Chose:** at every start, Trace reads Android's list of its last exits (`getHistoricalProcessExitReasons`) and
+  writes the new ones that point at a problem:
+  - always: native crash, ANR, a Java crash the handler missed, failure to start, too much CPU or battery use, a part
+    Trace depends on dying;
+  - low memory and kill signals only if Trace wasn't idle (on screen, or recording/transcribing/summarising in the
+    foreground). Idle in the background, Android closes apps all the time to make room; Trace just starts fresh.
+  - skipped: Trace closing itself normally, an update or install from the PC, "Force stop", a permission change.
+- **Each once:** a record's key is its timestamp. Trace remembers the timestamps Android still lists (in its own small
+  settings file), so a record is never written twice and the list never grows. A Java crash the handler already wrote
+  (an entry up to a minute earlier) isn't written again: Android's record of it has no stack. `ExitReasonsTest`
+  checks this.
+- **What the records add:**
+  - **ANR:** the main thread's part of Android's dump (where Trace was stuck), at most 60 lines, library paths
+    shortened to their file names.
+  - **Native crash:** the signal ("SIGSEGV (SEGV_MAPERR)"), the abort message (cleaned, #452) and the crashing
+    thread's frames ("#00 libonnxruntime.so (Ort::Run+120)"), so it's clear whether sherpa-onnx, LiteRT-LM or ML Kit
+    died. Android hands these over in Google's protobuf format; a 60-line reader picks out those fields.
+  - **Low memory:** how much memory Trace used when it was closed.
+- **Over:** a protobuf library (a dependency for one small reader); skipping native frames (then the log would only
+  say "native crash").
+- **Revisit if:** Android changes the native report format (the reader then gives no frames, never wrong ones, and
+  the entry is still written).
+
+## 456. Android is told what Trace is busy with, so a low-memory kill says what was running (decided while you were away; review)
+- **Chose:** Trace follows its background work (recording a conversation, importing, loading speech models,
+  transcribing, summarising, Gemma answering, indexing for search) and tells Android in a few fixed words
+  (`setProcessStateSummary`, up to 128 bytes). Android stores those words with its record when it closes Trace, so a
+  low-memory kill reads "Trace was closed by Android: low memory, while working in the foreground" with "busy:
+  summarizing a conversation". The same words go into crash and failure entries. Words read back from Android are kept
+  only if they are Trace's own phrases.
+- **Over:** guessing afterwards from the time; writing a marker file at every change (more writes and code).
+- **Why:** Gemma uses about 3.2 GB while summarising; this is the one question to answer when Android kills Trace.
+
+## 457. Which failures are written (decided while you were away; review)
+- **Chose:** one `ErrorLog.caught(Feature, error)` line next to the existing log line at each place that catches a
+  failure that matters to you; no code was restructured:
+  - speech: voice note and conversation transcription, loading their models, recording (voice notes, conversations,
+    voice enrollment, Ask's mic), audio import, the conversation service and starting it in the foreground, playback;
+  - AI: summaries, search indexing (embeddings), meaning-based search, related notes, Gemma loading, Ask;
+  - models import; backup, automatic backup, setting the backup password, opening a damaged or unreadable backup,
+    restore; Markdown export;
+  - screenshots: import, unreadable images, OCR, the background scan;
+  - reminders (a reminder that didn't ring, or an unreadable reminders file), the evening review job, the watcher
+    reading a notification.
+- **Background jobs** without their own catch (reminders, evening review, nightly backup) got one that writes the error
+  and throws it on, so WorkManager sees exactly the same failure as before.
+- **Not written:**
+  - expected answers you already see on screen: wrong backup password, "not a Trace backup", a backup from a newer
+    Trace, microphone permission refused;
+  - stopped or cancelled work (closing a screen, a new recording stopping a transcription);
+  - harmless clean-ups (deleting old backups, thumbnails, compacting the watcher's file).
+  - Failures inside the speech and AI modules reach the app's catch sites above; the few they handle themselves
+    (one diarization window, the GPU falling back to the CPU) are left alone.
+- **Over:** WorkManager's global error handler (Trace would have to take over WorkManager's start-up, a manifest
+  change, for three jobs).
+- **Revisit if:** a failure you notice isn't in the log: add one line at its catch site.
+
+## 458. ⋮ → Error log: the screen, Share and Clear (decided while you were away; review)
+- **Chose:** a new item in the home ⋮ menu, "Error log" (between "App lock" and "Requests to review"), behind the app
+  lock like every Trace screen, in Trace dev and the real Trace alike.
+  - A list, newest first: the time ("Today 14:32"), the plain-English line, and under it what Trace was busy with,
+    the error's short name and "and N more times". Tap an entry for its details and stack (selectable, to copy).
+  - **Share:** the whole log as text through Android's share sheet. It starts with one line saying what's in it
+    (crashes, failures and exits with time, version, memory, feature and stack; no note text, transcripts, titles,
+    searches, Ask text, file or contact names). At most 100,000 characters, newest first: about as much as one share
+    can carry. The PC pull gets everything.
+  - **Clear:** asks first, then deletes both files.
+- **Over:**
+  - **Sharing a file** (needs a FileProvider, a new component in the manifest; text works with every app, Claude
+    included).
+  - **A switch to turn the log off:** it holds nothing private and is capped at 1 MB.
+- **Revisit if:** you want it somewhere else, or a "copy" button per entry.
+
+## 459. The PC copies the log at every pull; the night routine reads it (decided while you were away; review)
+- **Chose:** `scripts/review-sync.py pull` now also copies Trace dev's log into
+  `local-audio/error-logs/<date>/` (private, gitignored). `review-sync.py errors` copies only the log.
+  - `errors.jsonl` holds the raw lines, merged with any earlier pull that day, so a second pull or a Clear in the app
+    loses nothing.
+  - `errors.txt` is the readable version, newest first.
+  - The script prints the entries that are new since the last pull.
+- **How:** `adb exec-out run-as app.trace.android.debug cat …`. `run-as` only works for debug builds, so this route
+  exists only for Trace dev, like the review inbox; the real Trace's log leaves the phone only by Share.
+- **Night routine** (`docs/STATUS.md`): read the pulled error log at each plug-in and fix what it shows.
+- **Phone checks for the night lead** (not run: the phone wasn't free):
+  1. Install, open Trace dev, ⋮ → Error log: it opens behind the lock. It may already list a few older exits
+     (Android's history), e.g. low-memory kills while summarising.
+  2. Only when nothing is recording or transcribing (a crash stops it, like an install does):
+     `adb shell am crash app.trace.android.debug` makes Trace dev crash on purpose (Android's own test command).
+     Reopen it: the log shows "Trace crashed" once, not twice (the handler's entry; Android's record of it is skipped).
+  3. `python scripts/review-sync.py errors`: the entries arrive in `local-audio/error-logs/<date>/`.
+  4. Share → pick any app: the text starts with the "what's in it" line. Clear → the list empties.
+- **Revisit if:** the night routine wants the release app's log too; that only works through Share, on purpose.

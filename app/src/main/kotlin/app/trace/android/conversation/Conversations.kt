@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 import app.trace.android.data.ConversationSegment
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
+import app.trace.android.errors.ErrorLog
 import app.trace.android.voice.Wav
 import app.trace.speech.ConversationLanguage
 import app.trace.speech.ConversationTranscriber
@@ -287,6 +288,7 @@ class Conversations(
                         throw e
                     } catch (e: Exception) {
                         Log.e(TAG, "Loading the conversation models ($language) failed", e)
+                        ErrorLog.caught(ErrorLog.Feature.CONVERSATION_MODEL_LOAD, e)
                         _work.value = ConversationWork(ConversationWork.Phase.MODEL_FAILED)
                         return
                     }
@@ -309,6 +311,7 @@ class Conversations(
                     throw e // service stopped (time limit, a new recording): stays pending, done again later
                 } catch (e: Exception) {
                     Log.e(TAG, "Transcribing conversation ${note.id} failed", e)
+                    ErrorLog.caught(ErrorLog.Feature.CONVERSATION_TRANSCRIPTION, e)
                     dao.finish(note.id, "${ConversationText.FAILED_PREFIX} ${e.message ?: e.javaClass.simpleName})", emptyList())
                 }
             }
@@ -356,6 +359,7 @@ class Conversations(
         } catch (e: Throwable) {
             // Throwable: a native model failure can surface as an Error; it must not crash Trace.
             Log.e(TAG, "Summarizing conversation ${note.id} failed", e)
+            ErrorLog.caught(ErrorLog.Feature.SUMMARY, e)
             summaryFailed += note.id
         } finally {
             _work.value = before ?: ConversationWork()

@@ -21,6 +21,7 @@ import app.trace.android.data.DeletedNotes
 import app.trace.android.data.Note
 import app.trace.android.data.NoteRepository
 import app.trace.android.data.NoteType
+import app.trace.android.errors.ErrorLog
 import app.trace.android.export.MarkdownExport
 import app.trace.android.search.NoteMatcher
 import app.trace.android.search.SearchFlow
@@ -302,10 +303,12 @@ class NotesViewModel(
                 UserMessage.Exported(notes.size)
             } catch (e: IOException) {
                 Log.w(TAG, "Export failed", e)
+                ErrorLog.caught(ErrorLog.Feature.EXPORT, e)
                 UserMessage.ExportFailed
             } catch (e: SecurityException) {
                 // The app that owns the file took back our access.
                 Log.w(TAG, "Export failed", e)
+                ErrorLog.caught(ErrorLog.Feature.EXPORT, e)
                 UserMessage.ExportFailed
             }
         }

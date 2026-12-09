@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.trace.android.TraceApplication
+import app.trace.android.errors.ErrorLog
 import java.time.Duration
 
 /**
@@ -72,6 +73,7 @@ class ScreenshotWatchWorker(context: Context, params: WorkerParameters) : Corout
             screenshots.scan()
         } catch (e: Exception) {
             Log.e("Trace", "Background screenshot scan failed", e)
+            ErrorLog.caught(ErrorLog.Feature.SCREENSHOT_SCAN, e)
         }
         ScreenshotWatch.arm(applicationContext, ScreenshotWatch.Arm.AFTER_CURRENT)
         return Result.success()

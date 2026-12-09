@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import app.trace.android.errors.ErrorLog
 import java.io.File
 import kotlinx.coroutines.delay
 
@@ -203,7 +204,10 @@ fun rememberPlayback(file: File?, key: Any? = file?.path): Playback {
     val isMissing by rememberUpdatedState(remember(file) { file?.isFile != true }) // checked on disk once per file
     val open: (onEnd: () -> Unit) -> AudioOut = { onEnd -> MediaPlayerOut(checkNotNull(currentFile), onEnd) }
     val missing = { isMissing }
-    val onError: (Exception) -> Unit = { e -> Log.e("Trace", "Can't play $currentFile", e) }
+    val onError: (Exception) -> Unit = { e ->
+        Log.e("Trace", "Can't play $currentFile", e)
+        ErrorLog.caught(ErrorLog.Feature.PLAYBACK, e)
+    }
     val saver = Saver<Playback, LongArray>(
         save = { it.saved() },
         restore = { Playback.restore(it, open, missing, onError) },

@@ -19,6 +19,7 @@ import app.trace.android.ai.AiServices
 import app.trace.android.conversation.openConversation
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
+import app.trace.android.errors.ErrorLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -128,6 +129,7 @@ class RelatedFinder(private val ai: AiServices, private val debuggable: Boolean)
             throw e
         } catch (t: Throwable) {
             Log.e(TAG, "Related notes failed; section hidden", t)
+            ErrorLog.caught(ErrorLog.Feature.RELATED, t)
             emptyList()
         }
     }

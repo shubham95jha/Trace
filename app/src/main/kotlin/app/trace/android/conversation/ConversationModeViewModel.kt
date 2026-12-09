@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.trace.android.TraceApplication
+import app.trace.android.errors.ErrorLog
 import app.trace.android.voice.VoiceRecorder
 import app.trace.speech.ConversationLanguage
 import app.trace.speech.SpeechModels
@@ -110,6 +111,7 @@ class ConversationModeViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e("Trace", "Voice recording for enrollment failed", e)
+                ErrorLog.caught(ErrorLog.Feature.ENROLLMENT, e)
                 _enrollment.value = Enrollment.Done("That didn't work: ${e.message ?: e.javaClass.simpleName}", success = false)
             } finally {
                 enrollRecorder = null
@@ -146,6 +148,7 @@ class ConversationModeViewModel(
             }
         } catch (e: Exception) {
             Log.e("Trace", "Voice enrollment failed", e)
+            ErrorLog.caught(ErrorLog.Feature.ENROLLMENT, e)
             _enrollment.value = Enrollment.Done("That didn't work: ${e.message ?: e.javaClass.simpleName}", success = false)
         }
     }
