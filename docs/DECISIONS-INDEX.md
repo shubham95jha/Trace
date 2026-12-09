@@ -285,3 +285,14 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 350 | Better Hindi speech model: none of the three candidates beats IndicConformer, so it stays and nothing is built | review |
 | 351 | The word aligner never crashes on a word with no letters left (found in the bake-off; decided while you were away; review) | review |
 | 352 | Not tested, and what could come later | review |
+| 480 | The user's 25 feature ideas: what gets built, in what order, and what is skipped | review |
+| 380 | To-dos in conversations: one extra Gemma call on the English summary, right after it is written | review |
+| 381 | Precision before recall: Gemma's list passes fixed checks, and what was measured | review |
+| 382 | Where they show: "Suggested reminders" under the summary; never set on their own; "No thanks" is remembered | review |
+| 383 | "Remind me" on a suggestion saves the task as a small #todo note and puts the reminder on that note | review |
+| 384 | Phone checks for suggested reminders | review |
+| 385 | "On this day": a one-line card above the home list, notes from exactly a week, a month and a year ago | review |
+| 386 | Daily digest: ⋮ → "Daily digest", Gemma writes one short English digest, saved as a normal note tagged #digest | review |
+| 387 | The digest's prompt rules | review |
+| 388 | Nightly digest: off by default; only while charging and idle, between 22:00 and 06:00 | review |
+| 389 | Weekly digest: written from the week's daily digests (cheap), otherwise from the week's notes | review |
