@@ -103,7 +103,7 @@ private fun emptyTitle(note: Note): String = when (note.type) {
     NoteType.SCREENSHOT -> "No text found in this image"
     NoteType.VOICE -> "No words recognised"
     NoteType.CONVERSATION -> conversationName(note)
-    NoteType.TEXT -> "Empty note"
+    NoteType.TEXT -> if (note.imageFile != null) "Image note" else "Empty note" // an image with nothing typed (decision 370)
 }
 
 /**

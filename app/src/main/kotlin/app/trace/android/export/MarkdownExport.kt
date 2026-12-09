@@ -3,6 +3,7 @@ package app.trace.android.export
 import app.trace.android.checklist.Checklist
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
+import app.trace.android.data.hasAttachedImage
 import app.trace.android.ui.conversationName
 import app.trace.android.voice.formatDuration
 import java.time.Instant
@@ -98,6 +99,19 @@ object MarkdownExport {
 
     /**
      * In Markdown, lines that follow each other directly are joined into one
+            // An image attached to a text note (decision 370): named, and the text read in it under its own
+            // label, apart from what was typed. The picture itself stays in Trace and its encrypted backup.
+            if (note.hasAttachedImage) {
+                appendLine()
+                appendLine("_Attached image: ${note.imageFile} (kept in Trace and its encrypted backup)._")
+                val imageText = note.imageText
+                if (!imageText.isNullOrBlank()) {
+                    appendLine()
+                    appendLine("**Text in the image** (read on the phone):")
+                    appendLine()
+                    appendLine(keepLineBreaks(imageText))
+                }
+            }
      * paragraph: a shopping list typed line by line would show up as
      * "milk eggs atta". Two spaces at the end of a line keep the line break.
      * They're invisible in a text editor and change nothing else.

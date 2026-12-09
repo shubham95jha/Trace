@@ -29,6 +29,7 @@ import app.trace.android.TraceApplication
 import app.trace.android.ai.AiServices
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
+import app.trace.android.data.textWithImage
 import app.trace.speech.Romanizer
 import java.io.File
 import java.time.Instant
@@ -421,10 +422,11 @@ class AskViewModel(
     /** Hybrid retrieval over every note (AskRetrieval); the embedding model is optional. */
     private suspend fun retrieve(question: String, searchText: String, tokenBudget: Int): Pair<List<AskSource>, Map<Long, Note>> = withContext(Dispatchers.Default) {
         // Off the main thread: scanning every note's text for the keywords takes a moment with thousands of notes.
-        val notes = (ai.allNotes.value ?: emptyList()).filter { !it.transcriptPending && it.text.isNotBlank() }
+        val notes = (ai.allNotes.value ?: emptyList()).filter { !it.transcriptPending && it.textWithImage.isNotBlank() }
         val byId = notes.associateBy { it.id }
+        // textWithImage: a text note's attached image is read too (decision 370), after the typed text.
         // The summary goes separately: retrieval shows it whole and drops vector chunks that fall inside it.
-        val retrievalNotes = notes.map { RetrievalNote(it.id, it.text, it.createdAt, kindOf(it), it.summary) }
+        val retrievalNotes = notes.map { RetrievalNote(it.id, it.textWithImage, it.createdAt, kindOf(it), it.summary) }
         // By meaning: the question, plus the start of an attached image's text (decision 433).
         val queryVector = ai.embedder.value?.embed(searchText, EmbedKind.QUERY)
         val hits = queryVector?.let {
@@ -462,7 +464,7 @@ class AskViewModel(
             ai.index.chunksOf(noteId).map { c -> ChunkHit(noteId, c.ordinal, c.start, c.end, Vectors.dot(q, c.vector)) }
         }.orEmpty()
         val source = AskRetrieval.selectInNote(
-            note = RetrievalNote(note.id, note.text, note.createdAt, kindOf(note), note.summary),
+            note = RetrievalNote(note.id, note.textWithImage, note.createdAt, kindOf(note), note.summary),
             scored = scored,
             keywords = AskRetrieval.keywords(question),
             formatDate = { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(promptDate) },

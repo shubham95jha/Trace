@@ -163,7 +163,9 @@ interface NoteDao {
     fun observePendingTranscripts(): Flow<Int>
 
     /** Whether a note already holds the image with this SHA-256 (screenshot duplicates). */
-    @Query("SELECT EXISTS(SELECT 1 FROM notes WHERE imageHash = :hash)")
+    // Only screenshot notes count (decision 370): an image attached to a text note may still be
+    // imported as a screenshot of its own.
+    @Query("SELECT EXISTS(SELECT 1 FROM notes WHERE imageHash = :hash AND type = 'SCREENSHOT')")
     suspend fun hasImageHash(hash: String): Boolean
 
     /** Every image file name that a note refers to (for cleaning up unused files). */
@@ -174,3 +176,11 @@ interface NoteDao {
     @Query("SELECT audioFile FROM notes WHERE audioFile IS NOT NULL")
     suspend fun allAudioFiles(): List<String>
 }
+    /** Attaches an image to a text note (decision 370); replaces the one it had. */
+    @Query("UPDATE notes SET imageFile = :imageFile, imageHash = :imageHash, imageText = :imageText WHERE id = :id AND type != 'SCREENSHOT'")
+    suspend fun attachImage(id: Long, imageFile: String, imageHash: String, imageText: String?)
+
+    /** Takes a text note's image off (decision 370). The file goes at the next start (ImageStore.cleanUnused). */
+    @Query("UPDATE notes SET imageFile = NULL, imageHash = NULL, imageText = NULL WHERE id = :id AND type != 'SCREENSHOT'")
+    suspend fun removeImage(id: Long)
+

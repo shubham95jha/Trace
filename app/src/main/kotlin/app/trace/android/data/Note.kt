@@ -96,12 +96,36 @@ data class Note(
     // it isn't pinned. A time rather than a true/false, so the pinned notes keep the
     // order they were pinned in (newest pin first) without another column.
     val pinnedAt: Long? = null,
+    // ---- Added in database version 11 (Decision 370) ----
+    // The text the phone read (OCR) in an image ATTACHED to a text note: the image is in
+    // [imageFile] (same folder as screenshots), its hash in [imageHash]. Kept apart from
+    // [text], which stays exactly what you typed; search and Ask read both. null = no image,
+    // or no words in it. Always null for screenshot notes, whose [text] IS the image's text.
+    val imageText: String? = null,
 )
 
 /**
- * The text that search reads: the note's text, then its summary if it has one.
- * The summary goes AFTER the text, so positions inside the text (search
- * highlights, Ask's excerpts) are the same as in [Note.text].
+ * True for a text note with an image attached (decision 370). A screenshot note's image is the note
+ * itself; an attached image is an extra on a note you typed.
+ */
+val Note.hasAttachedImage: Boolean
+    get() = type != NoteType.SCREENSHOT && imageFile != null
+
+/**
+ * The note's text, then the text read in its attached image, if any (decision 370). Ask reads this.
+ * The image's text goes AFTER the text, so positions inside the text stay the same as in [Note.text].
+ */
+val Note.textWithImage: String
+    get() = when {
+        imageText.isNullOrBlank() -> text
+        text.isBlank() -> "Text in the attached image: $imageText"
+        else -> "$text\n\nText in the attached image: $imageText"
+    }
+
+/**
+ * The text that search reads: the note's text, the text in its attached image, then its summary if it
+ * has one. Both go AFTER the text, so positions inside the text (search highlights, Ask's excerpts) are
+ * the same as in [Note.text].
  */
 val Note.searchableText: String
-    get() = if (summary.isNullOrBlank()) text else "$text\n\nSummary: $summary"
+    get() = if (summary.isNullOrBlank()) textWithImage else "$textWithImage\n\nSummary: $summary"

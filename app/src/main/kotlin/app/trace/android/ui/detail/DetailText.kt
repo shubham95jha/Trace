@@ -72,7 +72,7 @@ object DetailText {
         NoteType.SCREENSHOT -> note.sourceApp?.let { "Screenshot from $it" } ?: "Screenshot"
         NoteType.VOICE ->
             if (note.transcriptPending || note.text.isBlank()) "Voice note" else preview(note.text)
-        NoteType.TEXT -> splitTitle(note.text).title.ifEmpty { "Empty note" }
+        NoteType.TEXT -> splitTitle(note.text).title.ifEmpty { if (note.imageFile != null) "Image note" else "Empty note" }
     }
 
     /**

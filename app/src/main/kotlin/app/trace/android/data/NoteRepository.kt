@@ -107,6 +107,19 @@ class NoteRepository(
 
     suspend fun hasImageHash(hash: String): Boolean = dao.hasImageHash(hash)
 
+    /**
+     * Attaches the image already stored as `files/screenshots/[imageFile]` to the text note [id] (decision 370).
+     * [imageText] is what OCR read in it, kept apart from the typed text; blank becomes null.
+     */
+    suspend fun attachImage(id: Long, imageFile: String, imageHash: String, imageText: String) {
+        write { dao.attachImage(id, imageFile, imageHash, imageText.trim().ifEmpty { null }) }
+    }
+
+    /** Takes the image off the text note [id] (decision 370); the typed text stays. */
+    suspend fun removeImage(id: Long) {
+        write { dao.removeImage(id) }
+    }
+
     suspend fun allImageFiles(): Set<String> = dao.allImageFiles().toSet()
 
     /**

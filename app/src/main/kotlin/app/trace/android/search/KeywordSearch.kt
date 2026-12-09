@@ -97,15 +97,16 @@ object KeywordSearch {
      * conversation's English summary (database version 6, DECISIONS.md #115),
      * searched as one text. The space between them means no word can match
      * across the seam; IFNULL because most notes have no summary (NULL, and
-     * NULL || anything is NULL in SQL).
+     * NULL || anything is NULL in SQL). Since database version 11 (decision 370) also the
+     * text read in an image attached to a text note, between the two.
      */
-    const val SEARCHED = "(text || ' ' || IFNULL(summary, ''))"
+    const val SEARCHED = "(text || ' ' || IFNULL(imageText, '') || ' ' || IFNULL(summary, ''))"
 
     /**
      * Builds the query for [words] (from [words]; must not be empty):
      *
      *     SELECT * FROM notes
-     *     WHERE (text || ' ' || IFNULL(summary, '')) LIKE ? ESCAPE '\' AND ... (one per word)
+     *     WHERE (text || ' ' || IFNULL(imageText, '') || ' ' || IFNULL(summary, '')) LIKE ? ESCAPE '\' AND ... (one per word)
      *     ORDER BY createdAt DESC, id DESC
      *
      * The words travel as parameters (`?`), never pasted into the SQL text,

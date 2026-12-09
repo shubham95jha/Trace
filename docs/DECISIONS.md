@@ -4221,3 +4221,39 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   - Whisper-small Hindi fine-tunes (e.g. vasista22, Apache-2.0): ONNX copies exist only in the browser (transformers.js) format, so they'd need a sherpa-onnx export; Whisper also pays per piece (Hinglish Swift runs at ~3x real time on the phone).
   - Hinglish Apex: already tested in #7 and dropped (repetition loops, 1 GB).
   - Dolphin small (191 MB, Apache-2.0): Hindi is a small part of its 40 languages; left out to keep to 3 serious candidates. Cohere Transcribe: no Hindi.
+
+## 370. An image in a text note: one per note, reusing the screenshot columns plus `imageText` (database version 11) (decided while you were away; review)
+- **Chose:** a text note can carry **one** image. It reuses the screenshot notes' `imageFile` (the WebP in
+  `files/screenshots/`, named `note-<date>-<hash>.webp`) and `imageHash`, plus one new nullable column
+  `notes.imageText` for the words the phone read in it (same ML Kit OCR as screenshots, Latin + Devanagari). Your
+  typed `text` is never touched. Hand-written migration 10 → 11, one `ADD COLUMN`. Keyword search, meaning-based
+  search and Ask read the typed text, then "Text in the attached image: …", then the summary; the Markdown export
+  names the image and puts its text under its own label. Backups need no new code: they copy every column and
+  every `imageFile` already.
+- **Over:**
+  - *Several images per note* (a `note_images` table with its own migration, backup table, restore file mapping,
+    delete/Undo, search join and a small gallery on screen). About twice the code and twice the risk tonight, for
+    something you didn't ask for ("attach an image"). Moving to several later is a plain v12 migration that copies
+    these three columns into a new table, so nothing is lost by starting with one.
+  - *No schema change* (putting the image's text into `text`, or into `summary`): the first mixes it with what you
+    typed, which the brief ruled out, and the second is already the conversation summary and (#376) the AI
+    screenshot title.
+- **Why:** the screenshot pipeline already stores, shows, zooms, cleans up and backs up exactly this kind of
+  image, so the new parts are small: the picker, the OCR call and the column. Duplicate checks for screenshot
+  import now look only at screenshot notes, so a picture attached to a note can still be imported as a
+  screenshot of its own.
+- **Revisit if:** you want several pictures in one note, or the picture's text merged into the note.
+
+## 371. How attaching and removing work in the note screen (decided while you were away; review)
+- **Chose:** an image icon in a text note's top bar ("Attach image", shown only while the note has none) opens
+  Android's photo picker (no permission needed). "Reading the image…" shows while it's copied and read; it carries
+  on even if you close the note. The image shows like a screenshot's (tap to zoom); under it, "Text in the image"
+  (folded; tap to see the words, which can be selected) and "Remove image", which asks first ("What you typed
+  stays") and has no Undo; the file goes at the next app start, like a deleted note's. A note with only an image
+  and no words is kept when you go back (titled "Image note"), as a screenshot is.
+- **Over:** an Undo snackbar for Remove (the editor has no snackbar; the question is enough for a rare action);
+  attaching from the home screen's capture box (a second place to keep in step; can come later).
+- **Why:** the fewest new screens, the same picker and viewer as screenshots and Ask, and nothing typed is ever
+  changed.
+- **Revisit if:** you remove images by mistake (add Undo), or want "Attach image" in the capture box or the share
+  sheet.
