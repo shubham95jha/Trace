@@ -4221,3 +4221,33 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   - Whisper-small Hindi fine-tunes (e.g. vasista22, Apache-2.0): ONNX copies exist only in the browser (transformers.js) format, so they'd need a sherpa-onnx export; Whisper also pays per piece (Hinglish Swift runs at ~3x real time on the phone).
   - Hinglish Apex: already tested in #7 and dropped (repetition loops, 1 GB).
   - Dolphin small (191 MB, Apache-2.0): Hindi is a small part of its 40 languages; left out to keep to 3 serious candidates. Cohere Transcribe: no Hindi.
+
+## 480. The user's 25 feature ideas: what gets built, in what order, and what is skipped (decided while you were away; review)
+- **Context:** on 10 Dec the user sent about 25 feature ideas, agreed with the triage below, and made Claude the
+  decision maker until next week: "until then you are the decision maker do what's best for the app, i agree with
+  your decisions". They now use Trace dev every day, so **stability comes first**: whatever the error log and their
+  notes show gets fixed before a new big idea starts.
+- **Chose, in this order:**
+  1. **Private error log** (decisions 450–459, no schema): a file-based log of crashes, ANRs and low-memory kills
+     (ApplicationExitInfo), with nothing private in it. ⋮ → Error log; `review-sync.py pull` copies it to
+     `local-audio/error-logs/`, and it is read at every plug-in.
+  2. **People pages, big idea 3** (390–399, schema after the images work's v11): grows to include renaming and merging
+     speakers inside a conversation ("Speaker 2" → "Papa"); names that stick across conversations through voiceprints, if
+     the voiceprint bake-off (360–369) finds a good model; bookmarks while listening (a list of moments, share a clip).
+  3. **Search filters and "Ask about these"** (460–469, no schema): filter by type, date, person or speaker, and
+     language; Ask limited to one tag (#career…) or to the current search results. This is the cheap form of collections.
+  4. **Open loops, measured first** (470–479): Gemma lists action items, commitments and decisions from the car
+     conversation and one English meeting (private, under `local-audio/`). The user judges each as a "[ ] right"
+     checklist note. Bar agreed in advance: at least 2 of 3 items right and the main ones caught. Only then build one
+     "Open loops" list (watcher requests, tasks in notes, commitments: pending / done / overdue / waiting). That is
+     where the commitment tracker and the useful part of a smart inbox end up.
+- **Over (skipped, so no chat builds them):** an approve-before-saving smart inbox (friction at capture); a visual
+  knowledge graph; a personal memory profile and memory-correction center (Trace searches the real notes instead);
+  contradiction detection (too unreliable with a 2B model); Wi-Fi sync and QR pairing, and a reading mode that fetches
+  articles (both need INTERNET, which Trace never gets); flashcards. **Later, only if missed:** saved searches, a
+  calendar view, custom AI commands, private mode, a decision journal. **Waiting:** data-retention rules (e.g. delete
+  conversation audio after N months, keep the transcript) wait for the storage check; PDF import only if asked.
+- **Why:** with daily use starting, crashes and lost work cost more than any new feature. The chosen items build on what
+  exists (speaker labels, search, Gemma summaries). The skipped ones need the internet, need a bigger model, or add steps.
+- **Revisit if:** the user asks for a skipped one, or the open-loops measurement fails its bar (then the list is built
+  from the watcher and the note tasks only).
