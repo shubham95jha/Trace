@@ -101,6 +101,19 @@ fun ReminderMenuButton(note: Note) {
 @Composable
 fun ReminderDialogHost(note: Note?, open: Boolean, onClose: () -> Unit) {
     val context = LocalContext.current
+    ReminderChoicesDialog(open = open && note != null, title = "Remind me", onClose = onClose) { due ->
+        if (note != null) reminders(context).set(note, toMillis(due))
+    }
+}
+
+/**
+ * The choices themselves (in 3 h, 7 pm, 9 am, pick a time), for any use: a note's own reminder above, or a
+ * suggested reminder from a conversation ([SuggestedReminders]). [onPicked] gets the time; afterwards
+ * Android's notification permission is asked for if Trace doesn't have it yet.
+ */
+@Composable
+fun ReminderChoicesDialog(open: Boolean, title: String, onClose: () -> Unit, onPicked: (LocalDateTime) -> Unit) {
+    val context = LocalContext.current
     // Android's "Allow Trace to send you notifications?" (asked by the first reminder if it wasn't yet).
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) {
@@ -112,16 +125,15 @@ fun ReminderDialogHost(note: Note?, open: Boolean, onClose: () -> Unit) {
         }
     }
     fun set(due: LocalDateTime) {
-        if (note == null) return
-        reminders(context).set(note, toMillis(due))
+        onPicked(due)
         val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (!allowed) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
-    if (!open || note == null) return
+    if (!open) return
     val now = LocalDateTime.now()
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("Remind me") },
+        title = { Text(title) },
         text = {
             Column {
                 ReminderChoice.entries.forEach { choice ->

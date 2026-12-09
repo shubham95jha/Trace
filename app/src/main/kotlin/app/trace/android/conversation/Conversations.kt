@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 
 /** What the conversation recorder is doing (shown on the screens and in the notification). */
 sealed interface ConversationRecording {
@@ -78,6 +79,8 @@ class Conversations(
     val voiceprint: VoiceprintStore,
     private val summarizer: ConversationSummarizer = NoSummary,
     private val corrections: CorrectionDao? = null,
+    /** Where "Suggested reminders" found after each summary go (decision 380); null in tests. */
+    private val todos: app.trace.android.reminders.SuggestedTodoStore? = null,
 ) {
     private val _recording = MutableStateFlow<ConversationRecording>(ConversationRecording.Idle)
     val recording: StateFlow<ConversationRecording> = _recording.asStateFlow()
@@ -341,15 +344,19 @@ class Conversations(
         val before = _work.value.takeIf { it.phase == ConversationWork.Phase.MODELS_MISSING || it.phase == ConversationWork.Phase.MODEL_FAILED }
         _work.value = ConversationWork(ConversationWork.Phase.SUMMARIZING, 0f, note.id)
         try {
-            val started = System.currentTimeMillis()
-            val summary = summarizer.summarize(segments) { p ->
-                _work.value = ConversationWork(ConversationWork.Phase.SUMMARIZING, wholePercent(p), note.id)
-            }
-            if (summary.isNullOrBlank()) {
-                summaryFailed += note.id
-            } else {
-                dao.setSummary(note.id, summary)
-                Log.i(TAG, "Conversation ${note.id}: summary of ${summary.length} chars in ${System.currentTimeMillis() - started} ms")
+            // holding: Gemma stays loaded from the summary through the to-do pass (one load, not two).
+            summarizer.holding {
+                val started = System.currentTimeMillis()
+                val summary = summarizer.summarize(segments) { p ->
+                    _work.value = ConversationWork(ConversationWork.Phase.SUMMARIZING, wholePercent(p), note.id)
+                }
+                if (summary.isNullOrBlank()) {
+                    summaryFailed += note.id
+                } else {
+                    dao.setSummary(note.id, summary)
+                    Log.i(TAG, "Conversation ${note.id}: summary of ${summary.length} chars in ${System.currentTimeMillis() - started} ms")
+                    findTodos(note.id, note.createdAt, summary)
+                }
             }
         } catch (e: CancellationException) {
             throw e // service stopped: the summary is written at the next start
@@ -390,9 +397,38 @@ class Conversations(
      * written in the background by the same queue as new summaries.
      */
     suspend fun redoSummary(noteId: Long) {
+        todos?.clearFound(noteId) // new suggestions come with the new summary; closed ones stay closed
         summaryFailed -= noteId
         dao.clearSummary(noteId)
         kick()
+    }
+
+    /**
+     * "Suggested reminders" for one summary (decisions 380-381). A failure only means no suggestions: the
+     * summary is already saved. Not a CancellationException, which must pass (service stopping).
+     */
+    private suspend fun findTodos(noteId: Long, createdAt: Long, summary: String) {
+        val store = todos ?: return
+        try {
+            val started = System.currentTimeMillis()
+            val items = summarizer.findTodos(summary)
+            store.found(noteId, createdAt, items)
+            Log.i(TAG, "Conversation $noteId: ${items.size} suggested reminders in ${System.currentTimeMillis() - started} ms")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.e(TAG, "Finding tasks in conversation $noteId failed", e)
+        }
+    }
+
+    /**
+     * "Look for reminders" on a conversation summarised before this feature (decision 382): on demand only,
+     * because Gemma takes ~30 s to load and ~3 GB while it runs.
+     */
+    suspend fun findTodosNow(noteId: Long) {
+        val note = dao.observeNote(noteId).first() ?: return
+        val summary = note.summary?.takeIf { it.isNotBlank() } ?: return
+        summarizer.holding { findTodos(note.id, note.createdAt, summary) }
     }
 
     // ---- Correcting transcripts (database version 8, decisions 161–165) ----

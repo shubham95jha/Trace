@@ -77,6 +77,7 @@ import app.trace.android.models.openSpeechModels
 import app.trace.android.ui.components.SectionLabel
 import app.trace.android.ui.components.sectionLabelGap
 import app.trace.android.reminders.ReminderChip
+import app.trace.android.reminders.SuggestedReminders
 import app.trace.android.reminders.ReminderDialogHost
 import app.trace.android.ui.conversationName
 import app.trace.android.ui.conversationTitle
@@ -334,6 +335,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                         ConversationHeader(current, segments)
                         ReminderChip(noteId, Modifier.padding(top = 8.dp))
                         SummarySection(current, work.takeIf { it.noteId == noteId }, conversations.summariesAvailable(), onImportModels = { openSpeechModels(context) })
+                        SuggestedReminders(current, Modifier.padding(top = 12.dp))
                         SectionLabel(
                             "Transcript",
                             Modifier.sectionLabelGap(),

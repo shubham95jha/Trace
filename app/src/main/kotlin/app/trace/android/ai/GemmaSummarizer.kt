@@ -3,6 +3,7 @@ package app.trace.android.ai
 import app.trace.ai.AiModels
 import app.trace.ai.summary.ConversationSummaryWriter
 import app.trace.ai.summary.TextGenerator
+import app.trace.ai.summary.TodoFinder
 import app.trace.android.conversation.ConversationSummarizer
 import app.trace.android.conversation.ConversationSummaryText
 import app.trace.android.data.ConversationSegment
@@ -38,5 +39,29 @@ class GemmaSummarizer(private val ai: AiServices) : ConversationSummarizer {
                 onProgress(if (total == 0) 0f else done.toFloat() / total)
             }
         }
+    }
+
+    /** One short call on the summary (≈ 1,000 tokens in, ≤ 300 out); decisions 380-381. */
+    override suspend fun findTodos(summary: String): List<String> {
+        if (!isAvailable() || summary.isBlank()) return emptyList()
+        return TodoFinder { system, user -> write(system, user, TODO_TOKENS).orEmpty() }.find(summary)
+    }
+
+    override suspend fun <T> holding(block: suspend () -> T): T = if (!isAvailable()) block() else ai.withGemma { block() }
+
+    override suspend fun write(system: String, user: String, maxOutputTokens: Int): String? {
+        if (!isAvailable()) return null
+        return ai.withGemma { llm ->
+            ai.summarizing.value = true // the indexer waits, as during a summary
+            try {
+                llm.generate(system, user, maxOutputTokens = maxOutputTokens).fold(StringBuilder()) { all, piece -> all.append(piece) }.toString()
+            } finally {
+                ai.summarizing.value = false
+            }
+        }
+    }
+
+    private companion object {
+        const val TODO_TOKENS = 300
     }
 }

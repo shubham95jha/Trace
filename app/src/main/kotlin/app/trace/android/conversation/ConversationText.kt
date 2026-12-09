@@ -114,6 +114,18 @@ interface ConversationSummarizer {
      * is missing or failed; tried again at the next start). [onProgress] 0..1.
      */
     suspend fun summarize(segments: List<ConversationSegment>, onProgress: (Float) -> Unit = {}): String?
+
+    /**
+     * Concrete tasks in an English [summary], for "Suggested reminders" (decision 380). Empty when there
+     * are none or no model.
+     */
+    suspend fun findTodos(summary: String): List<String> = emptyList()
+
+    /** Runs [block] with the model kept loaded throughout, so a summary and its tasks load it once. */
+    suspend fun <T> holding(block: suspend () -> T): T = block()
+
+    /** Writes free text for a prompt (the daily digest, decision 386); null with no model. */
+    suspend fun write(system: String, user: String, maxOutputTokens: Int): String? = null
 }
 
 /** No model: no summary (tests, and an app built without AI). */

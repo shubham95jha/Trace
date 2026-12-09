@@ -44,3 +44,19 @@ Each variant is asked N times, and any answer with a number not in the notes is 
 Environment variables:
 - `ASK_Q` / `ASK_NOTE`: change the question or note.
 - `ASK_BACKEND=gpu`: try the GPU. On Windows this needs `dxcompiler.dll`, which this PC doesn't have.
+
+## Suggested reminders and digests (decisions 380-389)
+
+    ./gradlew -p tools/summary-bench run "-Porg.gradle.java.installations.paths=C:/path/to/jdk-25" \
+      --args="todos ../../local-models/gemma-4-E2B-it.litertlm <summaries.txt> <out.txt> [runs]"
+    ./gradlew -p tools/summary-bench run "-Porg.gradle.java.installations.paths=C:/path/to/jdk-25" \
+      --args="digest ../../local-models/gemma-4-E2B-it.litertlm <items.txt> <out.txt>"
+
+- `todos`: TodoPrompt + TodoFilter on summaries separated by `===== <id>` lines; also prints what the watcher's
+  rule-based detector finds. `todo-synthetic.txt` holds 4 synthetic summaries with traps.
+- `digest`: DigestWriter on one day's items (`=== <time> | <kind>` then the text).
+- These two modes were run on **real** summaries and notes from a Trace dev DB copy, on purpose (the measurement
+  in decision 381). Such input and output are private: keep them under `local-audio/` (gitignored); the console
+  prints only counts.
+- This PC has a JDK 25 that Gradle downloaded earlier: `C:/Users/Shubham/.gradle/jdks/eclipse_adoptium-25-amd64-windows.2`.
+  Add `--offline` if the network is slow.

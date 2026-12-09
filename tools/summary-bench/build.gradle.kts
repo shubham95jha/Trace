@@ -8,7 +8,9 @@ val wt = "$rootDir/../../ai/src/main/kotlin"
 kotlin {
     jvmToolchain(25)
     sourceSets["main"].kotlin.srcDir(wt)
-    sourceSets["main"].kotlin.include("app/trace/ai/Chunker.kt", "app/trace/ai/VectorIndex.kt", "app/trace/ai/SearchTuning.kt", "app/trace/ai/summary/**", "app/trace/ai/ask/**", "bench/**")
+    // The watcher's rule-based request detector, as the no-model baseline for "Suggested reminders" (TodoBench).
+    sourceSets["main"].kotlin.srcDir("$rootDir/../../app/src/main/kotlin")
+    sourceSets["main"].kotlin.include("app/trace/android/watcher/RequestDetector.kt", "app/trace/ai/Chunker.kt", "app/trace/ai/VectorIndex.kt", "app/trace/ai/SearchTuning.kt", "app/trace/ai/summary/**", "app/trace/ai/ask/**", "bench/**")
 }
 dependencies {
     implementation("com.google.ai.edge.litertlm:litertlm-jvm:0.20.1")
