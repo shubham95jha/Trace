@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -45,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.trace.android.R
 import app.trace.android.models.openSpeechModels
+import app.trace.android.shortcuts.NewNoteShortcut
 
 /**
  * Voice recording for the notes screen's bottom bar.
@@ -88,6 +90,18 @@ fun VoiceCapture(
             viewModel.start()
         } else {
             permissionRequest.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    // The widget's mic button (decision 411): this screen only exists behind the app lock, so by now Trace
+    // is unlocked. Wait for the window to have focus (the permission dialog needs it), then press our own mic
+    // button once. Not while a recording is already running.
+    val voiceRequest by NewNoteShortcut.voicePending.collectAsStateWithLifecycle()
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(voiceRequest, windowFocused) {
+        if (voiceRequest && windowFocused) {
+            NewNoteShortcut.voicePending.value = false
+            if (recorder is RecorderState.Idle) onMic()
         }
     }
 

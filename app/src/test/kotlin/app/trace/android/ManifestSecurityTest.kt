@@ -89,6 +89,11 @@ class ManifestSecurityTest {
         "app.trace.android.watcher.RequestListenerService" to "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE",
         // Quick Settings tile (#309): only the system UI may bind it; it opens a lock-gated screen
         "app.trace.android.shortcuts.RecordTileService" to "android.permission.BIND_QUICK_SETTINGS_TILE",
+        // "New note" tile (#415): the same guard; it opens the lock-gated notes list or the add-only lock-screen card
+        "app.trace.android.shortcuts.NoteTileService" to "android.permission.BIND_QUICK_SETTINGS_TILE",
+        // home-screen widget (#410): the launcher's updates arrive as broadcasts. Another app could only make
+        // it redraw; the PendingIntents it hands out open the lock-gated notes list.
+        "app.trace.android.shortcuts.QuickCaptureWidget" to null,
     )
 
     private val expectedExportedDebug = mapOf(
@@ -156,10 +161,28 @@ class ManifestSecurityTest {
         assertTrue(mainSources.none { "class ReviewSyncReceiver" in it.readText() || "class SpeechLabActivity" in it.readText() })
     }
 
+    @Test
+    fun onlyTheAddOnlyNoteCardShowsOnThePhonesLockScreen() {
+        // Decision 416: a screen drawn over the phone's lock screen can be used by anyone holding the phone.
+        // Only the card that adds a note (and reads none) may do that, and only Trace itself may open it.
+        val overLockScreen = listOf(mainManifest, debugManifest).flatMap { components(parse(it)) }
+            .filter { it.android("showWhenLocked") == "true" || it.android("turnScreenOn") == "true" }
+        assertEquals(listOf("app.trace.android.capture.LockScreenNoteActivity"), overLockScreen.map { className(it) })
+        assertEquals("false", overLockScreen.single().android("exported"))
+        val source = sourceOf("app.trace.android.capture.LockScreenNoteActivity")
+        assertFalse("the card must not read notes", Regex("""noteDao|observe|getAll|search|drafts""", RegexOption.IGNORE_CASE).containsMatchIn(source.substringAfter("class LockScreenNoteActivity")))
+        // Code can also ask for it at run time; nowhere in the release app may. (Debug-only SpeechLab does, for
+        // timing runs on test clips, decision 69; it isn't in the release build, see debugOnlyCodeIsNotInTheReleaseApp.)
+        val callers = File("src/main/kotlin").walk().filter { it.isFile && it.extension == "kt" }.toList()
+            .filter { "setShowWhenLocked(" in it.readText() || "setTurnScreenOn(" in it.readText() }
+        assertTrue(callers.map { it.name }.toString(), callers.isEmpty())
+    }
+
     // ---------------------------------------------------------------- app lock ----
 
     private val expectedLockExempt = setOf(
         "app.trace.android.capture.CaptureActivity",    // shows only the text you just shared (#69)
+        "app.trace.android.capture.LockScreenNoteActivity", // add-only card on the phone's lock screen, reads no notes (#416)
         "app.trace.android.speechlab.SpeechLabActivity", // debug only, test clips, never notes (#69)
     )
 

@@ -4846,3 +4846,86 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   meetings and Roman-letter notes. (4) Search a word → "Ask about these N" → ask something outside those notes → "I
   couldn't find anything about that in these notes"; ask about one of them → its cards are only from the set.
   (5) Search "#digest" → "Ask about these" → "Asking only notes tagged #digest".
+
+## 410. Home-screen widget: a classic widget, not Jetpack Glance (decided while you were away; review)
+- **Chose:** a classic Android widget ("RemoteViews"): an XML layout the launcher draws itself (`res/layout/widget_quick_capture.xml`),
+  filled in by `shortcuts/QuickCaptureWidget.kt`. 3 × 1 cells, resizable, the phone's wallpaper colours (light and dark),
+  the launcher's corner radius. Two buttons: **Note** and **Voice**. Add it by long-pressing the home screen → Widgets → Trace.
+- **Over:** Jetpack Glance (write the widget in Compose style). Glance would be a new library to download, and underneath it
+  makes the same RemoteViews. For two buttons and two lines of text it adds weight and a second way of writing UI.
+- **Why:** no new dependency, nothing to download, and every Pixel launcher draws it. A unit test checks that the layout
+  only uses views a launcher accepts (a wrong one shows "Can't load widget" and the build doesn't notice).
+- **Revisit if:** the widget grows into a scrolling list or several sizes with different contents; Glance makes that easier.
+
+## 411. The widget's buttons go through the notes list, behind the app lock (decided while you were away; review)
+- **Chose:** **Note** opens the notes list with the cursor in "What's on your mind?" and the keyboard up, the same request the
+  "New note" app shortcut sends (#319). **Voice** opens the notes list and presses its own mic button once (new extra
+  `NEW_VOICE_NOTE`, read by `voice/VoiceCapture.kt`), so the microphone permission question and the "stop when you leave"
+  rule work as usual. Both wait behind the app lock: locked Trace asks for your fingerprint first, then does it.
+  Taps use "clear top + single top", like a reminder: an open Trace goes back to its notes list (the note you were in is
+  saved first) and gets the request in `onNewIntent`, which now handles the shortcut extras too.
+- **Over:** a widget mic that records without opening Trace (a foreground service started from the home screen). Android 14+
+  only lets the microphone start from a visible screen, and a recording you can't see or stop is a privacy risk.
+- **Why:** reuses the shortcut flow (#319) and the voice note screen as they are; no second recording path to maintain.
+- **Revisit if:** opening the list feels slow; a small "recording" popup (like "Save to Trace") could record instead.
+
+## 412. The widget's text has no draft in it (decided while you were away; review)
+- **Chose:** the widget never shows the capture box's draft (the drafts store, #330). The Note button puts you back in the
+  notes list, where the draft is already waiting in the box.
+- **Over:** showing "Draft: …" on the widget. That is note text on the home screen, see #413.
+- **Why:** the drafts store already does its job once you're in Trace; the widget only needs to get you there.
+- **Revisit if:** you often forget about a half-written draft; a plain "Draft waiting" (no words) would be safe.
+
+## 413. Note titles on the widget only while the app lock is off (decided while you were away; review)
+- **Chose:** under the buttons, the two newest notes' titles (a conversation's first summary sentence, otherwise the first
+  line, written like Ask's source cards), each opening its note — **only while the app lock is off**. With the lock on
+  (the default) the widget shows just the two buttons. Turning the lock on hides the titles at once; Trace follows the newest
+  notes while it runs and redraws the widget only when the titles change. The widget is 1 cell tall to start; make it 2 tall
+  to see the titles.
+- **Over:** (a) titles always: anyone who sees your home screen reads your notes, which is exactly what the lock is for.
+  (b) never any titles: also fine, but with the lock off you've said you don't need the protection.
+  (c) titles blurred or "3 new notes": a count says little and still hints at activity.
+- **Why:** the lock's promise is "no note text without unlocking Trace", and a home screen is visible to anyone holding an
+  unlocked phone or looking over your shoulder.
+- **Revisit if:** you turn the lock off and still don't want titles there; that would be a separate switch.
+
+## 414. No timer for the widget (decided while you were away; review)
+- **Chose:** `updatePeriodMillis="0"`: Android never wakes Trace to refresh the widget. It is drawn when added, after an
+  update or restart, and by Trace itself when notes or the lock change.
+- **Over:** Android's 30-minute refresh: wakes the app for nothing, costs battery.
+- **Why:** nothing on the widget changes unless Trace itself changed it.
+- **Revisit if:** the titles ever show something stale on the phone.
+
+## 415. A second Quick Settings tile: "New note" (decided while you were away; review)
+- **Chose:** `shortcuts/NoteTileService.kt`. Phone unlocked: opens the notes list ready to type (like the widget's Note).
+  Phone locked: opens the lock-screen note card (#416) without unlocking. Guarded like the Record tile (#309):
+  only the system can bind it. Add it from the pencil in the Quick Settings panel.
+- **Over:** putting the lock-screen card on the widget: home-screen widgets aren't on the lock screen of a Pixel phone (#417).
+  And over a tile that always asks for the PIN first: then it's not quick capture.
+- **Why:** Quick Settings is the one place on a locked phone an app can offer a button.
+- **Revisit if:** Android allows widgets on the phone lock screen (#417).
+
+## 416. Lock-screen capture: an add-only card, built (decided while you were away; review)
+- **Chose:** `capture/LockScreenNoteActivity.kt`, drawn over the phone's lock screen (`showWhenLocked`): a "New note" box with
+  Cancel and Save. It can add a note and nothing else: no list, no titles, no drafts, no Edit, no button into Trace. So
+  someone holding your locked phone can add a note but not read one. Its text lives only in that card (not the drafts store,
+  which holds what you typed inside Trace). Save saves; Cancel discards; anything else that closes it (Back, screen off)
+  saves what you typed. The toast says "Saved to Trace", never the words. Not exported: only the tile can open it.
+  Tests: only this screen may show over the lock screen, it must not be exported, and its code must not read notes.
+- **Over:** (a) writing it up only: the risk is small and well contained (see below). (b) voice from the lock screen: a
+  recording you start while locked would also need its transcript kept out of view; left for later.
+- **Risks, and why they're acceptable:**
+  - someone can add junk notes to a locked phone; annoying, not a leak, and you'd see them;
+  - the keyboard: Android itself returns no clipboard to apps while the phone is locked, and Gboard limits its suggestions on
+    the lock screen. To check on the phone (below);
+  - if Android asks for the PIN before showing the card (some versions do for tiles), the card is simply not reachable while
+    locked, and nothing is weakened.
+- **Revisit if:** the phone check shows the keyboard offering personal words or clipboard on the lock screen; then the card
+  goes, and the tile asks for the PIN first.
+
+## 417. No widget on the lock screen (decided while you were away; review)
+- **Chose:** the widget is `home_screen` only.
+- **Over:** `keyguard` widgets: phones on Android 5–15 ignore them; Android 16's lock-screen widgets are for tablets/"hub"
+  mode and not on a Pixel 9 lock screen. The tile (#415) covers the locked phone instead.
+- **Why:** declaring something the phone doesn't show only adds a path to test.
+- **Revisit if:** Pixel phones get lock-screen widgets; then only the two buttons, never titles, and Note opens #416.

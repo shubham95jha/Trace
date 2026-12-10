@@ -12,6 +12,7 @@ import app.trace.android.lock.AppLock
 import app.trace.android.reminders.Reminders
 import app.trace.android.screenshots.ScreenshotTitles
 import app.trace.android.screenshots.Screenshots
+import app.trace.android.shortcuts.QuickCaptureWidget
 import app.trace.android.voice.TranscriptionQueue
 import app.trace.android.voice.VoiceNotes
 import app.trace.speech.SpeechModels
@@ -123,6 +124,8 @@ class TraceApplication : Application() {
         }
         // Screenshots left waiting by a crash get read; images of deleted notes go.
         appScope.launch { screenshots.recoverAndClean() }
+        // The home-screen widget, if there is one, follows the newest notes and the app lock (decision 413).
+        appScope.launch { QuickCaptureWidget.follow(this@TraceApplication) }
         // Keeps search vectors up to date in the background whenever the search
         // model is imported; does nothing otherwise (decision 98).
         ai.start()

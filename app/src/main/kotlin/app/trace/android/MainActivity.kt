@@ -48,10 +48,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // A reminder tapped while Trace was already open (its notification uses "single top").
+    // A reminder or the widget tapped while Trace was already open (both use "single top").
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         Reminders.handleOpenIntent(intent)
+        // The home-screen widget's buttons reach an open Trace here (decision 411).
+        NewNoteShortcut.handleIntent(intent)
     }
 
     // Every time Trace comes on screen: transcribe conversations still waiting
