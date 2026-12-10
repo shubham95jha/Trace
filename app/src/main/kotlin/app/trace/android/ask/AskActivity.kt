@@ -79,11 +79,13 @@ class AskActivity : ComponentActivity() {
         enableEdgeToEdge()
         // Opened from a note: answer from that note only. -1 = no extra = all notes.
         intent.getLongExtra(EXTRA_NOTE_ID, -1L).takeIf { it >= 0 }?.let(viewModel::limitTo)
+        // Opened from a search's "Ask about these" (decision 465): those notes, or one #tag.
+        scopeFrom(intent)?.let(viewModel::limitToScope)
         setLockedContent {
             val ai = (application as TraceApplication).ai
             val state by viewModel.state.collectAsStateWithLifecycle()
             val progress by ai.progress.collectAsStateWithLifecycle()
-            val indexing = if (progress.running && state.noteOnly == null) "Indexing notes for search: ${progress.done} of ${progress.total}. Answers may miss the newest notes until it finishes." else null
+            val indexing = if (progress.running && state.noteOnly == null && state.scope == null) "Indexing notes for search: ${progress.done} of ${progress.total}. Answers may miss the newest notes until it finishes." else null
             val context = LocalContext.current
 
             // The microphone permission: voice notes usually asked for it already.

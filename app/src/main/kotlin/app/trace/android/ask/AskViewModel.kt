@@ -74,8 +74,10 @@ data class AskState(
     val turns: List<AskTurn> = emptyList(),
     /** "Ask this note" (decision 236): the one note asked about; null = all notes. */
     val noteOnly: Long? = null,
-    /** Which note that is, for the screen, e.g. "Conversation · 6 Dec 2026 · Kal mandi…". */
+    /** Which note that is, for the screen, e.g. "Conversation · 6 Dec 2026 · Kal mandi…"; also the scope's line. */
     val noteOnlyLabel: String? = null,
+    /** "Ask about these" (decisions 465-467): only these notes or this tag; null = all notes. */
+    val scope: AskScope? = null,
     /** The speech model voice notes use is imported: the mic shows (decision 293). */
     val micAvailable: Boolean = false,
     val listen: ListenState = ListenState.Idle,
@@ -149,6 +151,12 @@ class AskViewModel(
             val note = ai.allNotes.filterNotNull().first().firstOrNull { it.id == noteId }
             _state.update { it.copy(noteOnlyLabel = note?.let(::labelOf) ?: "This note was deleted.") }
         }
+    }
+
+    /** "Ask about these": every question here is answered from [scope]'s notes only. Calling it again does nothing. */
+    fun limitToScope(scope: AskScope) {
+        if (_state.value.scope == scope) return
+        _state.update { it.copy(scope = scope, noteOnlyLabel = scope.label) }
     }
 
     /**
@@ -225,7 +233,8 @@ class AskViewModel(
         val id = nextTurnId++
         _state.update { it.copy(turns = AskTurns.start(it.turns, id, question, image), inputNote = null) }
         val noteOnly = current.noteOnly
-        answerJob = viewModelScope.launch { answer(id, question, noteOnly, image) }
+        val scope = current.scope
+        answerJob = viewModelScope.launch { answer(id, question, noteOnly, image, scope) }
         return true
     }
 
@@ -291,7 +300,7 @@ class AskViewModel(
         else -> "Couldn't read the text in this image (${(t.message ?: t.javaClass.simpleName).take(80)})."
     }
 
-    private suspend fun answer(id: Int, question: String, noteOnly: Long?, image: TurnImage?) {
+    private suspend fun answer(id: Int, question: String, noteOnly: Long?, image: TurnImage?, scope: AskScope? = null) {
         val started = System.currentTimeMillis()
         try {
             // Language, script and length of the answer follow the question (decisions 140-142).
@@ -304,7 +313,13 @@ class AskViewModel(
             val (sources, byId) = if (noteOnly != null) {
                 retrieveInNote(noteOnly, question, searchText, budget)
             } else {
-                retrieve(question, searchText, budget)
+                // With a scope only its notes are read, so only they can be cited (decision 467).
+                val allowed = scope?.allowed(ai.allNotes.value.orEmpty().filter { !it.transcriptPending && it.textWithImage.isNotBlank() })
+                if (allowed != null && allowed.isEmpty()) {
+                    updateTurn(id) { it.copy(phase = TurnPhase.DONE, message = scope.emptyMessage) }
+                    return
+                }
+                retrieve(question, searchText, budget, allowed)
             }
             if (sources.isEmpty() && noteOnly != null) {
                 // No gate for one note (you chose it): this only happens when it has no text (yet).
@@ -315,7 +330,7 @@ class AskViewModel(
             if (sources.isEmpty() && imageForModel == null) {
                 // The gate (ask.md §3): no model call when nothing relevant was found. With an image's text
                 // there is always something to read, so Gemma answers (decision 432).
-                updateTurn(id) { it.copy(phase = TurnPhase.DONE, message = "I couldn't find anything about that in your notes.") }
+                updateTurn(id) { it.copy(phase = TurnPhase.DONE, message = scope?.notFoundMessage ?: "I couldn't find anything about that in your notes.") }
                 return
             }
             updateTurn(id) { it.copy(phase = TurnPhase.ANSWERING, sources = sources, sourceNotes = byId) }
@@ -424,18 +439,20 @@ class AskViewModel(
     // ---- Finding the notes Gemma reads (unchanged) ----
 
     /** Hybrid retrieval over every note (AskRetrieval); the embedding model is optional. */
-    private suspend fun retrieve(question: String, searchText: String, tokenBudget: Int): Pair<List<AskSource>, Map<Long, Note>> = withContext(Dispatchers.Default) {
+    private suspend fun retrieve(question: String, searchText: String, tokenBudget: Int, allowed: Set<Long>? = null): Pair<List<AskSource>, Map<Long, Note>> = withContext(Dispatchers.Default) {
         // Off the main thread: scanning every note's text for the keywords takes a moment with thousands of notes.
-        val notes = (ai.allNotes.value ?: emptyList()).filter { !it.transcriptPending && it.textWithImage.isNotBlank() }
+        // [allowed]: "Ask about these" (decision 467): the other notes aren't even candidates.
+        val notes = (ai.allNotes.value ?: emptyList()).filter { !it.transcriptPending && it.textWithImage.isNotBlank() && (allowed == null || it.id in allowed) }
         val byId = notes.associateBy { it.id }
         // textWithImage: a text note's attached image is read too (decision 370), after the typed text.
         // The summary goes separately: retrieval shows it whole and drops vector chunks that fall inside it.
         val retrievalNotes = notes.map { RetrievalNote(it.id, it.textWithImage, it.createdAt, kindOf(it), summaryForAsk(it)) }
         // By meaning: the question, plus the start of an attached image's text (decision 433).
         val queryVector = ai.embedder.value?.embed(searchText, EmbedKind.QUERY)
+        // In a scope, 4× as many chunks are fetched and the ones from other notes dropped.
         val hits = queryVector?.let {
-            ai.index.search(it, SearchTuning.VECTOR_DEPTH, SearchTuning.SIMILARITY_FLOOR, SearchTuning.RELATIVE_WINDOW)
-        }.orEmpty()
+            ai.index.search(it, SearchTuning.VECTOR_DEPTH * (if (allowed == null) 1 else 4), SearchTuning.SIMILARITY_FLOOR, SearchTuning.RELATIVE_WINDOW)
+        }.orEmpty().let { all -> if (allowed == null) all else all.filter { it.noteId in allowed }.take(SearchTuning.VECTOR_DEPTH) }
         // Every chunk of a chosen note scored against the question: a long conversation's useful
         // pieces are rarely all among the 30 best chunks overall (decision 143).
         val chunkScores: (Long) -> List<ChunkHit> = { id ->

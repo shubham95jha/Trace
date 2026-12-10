@@ -47,6 +47,6 @@ object SearchFlow {
      *   background thread, never on the main thread that draws the screen and the keyboard's text.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun <R> latest(words: Flow<List<String>>, search: (List<String>) -> Flow<R>): Flow<R> =
+    fun <K, R> latest(words: Flow<K>, search: (K) -> Flow<R>): Flow<R> =
         words.flatMapLatest { search(it).flowOn(Dispatchers.Default) }
 }

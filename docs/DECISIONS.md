@@ -4786,3 +4786,63 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   - **Fine-tuning a model on your family's voices:** needs labelled hours of audio and a training setup; far beyond tonight.
   - The 5-voice public clip (43 s, about 8 s each): every model, CAM++ included, finds only 2–3 speakers, because each voice gets so little time; it does not tell the models apart.
 - **Later, if wanted:** a hand-labelled 5-minute stretch of a brothers conversation would make #361's separation test trustworthy; the rest is ready to re-run.
+
+## 460. Search filters: compact chips under the search box (Type, Date, Language), only while searching (decided while you were away; review)
+- **Chose:** three chips under the search box: **Type** (Notes, Voice, Conversations, Screenshots, With image;
+  several at once, any of them matches), **Date** (Today, This week from Monday, This month, Pick dates: Android's
+  date dialog twice, From then To) and **Language** (Hindi, English). A set chip shows its value ("Voice", "3–5
+  Dec"). Filters combine with AND, and they work with no words typed too: then the list is simply the notes that
+  pass, without the pinned section or banners ("No notes match these filters." when empty). Closing the search
+  clears them. The home screen without the search open looks exactly as before.
+- **Over:** a filter screen or bottom sheet (more taps); chips always on Home (clutter).
+- **Revisit if:** you use one filter all the time (then it could be remembered between searches).
+
+## 461. How filters stay fast and keep the two tiers: one check per note, before the keyword match and before RRF (decided while you were away; review)
+- **Chose:** search runs in memory, not in SQL. The list holds every note from one shared query (#322), and the
+  keyword matcher scans it (#150). So the filter is a plain Kotlin check per note (`SearchFilter.matches`), applied:
+  1. to the note list **before** the keyword match: the "exact" tier only holds notes that pass;
+  2. to the meaning hits **before** RRF fusion in HybridSearch: "Related" only holds notes that pass. With a filter
+     on, the vector index is asked for 4× as many hits first, so filtering doesn't leave "Related" nearly empty.
+  Ranking, RRF and the tier split (#135, #136) are unchanged. One pass over a few thousand notes is well under a
+  millisecond (a long note's script check reads at most its first 2,000 characters).
+- **Over:** SQL WHERE clauses: the keyword search isn't SQL any more, so a SQL filter would mean a second query
+  and a schema-free but slower path.
+- **Revisit if:** notes grow past ~20,000 (then cache each note's language).
+
+## 462. Language: conversations by their recording type, other notes by their letters (decided while you were away; review)
+- **Chose:** a conversation is English when it was recorded or imported as "English meeting", otherwise Hindi. Other
+  notes have no language stored, so: at least 30 % Devanagari letters = Hindi, otherwise English.
+- **Known gap:** Hinglish written or spoken in Roman letters ("doodh le aana", most voice notes) counts as
+  **English**. No offline check tells Roman Hinglish from English reliably, and guessing would be worse.
+- **Revisit if:** the language filter is used and the Roman-Hinglish notes annoy you (then a "Hinglish" choice by
+  a word list is the next step).
+
+## 463. The person/speaker filter waits for people pages; the hook is one field (decided while you were away; review)
+- **Chose:** no person chip yet. People pages add `person` to `SearchFilter`, one line in `matches()` and one chip
+  next to Language; nothing else changes (written in SearchFilter.kt).
+
+## 465. "Ask about these": a chip on search results opens Ask limited to those notes (decided while you were away; review)
+- **Chose:** once a search or a filter shows results, an "Ask about these N" chip appears. It opens the usual Ask
+  screen limited to the notes on screen, both tiers (exact and Related), at most 2,000. The screen says "Asking only
+  the N notes from your search" where "Ask this note" shows its note (same plumbing as #236).
+- **Over:** only the exact tier (the Related notes are on screen too, and Ask's own retrieval still picks the
+  relevant ones).
+
+## 466. Ask one tag: a search for exactly one #tag asks every note with that tag (decided while you were away; review)
+- **Chose:** when the search box holds exactly one tag ("#career") and no filter is on, the chip asks every note
+  tagged #career, looked up again at each question (so a note tagged meanwhile counts), not the search's Related
+  notes. The screen says "Asking only notes tagged #career".
+- **Revisit if:** you want this from a tag tap on a note's meta line too (easy to add there).
+
+## 467. In a scope, Gemma reads and cites only those notes; an empty scope says so (decided while you were away; review)
+- **Chose:** the notes outside the scope are removed before retrieval (they can't be read, so they can't be cited);
+  the vector index is asked for 4× as many chunks and the others dropped. An empty scope answers at once "No notes
+  are tagged #travel yet, so there is nothing to ask." or "None of these notes has text to ask about." Nothing
+  relevant in the scope: "I couldn't find anything about that in these notes" (no model call, as before).
+- **Tests:** SearchFilterTest (types, image vs screenshot, dates incl. Monday week starts and ranges in either order,
+  language, AND, the scope by ids and by tag, one-tag detection); SearchFlowTest still passes with the generic flow.
+- **Phone checks:** (1) Search → Type: Voice → only voice notes; add a word → its exact and Related results are all
+  voice notes. (2) Date: This week, then Pick dates → the chip says "3–5 Dec". (3) Language: English → English
+  meetings and Roman-letter notes. (4) Search a word → "Ask about these N" → ask something outside those notes → "I
+  couldn't find anything about that in these notes"; ask about one of them → its cards are only from the set.
+  (5) Search "#digest" → "Ask about these" → "Asking only notes tagged #digest".
