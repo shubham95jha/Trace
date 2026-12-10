@@ -4690,3 +4690,34 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   3. `python scripts/review-sync.py errors`: the entries arrive in `local-audio/error-logs/<date>/`.
   4. Share → pick any app: the text starts with the "what's in it" line. Clear → the list empties.
 - **Revisit if:** the night routine wants the release app's log too; that only works through Share, on purpose.
+
+## 470. Open loops measured first: Gemma on two real transcripts, judged by you as a checklist note (decided while you were away; review)
+- **What ran (PC, real Gemma 4 E2B, the app's sampler; `tools/summary-bench` "loops" mode, nothing built in the
+  app):** the transcript (your corrections included) is cut into the summary's chunks (≤ 2,500 estimated tokens).
+  Each chunk gets one call that lists ACTION (still to do), COMMITMENT ("who will do what by when") and DECISION
+  lines, at most 8. Then one merge call is meant to remove repeats and keep the 12 most important.
+- **Input:** a copy of Trace dev's DB from 10 Dec 03:18. The car conversation (the 42-min family recording, 441
+  turns, 5 chunks) and the only English meeting there is (the 2-min test chat, 23 turns). Private files in
+  `local-audio/open-loops-2026-12-10/`.
+- **Time:** car 130 s on the PC's CPU (5 calls of 3–30 s, plus the merge); English meeting 6 s.
+- **What came out:** car 35 items (33 after removing exact repeats), English meeting 2. **The merge call ignored
+  "at most 12"** and returned everything, repeats included.
+- **Your review note:** `local-audio/review-outbox/2026-12-10-open-loops/open-loops.txt` ("#review Open loops: are
+  these right?"). There is one "[ ] Car · To do: …" line per item. Tick the right ones and write what's missing at
+  the end. Exact repeats were removed by a script; nothing else was filtered, so you judge Gemma itself.
+- **Revisit if:** another English meeting gets recorded (2 minutes is too little to judge English meetings).
+
+## 471. The bar, agreed before the results: at least 2 of 3 items right, and the main ones caught (decided while you were away; review)
+- **Chose:** your ticks decide. Pass = at least 2 of 3 of the listed items ticked (car: at least 22 of 33), and none
+  of the main open loops you write at the end missing. Only if it passes do we build one "Open loops" list (watcher
+  requests, tasks in notes, commitments: pending / done / overdue / waiting). If it fails, that list is built from
+  the watcher and the note tasks only (#480's "Revisit if").
+- **Claude's own reading before your ticks (a guess, not the measurement):** it probably **fails**. About half the
+  car items look right; the others are vague ("Speaker 2 needs to bring something", "Keep all necessary supplies
+  organized"), recognition errors ("check which slide…", "Me needs to bring a face"), not open loops at all ("The
+  wedding function will end on the 9th"), or inconsistent (it says the main function is on the 9th; the summary
+  says the 10th). Things the summary-based "Suggested reminders" found are missing: pay for Diwali, the utensils,
+  broom and dustpan, and bring the groceries. Both English-meeting items are wrong (one describes the app, and "trip
+  to Goa" was only an example).
+- **Why measure before building:** a tracker full of wrong "promises" would be worse than none.
+- **Revisit if:** your ticks pass the bar after all; then the list design starts at 472.
