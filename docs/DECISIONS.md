@@ -4221,3 +4221,68 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   - Whisper-small Hindi fine-tunes (e.g. vasista22, Apache-2.0): ONNX copies exist only in the browser (transformers.js) format, so they'd need a sherpa-onnx export; Whisper also pays per piece (Hinglish Swift runs at ~3x real time on the phone).
   - Hinglish Apex: already tested in #7 and dropped (repetition loops, 1 GB).
   - Dolphin small (191 MB, Apache-2.0): Hindi is a small part of its 40 languages; left out to keep to 3 serious candidates. Cohere Transcribe: no Hindi.
+
+## 360. Stronger voiceprint model: none of the four candidates beats today's CAM++, so it stays and nothing is built (decided while you were away; review)
+- **What was tested (big idea #2, following #219):** the model that makes voiceprints decides who is who in a conversation. #219 said brothers and other similar voices get merged or split, and that more threshold tuning would only overfit, so the next step was a stronger voiceprint model. Four candidates that sherpa-onnx runs as they are, all from its `speaker-recongition-models` release, SHA-256 checked, kept in `local-models/voiceprint-2026-12-10/`:
+  - **WeSpeaker ResNet34-LM** (English VoxCeleb): 26.5 MB, 256 numbers per voiceprint, CC BY 4.0.
+  - **WeSpeaker ResNet293-LM** (English VoxCeleb, the biggest public one): 114 MB, 256 numbers, CC BY 4.0.
+  - **3D-Speaker ERes2NetV2** (Chinese, 200k speakers): 71 MB, 192 numbers; licence Apache-2.0 for 3D-Speaker's code, not stated on the model itself.
+  - **3D-Speaker CAM++ "advanced"** (Chinese + English): 28 MB, 192 numbers; same licence note. Dropped after the first test (#361) because it separated worst.
+- **Results, same input for every model** (Trace's own steps replayed on the PC: 10-minute windows, diarization, per-window voiceprints, the speaker-change cut, linking, "Me", folding minor speakers; no speech recognition). "Me" is a 15-second clip of you from the *other* chat, because your stored enrolment only works with CAM++ (#362). Expected: brothers chat Me + 1, friend chat Me + 1, English clip Me + 0.
+
+  | Model | Size | Speakers right at today's settings (diarization 0.8) | Diarization time, brothers chat (199 s audio) | 10 s voiceprint | Peak RAM | Verdict |
+  |---|---|---|---|---|---|---|
+  | CAM++ (today) | 30 MB | **3 / 3** (also right at 0.7) | 101 s | 0.3–0.7 s | 0.3–0.4 GB | keep |
+  | ResNet34 | 27 MB | 2 / 3: splits the brothers chat into Me + 2, and "Me" keeps only 13 s of your 2 minutes | 169 s (1.7x) | 0.3–1.1 s | 0.3–0.5 GB | rejected |
+  | ResNet293 | 114 MB | 2 / 3: brothers chat Me + 2 (a 2 s extra speaker); right only at 0.7 | 757 s (7.5x) | 0.9–2.4 s | 1.1–1.7 GB | rejected: no better, far slower |
+  | ERes2NetV2 | 71 MB | 1 / 3: merges everyone into "Me" in both chats | 360 s (3.6x) | 1.0–2.1 s | 1.1–1.8 GB | rejected |
+
+  Times are on a PC that other sessions were keeping busy, so only the ratios mean anything; each model ran under the same load at about the same time.
+- **Re-fitting the thresholds did not rescue any of them:** for each model, one scale on all four similarity thresholds and the diarization threshold were fitted on the brothers chat only, then tested on the other two. ResNet34 and ResNet293 then get all three right, as CAM++ already does at today's settings; ERes2NetV2 still merges the friend chat. A model that only ties after its own re-fit, and needs new thresholds that no phone recording has tested, is not a win.
+- **Chose:** keep CAM++ and today's thresholds; build nothing: no new model in the catalog, no setting, no migration.
+- **Over:** switching to ResNet34 with re-fitted thresholds (same size, ties on these three chats): it would make every stored voiceprint useless (#363) for no measured gain, and its thresholds would rest on one recording.
+- **Revisit if:** a voiceprint model trained on Indian or Hindi speech appears in sherpa-onnx's releases, or you collect more corrected conversations with similar voices (then the separation test in #361 can be re-run in minutes). Scripts: `scripts/voiceprint-bakeoff/`; outputs (private) in `local-audio/voiceprint-2026-12-10/`.
+
+## 361. How the voiceprint models were compared (decided while you were away; review)
+- **Two tests, from cheap to expensive:**
+  1. **Separation, no thresholds:** fixed "who spoke when" for the brothers chat, the friend chat and the family recording (from today's labels and the phone's labels of the 42-minute recording), cut into 1.5–6 s pieces, each piece given a voiceprint by every model. Measure how often two pieces of the same person are more alike than two pieces of different people (AUC: 1.0 perfect, 0.5 a coin toss) and the equal-error rate. Also: how alike each person's average voiceprint is to the others', and to your stand-in enrolment.
+  2. **The full labelling steps** (#360) at diarization 0.7–1.0, scored by speaker count.
+- **Separation results (AUC / equal-error rate):**
+
+  | Model | Brothers chat | Friend chat | Family recording |
+  |---|---|---|---|
+  | CAM++ (today) | 0.57 / 46 % | **0.88 / 20 %** | 0.92 / 15 % |
+  | ResNet34 | 0.54 / 49 % | 0.85 / 23 % | 0.92 / 16 % |
+  | ResNet293 | 0.56 / 44 % | 0.85 / 22 % | **0.92 / 14 %** |
+  | ERes2NetV2 | 0.51 / 51 % | 0.87 / 24 % | 0.91 / 17 % |
+  | CAM++ advanced | 0.47 / 55 % | 0.83 / 26 % | 0.89 / 18 % |
+
+- **What it means:** no model separates the brothers better than CAM++. Piece by piece, every model is close to a coin toss on that chat; at the level of a whole person (averages) they all still tell you apart, with the same margin (your enrolment is 0.63–0.67 alike to you and 0.37–0.44 to your brother, a gap of 0.23–0.27 for every model). So similar voices are a limit of short pieces, not of this particular model.
+- **Fairness caveat:** the fixed "who spoke when" came from CAM++'s own labels (the only labels there are), which could favour CAM++ slightly. The full-steps test in #360 does not use them and agrees.
+- **Over:** running the 42-minute family recording through the full steps for every model: about an hour per model per threshold on this PC, and no candidate passed the short chats, so it could only confirm a "no".
+- **Revisit if:** there is a hand-labelled recording (you marking who spoke when); then the separation test no longer leans on CAM++.
+
+## 362. A 15-second stand-in for your enrolment in the test (decided while you were away; review)
+- **Why:** your stored "Me" voiceprint was made by CAM++ and is a list of 512 numbers that only CAM++ understands; the other models make 192 or 256 numbers on a different scale. To compare fairly, every model enrolled you from the same 15 seconds of your speech, taken from the other chat (the brothers chat clip for the friend chat, the friend chat clip for the rest), so a model never enrols you from the very audio it labels.
+- **Check:** with CAM++, the stand-in and your real 7 Dec enrolment give the same labels on all three chats.
+- **Revisit if:** never for this test; it only matters if a new model is wired in (#363).
+
+## 363. If Trace ever changes voiceprint model: ask you to re-enrol, don't keep the old model (decided while you were away; review)
+- **Nothing to do now** (#360 keeps CAM++); this is the plan for the day a better model turns up.
+- **The problem:** your "Me" voiceprint and the per-window voiceprints are only meaningful to the model that made them. A new model makes a different number of values, and today the comparison would crash on a size mismatch (`SpeakerLabels.cosine` requires equal sizes) rather than just failing to match.
+- **Chose:** store which model made a voiceprint next to it; when the model changes, treat the old "Me" as missing and ask you to record the 15-second enrolment again. Conversations already labelled keep their labels; only new ones use the new model.
+- **Over:** keeping the old model alongside the new one just to read old voiceprints: two models in memory and in the files you copy over (30+ MB), every "Me" check done twice, for something a 15-second recording fixes.
+- **Revisit if:** voiceprints start being used for more than "Me" (for example named people), where re-enrolling everyone becomes a real cost.
+
+## 364. The family recording's "Speaker 3" is probably you, split off (found in the bake-off; decided while you were away; review)
+- **Finding:** in the phone's labels of the 42-minute family recording, "Speaker 3" (195 s of talk) is 0.94–0.95 alike to "Me" with every model, and as alike to your stand-in enrolment as "Me" itself (0.77–0.79 against 0.72–0.76). Your brother, for comparison, is only about 0.40 alike to you. So the right answer for that recording is most likely **Me + 2** (as #133 expected), not Me + 3: one stretch of you was given its own label.
+- **Chose:** only report it; no change. Joining it would mean lowering the threshold that keeps speakers of the same 10-minute window apart, which is exactly the kind of tuning #219 warned overfits.
+- **Revisit if:** you check that recording on the phone: if Speaker 3 is you, the Fix list can merge it, and a later look at why a same-window "Me" split off is worth a session of its own.
+
+## 365. Not tested, and what could come later (decided while you were away; review)
+- **Not tested:**
+  - **NeMo TitaNet / SpeakerNet** (sherpa-onnx has exports): English VoxCeleb-trained like ResNet34/293, which did no better.
+  - **ERes2Net base / large, the other 3D-Speaker models:** same family as ERes2NetV2, which merged everyone.
+  - **Fine-tuning a model on your family's voices:** needs labelled hours of audio and a training setup; far beyond tonight.
+  - The 5-voice public clip (43 s, about 8 s each): every model, CAM++ included, finds only 2–3 speakers, because each voice gets so little time; it does not tell the models apart.
+- **Later, if wanted:** a hand-labelled 5-minute stretch of a brothers conversation would make #361's separation test trustworthy; the rest is ready to re-run.
