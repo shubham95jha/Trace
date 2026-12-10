@@ -24,6 +24,7 @@ import app.trace.android.data.NoteType
 import app.trace.android.errors.ErrorLog
 import app.trace.android.export.MarkdownExport
 import app.trace.android.search.NoteMatcher
+import app.trace.android.search.SearchFilter
 import app.trace.android.search.SearchFlow
 import app.trace.android.ui.components.TodayBanner
 import app.trace.android.ui.components.todayBanner
@@ -37,6 +38,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
@@ -104,6 +107,14 @@ class NotesViewModel(
     // The same text as a Flow, for the search itself: waiting for a pause, cancelling, background threads.
     private val _searchQuery = MutableStateFlow<String?>(null)
 
+    /**
+     * The chips under the search box (decision 460); apply at once, no pause. Declared before [notes],
+     * whose initializer reads [_filter] (Kotlin initialises properties top to bottom).
+     */
+    var filter by mutableStateOf(SearchFilter())
+        private set
+    private val _filter = MutableStateFlow(SearchFilter())
+
     // Caches each note's loose Roman key between searches (decision 151).
     private val matcher = NoteMatcher()
 
@@ -137,18 +148,21 @@ class NotesViewModel(
      * database 5 s after the screen goes away, but keeps listening through a rotation.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val notes: StateFlow<NoteResults?> = SearchFlow.latest(searchWords) { words ->
+    val notes: StateFlow<NoteResults?> = SearchFlow.latest(combine(searchWords, _filter) { w, f -> w to f }.distinctUntilChanged()) { (words, filter) ->
         // With the search model, notes similar in meaning are merged in (HybridSearch);
         // without it, this is exactly the keyword search.
         val query = _searchQuery.value.orEmpty().trim()
+        // The filters (decision 461): one check per note, before the keyword match and on the meaning hits.
+        val keep: ((Note) -> Boolean)? = if (!filter.active) null else filter.check(LocalDate.now(), ZoneId.systemDefault())
+        val shown = if (keep == null) allNotes else allNotes.map { all -> all.filter(keep) }
         if (words.isEmpty()) {
-            allNotes.map { NoteResults(it, words = words) }
+            shown.map { NoteResults(it, words = words) }
         } else {
             // Keyword matches are found in memory (NoteMatcher), so "tamatar" also finds
             // टमाटर and "tamaatar" (decision 150).
-            val keywordHits = allNotes.map { all -> matcher.search(all, words) }
+            val keywordHits = shown.map { all -> matcher.search(all, words) }
             if (hybrid == null) keywordHits.map { NoteResults(it, words = words) }
-            else keywordHits.mapLatest { hits -> hybrid.search(query, words, hits).copy(words = words) }
+            else keywordHits.mapLatest { hits -> hybrid.search(query, words, hits, keep).copy(words = words) }
         }
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialValue = null)
@@ -183,6 +197,13 @@ class NotesViewModel(
     fun setSearchQuery(query: String?) {
         searchText = query // the box, this frame
         _searchQuery.value = query // the search, after a pause
+        if (query == null) changeFilter(SearchFilter()) // closing the search clears its filters too
+    }
+
+
+    fun changeFilter(value: SearchFilter) {
+        filter = value
+        _filter.value = value
     }
 
     fun addNote(text: String) {

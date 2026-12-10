@@ -102,6 +102,10 @@ import app.trace.android.screenshots.rememberScreenshotController
 import app.trace.android.shortcuts.NewNoteShortcut
 import app.trace.android.ui.components.AccentBanner
 import app.trace.android.ui.components.KindIcon
+import app.trace.android.search.SearchFilter
+import app.trace.android.ask.openAskNotes
+import app.trace.android.ask.openAskTag
+import app.trace.android.ask.askTag
 import app.trace.android.ui.components.OnThisDayCard
 import app.trace.android.ui.components.SectionLabel
 import app.trace.android.ui.components.TodayBanner
@@ -243,6 +247,14 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
             // redraws for each letter typed, not this whole screen (decision 322).
             searchQuery = { viewModel.searchText },
             onSearchQueryChange = viewModel::setSearchQuery,
+            filter = viewModel.filter,
+            onFilterChange = viewModel::changeFilter,
+            // A search for exactly one #tag (and no filter) asks every note with that tag; otherwise the
+            // notes on screen, both tiers (decision 465).
+            onAskAbout = { shown ->
+                val tag = askTag(viewModel.searchText).takeIf { !viewModel.filter.active }
+                if (tag != null) openAskTag(context, tag) else openAskNotes(context, shown.map { it.id })
+            },
             onAddNote = viewModel::addNote, // function reference, like Java's this::method
             // Conversations open their own screen (speakers, times, tap to play).
             onOpenNote = { note ->
@@ -334,6 +346,10 @@ fun NotesScreen(
     searchQuery: () -> String?,
     onSearchQueryChange: (String?) -> Unit,
     onAddNote: (String) -> Unit,
+    // The chips under the search box (decision 460) and "Ask about these" (decision 465).
+    filter: SearchFilter = SearchFilter(),
+    onFilterChange: (SearchFilter) -> Unit = {},
+    onAskAbout: (List<Note>) -> Unit = {},
     onOpenNote: (Note) -> Unit,
     onExport: () -> Unit,
     onUndoDelete: (Note) -> Unit,
@@ -379,7 +395,8 @@ fun NotesScreen(
     val now = remember(notes, resumes) { ZonedDateTime.now() }
 
     // Without a search, pinned notes go first under their own label (decision 335); a search keeps its order.
-    val searching = listWords.isNotEmpty()
+    // A filter alone (no words) also shows a plain result list: no pinned section, no banners (decision 460).
+    val searching = listWords.isNotEmpty() || filter.active
     val sections = remember(notes, searching) { if (notes == null || searching) null else homeSections(notes) }
     // Near-duplicate screenshots (decision 377): without a search, the older ones of a run fold under the newest
     // as "N similar". Nothing is deleted. groupOf: newest's id -> the older ones; folded: every older one's id.
@@ -443,7 +460,11 @@ fun NotesScreen(
                     query = query,
                     onQueryChange = onSearchQueryChange,
                     onClose = { onSearchQueryChange(null) },
-                )
+                ) {
+                    // "Ask about these" only once there are results to ask about (a search or a filter).
+                    val results = notes?.takeIf { listWords.isNotEmpty() || filter.active }
+                    SearchFilterChips(filter, onFilterChange, askCount = results?.size, onAsk = { results?.let(onAskAbout) })
+                }
             } else {
                 NotesTop(
                     title = title,
@@ -522,7 +543,7 @@ fun NotesScreen(
                 ListTop(
                     notes = notes,
                     searching = searching,
-                    noExactMatches = notes != null && searching && exact.isEmpty(),
+                    noExactMatches = notes != null && listWords.isNotEmpty() && exact.isEmpty(),
                     words = listWords,
                     today = today,
                     hasPinned = !sections?.pinned.isNullOrEmpty(),
@@ -574,6 +595,8 @@ private fun ListTop(
     when {
         notes == null -> Unit // still loading (a few ms): show nothing rather than "No notes"
         noExactMatches -> Box(modifier) { NoExactMatches(words) }
+        // Filters with no words and nothing left (decision 460).
+        searching && notes.isEmpty() -> Text("No notes match these filters.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
         searching -> Unit // results need no label; "Related" ones get theirs further down
         notes.isEmpty() -> Text(
             "No notes yet. Write one above, or use the buttons to record or import.",

@@ -47,7 +47,7 @@ import app.trace.android.R
  * The ViewModel owns the text, so a search survives screen rotation.
  */
 @Composable
-fun SearchBar(query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit) {
+fun SearchBar(query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit, below: @Composable () -> Unit = {}) {
     // A handle to move keyboard focus into the text field from code.
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -64,10 +64,11 @@ fun SearchBar(query: String, onQueryChange: (String) -> Unit, onClose: () -> Uni
     BackHandler(onBack = onClose)
 
     Surface {
+      // [below]: the filter chips (decision 460), under the box, inside the same bar.
+      androidx.compose.foundation.layout.Column(Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -111,6 +112,8 @@ fun SearchBar(query: String, onQueryChange: (String) -> Unit, onClose: () -> Uni
                 }
             }
         }
+        below()
+      }
     }
 }
 

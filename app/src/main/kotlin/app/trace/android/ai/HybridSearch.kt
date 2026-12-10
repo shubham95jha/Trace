@@ -48,7 +48,12 @@ class HybridSearch(private val ai: AiServices) {
     private var lastQuery: String? = null
     private var lastVector: FloatArray? = null
 
-    suspend fun search(query: String, words: List<String>, keywordHits: List<Note>): NoteResults {
+    /**
+     * [keep]: the search filters (decision 461), or null. [keywordHits] have passed them already; the
+     * meaning hits are checked here, before RRF, so "Related" only holds notes that pass too. With a filter
+     * the index is asked for 4× as many hits first, so filtering doesn't leave "Related" nearly empty.
+     */
+    suspend fun search(query: String, words: List<String>, keywordHits: List<Note>, keep: ((Note) -> Boolean)? = null): NoteResults {
         val keywordOnly = NoteResults(keywordHits)
         val embedder = ai.embedder.value ?: return keywordOnly
         if (query.isBlank()) return keywordOnly
@@ -61,7 +66,7 @@ class HybridSearch(private val ai: AiServices) {
             val vectorNotes = VectorIndex.notesOf(
                 ai.index.search(
                     vector,
-                    SearchTuning.VECTOR_DEPTH,
+                    if (keep == null) SearchTuning.VECTOR_DEPTH else SearchTuning.VECTOR_DEPTH * FILTERED_DEPTH,
                     SearchTuning.SIMILARITY_FLOOR,
                     SearchTuning.RELATIVE_WINDOW,
                     shortChunk = SearchTuning.SHORT_CHUNK_BAR,
@@ -77,7 +82,8 @@ class HybridSearch(private val ai: AiServices) {
             // The keyword hits come straight from the database, so they win over a
             // possibly older copy in allNotes (and a just-saved note is never lost).
             val byId = all.associateBy { it.id } + keywordHits.associateBy { it.id }
-            val tiers = SearchTiers.split(Rrf.fuse(listOf(keywordIds, vectorNotes)).map { it.id }, keywordIds)
+            val meaning = if (keep == null) vectorNotes else vectorNotes.filter { id -> byId[id]?.let(keep) == true }.take(SearchTuning.VECTOR_DEPTH)
+            val tiers = SearchTiers.split(Rrf.fuse(listOf(keywordIds, meaning)).map { it.id }, keywordIds)
             val related = tiers.related.mapNotNull { byId[it] }
             NoteResults(tiers.exact.mapNotNull { byId[it] } + related, related.map { it.id }.toSet())
         } catch (e: CancellationException) {
@@ -89,3 +95,6 @@ class HybridSearch(private val ai: AiServices) {
         }
     }
 }
+
+/** How many more meaning hits to fetch when a filter is on (decision 461). */
+private const val FILTERED_DEPTH = 4
