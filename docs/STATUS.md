@@ -3,10 +3,11 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-09 05:22, main at f2c34d6 (**DB v10**: notes.pinnedAt); installed on Trace dev 05:20 (before it:
-pull, 0 answers + DB backup `trace-dev-db-backup-2026-12-09-0520/`; after it the v9→v10 migration ran, 71 notes,
-quick_check ok). Notes pushed: "#result Trace: the plan vs what's built (updated 9 Dec morning)", "#result Night 9 Dec:
-what changed", "#task Try tonight's new things". Log: `NIGHT-PLAN.md` (local, not in git).
+Last updated: 2026-12-10 07:55, main at 1a8304c (**DB v11**: notes.imageText); installed on Trace dev 03:19 (before it:
+pull + DB backups `trace-dev-db-backup-2026-12-10-0305/` and `-0318/`; v10→v11 migration ran, 75 notes). **The user uses
+Trace dev daily now and made Claude the decision maker until next week (Decision 480): stability first.** Two morning
+notes wait in `local-audio/review-outbox/2026-12-10-morning/` (phone unplugged at 07:50); the phone's
+stay_on_while_plugged_in is still 3: set it to 0 at the next plug-in. Log: `NIGHT-PLAN.md` (local, not in git).
 
 ## On main
 - **Notes:** text notes, edit, delete with Undo, "Save to Trace" in the text-selection menu and share sheet.
@@ -105,14 +106,28 @@ what changed", "#task Try tonight's new things". Log: `NIGHT-PLAN.md` (local, no
   select notes → Delete with one Undo, or Pin; Pinned section on top; Pin/Unpin in ⋮ too (schema v10, #335–339).
   Attach an image in Ask: ML Kit text as context, cited [image], "Save to Trace" (OCR only, no vision; #430–434).
   On Trace dev since 05:20; not tried on the phone yet (`#task Try tonight's new things`).
+- **Night 9→10 Dec (#350–352, #370–389, #450–459, #480):**
+  - **Hindi model bake-off (#350–352):** IndicConformer 600M, Omnilingual and Qwen3 all worse on the car clip (PC 36.3 %
+    vs 47.9–78.9 %); nothing built. Word aligner no longer crashes on a word with no letters (#351).
+  - **Images (#370–378, schema v11):** one image per text note (picker, zoom, "Text in the image", searchable, backed up,
+    exported); Gemma writes a title and key details for screenshots; screenshots ≤ 2 min apart with ≥ 90 % same words
+    fold as "N similar"; OCR reads side-by-side blocks row by row (PC: row text 27/27 vs Gemma vision 23/27 vs column
+    text 20/27). "Look at the picture" (vision) waits for the phone check of handwriting and Devanagari digits.
+  - **To-dos and digest (#380–389):** "Suggested reminders" from a conversation's summary (8 of 9 right on 5 real
+    summaries; never automatic); "On this day" Home card; ⋮ → Daily digest (on demand; nightly opt-in while charging).
+  - **Error log (#450–459):** crashes, caught failures and Android exit records in `no_backup/error-log/` with a
+    default-deny word filter; ⋮ → Error log; `review-sync.py pull`/`errors` copy it to `local-audio/error-logs/`.
+    Phone-checked: `am crash` → exactly one "Trace crashed".
+  - **Triage of the user's 25 ideas (#480):** what is built next and what is skipped.
 - **Extra modules:** `:ai-bench` (`app.trace.aibench`, measuring app), `:recognizer-probe` (`app.trace.probe`,
   Google recognizer test; not adopted).
 
 ## On branches (not merged yet)
-| Branch / session | Work | Decisions | Schema |
+| Session | Work | Decisions | Schema |
 |---|---|---|---|
-| trace-speech-engine (local_67dca8c5), started 05:01, told to pause at the usage limit | Big idea #1: better Hindi speech model. IndicConformer 600M downloaded (SHA-256 matches), baseline + 600M running on the PC car clip; 2 more candidates downloading. Notes due in `local-models/speech-candidates-2026-12-09.md` or a WIP commit | 350–359 | no |
-| queued: big ideas #2–#10 (see "Next") | resume in the next usage window, with the user | 360–429, 440–449 | free (v10 merged) |
+| voiceprint (local_6bedcdd6) | Big idea #2: stronger voiceprint bake-off (CAM++, ERes2NetV2, ResNet293…), PC replays running; then people pages (#3, 390–399, schema v12 owner) | 360–369 | after |
+| digest-todos (local_d4521062) | Open loops, measure only: Gemma lists action items/commitments/decisions from 2 conversations → private "[ ] right" review note | 470–479 | no |
+| images (local_5f33f4a2) | Big idea #9: home-screen widget + quick capture | 410–419 | no |
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
