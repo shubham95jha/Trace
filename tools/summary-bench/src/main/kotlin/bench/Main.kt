@@ -109,6 +109,7 @@ object Synthetic {
 @OptIn(ExperimentalApi::class)
 fun main(args: Array<String>) {
     if (args.firstOrNull() == "ask") return askBench(args.drop(1)) // Ask replays: AskBench.kt
+    if (args.firstOrNull() == "loops") return loopsBench(args.drop(1)) // open loops: OpenLoopsBench.kt (private input)
     if (args.firstOrNull() == "digest") return digestBench(args.drop(1)) // daily digest: DigestBench.kt (private input)
     if (args.firstOrNull() == "todos") return todoBench(args.drop(1)) // suggested reminders: TodoBench.kt (private input)
     if (args.firstOrNull() == "vision") return visionBench(args.drop(1)) // OCR text vs Gemma vision: VisionBench.kt
