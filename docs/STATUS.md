@@ -3,7 +3,7 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-10 07:55, main at 1a8304c (**DB v11**: notes.imageText); installed on Trace dev 03:19 (before it:
+Last updated: 2026-12-10 08:17, main at b1a61d6 (**DB v11**). Installed on Trace dev 03:19 = 1a8304c; **not yet installed: search filters, widget (install at the next plug-in, after a pull + DB backup)** (before it:
 pull + DB backups `trace-dev-db-backup-2026-12-10-0305/` and `-0318/`; v10→v11 migration ran, 75 notes). **The user uses
 Trace dev daily now and made Claude the decision maker until next week (Decision 480): stability first.** Two morning
 notes wait in `local-audio/review-outbox/2026-12-10-morning/` (phone unplugged at 07:50); the phone's
@@ -119,15 +119,19 @@ stay_on_while_plugged_in is still 3: set it to 0 at the next plug-in. Log: `NIGH
     default-deny word filter; ⋮ → Error log; `review-sync.py pull`/`errors` copy it to `local-audio/error-logs/`.
     Phone-checked: `am crash` → exactly one "Trace crashed".
   - **Triage of the user's 25 ideas (#480):** what is built next and what is skipped.
+  - **Morning 10 Dec (not on the phone yet):** voiceprint bake-off: CAM++ stays, 4 candidates worse or slower; the family
+    recording's "Speaker 3" is probably the user split off, so expect Me + 2 (#360–365). Open loops measured, 35 items
+    for the user to judge, likely to fail the bar (#470–471). Search filters (type, date, language) and "Ask about these"
+    (results or one #tag, #460–467). Widget (Note, Voice; titles only while the lock is off), "New note" tile, and an
+    add-only lock-screen note card (#410–417).
 - **Extra modules:** `:ai-bench` (`app.trace.aibench`, measuring app), `:recognizer-probe` (`app.trace.probe`,
   Google recognizer test; not adopted).
 
 ## On branches (not merged yet)
-| Session | Work | Decisions | Schema |
-|---|---|---|---|
-| voiceprint (local_6bedcdd6) | Big idea #2: stronger voiceprint bake-off (CAM++, ERes2NetV2, ResNet293…), PC replays running; then people pages (#3, 390–399, schema v12 owner) | 360–369 | after |
-| digest-todos (local_d4521062) | Open loops, measure only: Gemma lists action items/commitments/decisions from 2 conversations → private "[ ] right" review note | 470–479 | no |
-| images (local_5f33f4a2) | Big idea #9: home-screen widget + quick capture | 410–419 | no |
+Nothing. **Next:** people pages (big idea #3, 390–399, schema v12): rename and merge speakers (e.g. fold the family
+"Speaker 3" into Me), names across conversations, bookmarks while listening (Decision 480). Then DB encryption design +
+PC prototype (400–409), Play Store readiness (440–449), live transcript (420–429). Stability first: read the pulled
+error log at every plug-in.
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
