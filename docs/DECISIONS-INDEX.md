@@ -315,3 +315,26 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 457 | Which failures are written | review |
 | 458 | ⋮ → Error log: the screen, Share and Clear | review |
 | 459 | The PC copies the log at every pull; the night routine reads it | review |
+| 470 | Open loops measured first: Gemma on two real transcripts, judged by you as a checklist note | review |
+| 471 | The bar, agreed before the results: at least 2 of 3 items right, and the main ones caught | review |
+| 360 | Stronger voiceprint model: none of the four candidates beats today's CAM++, so it stays and nothing is built | review |
+| 361 | How the voiceprint models were compared | review |
+| 362 | A 15-second stand-in for your enrolment in the test | review |
+| 363 | If Trace ever changes voiceprint model: ask you to re-enrol, don't keep the old model | review |
+| 364 | The family recording's "Speaker 3" is probably you, split off (found in the bake-off; decided while you were away; review) | review |
+| 365 | Not tested, and what could come later | review |
+| 460 | Search filters: compact chips under the search box (Type, Date, Language), only while searching | review |
+| 461 | How filters stay fast and keep the two tiers: one check per note, before the keyword match and before RRF | review |
+| 462 | Language: conversations by their recording type, other notes by their letters | review |
+| 463 | The person/speaker filter waits for people pages; the hook is one field | review |
+| 465 | "Ask about these": a chip on search results opens Ask limited to those notes | review |
+| 466 | Ask one tag: a search for exactly one #tag asks every note with that tag | review |
+| 467 | In a scope, Gemma reads and cites only those notes; an empty scope says so | review |
+| 410 | Home-screen widget: a classic widget, not Jetpack Glance | review |
+| 411 | The widget's buttons go through the notes list, behind the app lock | review |
+| 412 | The widget's text has no draft in it | review |
+| 413 | Note titles on the widget only while the app lock is off | review |
+| 414 | No timer for the widget | review |
+| 415 | A second Quick Settings tile: "New note" | review |
+| 416 | Lock-screen capture: an add-only card, built | review |
+| 417 | No widget on the lock screen | review |
