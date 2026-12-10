@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.trace.android.R
+import app.trace.android.shortcuts.QuickCaptureWidget
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -88,6 +89,7 @@ class AppLock(private val app: Application) : Application.ActivityLifecycleCallb
         policy.setEnabled(value)
         publish()
         activities.forEach(::applyWindowFlags) // the Recents picture follows the lock
+        QuickCaptureWidget.appLockChanged(value) // note titles on the widget too (decision 413)
     }
 
     fun setTimeout(value: LockTimeout) {

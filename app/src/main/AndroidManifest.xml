@@ -226,6 +226,51 @@
             </intent-filter>
         </service>
 
+        <!--
+          The "New note" Quick Settings tile (decision 415): notes list when the phone is unlocked, the
+          lock-screen note card when it's locked. Same protection as the Record tile above.
+        -->
+        <service
+            android:name=".shortcuts.NoteTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_note"
+            android:label="@string/tile_new_note"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!--
+          The lock-screen note card (decisions 416-417): shown on top of the phone's lock screen
+          (showWhenLocked) and only able to add a note. Not exported: only the tile above opens it.
+          Its own task (taskAffinity=""), never in Recents, see-through like "Save to Trace".
+        -->
+        <activity
+            android:name=".capture.LockScreenNoteActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Trace.Capture"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!--
+          The home-screen widget (decision 410). A broadcast receiver: exported so the launcher can
+          deliver APPWIDGET_UPDATE; Android only sends that action from the system.
+        -->
+        <receiver
+            android:name=".shortcuts.QuickCaptureWidget"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/quick_capture_widget" />
+        </receiver>
+
         <!-- The evening review list, and its settings. Only opened from inside Trace (or its notification). -->
         <activity
             android:name=".watcher.ReviewActivity"

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The home-screen widget's description for the launcher (decision 410). 3 x 1 cells to start;
+  can be made taller to show the two newest note titles (only while the app lock is off, decision 413).
+  updatePeriodMillis="0": Android never wakes Trace on a timer for it; Trace redraws it itself when
+  notes or the app lock change.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_description"
+    android:initialLayout="@layout/widget_quick_capture"
+    android:minWidth="180dp"
+    android:minHeight="56dp"
+    android:minResizeWidth="150dp"
+    android:minResizeHeight="56dp"
+    android:previewLayout="@layout/widget_quick_capture"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="3"
+    android:targetCellHeight="1"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

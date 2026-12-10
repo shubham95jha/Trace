@@ -179,7 +179,7 @@ class Reminders(private val context: Context) {
          * Clear top + single top: an open Trace returns to its notes screen and gets this intent there (the note
          * you were in is saved first); a closed Trace starts fresh.
          */
-        private fun openIntent(context: Context, noteId: Long) =
+        internal fun openIntent(context: Context, noteId: Long) =
             Intent(context, MainActivity::class.java)
                 .putExtra(EXTRA_OPEN_NOTE, noteId)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)

@@ -18,6 +18,7 @@ class ScreenshotNoteRepositoryTest {
         val notes = linkedMapOf<Long, Note>()
         private var nextId = 1L
         override fun observeAll(): Flow<List<Note>> = flowOf(notes.values.toList())
+        override fun observeNewest(limit: Int): Flow<List<Note>> = flowOf(notes.values.toList().take(limit))
         override fun search(query: RoomRawQuery): Flow<List<Note>> = flowOf(emptyList())
         override suspend fun getAllOldestFirst() = notes.values.sortedBy { it.createdAt }
         override suspend fun insert(note: Note): Long {

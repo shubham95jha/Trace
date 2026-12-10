@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The home-screen widget (decisions 410-414) and the lock-screen note (decisions 415-417).
+  Colours come from the phone's wallpaper palette (Android 12+ "system_" colours), so the widget
+  matches the other widgets on the home screen; values-night/widget.xml has the dark versions.
+-->
+<resources>
+    <color name="widget_background">@android:color/system_neutral1_50</color>
+    <color name="widget_button">@android:color/system_accent1_100</color>
+    <color name="widget_on_button">@android:color/system_accent1_900</color>
+    <color name="widget_text">@android:color/system_neutral1_900</color>
+
+    <style name="WidgetTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/widget_text</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:visibility">gone</item>
+    </style>
+
+    <string name="widget_description">New note and voice note in one tap</string>
+    <string name="widget_note">Note</string>
+    <string name="widget_voice">Voice</string>
+    <string name="widget_note_description">New note</string>
+    <string name="widget_voice_description">Record a voice note</string>
+
+    <!-- The second Quick Settings tile (decision 415). -->
+    <string name="tile_new_note">New note</string>
+    <!-- The lock-screen note card (decision 416). -->
+    <string name="lock_note_hint">A note for Trace</string>
+</resources>

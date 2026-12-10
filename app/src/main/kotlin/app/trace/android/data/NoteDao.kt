@@ -31,6 +31,10 @@ interface NoteDao {
     @Query("SELECT * FROM notes ORDER BY createdAt DESC, id DESC")
     fun observeAll(): Flow<List<Note>>
 
+    /** The newest few notes, for the home-screen widget's titles (decision 413). */
+    @Query("SELECT * FROM notes ORDER BY createdAt DESC, id DESC LIMIT :limit")
+    fun observeNewest(limit: Int): Flow<List<Note>>
+
     /**
      * Notes matching a keyword search, as a live Flow like [observeAll].
      *
