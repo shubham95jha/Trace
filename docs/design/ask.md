@@ -324,3 +324,35 @@ Each step ends with something you can try; each needs the phone for its last che
 Not verified: Gemma 4's exact release date (the tech report is dated July 2026; the LiteRT card mentions
 files from before 5 May 2026); whether the Pixel 9's AICore offers a Gemma 4-based Nano; Qwen3.5-2B's
 LiteRT speed and Hindi quality; whether LiteRT-LM's GPU backend works on Tensor G4.
+
+## Filters, counts and sums in code (decisions 520–526, 2026-12-16)
+
+The Ask baseline on your notes (decision 491) missed 23 of 45 questions. The three steps below are the ones that
+code can do exactly. All of it is pure Kotlin in `:ai` (`app.trace.ai.ask`), so the PC bench runs the same code
+as the app.
+
+**Order in `AskViewModel.answer`** (all notes, or a scope; not "Ask this note"):
+1. `QuestionFilters.parse` reads a date, note kinds and People names from the question (`AskDates` for the
+   dates). The parts show as chips above the answer; × re-asks without that part.
+2. `CodeAnswers.answer`: a count or list of notes ("how many…", "kitne…", "what notes did I make on…") or a sum
+   ("how much did I spend…", "kitna kharcha…") is answered by code, with every note or payment listed and cited.
+   Nothing to add up → step 3.
+3. Retrieval reads only the filtered notes (a filter that matches nothing is dropped, with a line saying so).
+   Keywords also come in a-z letters for Devanagari words, without the words the filter used.
+4. `PromptTokens.fit`: if system + notes + question + answer cap is estimated over 4,096 real tokens, the notes
+   are chosen again with a smaller budget.
+5. Gemma answers. `MoneyLines.forModel` has already written payment-list amounts as "₹599 (screenshot text:
+   7599)"; `MoneyLines.sevenNotice` adds a line when the answer uses such an amount.
+
+**Payment screenshots.** OCR of a payment app's list gives name / amount / tag / date line for each payment. The
+₹ sign comes out as "₹", "T", "F", "7" or nothing, and the arrow icon as one more character ("726 7", "F400 1",
+"7599 a"). A leading 7 with no ₹ mark is taken as the ₹ sign, and every answer that uses it says so, with the
+total if the 7 was real. Outside payment lists only amounts with a currency mark count.
+
+**Bench (decision 527):** E2B 22 → 29 of 45 right; filter misses 2 → 0, counting/sums 5 → 1, retrieval 9 → 7,
+transcript 3 → 2, misread 4 → 6 (questions that now find their note but are misread).
+
+**Token counts.** LiteRT-LM 0.20.1 can't count tokens before a message is sent. `TokenBench` sent every note of
+the test copy alone to E2B and read the prefill count. Digits are one token each and romanized Hindi words often
+two, so Chunker's characters/4 was 1.4× low on a typical note and 2.6× on the worst. `PromptTokens` is fitted on
+those counts. Chunker's estimate is unchanged, because it also cuts the search chunks.

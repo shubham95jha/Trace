@@ -372,7 +372,10 @@ class AskViewModel(
                     }
                     return
                 }
-                val matching = if (filter.active) candidates.filter { filter.matches(it, zone) && it.text.isNotBlank() }.map { it.id }.toSet() else null
+                // Off the main thread: a named day is looked for in every note's text.
+                val matching = if (filter.active) {
+                    withContext(Dispatchers.Default) { candidates.filter { filter.matches(it, zone) && it.text.isNotBlank() }.map { it.id }.toSet() }
+                } else null
                 // A filter that matches nothing is dropped, and the screen says so: better an answer from all
                 // notes than "couldn't find" because of a misread date.
                 val dropped = matching != null && matching.isEmpty()

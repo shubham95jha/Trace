@@ -269,11 +269,14 @@ object CodeAnswers {
     internal fun titleOf(note: RetrievalNote): String {
         val summary = note.summary?.trim()?.takeIf { it.isNotEmpty() }
         val raw = if (summary != null) {
-            Regex("""[.!?](\s|$)""").find(summary)?.let { summary.substring(0, it.range.first + 1) } ?: summary.lineSequence().first()
+            val s = summary.replace(Regex("""^[#*>\-\s]+"""), "")
+            Regex("""[.!?](\s|$)""").find(s)?.let { s.substring(0, it.range.first + 1) } ?: s.lineSequence().first()
         } else {
             note.text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
                 ?.replace(Regex("""^\[\d+:\d{2}(?::\d{2})?]\s*"""), "")
                 ?.replace(Regex("""^(?:Speaker\s+\d+|Me|\?)\s*:\s*"""), "")
+                ?.replace(Regex("""^[#*>\-\s]+"""), "") // a Markdown heading or bullet: "### 11 December – Plan"
+                ?.ifBlank { null }
                 ?: "(empty)"
         }
         return if (raw.length > 70) raw.take(70).trimEnd() + "…" else raw

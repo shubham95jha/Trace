@@ -12,7 +12,8 @@ import kotlin.math.max
  * reads them) sent alone to Gemma 4 E2B on the PC (TokenBench). Gemma's tokenizer gives each digit its own
  * token, so a transcript's "[0:08]" costs ~6 tokens, and romanized Hindi words often take two: Chunker's
  * estimate (characters / 4) was 1.4× low on a typical note and 2.6× on the worst. Ask's budgets allowed 1.25×
- * (decision 142), and the baseline's longest prompt was 4,071 real tokens: the answer had almost no room.
+ * (decision 142): in the baseline all 3 detailed questions' prompts (3,544–3,696 real tokens) left less than their
+ * 700-token answer cap, and one answer was cut off at the 4,096 limit.
  *
  * Chunker.estimateTokens stays as it is: it also cuts notes into search chunks, and changing it would change
  * every chunk (and need the vectors rebuilt).
@@ -26,8 +27,12 @@ object PromptTokens {
     const val PER_SPACE = 1.2
     /** Not fitted (too few in the notes): a character outside a-z/0-9 (₹, a Devanagari letter left over) is rarely under 1. */
     const val PER_OTHER = 1.5
-    /** The highest real/estimate ratio on note pieces over 200 tokens. */
-    const val SAFETY = 1.15
+    /**
+     * Single note pieces over 200 tokens were up to 1.15× the fit, but whole prompts average out: on the 40 real Ask
+     * prompts of the bench the fit alone was at least 5 % above the real count (real/fit at most 0.95). With 1.05 the
+     * estimate is at least 10 % high on every one of them. (1.15 cut long answers' notes by ~700 tokens for nothing.)
+     */
+    const val SAFETY = 1.05
     /** Gemma's chat template around the system and user turns (14 tokens measured for a user turn). */
     const val TEMPLATE = 40
     /** Never choose notes with less than this budget: below it the answer would have nothing to read. */

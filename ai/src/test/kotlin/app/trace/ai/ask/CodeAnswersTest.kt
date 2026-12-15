@@ -103,4 +103,11 @@ class CodeAnswersTest {
         assertTrue(a.text, a.text.startsWith("Total: ₹999 — 2 payments"))
         assertTrue(a.text, a.text.endsWith("2 payments appear twice; each is counted once."))
     }
+
+    @Test fun `a list title has no transcript start or Markdown heading`() {
+        assertEquals("11 December – Plan", CodeAnswers.titleOf(RetrievalNote(1, "### 11 December – Plan\n- haldi", 0, "text")))
+        assertEquals("tent kal aayega", CodeAnswers.titleOf(RetrievalNote(2, "[0:01] Speaker 1: tent kal aayega", 0, "conversation")))
+        assertEquals("Mandap timing.", CodeAnswers.titleOf(RetrievalNote(3, "x", 0, "conversation", summary = "Mandap timing. Lunch at 1.")))
+        assertEquals("Pending work.", CodeAnswers.titleOf(RetrievalNote(4, "x", 0, "conversation", summary = "- Pending work.\n- Call Papa.")))
+    }
 }
