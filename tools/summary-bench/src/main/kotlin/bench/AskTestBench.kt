@@ -154,10 +154,20 @@ class PcGemma(model: File, cache: File, maxTokens: Int = 4096) : AutoCloseable {
     init {
         @OptIn(ExperimentalApi::class)
         com.google.ai.edge.litertlm.ExperimentalFlags.enableBenchmark = true
+        val started = System.currentTimeMillis()
         engine.initialize()
+        println("model ${model.name} loaded in ${(System.currentTimeMillis() - started) / 1000.0} s")
     }
 
-    data class Result(val text: String, val prefillTokens: Int?, val decodeTokens: Int?, val ms: Long, val error: String? = null)
+    data class Result(
+        val text: String,
+        val prefillTokens: Int?,
+        val decodeTokens: Int?,
+        val ms: Long,
+        val error: String? = null,
+        val prefillPerSecond: Double? = null,
+        val decodePerSecond: Double? = null,
+    )
 
     fun generate(system: String, user: String, maxOutputTokens: Int?, sampler: SamplerConfig = SamplerConfig(topK = 10, topP = 0.95, temperature = 0.2)): Result {
         val started = System.currentTimeMillis()
@@ -177,7 +187,10 @@ class PcGemma(model: File, cache: File, maxTokens: Int = 4096) : AutoCloseable {
                 }
             }
             val b = runCatching { conversation.getBenchmarkInfo() }.getOrNull()
-            Result(raw.toString(), b?.lastPrefillTokenCount, b?.lastDecodeTokenCount, System.currentTimeMillis() - started)
+            Result(
+                raw.toString(), b?.lastPrefillTokenCount, b?.lastDecodeTokenCount, System.currentTimeMillis() - started,
+                prefillPerSecond = b?.lastPrefillTokensPerSecond, decodePerSecond = b?.lastDecodeTokensPerSecond,
+            )
         } catch (t: Throwable) {
             Result("", null, null, System.currentTimeMillis() - started, t.message ?: t.javaClass.simpleName)
         } finally {
@@ -264,6 +277,8 @@ fun askTestBench(args: List<String>) {
                     record.addProperty("prefill_tokens", result.prefillTokens)
                     record.addProperty("decode_tokens", result.decodeTokens)
                     record.addProperty("ms", result.ms)
+                    result.prefillPerSecond?.let { record.addProperty("prefill_tps", Math.round(it * 10) / 10.0) }
+                    result.decodePerSecond?.let { record.addProperty("decode_tps", Math.round(it * 10) / 10.0) }
                     result.error?.let { record.addProperty("error", it) }
                     out.write(gson.toJson(record)); out.newLine(); out.flush()
                     val got = sources.map { it.noteId }.toSet()
