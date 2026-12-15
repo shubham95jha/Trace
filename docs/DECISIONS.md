@@ -5058,3 +5058,19 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   (c) No margin: removes no wrong suggestions at 0.85 but adds risk once more people are named.
 - **Revisit if:** a real second-day recording of Papa or a brother exists: re-run `person_match.py` with it. If people
   score below 0.85 there, 0.80 with the 15 s minimum and your voice blocking is the next step.
+
+## 396. ★ moments while listening, and "Share clip" (decided while you were away; review)
+- **Chose:** a **★** button on the conversation's player bar marks the moment playing now ("Moment marked at 12:40").
+  A **Moments** list appears at the top of the conversation (under the summary): each ★ with its time and the line being
+  said there; tap to play from 5 s before it; **Share clip** cuts 20 s (15 s before the mark, 5 s after, slid inward at
+  the start or end of the recording) into a WAV file in Trace's private cache (`cache/clips/`, only the newest clip is
+  kept) and opens the share sheet with it; the bin icon deletes a moment. Moments are in backups (#397) and in the
+  multi-select delete's Undo.
+- **How the file leaves Trace:** a FileProvider (not exported) that serves only `cache/clips/`; the app you pick gets
+  read access to that one file for that share. No INTERNET permission, no upload. The clip is named only by its time
+  ("trace-clip-12-25.wav"), never the conversation's title or words.
+- **Over:** (a) 10 s before / 10 s after: you tap ★ after hearing the thing, so most of what matters is before the
+  tap. (b) Sharing as M4A/AAC: a 20 s WAV is 640 KB, every app takes it, and encoding needs MediaCodec code for no gain.
+  (c) A name or note on each moment: the line under it already says what it is; can be added later.
+- **Why:** "save this bit" while listening, and send it to family, in one tap each.
+- **Revisit if:** the user wants longer clips, a label per moment, or moments while recording (not only while playing).

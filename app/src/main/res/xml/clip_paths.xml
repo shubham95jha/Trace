@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Share clip" (decision 396): the only files Trace's FileProvider may hand out are clips it just cut, in cache/clips/. -->
+<paths>
+    <cache-path name="clips" path="clips/" />
+</paths>

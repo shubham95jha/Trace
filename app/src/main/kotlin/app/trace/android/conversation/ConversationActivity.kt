@@ -73,6 +73,9 @@ import app.trace.android.correction.LineCorrection
 import app.trace.android.data.Fix
 import app.trace.android.TraceApplication
 import app.trace.android.data.ConversationSegment
+import android.widget.Toast
+import app.trace.android.data.Bookmark
+import androidx.compose.ui.text.style.TextOverflow
 import app.trace.android.data.Note
 import app.trace.android.data.Person
 import app.trace.android.people.openPeople
@@ -172,6 +175,8 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     var suggestions by remember { mutableStateOf<List<Conversations.NameSuggestion>>(emptyList()) }
     val transcribed = note?.transcriptPending == false
     LaunchedEffect(noteId, names, transcribed) { suggestions = if (transcribed) conversations.suggestions(noteId) else emptyList() }
+    // ★ moments (decision 396).
+    val moments by remember(noteId) { conversations.observeBookmarks(noteId) }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     val current = note
     // Recording type (DECISIONS.md #145): an English meeting's text is already in Roman letters.
@@ -318,7 +323,14 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                                 onClose = { learned = emptyList() },
                             )
                         }
-                        PlayerBar(player, current.audioDurationMs ?: 0, Modifier.padding(8.dp))
+                        PlayerBar(
+                            player, current.audioDurationMs ?: 0, Modifier.padding(8.dp),
+                            onMark = {
+                                val at = player.positionMs
+                                scope.launch { conversations.addBookmark(noteId, at) }
+                                Toast.makeText(context, "Moment marked at ${ConversationText.clock(at)}", Toast.LENGTH_SHORT).show()
+                            },
+                        )
                     }
                 }
             }
@@ -371,6 +383,11 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                         }
                         SummarySection(current, work.takeIf { it.noteId == noteId }, conversations.summariesAvailable(), onImportModels = { openSpeechModels(context) })
                         SuggestedReminders(current, Modifier.padding(top = 12.dp))
+                        MomentsSection(
+                            moments, segments, names, player,
+                            onShare = { m -> file?.let { f -> scope.launch { Moments.shareClip(context, f, m.atMs) } } },
+                            onDelete = { m -> scope.launch { conversations.deleteBookmark(m.id) } },
+                        )
                         SectionLabel(
                             "Transcript",
                             Modifier.sectionLabelGap(),
@@ -987,8 +1004,48 @@ private fun speakerColor(speaker: Int): Color = when (speaker) {
     else -> listOf(Color(0xFFB4541F), Color(0xFF2E7D32), Color(0xFF6A1B9A), Color(0xFF00838F), Color(0xFFAD1457))[(speaker - 1) % 5]
 }
 
+/**
+ * "Moments" (decision 396): the ★ marks you made while listening, in recording order, each with the line
+ * being said there. Tap: play from a little before it. "Share clip": about 20 s around it as an audio file.
+ */
 @Composable
-private fun PlayerBar(player: Playback, durationMs: Long, modifier: Modifier) {
+private fun MomentsSection(
+    moments: List<Bookmark>,
+    segments: List<ConversationSegment>,
+    names: Map<Int, String>,
+    player: Playback,
+    onShare: (Bookmark) -> Unit,
+    onDelete: (Bookmark) -> Unit,
+) {
+    if (moments.isEmpty()) return
+    Column(Modifier.fillMaxWidth()) {
+        SectionLabel("Moments", Modifier.sectionLabelGap(), hint = "Tap to play from just before it")
+        moments.forEach { m ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                val line = ConversationText.segmentAt(segments, m.atMs)
+                Column(
+                    Modifier.weight(1f).clickable(enabled = !player.failed) { player.playFrom((m.atMs - Moments.PLAY_LEAD_MS).coerceAtLeast(0)) }
+                        .padding(vertical = 6.dp),
+                ) {
+                    Text("★ ${ConversationText.clock(m.atMs)}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    if (line != null) {
+                        Text(
+                            "${ConversationText.speakerName(ConversationText.speakerOf(line), names)}: ${ConversationText.romanLine(line)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (!player.failed) TextButton(onClick = { onShare(m) }) { Text("Share clip") }
+                IconButton(onClick = { onDelete(m) }) { Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete moment ${ConversationText.clock(m.atMs)}") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerBar(player: Playback, durationMs: Long, modifier: Modifier, onMark: () -> Unit) {
     val position = player.positionMs
     if (player.failed) {
         Text("The recording is missing or unreadable.", color = MaterialTheme.colorScheme.error, modifier = modifier)
@@ -1007,5 +1064,7 @@ private fun PlayerBar(player: Playback, durationMs: Long, modifier: Modifier) {
             modifier = Modifier.weight(1f),
         )
         Text("${formatDuration(position)} / ${formatDuration(durationMs)}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 8.dp))
+        // ★ marks the moment playing now (decision 396); it shows under "Moments" at the top.
+        TextButton(onClick = onMark) { Text("★", style = MaterialTheme.typography.titleLarge) }
     }
 }
