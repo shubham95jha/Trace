@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.trace.android.data.Note
+import app.trace.android.shortcuts.NewNoteShortcut
 import app.trace.android.ui.detail.OpenNoteRequest
 
 /**
@@ -55,4 +56,17 @@ internal fun SaveBeforeOpeningAnother(noteId: Long, saveAndClose: () -> Unit) {
     LaunchedEffect(id) {
         if (id == noteId) OpenNoteRequest.pending.value = null else currentSave()
     }
+}
+
+/**
+ * On an open note's screen: when the widget, the "New note" tile or the shortcut asks for a new note or a voice
+ * note, save this one and close it, as back does, so nothing typed is lost (decision 418). The request itself
+ * stays waiting, and the notes list, drawn next, takes it. Only drawn behind the app lock, like the list.
+ */
+@Composable
+internal fun SaveBeforeNewCapture(saveAndClose: () -> Unit) {
+    val asked by NewNoteShortcut.anyPending.collectAsStateWithLifecycle(initialValue = false)
+    if (!asked) return
+    val currentSave by rememberUpdatedState(saveAndClose)
+    LaunchedEffect(Unit) { currentSave() }
 }

@@ -4930,6 +4930,34 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Why:** declaring something the phone doesn't show only adds a path to test.
 - **Revisit if:** Pixel phones get lock-screen widgets; then only the two buttons, never titles, and Note opens #416.
 
+## 418. Widget and tile from any screen: an open note saves and closes itself (decided while you were away; review)
+- **Bug (15 Dec, Trace dev):** with a note open, the widget's Note button only brought Trace forward on that note; the
+  new note appeared only after going back. Cause: the note editor is a screen inside MainActivity (Compose), not an
+  activity of its own, so the "clear top" in the widget's tap (#411) closes Ask, conversations and other activities
+  on top but cannot close it, and only the notes list's capture box and mic button take the request.
+- **Chose:** the note editor watches the same request (Note or Voice, from the widget, the tile or the shortcut) and,
+  when one is waiting, saves and closes itself exactly as Back does; the list is drawn next and takes the request.
+  Same pattern as a tapped reminder for another note (#312, `SaveBeforeOpeningAnother`). No manifest change.
+  If the search or the ticking bar is covering the capture box, they close too, so the request is always taken
+  (otherwise it would wait and close every note opened from the search results).
+- **Over:** (a) giving the editor its own activity so "clear top" closes it: a much bigger change to navigation for
+  one bug; (b) having MainActivity reset the open note in `onNewIntent`: it would skip the editor's save path and
+  run before the app lock, while the editor's own check runs only once it is drawn, i.e. after unlocking.
+- **Why:** smallest change; nothing typed is lost (the Back save); the lock still comes first because the editor and
+  the list are both drawn only behind it.
+- **Known edge:** Note tapped while Trace is recording a voice note: the recording bar replaces the capture box, so
+  the request waits until the recording stops (as before), and a note opened meanwhile closes at once.
+- **Revisit if:** another in-Compose screen (not an activity) gets added on top of the list; it needs the same line.
+
+## 419. "Voice + This week" with no words: the filter was right, no fix (decided while you were away; review)
+- **Question (15 Dec):** Search → Type: Voice + Date: This week showed no results.
+- **Chose:** no code change. A new test (`SearchFilterTest.voicePlusThisWeekWithNoWordsFindsTodaysVoiceNotes`) shows
+  the filter keeps voice notes from Monday to today, including "(No speech heard in this recording)" ones, and drops
+  last Sunday's and text notes. With no words typed, the list shows exactly the filtered notes (NotesViewModel).
+- **Over:** changing the filter on a guess.
+- **Why:** most likely there were no voice notes that week when it was tried (weeks start on Monday).
+- **Revisit if:** it happens again with a voice note made the same week: then note its time and check on the phone.
+
 ## 390. People pages: three new tables, schema v12 (decided while you were away; review)
 - **Chose:** one schema step (v11 → v12) with three new tables and nothing else changed:
   - `people` (id, name, nameKey, createdAt): one row per name; `nameKey` is the name folded (lower case, single

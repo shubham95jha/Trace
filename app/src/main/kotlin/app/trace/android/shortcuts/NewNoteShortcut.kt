@@ -1,7 +1,9 @@
 package app.trace.android.shortcuts
 
 import android.content.Intent
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 
 /**
  * The "New note" app shortcut (decision 319). Android starts MainActivity with [EXTRA]
@@ -44,4 +46,11 @@ object NewNoteShortcut {
      */
     const val EXTRA_VOICE = "app.trace.android.NEW_VOICE_NOTE"
     val voicePending = MutableStateFlow(false)
+
+    /**
+     * Whether a new note or a voice note is waiting (decision 418). Only the notes list's capture box and mic
+     * button take a request, so an open note's screen watches this and saves and closes itself first, as back
+     * does; the list then takes the request. Without it, the widget only brought Trace forward on that note.
+     */
+    val anyPending: Flow<Boolean> = combine(pending, voicePending) { note, voice -> note || voice }
 }

@@ -138,6 +138,8 @@ fun NoteEditorScreen(
     BackHandler { onClose(text) }
     // A tapped reminder for another note: save this one first, as back does (ui/OpenNoteRequests.kt).
     SaveBeforeOpeningAnother(note.id) { onClose(text) }
+    // The widget's Note or Voice button (or the tile) while this note is open: save it and go to the list (decision 418).
+    SaveBeforeNewCapture { onClose(text) }
     // Leaving Trace with an edit not yet saved: an app shortcut (which restarts Trace's screens) or swiping
     // Trace away from Recents would otherwise lose it (decision 320). ON_STOP = no longer on screen.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onLeaveScreen(text) }
