@@ -364,3 +364,13 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 507 | Noise removal tested: both denoisers make Hindi transcripts worse; Nemotron 3.5 is the one download worth trying next | review |
 | 508 | Fine-tuning IndicConformer on your corrections (Decision 165): not now; worth it at 2+ hours of corrected audio, ideally with a GPU | review |
 | 509 | Transcript lab, overall: nothing beats today's pipeline; next come Nemotron 3.5, the new conversations, and possibly "unsure words" | review |
+| 490 | A real Ask test set: 45 questions from your notes, kept private | review |
+| 491 | Ask baseline on your notes: 22 of 45; moving pieces around doesn't fix it, narrowing the notes does | review |
+| 492 | Routing notes / general / action: code for live data and sums, then Gemma's one-word router | review |
+| 493 | Actions through LiteRT-LM's native tool calls, never run automatically | review |
+| 494 | Dates and times come from rules in code, not from Gemma | review |
+| 495 | Every action is a card: Do it / Edit, then Undo; no silent bulk delete | review |
+| 496 | General answers are labelled, never mixed with notes, and live questions get a fixed reply | review |
+| 497 | Follow-ups within the 4k window: keep the last sources, carry two short turns | review |
+| 498 | Code before Gemma: date, type and person filters from the question; counting and sums by code | review |
+| 499 | Gemma 4 E4B: tested on your Ask set, no gain; keep E2B | review |
