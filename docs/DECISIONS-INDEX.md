@@ -374,3 +374,13 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 497 | Follow-ups within the 4k window: keep the last sources, carry two short turns | review |
 | 498 | Code before Gemma: date, type and person filters from the question; counting and sums by code | review |
 | 499 | Gemma 4 E4B: tested on your Ask set, no gain; keep E2B | review |
+| 520 | Ask reads dates, note types and people out of the question, in code, and shows them as chips you can remove | review |
+| 521 | People in a question: names from the People list; a conversation with an unnamed speaker stays in | review |
+| 522 | Counting and listing notes is done by code, with the list shown | review |
+| 523 | Sums are done by code; a ₹ read as 7 is taken as ₹ and always said; Gemma doesn't word the result | review |
+| 524 | Hindi words in a question are also looked for in a-z letters | review |
+| 525 | Prompt size: real token counts measured, a calibrated estimate, and a guard so no prompt goes over 4,096 | review |
+| 526 | A filter that matches no note is dropped, and Ask says so | review |
+| 527 | Ask bench after these steps: 29 of 45 right with E2B (was 22) | review |
+| 528 | E4B after better retrieval: the same score as E2B again, so keep E2B | review |
+| 529 | Next for Ask, and what to check on the phone | review |
