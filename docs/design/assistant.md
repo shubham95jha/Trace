@@ -129,11 +129,34 @@ for only **28 of 37** (37 questions have one evidence line). Three things push i
 | nosum + global + dedupe | 39 / 40 | 31 / 37 |
 | "Oracle": only the expected notes allowed (like "Ask about these") | 40 / 40 | 33 / 37 |
 
-Fewer sources is worse; a bigger budget helps a little; **nosum + global** helps most without costing tokens.
+Fewer sources is worse; a bigger budget helps a little; **nosum + global** puts the most answer pieces in front of Gemma.
 Dedupe changes nothing on this set. A duplicate recording is still worth catching, but at import time ("this looks
 like a recording you already have"), not in Ask.
 
-⟨FIXRUN⟩
+**But the answers don't follow the piece count.** Gemma ran on all 45 with each variant (the same input gives
+the identical answer, checked by repeating 3 questions, so every change below comes from the change in sources):
+
+| Variant (answers, all 45) | Right | Better than today | Worse than today |
+|---|---|---|---|
+| Today | 22 | — | — |
+| nosum + global | **19** | 2 | **8** |
+| global only (summaries kept; sources change on 7 questions) | 22 | 0 (one answer stops looping) | 0 |
+
+Why nosum + global made things worse:
+
+- **Gemma reads a summary much better than raw transcript.** Without the summary, the same fact has to be read from
+  Hinglish speech-to-text ("svaagat maala pachaas chhar chhar pheet vaali baarah…"), and E2B misreads it: a question
+  today's Ask answers from the summary became wrong, and two right answers picked the wrong time from a longer
+  piece.
+- **Raw transcript has more tokens per character** than the estimate the budget uses. Two detailed questions went
+  over Gemma's 4,096-token window and failed with an error (4,271 and 4,329 tokens). Today's Ask never goes over
+  (largest prompt 3,696 tokens), but any change that adds transcript must count real tokens.
+- The piece check counted a fact as found whether it sat in a summary or in raw transcript; for Gemma that is not
+  the same thing.
+
+**So the piece problem is not solved by moving pieces around.** What did help was narrowing the notes: the oracle
+run (only the right notes) made 3 misses right. In real use, narrowing comes from filters taken from the question
+(date, type, person; §10). And a better transcript (the transcript lab) makes every raw piece easier to read.
 
 **The oracle run** shows what is left once retrieval is right. With only the expected notes allowed: 2 misses become
 right (the photographer's time, one person's task list), 2 become half right, but 2 stay wrong with the piece in
@@ -416,16 +439,18 @@ time), prefill 150–630 tokens/s, decode 12.6–15.9 tokens/s, memory 2.2–2.7
 
 ## Build order
 
-1. **Ask picks pieces better** (app code in `AskRetrieval.select`, measured here): summaries only when no piece of
-   a conversation matched, depth across notes by best piece, romanize Devanagari keywords. Bench: piece found 28 →
-   31 of 37 with no extra tokens. Then re-run this set on the phone build.
-2. **Question parser in code**: date, type and person filters from the question (reusing Search's filters and
-   people), counting and sums done by code with the lines shown. Fixes the 7 many_notes/filter misses directly.
-3. **Action cards through native tool calls**, starting with reminders (with repeat), create note, append to a
-   list, tag and search. Bench: right action 38 of 40, fully right 37 of 40 with dates from the rules (§5–6).
-   Delete, merge and rename come after, each with its own card and Undo.
+1. **Question parser in code**: date, type and person filters from the question (reusing Search's filters and
+   people), counting and sums done by code with the lines shown. Fixes the 7 many_notes/filter misses directly, and
+   narrowing the notes is what helped in the oracle run.
+2. **Small retrieval fixes**: romanize the question's Devanagari keywords; count real tokens before adding
+   transcript to a prompt. Leave the summary order as it is (§2: moving pieces around made answers worse).
+3. ⟨E4BSTEP⟩
 
-Then: the router and general answers in the same chat, follow-ups, and E4B only if "misread" leads after 1 and 2.
+Assistant (after Ask): **action cards through native tool calls**, starting with reminders (with repeat), create
+note, append to a list, tag and search. Bench: right action 38 of 40, fully right 37 of 40 with dates from the rules
+(§5–6). Delete, merge and rename come after, each with its own card and Undo.
 
-With your focus on Ask and transcription (16 Dec), steps 1 and 2 are Ask work and come now; step 3 and the
-rest of the assistant can wait until Ask answers well on this set.
+Then: the router and general answers in the Assistant chat, follow-ups.
+
+With your focus on Ask and transcription (16 Dec), steps 1–3 are Ask work and come now; the Assistant waits until
+Ask answers well on this set.

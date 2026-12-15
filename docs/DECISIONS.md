@@ -5133,23 +5133,29 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   Devanagari because you type English or Hinglish to the app; say if that's wrong.
 - **Revisit if:** your notes change a lot (today most of them are about one family event), or after you check it.
 
-## 491. Ask baseline on your notes: 22 of 45; fix how Ask picks pieces first (decided while you were away; review)
+## 491. Ask baseline on your notes: 22 of 45; moving pieces around doesn't fix it, narrowing the notes does (decided while you were away; review)
 - **Measured (PC, the app's own Ask code and models, `asktest` bench):** 22 of 45 right (17 of 40 answerable, all
   5 unanswerable), 9 half right, 14 wrong. **Misses by cause (23): retrieval 9, counting/sums/many notes 5, misread
   4, wrong transcript 3, date filter 2.** By kind: counting 1 of 8, summaries 2 of 7, dates 4 of 9, facts 11 of 21.
 - **Retrieval finds the note (39 of 40) but not the piece (28 of 37).** Summaries of the top two conversations
-  (up to 500 tokens each) come before any second piece, depth is filled note by note so one long transcript takes
-  the rest, and the car recording is imported twice.
-- **Chose:** the first build step changes `AskRetrieval.select`: a conversation's summary is added only when no
-  transcript piece of it matched, and the budget after round 1 goes to the best remaining pieces across all chosen
-  notes. Bench: piece found 28 → 31 of 37, same token budget. ⟨FIXDEC⟩ Also: romanize the question's Devanagari
-  keywords, as the sources already are.
-- **Over:** (a) fewer sources (max 3: 23 of 37, worse); (b) a bigger budget for every question (2,400: 30 of 37,
-  but 60 % more reading time on the phone); (c) skipping near-duplicate notes (no change on its own; better as an
-  import-time warning).
-- **Why:** it is the largest cause, the fix costs nothing at answer time, and the oracle run (only the right notes)
-  shows about half of those misses then come out right.
-- **Revisit if:** the phone build doesn't reproduce the bench's gain on this set.
+  (up to 500 tokens each) come before any second piece, depth is filled note by note, and the car recording is
+  imported twice.
+- **Tried (bench-only piece selection, then Gemma on all 45):** summaries only as a fallback + depth across notes
+  put more answer pieces in front of Gemma (31 of 37) but gave **19 right, 2 better and 8 worse**: E2B reads a
+  summary far better than raw Hinglish transcript, and two detailed prompts went over the 4,096-token window
+  (raw transcript has more tokens than the budget's estimate). Depth across notes with summaries kept: 22, no
+  change. Only the right notes ("oracle", like Ask about these): 3 misses became right. The same input always
+  gives the same answer (checked), so these differences are real.
+- **Chose:** leave `AskRetrieval.select` as it is. Ask's next steps are the ones that narrow or skip reading:
+  date, type and person filters from the question, counting and sums in code (decision 498); romanize the
+  question's Devanagari keywords (a Devanagari word never matches the romanized notes); and any change that adds
+  transcript to the prompt must count real tokens, not estimate them. ⟨E4B491⟩
+- **Over:** (a) summaries only as a fallback: worse answers; (b) depth across notes: no change; (c) a bigger budget
+  for every question (2,400: piece found 30 of 37, but 60 % more reading on the phone); (d) fewer sources (max 3:
+  23 of 37); (e) skipping near-duplicate notes (no change; better as an import-time warning).
+- **Why:** measured by answers, not by pieces, nothing in piece selection beat today's Ask; narrowing the notes did.
+- **Revisit if:** transcripts get much better (the transcript lab) or a bigger model reads raw transcript well;
+  then re-test the fallback-summary selection with real token counts.
 
 ## 492. Routing notes / general / action: code for live data and sums, then Gemma's one-word router (decided while you were away; review)
 - **Measured (24 mixed messages: 9 notes, 9 general, 6 actions; English and Hinglish):** Gemma with a short
