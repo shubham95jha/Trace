@@ -131,8 +131,11 @@ the user records and corrects. Review inbox on the phone: 6 notes. Log: `NIGHT-P
 - `widget-from-any-screen` (session widget-fix, being built): the widget's Note/Voice and the "New note" tile open a
   new note even while the app shows another note (the user's bug, 15 Dec). Decisions 418–419.
 
-**Next:** measure on the user's true-transcript conversation when it arrives (Decision 481). Then DB encryption
-design + PC prototype (400–409), Play Store readiness (440–449). Stability first: read the error log at every plug-in.
+**Focus (the user, 16 Dec): only Ask and transcription until they are really usable; everything else waits.**
+Running: ask-assistant-lab (490–499: Ask test set from real notes, baseline, Gemma 4 E4B vs E2B, then an Assistant
+chat design beside Ask), transcript-lab (500–509: eval from the user's corrections, quiet turns, segmenting,
+denoiser), fix-context (510–519: one-word fixes no longer apply everywhere, e.g. pass→purse). On hold: DB encryption,
+Play Store, live transcript.
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
