@@ -126,6 +126,7 @@ fun score(name: String, range: Range, hypWords: List<String>, refWords: List<Str
 fun main(args: Array<String>) {
     if (args.firstOrNull() == "suggest") return suggestMain(args.drop(1)) // approve/decline measurement: Suggest.kt
     if (args.firstOrNull() == "breakdown") return breakdownMain(args.drop(1)) // errors by type: Breakdown.kt
+    if (args.firstOrNull() == "align") return alignMain(args.drop(1)) // word-by-word verdicts for scripts: Align.kt
     if (args.size < 3) {
         System.err.println(
             """

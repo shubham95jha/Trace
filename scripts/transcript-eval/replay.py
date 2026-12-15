@@ -1,0 +1,348 @@
+#!/usr/bin/env python3
+"""Replays Conversation mode's Hindi transcription on the PC, with one change at a time (decisions 500-509).
+
+  speech-test/.venv/Scripts/python.exe scripts/transcript-eval/replay.py <eval dir> <variant> [<variant> ...]
+  speech-test/.venv/Scripts/python.exe scripts/transcript-eval/replay.py <eval dir> --list
+
+"base" is today's pipeline exactly as the phone runs it (ConversationTranscriber + Voiceprints.vadConfig): Silero
+VAD 0.5 / 0.3 s / 0.25 s / max 20 s over 10-minute windows, each piece recognised whole by IndicConformer with
+sherpa-onnx greedy decoding, 4 threads. Speaker labels don't change the Hindi words (decision 220), so they're
+skipped. Every other variant changes one thing (see VARIANTS). Then score with score.py.
+
+Writes <eval dir>/runs/<variant>/:
+  pieces.json       every piece: start, end, text, words with times (and scores, for the "ctc" recogniser)
+  words.tsv         id, piece start (s), word        for reference.md (the checked stretch, by start time)
+  words-yours.tsv   id, line start (s), word         for reference-yours.md: each word goes to the line you
+                                                     corrected that holds its time (words elsewhere are left out)
+Private (family speech): only under local-audio/.
+"""
+import json
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import sherpa_onnx
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from build import read_wav  # noqa: E402
+
+SR = 16000
+WINDOW = 600.0
+THREADS = 4
+SPEECH_TEST = next(p / "speech-test" for p in HERE.parents if (p / "speech-test" / "models").exists())
+MODELS = SPEECH_TEST / "models"
+IC = MODELS / "indicconformer-hi"
+SWIFT = MODELS / "hinglish-swift"
+VAD = MODELS / "vad" / "silero_vad.onnx"
+
+PHONE_VAD = dict(threshold=0.5, min_silence=0.3, min_speech=0.25, max_speech=20.0)
+
+# One change each against "base". Keys: vad (overrides), pre (whole-audio filter before the VAD), gain (per piece,
+# recognition only), pad / context / merge (cutting), rec ("sherpa" | "ctc" own decoder | "whisper"), blank (ctc only).
+VARIANTS = {
+    "base": {},
+    # Noise floor: the same pipeline on audio with +-1 LSB of random noise (inaudible). Differences between these
+    # and base are chance, not a real effect; a change must beat them clearly.
+    "null-1": {"pre": "lsb:1"}, "null-2": {"pre": "lsb:2"}, "null-3": {"pre": "lsb:3"}, "null-4": {"pre": "lsb:4"},
+    # (a) loudness
+    "gain-rms-20": {"gain": "rms:-20"},          # every piece to -20 dBFS RMS (max +30 dB)
+    "gain-quiet-only": {"gain": "quiet:-30:-20"},  # only pieces quieter than -30 dBFS, brought to -20
+    "gain-peak": {"gain": "peak:-1"},            # every piece's peak to -1 dBFS
+    "agc-0.5s": {"gain": "agc:0.5"},             # level within a piece, 0.5 s windows (quiet words come up)
+    "agc-1s": {"gain": "agc:1.0"},
+    "highpass-100": {"pre": "hp:100"},           # car rumble below 100 Hz removed (before the VAD too)
+    "highpass-200": {"pre": "hp:200"},
+    # (b) cutting
+    "pad-0.1": {"pad": 0.1}, "pad-0.2": {"pad": 0.2},
+    "context-0.5": {"context": 0.5}, "context-1": {"context": 1.0}, "context-2": {"context": 2.0},
+    "merge-short-1s": {"merge": (1.0, 1.0)},     # pieces under 1 s join the nearer neighbour if the gap is <= 1 s
+    "merge-short-2s": {"merge": (2.0, 1.0)},
+    "merge-short-3s": {"merge": (3.0, 1.5)},
+    "min-speech-0.1": {"vad": {"min_speech": 0.1}},
+    "vad-0.4": {"vad": {"threshold": 0.4}},
+    "min-silence-0.5": {"vad": {"min_silence": 0.5}},
+    "max-speech-10": {"vad": {"max_speech": 10.0}},
+    "max-speech-30": {"vad": {"max_speech": 30.0}},
+    # (c) decoding: sherpa-onnx offers only greedy search for NeMo CTC and ignores blank_penalty, so these use the
+    # model's raw scores through ctc.py (the app would need the same change).
+    "ctc": {"rec": "ctc"},                       # our own greedy decoder (should match base closely)
+    "ctc-blank-0.5": {"rec": "ctc", "blank": 0.5}, "ctc-blank-1": {"rec": "ctc", "blank": 1.0},
+    "ctc-blank-2": {"rec": "ctc", "blank": 2.0}, "ctc-blank-3": {"rec": "ctc", "blank": 3.0},
+    # (d) Hinglish Swift (Whisper) on every piece, for picking per piece afterwards (pick.py)
+    "whisper": {"rec": "whisper"},
+}
+
+
+# ---------- audio ----------
+
+def highpass(x, cutoff):
+    """2nd-order Butterworth high-pass (RBJ cookbook biquad), run forward once, as a phone would."""
+    try:
+        from scipy.signal import butter, lfilter  # not installed here; same filter if someone has it
+        b, a = butter(2, cutoff / (SR / 2), "high")
+        return lfilter(b, a, x).astype(np.float32)
+    except ImportError:
+        pass
+    w0 = 2 * np.pi * cutoff / SR
+    alpha = np.sin(w0) / (2 * np.sqrt(0.5))
+    cw = np.cos(w0)
+    b0, b1, b2 = (1 + cw) / 2, -(1 + cw), (1 + cw) / 2
+    a0, a1, a2 = 1 + alpha, -2 * cw, 1 - alpha
+    b0, b1, b2, a1, a2 = b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0
+    x1 = x2 = y1 = y2 = 0.0
+    xs = x.astype(np.float64).tolist()
+    ys = [0.0] * len(xs)
+    for i, xi in enumerate(xs):  # plain recursion: about a minute for 42 minutes of audio
+        yi = b0 * xi + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+        x2 = x1; x1 = xi; y2 = y1; y1 = yi
+        ys[i] = yi
+    return np.asarray(ys, dtype=np.float32)
+
+
+def preprocess(audio, spec):
+    if not spec:
+        return audio
+    kind, arg = spec.split(":")
+    if kind == "lsb":
+        rng = np.random.default_rng(int(arg))
+        return (audio + rng.integers(-1, 2, len(audio)).astype(np.float32) / 32768.0).astype(np.float32)
+    if kind == "hp":
+        return highpass(audio, float(arg))
+    raise ValueError(spec)
+
+
+def db(x):
+    return 20 * np.log10(max(float(np.sqrt(np.mean(x.astype(np.float64) ** 2))), 1e-9))
+
+
+def apply_gain(piece, spec):
+    if not spec:
+        return piece
+    kind, *args = spec.split(":")
+    if kind == "rms":
+        g = 10 ** ((float(args[0]) - db(piece)) / 20)
+        return np.clip(piece * min(g, 10 ** 1.5), -1, 1).astype(np.float32)
+    if kind == "quiet":
+        level = db(piece)
+        if level >= float(args[0]):
+            return piece
+        return np.clip(piece * 10 ** ((float(args[1]) - level) / 20), -1, 1).astype(np.float32)
+    if kind == "peak":
+        peak = float(np.max(np.abs(piece))) or 1e-9
+        return np.clip(piece * 10 ** (float(args[0]) / 20) / peak, -1, 1).astype(np.float32)
+    if kind == "agc":
+        # Smooth gain from a running RMS (window args[0] s), aiming at -20 dBFS, at most +20 dB, never cutting speech
+        # below the piece's own loudest stretch.
+        win = max(1, int(float(args[0]) * SR))
+        e = np.convolve(piece.astype(np.float64) ** 2, np.ones(win) / win, mode="same")
+        rms = np.sqrt(np.maximum(e, 1e-12))
+        target = 10 ** (-20 / 20)
+        g = np.clip(target / rms, 0.1, 10.0)
+        g = np.convolve(g, np.ones(win) / win, mode="same")
+        return np.clip(piece * g, -1, 1).astype(np.float32)
+    raise ValueError(spec)
+
+
+# ---------- cutting ----------
+
+def vad_pieces(audio, params):
+    """[(start s, end s)] per 10-minute window, a fresh detector per window, as ConversationTranscriber does."""
+    out = []
+    for w0 in range(0, len(audio), int(WINDOW * SR)):
+        window = audio[w0:w0 + int(WINDOW * SR)]
+        c = sherpa_onnx.VadModelConfig()
+        c.silero_vad.model = str(VAD)
+        c.silero_vad.threshold = params["threshold"]
+        c.silero_vad.min_silence_duration = params["min_silence"]
+        c.silero_vad.min_speech_duration = params["min_speech"]
+        c.silero_vad.max_speech_duration = params["max_speech"]
+        c.sample_rate = SR
+        c.num_threads = 1
+        vad = sherpa_onnx.VoiceActivityDetector(c, buffer_size_in_seconds=WINDOW + 60)
+        step = c.silero_vad.window_size
+
+        def drain():
+            while not vad.empty():
+                s = vad.front
+                out.append(((w0 + s.start) / SR, (w0 + s.start + len(s.samples)) / SR))
+                vad.pop()
+        for i in range(0, len(window), step):
+            vad.accept_waveform(window[i:i + step])
+            drain()
+        vad.flush()
+        drain()
+    return out
+
+
+def merge_short(pieces, min_dur, max_gap, max_len=20.0):
+    p = [list(x) for x in pieces]
+    changed = True
+    while changed:
+        changed = False
+        for i, (s, e) in enumerate(p):
+            if e - s >= min_dur:
+                continue
+            gap_prev = s - p[i - 1][1] if i > 0 else 1e9
+            gap_next = p[i + 1][0] - e if i + 1 < len(p) else 1e9
+            j = i - 1 if gap_prev <= gap_next else i + 1
+            gap = min(gap_prev, gap_next)
+            if gap > max_gap:
+                continue
+            a, b = sorted((i, j))
+            if p[b][1] - p[a][0] > max_len:
+                continue
+            p[a] = [p[a][0], p[b][1]]
+            del p[b]
+            changed = True
+            break
+    return [tuple(x) for x in p]
+
+
+# ---------- recognisers ----------
+
+class Sherpa:
+    def __init__(self):
+        self.r = sherpa_onnx.OfflineRecognizer.from_nemo_ctc(model=str(IC / "model.int8.onnx"), tokens=str(IC / "tokens.txt"),
+                                                            num_threads=THREADS, decoding_method="greedy_search")
+
+    def words(self, samples):
+        """[(time s into the piece, word)], from token timestamps (a token starting with a space starts a word)."""
+        s = self.r.create_stream()
+        s.accept_waveform(SR, samples)
+        self.r.decode_stream(s)
+        res = s.result
+        out = []
+        for tok, t in zip(res.tokens, res.timestamps):
+            if tok.startswith(" ") or not out:
+                out.append([float(t), tok.strip()])
+            else:
+                out[-1][1] += tok
+        if not res.tokens and res.text.strip():
+            out = [[0.0, w] for w in res.text.split()]
+        return [{"t": t, "w": w} for t, w in out if w]
+
+
+class Ctc:
+    def __init__(self, blank=0.0):
+        import ctc
+        self.ctc = ctc
+        self.m = ctc.Model(IC, THREADS)
+        self.blank = blank
+
+    def words(self, samples):
+        lp = self.m.logprobs(samples)
+        toks = self.m.greedy(lp, self.blank)
+        out = []
+        for w in self.m.words(toks):
+            # second-best non-blank, non-same token at each of the word's token frames: how close the call was
+            margins = []
+            for t in w.tokens:
+                row = lp[t.frame].copy()
+                best = row[t.id]
+                row[t.id] = -np.inf
+                margins.append(float(np.exp(best) - np.exp(row.max())))
+            out.append({"t": w.start, "w": w.text, "min_prob": round(w.min_prob, 4), "mean_prob": round(w.mean_prob, 4),
+                        "min_margin": round(min(margins), 4), "tokens": len(w.tokens),
+                        "mean_logp": round(float(np.mean([t.mean_logp for t in w.tokens])), 4)})
+        return out
+
+
+class Whisper:
+    def __init__(self):
+        self.r = sherpa_onnx.OfflineRecognizer.from_whisper(
+            encoder=str(SWIFT / "encoder.int8.onnx"), decoder=str(SWIFT / "decoder.int8.onnx"), tokens=str(SWIFT / "tokens.txt"),
+            language="en", task="transcribe", num_threads=THREADS, tail_paddings=-1)
+
+    def words(self, samples):
+        s = self.r.create_stream()
+        s.set_option("max_tokens_per_second", "30")
+        s.accept_waveform(SR, samples)
+        self.r.decode_stream(s)
+        # Whisper gives no word times here: spread the words evenly over the piece (only used to file them).
+        ws = s.result.text.split()
+        dur = len(samples) / SR
+        return [{"t": dur * i / max(1, len(ws)), "w": w} for i, w in enumerate(ws)]
+
+
+# ---------- run ----------
+
+def run(eval_dir: Path, name: str):
+    out = eval_dir / "runs" / name
+    out.mkdir(parents=True, exist_ok=True)
+    if name == "phone":  # what the phone wrote, line by line (no word times: a line's words are filed under it)
+        lines = json.loads((eval_dir / "lines.json").read_text(encoding="utf-8"))
+        result = [{"id": i, "start": l["startMs"] / 1000, "end": l["endMs"] / 1000, "text": l["model"],
+                   "words": [{"t": (l["startMs"] + (l["endMs"] - l["startMs"]) * k / max(1, len(l["model"].split()))) / 1000, "w": w}
+                             for k, w in enumerate(l["model"].split())]} for i, l in enumerate(lines)]
+        (out / "pieces.json").write_text(json.dumps({"variant": name, "pieces": result}, ensure_ascii=False), encoding="utf-8")
+        write_words(eval_dir, out, result)
+        print(f"phone: {len(result)} lines", flush=True)
+        return
+    v = VARIANTS[name]
+    t0 = time.time()
+    audio = preprocess(read_wav(eval_dir / "audio.wav"), v.get("pre"))
+    params = dict(PHONE_VAD, **v.get("vad", {}))
+    pieces = vad_pieces(audio, params)
+    if "merge" in v:
+        pieces = merge_short(pieces, *v["merge"])
+    rec = {"sherpa": Sherpa, "ctc": lambda: Ctc(v.get("blank", 0.0)), "whisper": Whisper}[v.get("rec", "sherpa")]()
+    pad, ctx = v.get("pad", 0.0), v.get("context", 0.0)
+    result = []
+    for i, (s, e) in enumerate(pieces):
+        a, b = max(0.0, s - pad - ctx), min(len(audio) / SR, e + pad + ctx)
+        samples = apply_gain(audio[int(a * SR):int(b * SR)], v.get("gain"))
+        words = rec.words(samples)
+        for w in words:
+            w["t"] = round(a + w["t"], 3)
+        if ctx:
+            words = [w for w in words if s - pad <= w["t"] < e + pad]
+        result.append({"id": i, "start": round(s, 3), "end": round(e, 3), "text": " ".join(w["w"] for w in words), "words": words})
+    (out / "pieces.json").write_text(json.dumps({"variant": name, "spec": v, "pieces": result}, ensure_ascii=False), encoding="utf-8")
+    write_words(eval_dir, out, result)
+    print(f"{name}: {len(result)} pieces, {sum(len(p['words']) for p in result)} words, {time.time() - t0:.0f} s", flush=True)
+
+
+def write_words(eval_dir: Path, out: Path, pieces):
+    """words.tsv (by piece start) and words-yours.tsv (each word filed under the corrected line holding its time)."""
+    rows = []
+    wid = 0
+    for p in pieces:
+        for w in p["words"]:
+            w["id"] = wid
+            rows.append(f"{wid}\t{p['start']:.3f}\t{w['w']}")
+            wid += 1
+    (out / "words.tsv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+    lines = [l for l in json.loads((eval_dir / "lines.json").read_text(encoding="utf-8")) if l["correctedBy"] == "you"]
+    spans = [(l["startMs"] / 1000, l["endMs"] / 1000) for l in lines]
+    filed = []
+    for p in pieces:
+        for w in p["words"]:
+            best = None
+            for k, (s, e) in enumerate(spans):
+                if s - 0.25 <= w["t"] < e + 0.25:
+                    d = 0 if s <= w["t"] < e else min(abs(w["t"] - s), abs(w["t"] - e))
+                    if best is None or d < best[0]:
+                        best = (d, k)
+            if best is not None:
+                k = best[1]
+                filed.append((k, w["t"], f"{w['id']}\t{int(spans[k][0])}\t{w['w']}"))
+    filed.sort()
+    (out / "words-yours.tsv").write_text("\n".join(r for _, _, r in filed) + "\n", encoding="utf-8")
+
+
+def main():
+    if len(sys.argv) < 3:
+        sys.exit(__doc__)
+    eval_dir = Path(sys.argv[1])
+    if sys.argv[2] == "--list":
+        for k, v in VARIANTS.items():
+            print(f"{k:20s} {v}")
+        return
+    for name in sys.argv[2:]:
+        run(eval_dir, name)
+
+
+if __name__ == "__main__":
+    main()
