@@ -338,6 +338,8 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 415 | A second Quick Settings tile: "New note" | review |
 | 416 | Lock-screen capture: an add-only card, built | review |
 | 417 | No widget on the lock screen | review |
+| 418 | Widget and tile from any screen: an open note saves and closes itself | review |
+| 419 | "Voice + This week" with no words: the filter was right, no fix | review |
 | 390 | People pages: three new tables, schema v12 | review |
 | 391 | Rename and merge speakers from the conversation | review |
 | 392 | Names survive "Transcribe again" by voice overlap | review |
@@ -346,3 +348,4 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 394 | People list and a page per person, plain and fast | review |
 | 395 | "Sounds like Papa?": suggest only, at a measured 0.85 | review |
 | 396 | ★ moments while listening, and "Share clip" | review |
+| 481 | Open loops from conversations: failed the bar, not built; next comes a small true-transcript test set | review |
