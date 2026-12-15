@@ -5171,7 +5171,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   | Every piece to −20 dBFS | 34.1 / −0.5 | 27.0 / +0.1 |
   | Only quiet pieces (< −30 dBFS) up to −20 | 34.6 / 0.0: identical words | 26.9 / 0.0 |
   | Every piece's peak to −1 dBFS | 34.5 / −0.1 | 27.2 / +0.2 |
-  | Level evened within a piece, 0.5 s windows | AGC05_C | AGC05_Y |
+  | Level evened within a piece, 0.5 s windows | 34.3 / −0.3 | 28.2 / +1.3 |
   | Level evened within a piece, 1 s windows | AGC1_C | AGC1_Y |
   | Car rumble below 100 Hz cut | 36.8 / +2.2 | 29.1 / +2.1 |
   | Rumble below 200 Hz cut | 39.1 / +4.5 | 31.2 / +4.2 |
@@ -5293,6 +5293,65 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   (Decision 509).
 - **Revisit if:** sherpa-onnx starts returning token scores for NeMo CTC. Then it's a small app-only change.
 
+## 507. Noise removal tested: both denoisers make Hindi transcripts worse; Nemotron 3.5 is the one download worth trying next (decided while you were away; review)
+- **Downloaded** with your OK, given 16 Dec through the coordinator: "you can download the noise removal model".
+  Both files come from k2-fsa's `speech-enhancement-models` GitHub release, are checked against the published
+  SHA-256, and live in `local-models/denoisers-2026-12-16/` (not committed):
+
+  | File | Size | Licence | SHA-256 | Checked against | PC speed, 4 threads |
+  |---|---|---|---|---|---|
+  | `gtcrn_simple.onnx` | 535,638 B | MIT | `e77603ac…b534` | the release's checksum.txt | 4.5 s per minute of audio |
+  | `dpdfnet2.onnx` | 10,249,356 B | Apache-2.0 | `ce35d602…87a9` | GitHub's digest | 13 s per minute |
+
+- **Measured.** The whole recording was cleaned first. "Cut on original" means the voice detector still cut the
+  original audio, so only the words could change. "30 % original" mixes some of the original back in (less of
+  the warble denoisers leave). Figures are checked WER / change, fixed/broke, then yours WER / change:
+
+  | Variant | Checked | Fixed / broke | Yours |
+  |---|---|---|---|
+  | GTCRN | 43.0 / +8.4 | 56 / 128 | 37.0 / +10.1 |
+  | GTCRN, cut on original | 41.9 / +7.3 | 35 / 124 | 38.3 / +11.4 |
+  | GTCRN, cut on original, 30 % original | 35.9 / +1.3 | 28 / 46 | 29.5 / +2.6 |
+  | DPDFNet2 | 44.3 / +9.7 | 72 / 175 | 43.0 / +16.1 |
+  | DPDFNet2, cut on original | 45.0 / +10.4 | 52 / 174 | 46.4 / +19.5 |
+  | DPDFNet2 limited to −12 dB, cut on original | 35.0 / +0.4 | 47 / 48 | 30.5 / +3.6 |
+  | DPDFNet2, cut on original, 30 % original | 35.7 / +1.1 | 41 / 49 | 30.5 / +3.6 |
+  | GTCRN only for the cuts, recogniser hears the original | 38.5 / +3.9 | 58 / 67 | 30.4 / +3.4 |
+  | DPDFNet2 only for the cuts | 38.4 / +3.8 | 56 / 83 | 32.0 / +5.0 |
+
+- **Cutting on cleaned audio** gives 318–348 pieces instead of 265. It catches dropped words (137 → 78 with
+  GTCRN) but adds invented ones in the pauses (20 → 56).
+- **Clean speech** (`regress.py`, 10 clean clips, 474 words): each denoiser changes 68–121 words, against 35–40
+  for the null runs. On the Hindi clips alone, the −12 dB DPDFNet2 changes about as much as chance (2/5/9 words
+  against 0/5/3). Most of the extra changes fall on the English clips, which the Hindi model garbles either way.
+- **Why they hurt:** the cleaned audio sounds cleaner to a person, but the denoisers also eat quiet word endings
+  and short words. Dropped words on yours, with the cuts left as they were, went 257 → 622 with GTCRN and → 915 with DPDFNet2. They also leave small
+  artefacts the model never heard in training. IndicConformer was trained on noisy Indian speech and copes with
+  car noise better than with a denoiser's side effects. This is the usual finding for a recogniser that wasn't
+  trained together with the denoiser.
+- **Chose:** no denoiser in the app. The files stay in `local-models/` in case a later speech model reacts
+  differently. Re-testing is one `replay.py` run.
+- **Next downloads, proposed but not downloaded** (each needs your OK; none needs a login):
+  - **Nemotron 3.5 ASR streaming 0.6B, int8** (NVIDIA; k2-fsa's sherpa-onnx export).
+    - File: `sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11.tar.bz2`, 475,271,763 B (475 MB),
+      SHA-256 `c6bf5e0d…ae3a`, from GitHub `k2-fsa/sherpa-onnx` release `asr-models`.
+    - Licence: OpenMDW-1.1, the Linux Foundation's permissive model licence; reread it before the Play Store.
+    - It runs on the sherpa-onnx 2.0.3 that's already in the app. NVIDIA report Hindi 6.8 % WER on FLEURS (read
+      speech) and 20.2 % on Vaani (conversational Indian speech).
+    - It's a transducer, so hotwords and language-model biasing would work with it, unlike IndicConformer.
+    - The bake-off (Decision 350) didn't include it. **The most promising thing left to test**: one
+      `model-bakeoff.py` run plus one `replay.py` run on this eval.
+  - **Rumble-2-Flash int8**: 559,668,201 B, Apache-2.0. It needs sherpa-onnx 2.0.4, so it also means an engine
+    upgrade in `:speech`. Second in line.
+  - **Not worth it now:**
+    - TEN VAD (332 KB, Apache with Agora's extra conditions that may bar a Play Store app). Decision 503 shows that
+      cutting isn't the problem.
+    - Omnilingual 1B CTC (787 MB): the 300M one wrote Urdu script (Decision 350).
+    - A Hindi n-gram model for beam search (vakyansh `lm.binary`, 1.5 GB, Apache): see Decision 504.
+    - VoxLock (72.5 MB): it keeps one enrolled voice, which is wrong for family conversations.
+- **Revisit if:** a speech model trained with noise removal appears for Hindi, or recordings get much noisier
+  than the car (e.g. a busy market).
+
 ## 508. Fine-tuning IndicConformer on your corrections (Decision 165): not now; worth it at 2+ hours of corrected audio, ideally with a GPU (decided while you were away; review)
 - **What's there:** 15.6 minutes of audio with your corrections (60 lines). That's also the whole eval: training on
   it leaves nothing to measure with.
@@ -5325,3 +5384,29 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** you have about 2 hours of corrected conversation, and you click through the AI4Bharat licence
   once (or the coordinator finds an ungated official copy). A rented GPU for an evening would turn nights into an
   hour, but that needs an account, so it's your call.
+
+## 509. Transcript lab, overall: nothing beats today's pipeline; next come Nemotron 3.5, the new conversations, and possibly "unsure words" (decided while you were away; review)
+- **Result:** across more than 40 PC replays of the car conversation, no change lowers WER by the 1.5 points the brief asked
+  for:
+  - loudness (Decision 502);
+  - cutting and the voice detector (503);
+  - decoding (504);
+  - Hinglish Swift per piece (505);
+  - noise removal (507).
+
+  The best ones stay within chance (±0.7, Decision 501). Today's pipeline stays as it is, and nothing in the app
+  changed.
+- **What's left, best first:**
+  1. **Test Nemotron 3.5** (Decision 507): a 475 MB download that needs your OK. It's the only candidate with a
+     published Hindi number well ahead of IndicConformer's, and it runs on today's engine.
+  2. **Score the two new conversations** once you've corrected them in Trace dev (Decision 481). The coordinator
+     pulls a fresh backup and `build.py` adds them. That shows whether today's findings hold on other voices and
+     rooms. A conversation corrected from start to end is worth more than a corrected stretch.
+  3. **"Unsure words"** (Decision 506): underline words the model wasn't sure of, so correcting is faster. It works
+     on the numbers (60 % precision at 16 % marked). It needs a small engine change: a JNI bridge to ONNX Runtime
+     plus about 200 lines of Kotlin. It's a new feature, so it's your call.
+  4. **Fine-tuning** (Decision 508): not before about 2 hours of corrected audio.
+- **Over:** shipping the "least bad" tweak (gain to −20 dBFS, −0.5) anyway. It's inside chance on one recording,
+  and every app change has a cost.
+- **Revisit if:** item 1 or 2 changes the picture. Everything here re-runs with `scripts/transcript-eval/`
+  (README).

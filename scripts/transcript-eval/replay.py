@@ -83,6 +83,9 @@ VARIANTS = {
     "dn-dpdf-asr": {"denoise": "dpdfnet", "dn_vad": False},
     "dn-dpdf-12db-asr": {"denoise": "dpdfnet:12", "dn_vad": False},
     "dn-dpdf-mix-asr": {"denoise": "dpdfnet", "dn_vad": False, "mix": 0.3},
+    # the reverse: the voice detector cuts on cleaned audio, the recogniser hears the original
+    "dn-gtcrn-vad": {"denoise": "gtcrn", "dn_asr": False},
+    "dn-dpdf-vad": {"denoise": "dpdfnet", "dn_asr": False},
 }
 DENOISERS = Path(__import__("os").environ.get("TRACE_DENOISERS", SPEECH_TEST.parent / "local-models" / "denoisers-2026-12-16"))
 
@@ -326,7 +329,7 @@ def run(eval_dir: Path, name: str):
         if v.get("mix"):
             clean = ((1 - v["mix"]) * clean + v["mix"] * audio).astype(np.float32)
         vad_audio = clean if v.get("dn_vad", True) else audio
-        audio = clean
+        audio = clean if v.get("dn_asr", True) else audio
     params = dict(PHONE_VAD, **v.get("vad", {}))
     pieces = vad_pieces(vad_audio, params)
     if "merge" in v:

@@ -43,7 +43,7 @@ def transcribe(audio, v, recs):
         if v.get("mix"):
             clean = ((1 - v["mix"]) * clean + v["mix"] * audio).astype(np.float32)
         vad_audio = clean if v.get("dn_vad", True) else audio
-        audio = clean
+        audio = clean if v.get("dn_asr", True) else audio
     pieces = replay.vad_pieces(vad_audio, dict(replay.PHONE_VAD, **v.get("vad", {})))
     if "merge" in v:
         pieces = replay.merge_short(pieces, *v["merge"])
