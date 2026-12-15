@@ -354,3 +354,13 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 512 | An Always fix waits for its context too once you've kept the word in 2 of your own lines | review |
 | 513 | Undoing a fix on a line teaches nothing new, and that fix stops everywhere it isn't sure | review |
 | 514 | How fixes were judged, so the numbers can be redone | review |
+| 500 | A measuring set from your own corrections, replayed on the PC exactly like the phone | review |
+| 501 | How to read these numbers: chance moves WER by about ±0.7, and the reference favours the phone | review |
+| 502 | (a) Turning quiet turns up doesn't help; the model already evens out loudness | review |
+| 503 | (b) Today's cutting settings stay: padding, context, merging and other detector settings all score worse | review |
+| 504 | (c) Decoding stays greedy: sherpa-onnx offers nothing else for this model, and a blank penalty turns dropped words into wrong ones | review |
+| 505 | (d) Hinglish Swift on the unsure pieces: no, even a perfect chooser gains nothing | review |
+| 506 | "Unsure words": the model's scores find wrong words 2.4× better than chance; worth building as a correcting aid, after a small engine change | review |
+| 507 | Noise removal tested: both denoisers make Hindi transcripts worse; Nemotron 3.5 is the one download worth trying next | review |
+| 508 | Fine-tuning IndicConformer on your corrections (Decision 165): not now; worth it at 2+ hours of corrected audio, ideally with a GPU | review |
+| 509 | Transcript lab, overall: nothing beats today's pipeline; next come Nemotron 3.5, the new conversations, and possibly "unsure words" | review |
