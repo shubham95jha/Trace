@@ -130,6 +130,11 @@ the user records and corrects. Review inbox on the phone: 6 notes. Log: `NIGHT-P
 ## On branches (not merged yet)
 - `widget-from-any-screen` (session widget-fix, being built): the widget's Note/Voice and the "New note" tile open a
   new note even while the app shows another note (the user's bug, 15 Dec). Decisions 418–419.
+- `claude/transcript-lab-aab0d9` (session transcript-lab, PC only, no app change): `scripts/transcript-eval/` turns
+  the user's in-app corrections into a private eval (`local-audio/transcript-eval/`) and replays the phone's Hindi
+  pipeline with one change at a time. Decisions 500–509: loudness, cutting, decoding and Whisper-per-piece all fail
+  the −1.5-point bar; "unsure words" works (60 % precision at 16 % marked); fine-tuning not before about 2 h of
+  corrections. Ready for the two new conversations once corrected (README step 1).
 
 **Focus (the user, 16 Dec): only Ask and transcription until they are really usable; everything else waits.**
 Running: ask-assistant-lab (490–499: Ask test set from real notes, baseline, Gemma 4 E4B vs E2B, then an Assistant
