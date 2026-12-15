@@ -7,6 +7,7 @@ import android.util.Log
 import app.trace.android.TraceApplication
 import androidx.core.content.ContextCompat
 import app.trace.ai.summary.ConversationSummaryWriter
+import app.trace.android.correction.FixContext
 import app.trace.android.correction.LineCorrection
 import app.trace.android.data.ConversationDao
 import app.trace.android.data.CorrectionDao
@@ -464,15 +465,39 @@ class Conversations(
     /** Your fix list, newest first. */
     fun observeFixes(): Flow<List<Fix>> = corrections?.observeFixes() ?: kotlinx.coroutines.flow.flowOf(emptyList())
 
-    /** One thing a correction taught: shown on the "Learned" card, where you can change [mode] or remove it. */
-    data class Learned(val fixId: Long, val fromText: String, val toText: String, val mode: String, val seenElsewhere: Int = 0)
+    /**
+     * One thing a correction taught: shown on the "Learned" card, where you can change [mode] or remove it.
+     * [onlyNear]: the fix changes its word only next to these words (decision 510), because [kept] lines of yours
+     * keep the word as it is, or the model writes it in [seenElsewhere] other lines. Null: it applies everywhere.
+     */
+    data class Learned(
+        val fixId: Long,
+        val fromText: String,
+        val toText: String,
+        val mode: String,
+        val seenElsewhere: Int = 0,
+        val onlyNear: List<String>? = null,
+        val kept: Int = 0,
+    )
 
     /**
      * What "Always fix this" would do, shown before it does it (decision 173):
      * how many lines in how many conversations it changes, and some of them
      * as they would read. Lines you corrected yourself are never changed.
      */
-    data class FixPreview(val fixId: Long, val fromText: String, val toText: String, val samples: List<String>, val lines: Int, val conversations: Int, val everyday: Boolean = false)
+    data class FixPreview(
+        val fixId: Long,
+        val fromText: String,
+        val toText: String,
+        val samples: List<String>,
+        val lines: Int,
+        val conversations: Int,
+        val everyday: Boolean = false,
+        /** What confirming sets: [Fix.ALWAYS], or [Fix.EVERYWHERE] when you kept the word in your own lines (decision 512). */
+        val mode: String = Fix.ALWAYS,
+        /** In how many lines you corrected yourself you kept the word as the model wrote it. */
+        val kept: Int = 0,
+    )
 
     suspend fun previewAlways(fixId: Long): FixPreview? {
         val dao = corrections ?: return null
@@ -482,6 +507,10 @@ class Conversations(
         // An everyday word (common, or written by the model in several lines) shows EVERY line it would change, not a
         // sample: one wrong "Always" on such a word damages every conversation and every search for it (decision 246).
         val commonWords = LineCorrection.isEveryday(fix.fromText)
+        val context = fixContext()
+        // Confirming a word you kept in your own lines fixes it everywhere anyway, so it needs its own mode (decision 512).
+        val kept = context.keptByYou(fix)
+        val target = if (kept >= FixContext.KEPT_AGAINST_ALWAYS) Fix.EVERYWHERE else Fix.ALWAYS
         return withContext(Dispatchers.Default) {
             val samples = ArrayList<String>()
             var lines = 0
@@ -489,16 +518,17 @@ class Conversations(
             for ((id, segments) in all) for (s in segments) {
                 if (s.correctedBy == ConversationSegment.BY_YOU) continue
                 val model = modelRoman(s)
-                val without = LineCorrection.applyFixes(model, others) ?: model
-                val with = LineCorrection.applyFixes(model, others + fix.copy(mode = Fix.ALWAYS)) ?: model
+                val without = LineCorrection.applyFixes(model, others, context, s.id) ?: model
+                val with = LineCorrection.applyFixes(model, others + fix.copy(mode = target), context, s.id) ?: model
                 if (with != without) {
                     lines++
                     conversations += id
                     samples += with
                 }
             }
-            val everyday = commonWords || lines >= REAL_WORD_LINES
-            FixPreview(fixId, fix.fromText, fix.toText, if (everyday) samples else samples.take(PREVIEW_SAMPLES), lines, conversations.size, everyday)
+            // A word you kept yourself is a real word too: every line is listed (decision 512).
+            val everyday = commonWords || lines >= REAL_WORD_LINES || kept > 0
+            FixPreview(fixId, fix.fromText, fix.toText, if (everyday) samples else samples.take(PREVIEW_SAMPLES), lines, conversations.size, everyday, target, kept)
         }
     }
 
@@ -538,7 +568,13 @@ class Conversations(
         dao.insertEvent(CorrectionEvent(noteId = segment.noteId, startMs = segment.startMs, endMs = segment.endMs, modelText = segment.text, beforeText = before, afterText = after, createdAt = now))
         val change = if (after == modelRoman(segment)) Triple(segment.id, null, null) else Triple(segment.id, after, ConversationSegment.BY_YOU)
         dao.updateLines(segment.noteId, listOf(change), textOf(segment.noteId))
-        val learned = LineCorrection.learned(before, after).map { l ->
+        val fixesNow = dao.fixes()
+        // Putting back a word the fix list changed ("purse" back to "paas") is an undo, not a new mishearing: it
+        // doesn't teach "purse → paas". Your line now keeps the word, which is what stops that fix from changing it
+        // elsewhere (decision 513), and the fix list never touches a line you corrected.
+        val taught = LineCorrection.learned(before, after)
+        val undone = taught.filter { LineCorrection.undoes(it, fixesNow) }
+        val learned = (taught - undone.toSet()).map { l ->
             // Found by the key of its words, so a fix saved by an older build is found too (decision 326).
             val old = dao.fixByKey(l.fromKey) ?: dao.fixes().firstOrNull { LineCorrection.keyOf(it) == l.fromKey }
             // Written by the model in many other lines: probably a real word, so only remembered (decision 173).
@@ -556,8 +592,15 @@ class Conversations(
                 Learned(dao.insertFix(Fix(fromKey = l.fromKey, fromText = l.fromText, toText = l.toText, mode = mode, createdAt = now)), l.fromText, l.toText, mode, seen)
             }
         }
-        if (learned.isNotEmpty()) applyFixes(segment.noteId)
-        return learned
+        if (learned.isEmpty() && undone.isEmpty()) return emptyList()
+        val context = fixContext()
+        // An undo can stop that fix in other conversations too, so they're redone at once (decision 513).
+        if (undone.isNotEmpty()) applyFixesEverywhere(segment.noteId, context) else applyFixes(segment.noteId, context)
+        val fixes = dao.fixes().associateBy { it.id }
+        return learned.map { l ->
+            val fix = fixes[l.fixId] ?: return@map l
+            if (!context.onlyInContext(fix)) l else l.copy(onlyNear = context.contextWords(fix), kept = context.keptByYou(fix), seenElsewhere = maxOf(l.seenElsewhere, context.otherLines(fix)))
+        }
     }
 
     /**
@@ -633,10 +676,34 @@ class Conversations(
      */
     suspend fun refreshFixes(noteId: Long) = applyFixes(noteId)
 
-    private suspend fun applyFixesEverywhere(first: Long?) {
+    /**
+     * Once, at the first start after an update that changes how fixes apply (decision 510: one-word fixes on real
+     * words wait for their context): every conversation is redone, so search and Ask stop seeing lines the old rule
+     * changed ("purse" for "paas") even in conversations you don't open. Lines you corrected are never touched.
+     */
+    suspend fun applyFixRulesOnce() {
+        if (corrections == null || prefs.getInt(KEY_FIX_RULES, 0) >= FIX_RULES) return
+        applyFixesEverywhere(null)
+        prefs.edit().putInt(KEY_FIX_RULES, FIX_RULES).apply()
+    }
+
+    private suspend fun applyFixesEverywhere(first: Long?, known: FixContext? = null) {
         val dao = corrections ?: return
-        first?.let { applyFixes(it) }
-        dao.conversationIds().filter { it != first }.forEach { applyFixes(it) }
+        val context = known ?: fixContext()
+        first?.let { applyFixes(it, context) }
+        dao.conversationIds().filter { it != first }.forEach { applyFixes(it, context) }
+    }
+
+    /**
+     * Where each fix was learned and which of their words are real words (decision 510), from your correction history
+     * and all lines. Worked out each time the fix list is applied: nothing extra is stored.
+     */
+    suspend fun fixContext(): FixContext {
+        val dao = corrections ?: return FixContext.NONE
+        val events = dao.allEvents()
+        val segments = dao.allSegments()
+        val fixes = dao.fixes()
+        return withContext(Dispatchers.Default) { FixContext.from(events, segments, fixes, ::modelRoman) }
     }
 
     /**
@@ -644,10 +711,10 @@ class Conversations(
      * lines you corrected yourself are left alone; other lines get exactly the
      * fixes that apply now (so a removed fix is undone too).
      */
-    private suspend fun applyFixes(noteId: Long) {
+    private suspend fun applyFixes(noteId: Long, context: FixContext? = null) {
         val dao = corrections ?: return
         val fixes = dao.fixes()
-        val changes = LineCorrection.fixListChanges(dao.segments(noteId), fixes, ::modelRoman)
+        val changes = LineCorrection.fixListChanges(dao.segments(noteId), fixes, context ?: fixContext(), ::modelRoman)
         if (changes.isNotEmpty()) dao.updateLines(noteId, changes, textOf(noteId))
     }
 
@@ -655,7 +722,8 @@ class Conversations(
     private suspend fun withFixes(rows: List<ConversationSegment>): List<ConversationSegment> {
         val fixes = corrections?.fixes().orEmpty()
         if (fixes.none(LineCorrection::applies)) return rows
-        return rows.map { r -> LineCorrection.applyFixes(modelRoman(r), fixes)?.let { r.copy(correctedText = it, correctedBy = ConversationSegment.BY_FIX_LIST) } ?: r }
+        val context = fixContext()
+        return rows.map { r -> LineCorrection.applyFixes(modelRoman(r), fixes, context)?.let { r.copy(correctedText = it, correctedBy = ConversationSegment.BY_FIX_LIST) } ?: r }
     }
 
     private fun modelRoman(s: ConversationSegment) = modelRoman(s.text)
@@ -958,6 +1026,10 @@ class Conversations(
 
     companion object {
         private val WHITESPACE = Regex("\\s+")
+
+        /** How fixes apply changed (decision 510): every conversation is redone once ([applyFixRulesOnce]). */
+        private const val FIX_RULES = 510
+        private const val KEY_FIX_RULES = "fix_rules"
 
         /** A word the model wrote in this many other lines is treated as a real word (decision 173). */
         const val REAL_WORD_LINES = 3

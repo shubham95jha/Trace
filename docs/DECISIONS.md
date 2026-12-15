@@ -5116,3 +5116,125 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   with the audio. From it we measure Hindi accuracy, speaker labels, summaries and to-dos on fresh, real speech.
 - **Revisit if:** on true transcripts Gemma's open loops reach 2 of 3 right. Then the speech, not the AI, was the
   problem, and the list can come back once speech improves.
+
+## 510. A one-word fix on a real word changes it only next to the words you corrected it with (decided while you were away; review)
+- **Problem (found by you):** a speaker said "purse", the model heard "pas", you corrected it. That taught
+  "pas → purse" as an automatic fix, so every later "paas" (near) and "pass" became "purse". A fix of one word
+  can't tell which meaning the word has.
+- **Measured** on a copy of Trace dev's database (backup of 15 Dec, 21:44: 150 fixes, 744 lines in 8
+  conversations, 75 corrections). Every place a fix would change the model's words was judged. Your own corrected
+  lines judged themselves; I read the rest by meaning ("chhah" = six, "paas" = near, "jaayga" = will go). Lines a fix
+  was learned on don't count. Private lists are in `local-audio/fix-context-2026-12-16/`; `FixContextReport`
+  redoes the counts.
+
+  | | right | broke a correct word | neither | lines broken |
+  |---|---|---|---|---|
+  | today, all fixes | 379 | 104 | 56 | 80 |
+  | new rule, all fixes | 368 | 10 | 27 | 8 |
+  | today, automatic one-word | 46 | 59 | 32 | 48 |
+  | new, automatic one-word | 35 | 2 | 4 | 2 |
+  | car recording only, today → new | 113 → 107 | 39 → 5 | | 28 → 4 |
+
+  - **Stopped:** pas → purse (20 broken, 1 right), jaiga → jaisa (37 broken; decision 512), chhah → chhar
+    (six → "chhar", 12 broken), phon → font (phone → font, 12), khol → bol (4), arenj → rearrange (4),
+    bha → bhale hi (10, all wrong either way).
+  - **Lost:** man → main (8 right, 3 broken), seet → sheet (2 right).
+- **Chose:**
+  - A fix's **context** is the word right before and the word right after it, in the line you corrected. It's
+    read from your correction history (decision 165), so nothing new is stored and there's **no schema change**.
+  - A one-word **automatic** fix on a **real word** changes it only where the word before or after matches that
+    context. Elsewhere it's left as the model wrote it, and it stays in My fixes.
+  - A **real word** is either:
+    - a word you **kept as it is** in a line you corrected yourself (you left "paas" alone in 3 lines); or
+    - a word the model wrote in **3 or more other lines**, more often than you've made this correction.
+    The second test is decision 173's count, which so far was only checked once, when the fix was learned.
+  - **Still everywhere:**
+    - one-word fixes of words that aren't real words (names, English words heard as Hindi: dagandeep → gagandeep,
+      kanpyootar → computer);
+    - fixes of 2–3 words, where the words are their own context (21 right, 0 broken);
+    - Always fixes, unless decision 512 applies.
+  - Everyday words stay paused until confirmed (decision 326).
+- **Over:**
+  - **A one-word fix is automatic only after 2 corrections:** 333 right, 45 broken. It loses 35 more right fixes
+    than the new rule and still breaks "jaayga".
+  - **Real words only as suggestions, with no context:** 354 right, 45 broken. The context brings back 14 right
+    fixes for 2 broken.
+  - **Context must be a less common word on either side:** 359 right, 45 broken. That's worse: most neighbours are
+    everyday words ("ek", "din").
+  - **A Hindi/English dictionary:** none on the phone without a download. Your own lines tell which words you
+    really use.
+- **Why:** a fix that breaks a correct word does more harm than a missed fix does good. You notice the broken one,
+  and it spoils search. The new rule keeps 97% of the right fixes and drops 90% of the broken ones.
+- **Revisit if:**
+  - a name or word you want fixed everywhere stays unfixed. "Fix everywhere" in My fixes does that after showing
+    every line;
+  - correcting gets slow. The context is worked out from all lines each time the fix list is applied.
+
+## 511. My fixes and the Learned card say when a fix only applies next to certain words (decided while you were away; review)
+- **Chose:**
+  - **The existing list isn't rewritten.** Fixes the new rule no longer applies everywhere stay as they are, and
+    My fixes says so: 9 automatic fixes and 1 Always fix (decision 512) on the 15 Dec backup. Nothing is deleted.
+  - **The label:** for example, "Fixed only next to "ek" or "do": "pas" is also a real word (you kept it as it is
+    in 3 of your lines)."
+  - **Its buttons:**
+    - **Fix everywhere** opens the preview with every line it would change;
+    - **Only suggest**;
+    - **Delete**.
+  - **Learned card:** after a correction, it shows the same text when a new fix only applies in context.
+  - **No context left:** if the conversation a fix was learned in is deleted, the screen says it changes nothing
+    now.
+  - **Redone once after the update:** at the first start, every conversation's fix-list lines are redone with the
+    new rule (`applyFixRulesOnce`). Search and Ask stop seeing "purse" for "paas" even in conversations you don't
+    open; before, a conversation caught up only when opened (decision 171). Lines you corrected are never touched.
+- **Over:**
+  - **Turning these fixes into suggestions:** that would quietly change your list (decision 246). It would also
+    lose the right fixes next to their own words.
+  - **A new "only in context" mode stored on each fix:** the rule depends on your lines, which change. Working it
+    out each time keeps it current with no data rewrite.
+- **Revisit if:** the "only next to" text is confusing on the phone.
+
+## 512. An Always fix waits for its context too once you've kept the word in 2 of your own lines (decided while you were away; review)
+- **Found:** "jaiga → jaisa" (Always) also matches the model's "jaayga" and "jaayega" (will go). The spelling
+  folding (decisions 172, 326) gives them the same key. It broke **37 places** ("ho jaisa" for "ho jaayega"), more
+  than any other fix. You kept "jaayga" as it is in 4 lines you corrected. Your "Always" was for "jaiga" as it was
+  then, not for "jaayga".
+- **Chose:**
+  - A one-word Always fix whose word you kept in **2 or more** of your own lines applies only next to the words you
+    corrected it with, like decision 510.
+  - **Fix everywhere** (My fixes) shows every line first. Confirming saves a new mode, **EVERYWHERE**, which applies
+    everywhere anyway. It's a new value in the same text column, so there's no schema change.
+  - On today's backup only "jaiga → jaisa" is affected: 37 broken places are avoided and no right ones are lost.
+- **Over:**
+  - **One kept line is enough:** "redi → ready", "shart → shirt" and "ledeejo → ledieso" each have 1 kept line,
+    which is your own spelling of the same word. Waiting for their context would lose about 38 right fixes.
+  - **Leaving Always alone:** you'd keep 37 broken lines from a fix you confirmed for a different word.
+- **Revisit if:**
+  - "laait → light" matters. It also catches "let" (late), 5 places, but you kept that word only once;
+  - you'd rather Always never change without you. Then make 512 a "check it" flag instead.
+
+## 513. Undoing a fix on a line teaches nothing new, and that fix stops everywhere it isn't sure (decided while you were away; review)
+- **Before:** changing a fixed "purse" back to "paas" in the Correct box learned a new automatic fix,
+  "purse → paas". Your line kept your words, but the fix "pas → purse" went on everywhere else.
+- **Chose:**
+  - **Putting back a word the fix list changed** is recognised as an undo (`LineCorrection.undoes`). No reverse fix is
+    learned. The correction is still kept in the history.
+  - **That place is never fixed again.** A line you corrected is never touched by the fix list. "Transcribe
+    again" carries your correction over (decisions 168, 247).
+  - **The other places:** your line now keeps the word, so the fix counts it as a real word and stops outside its
+    context (decisions 510, 512). Every conversation is redone at once, not only when opened (decision 171).
+- **Over:** a stored list of "don't fix here" places. Your corrected line already is that list, with no schema
+  change.
+- **Revisit if:** one undo should stop an Always fix at once. Now an Always fix needs 2 kept lines (decision 512).
+
+## 514. How fixes were judged, so the numbers can be redone (decided while you were away; review)
+- **Chose:**
+  - **`FixContextReport`** (a skipped-by-default test, like `FixKeysReport`) lists every place each fix would fire on
+    a copy of a database. It judges each place against your own lines: right, wrong (you kept the model's word),
+    neither, or unjudged. It writes `firings.tsv` and `summary.txt` to a private folder. The lines a fix was learned
+    on are left out.
+  - **Hand labels** for the unjudged places are in `local-audio/fix-context-2026-12-16/label.py`, which is private
+    because it quotes your conversations. I read each place by its meaning.
+  - **Your own spelling counts as right:** you kept "redi" in a line, but "ready" isn't wrong.
+- **Over:** only your corrected lines (71). They hold too few places, mostly from the car recording the fixes were
+  learned from. The damage was in the other conversations.
+- **Revisit if:** you correct a full stretch of a newer recording. Its lines would judge the rule without my reading.

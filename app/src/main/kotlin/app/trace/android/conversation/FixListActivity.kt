@@ -28,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.trace.android.R
 import app.trace.android.TraceApplication
+import app.trace.android.correction.FixContext
 import app.trace.android.correction.LineCorrection
 import app.trace.android.data.Fix
 import app.trace.android.lock.setLockedContent
@@ -55,7 +57,8 @@ fun openFixList(context: Context) {
  * fixes it by itself. You can switch an entry between automatic and
  * suggestion-only, or delete it. Deleting or switching redoes every
  * conversation's automatic fixes at once (decision 171). "Always fix this"
- * first shows what it would change (decision 173).
+ * first shows what it would change (decision 173). A one-word fix on a real word
+ * says it only applies next to the words you corrected it with (decision 510).
  */
 class FixListActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,8 +75,10 @@ private fun FixListScreen(conversations: Conversations, onBack: () -> Unit) {
     val fixes by remember { conversations.observeFixes() }.collectAsStateWithLifecycle(initialValue = emptyList())
     var preview by remember { mutableStateOf<Conversations.FixPreview?>(null) }
     preview?.let { p ->
-        AlwaysFixDialog(p, onConfirm = { preview = null; scope.launch { conversations.setFixMode(p.fixId, Fix.ALWAYS) } }, onDismiss = { preview = null })
+        AlwaysFixDialog(p, onConfirm = { preview = null; scope.launch { conversations.setFixMode(p.fixId, p.mode) } }, onDismiss = { preview = null })
     }
+    // Which fixes wait for the words they were learned with (decision 510), worked out again when the list changes.
+    val context by produceState(FixContext.NONE, fixes) { value = conversations.fixContext() }
     Scaffold(
         topBar = {
             Surface {
@@ -102,10 +107,13 @@ private fun FixListScreen(conversations: Conversations, onBack: () -> Unit) {
                     Text("${f.fromText} → ${f.toText}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
                     // An automatic fix on an everyday word is paused until you confirm it (decision 326).
                     val paused = LineCorrection.paused(f)
+                    val onlyNear = !paused && context.onlyInContext(f)
                     Text(
                         when {
                             paused -> "Everyday word: paused until you confirm. Check every line it would change with Confirm."
+                            onlyNear -> onlyNearText(f.fromText, context.contextWords(f), context.keptByYou(f), context.otherLines(f))
                             f.mode == Fix.ALWAYS -> "Always fixed"
+                            f.mode == Fix.EVERYWHERE -> "Fixed everywhere (you confirmed it, though you kept the word in some lines)"
                             f.mode == Fix.AUTO -> "Fixed automatically"
                             else -> "Suggestion only (common word)"
                         } + if (f.timesSeen > 1) " · corrected ${f.timesSeen} times" else "",
@@ -115,6 +123,10 @@ private fun FixListScreen(conversations: Conversations, onBack: () -> Unit) {
                     Row {
                         when {
                             paused -> TextButton(onClick = { scope.launch { preview = conversations.previewAlways(f.id) } }) { Text("Confirm (always fix)") }
+                            onlyNear -> {
+                                TextButton(onClick = { scope.launch { preview = conversations.previewAlways(f.id) } }) { Text("Fix everywhere") }
+                                TextButton(onClick = { scope.launch { conversations.setFixMode(f.id, Fix.SUGGEST) } }) { Text("Only suggest") }
+                            }
                             f.applies -> TextButton(onClick = { scope.launch { conversations.setFixMode(f.id, Fix.SUGGEST) } }) { Text("Only suggest") }
                             else -> TextButton(onClick = { scope.launch { preview = conversations.previewAlways(f.id) } }) { Text("Always fix this") }
                         }
@@ -146,7 +158,8 @@ internal fun AlwaysFixDialog(preview: Conversations.FixPreview, onConfirm: () ->
                 )
                 if (preview.everyday && preview.lines > 0) {
                     Text(
-                        "\"${preview.fromText}\" is an everyday word, so every line is listed. If any of them means something else, cancel.",
+                        (if (preview.kept > 0) "You kept \"${preview.fromText}\" as it is in ${preview.kept} of your lines, so it's also a real word"
+                        else "\"${preview.fromText}\" is an everyday word") + ", so every line is listed. If any of them means something else, cancel.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 6.dp),
