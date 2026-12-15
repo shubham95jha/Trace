@@ -55,6 +55,11 @@ class ScreenshotNoteRepositoryTest {
         override suspend fun insertOrIgnore(note: Note): Long = if (note.id in notes) -1 else insert(note)
         override suspend fun insertSegments(segments: List<ConversationSegment>) = Unit
         override suspend fun insertCorrectionEvents(events: List<CorrectionEvent>) = Unit
+        override suspend fun speakersOf(ids: List<Long>) = emptyList<ConversationSpeaker>()
+        override suspend fun bookmarksOf(ids: List<Long>) = emptyList<Bookmark>()
+        override suspend fun personExists(id: Long) = false
+        override suspend fun insertSpeakers(rows: List<ConversationSpeaker>) = Unit
+        override suspend fun insertBookmarks(rows: List<Bookmark>) = Unit
         override suspend fun pin(ids: List<Long>, at: Long) { ids.forEach { id -> notes[id]?.let { if (it.pinnedAt == null) notes[id] = it.copy(pinnedAt = at) } } }
         override suspend fun unpin(ids: List<Long>) { ids.forEach { id -> notes[id]?.let { notes[id] = it.copy(pinnedAt = null) } } }
     }

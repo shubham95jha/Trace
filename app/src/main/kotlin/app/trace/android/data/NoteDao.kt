@@ -101,7 +101,7 @@ interface NoteDao {
      */
     @Transaction
     suspend fun snapshotAndDelete(ids: List<Long>): DeletedNotes {
-        val snapshot = DeletedNotes(notesByIds(ids), segmentsOf(ids), correctionEventsOf(ids))
+        val snapshot = DeletedNotes(notesByIds(ids), segmentsOf(ids), correctionEventsOf(ids), speakersOf(ids), bookmarksOf(ids))
         deleteByIds(ids)
         return snapshot
     }
@@ -123,6 +123,9 @@ interface NoteDao {
         // line written since the delete may have taken one. Inserted in their old order, so they read the same.
         insertSegments(deleted.segments.map { it.copy(id = 0, noteId = newIdOf.getValue(it.noteId)) })
         insertCorrectionEvents(deleted.correctionEvents.map { it.copy(id = 0, noteId = newIdOf.getValue(it.noteId)) })
+        // A person deleted meanwhile can't be pointed at again: that speaker comes back unnamed.
+        insertSpeakers(deleted.speakers.map { it.copy(id = 0, noteId = newIdOf.getValue(it.noteId), personId = it.personId?.takeIf { p -> personExists(p) }) })
+        insertBookmarks(deleted.bookmarks.map { it.copy(id = 0, noteId = newIdOf.getValue(it.noteId)) })
         return deleted.notes.map { newIdOf.getValue(it.id) }
     }
 
@@ -134,6 +137,21 @@ interface NoteDao {
 
     @Query("SELECT * FROM correction_events WHERE noteId IN (:ids) ORDER BY noteId, id")
     suspend fun correctionEventsOf(ids: List<Long>): List<CorrectionEvent>
+
+    @Query("SELECT * FROM conversation_speakers WHERE noteId IN (:ids) ORDER BY noteId, id")
+    suspend fun speakersOf(ids: List<Long>): List<ConversationSpeaker>
+
+    @Query("SELECT * FROM bookmarks WHERE noteId IN (:ids) ORDER BY noteId, id")
+    suspend fun bookmarksOf(ids: List<Long>): List<Bookmark>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM people WHERE id = :id)")
+    suspend fun personExists(id: Long): Boolean
+
+    @Insert
+    suspend fun insertSpeakers(rows: List<ConversationSpeaker>)
+
+    @Insert
+    suspend fun insertBookmarks(rows: List<Bookmark>)
 
     @Query("DELETE FROM notes WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)

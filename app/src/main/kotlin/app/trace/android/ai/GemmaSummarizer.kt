@@ -23,7 +23,7 @@ class GemmaSummarizer(private val ai: AiServices) : ConversationSummarizer {
     /** A cheap file-size check, fine on any thread; true as soon as the import finishes. */
     override fun isAvailable(): Boolean = ai.files.isInstalled(AiModels.gemma4E2B)
 
-    override suspend fun summarize(segments: List<ConversationSegment>, onProgress: (Float) -> Unit): String? {
+    override suspend fun summarize(segments: List<ConversationSegment>, onProgress: (Float) -> Unit, names: Map<Int, String>): String? {
         if (!isAvailable()) return null
         return ai.withGemma { llm ->
             val generator = TextGenerator { system, user ->
@@ -35,7 +35,7 @@ class GemmaSummarizer(private val ai: AiServices) : ConversationSummarizer {
                     ai.summarizing.value = false
                 }
             }
-            ConversationSummaryWriter(generator).summarize(ConversationSummaryText.turns(segments)) { done, total ->
+            ConversationSummaryWriter(generator).summarize(ConversationSummaryText.turns(segments, names)) { done, total ->
                 onProgress(if (total == 0) 0f else done.toFloat() / total)
             }
         }

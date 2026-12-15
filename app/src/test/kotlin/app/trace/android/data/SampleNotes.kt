@@ -121,6 +121,22 @@ object SampleNotes {
             "imageFile" to "note-20261210-221500-3f2a9c1e.webp", "imageHash" to "3f2a9c1e" + "0".repeat(56),
             "imageText" to "Level B2 · Bay 41 · ₹60",
         ),
+        // Version 12: people pages (decision 390). Speaker 1 of conversation 13 named "Papa", with a
+        // voiceprint (a BLOB); speaker 2 unnamed but "No" to a suggestion; a ★ moment.
+        Fixture(12, "people", linkedMapOf("id" to 3L, "name" to "Papa", "nameKey" to "papa", "createdAt" to 1_733_480_000_000L)),
+        Fixture(
+            12, "conversation_speakers",
+            linkedMapOf(
+                "id" to 1L, "noteId" to 13L, "speaker" to 1L, "personId" to 3L,
+                "voiceprint" to byteArrayOf(84, 86, 80, 49, 2, 0, 0, 0, 0, 0, 0x80.toByte(), 63, 0, 0, 0, 0),
+                "voiceprintModel" to "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx", "suggestDismissed" to 0L,
+            ),
+        ),
+        Fixture(
+            12, "conversation_speakers",
+            linkedMapOf("id" to 2L, "noteId" to 13L, "speaker" to 2L, "personId" to null, "voiceprint" to null, "voiceprintModel" to null, "suggestDismissed" to 1L),
+        ),
+        Fixture(12, "bookmarks", linkedMapOf("id" to 1L, "noteId" to 13L, "atMs" to 61_000L, "createdAt" to 1_733_480_100_000L)),
     )
 
     /**

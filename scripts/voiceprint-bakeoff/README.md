@@ -13,3 +13,6 @@ Run with the `speech-test/.venv` Python (it has `sherpa_onnx`). Inputs and outpu
 - `report.py OUT.md tags...`: speaker counts per model at today's thresholds, plus a re-fit on one recording
   (`FIT=brothers`) tested on the rest.
 - `runshort.sh TAG MODEL THS`: `extract.py` over the four short recordings.
+- `person_match.py [--min-secs=N] OUT_DIR ENGLISH_AUDIO FIVE_CLIPS...`: threshold for "Sounds like <person>?" (people
+  pages): phone-rule per-conversation CAM++ voiceprints and person centroids, same- vs different-person scores,
+  T x margin tables (pair trials and gallery simulations), family recording also split into halves and windows.

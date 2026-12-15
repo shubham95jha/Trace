@@ -26,9 +26,25 @@ object ConversationText {
      *
      * Keyword search, the list card and the Markdown export all read this.
      */
-    fun noteText(segments: List<ConversationSegment>): String =
+    fun noteText(segments: List<ConversationSegment>, names: Map<Int, String> = emptyMap()): String =
         if (segments.isEmpty()) NO_SPEECH
-        else segments.joinToString("\n") { "[${clock(it.startMs)}] ${SpeakerLabels.name(speakerOf(it))}: ${romanLine(it)}" }
+        else segments.joinToString("\n") { "[${clock(it.startMs)}] ${speakerName(speakerOf(it), names)}: ${romanLine(it)}" }
+
+    /**
+     * A speaker as shown everywhere: the name you gave them in this conversation ([names],
+     * decision 390), else "Me", "Speaker 2" or "?". "Me" and "?" are never renamed.
+     */
+    fun speakerName(speaker: Int, names: Map<Int, String>): String =
+        names[speaker]?.takeIf { speaker != SpeakerLabels.ME && speaker != SpeakerLabels.UNKNOWN } ?: SpeakerLabels.name(speaker)
+
+    /**
+     * The summary with a speaker's old label replaced by their new name (decision 393), e.g.
+     * "Speaker 2 asked…" -> "Papa asked…". Whole labels only: "Speaker 2" never touches "Speaker 21".
+     */
+    fun renameInSummary(summary: String?, old: String, new: String): String? {
+        if (summary.isNullOrEmpty() || old == new) return summary
+        return Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(old) + "(?![\\p{L}\\p{N}])").replace(summary, Regex.escapeReplacement(new))
+    }
 
     /** Who said it as shown: your "Who said this?" choice, else the model's label (decision 174). */
     fun speakerOf(s: ConversationSegment): Int = s.correctedSpeaker ?: s.speaker
@@ -113,7 +129,7 @@ interface ConversationSummarizer {
      * An English summary of [segments], or null if none could be made (the model
      * is missing or failed; tried again at the next start). [onProgress] 0..1.
      */
-    suspend fun summarize(segments: List<ConversationSegment>, onProgress: (Float) -> Unit = {}): String?
+    suspend fun summarize(segments: List<ConversationSegment>, onProgress: (Float) -> Unit = {}, names: Map<Int, String> = emptyMap()): String?
 
     /**
      * Concrete tasks in an English [summary], for "Suggested reminders" (decision 380). Empty when there
@@ -131,7 +147,7 @@ interface ConversationSummarizer {
 /** No model: no summary (tests, and an app built without AI). */
 object NoSummary : ConversationSummarizer {
     override fun isAvailable() = false
-    override suspend fun summarize(segments: List<ConversationSegment>, onProgress: (Float) -> Unit): String? = null
+    override suspend fun summarize(segments: List<ConversationSegment>, onProgress: (Float) -> Unit, names: Map<Int, String>): String? = null
 }
 
 /** Pure text rules for summaries and sharing (no Android: ConversationTextTest). */
@@ -143,9 +159,9 @@ object ConversationSummaryText {
      * the note's text: romanising loses information (DECISIONS.md #113).
      * An unrecognised speaker ("?") becomes "Someone".
      */
-    fun turns(segments: List<ConversationSegment>): List<SummaryTurn> = segments.map {
+    fun turns(segments: List<ConversationSegment>, names: Map<Int, String> = emptyMap()): List<SummaryTurn> = segments.map {
         SummaryTurn(
-            speaker = if (ConversationText.speakerOf(it) == SpeakerLabels.UNKNOWN) "Someone" else SpeakerLabels.name(ConversationText.speakerOf(it)),
+            speaker = if (ConversationText.speakerOf(it) == SpeakerLabels.UNKNOWN) "Someone" else ConversationText.speakerName(ConversationText.speakerOf(it), names),
             // A corrected line (decision 161) is in Roman letters; Gemma reads it as it is.
             text = it.correctedText ?: HindiText.format(it.text),
         )

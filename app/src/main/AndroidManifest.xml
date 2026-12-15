@@ -158,6 +158,25 @@
             android:exported="false" />
 
         <!--
+          "Share clip" (decision 396): hands one audio clip, cut into cache/clips/, to the app you pick.
+          Not exported: other apps get only the one file Trace grants them, for that share.
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.clips"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/clip_paths" />
+        </provider>
+
+        <!-- People: everyone named in a conversation, and a page per person (decision 394). Only opened from inside Trace. -->
+        <activity
+            android:name=".people.PeopleActivity"
+            android:exported="false" />
+
+        <!--
           Records and transcribes conversations. exported="false": no other app can
           start, stop or talk to it. The types say what it may do in the foreground.
         -->

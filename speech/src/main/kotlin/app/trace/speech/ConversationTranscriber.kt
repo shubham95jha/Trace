@@ -151,6 +151,19 @@ class ConversationTranscriber private constructor(
         }
     }
 
+    /**
+     * One voiceprint per speaker of a finished transcript (decision 395), for "Sounds like …?":
+     * [lines] = (start s, end s, speaker) as shown, after your corrections. "Me" and "?" are skipped.
+     * Uses this engine's already loaded voiceprint model.
+     */
+    suspend fun speakerPrints(wav: File, lines: List<Triple<Double, Double, Int>>): Map<Int, FloatArray> {
+        check(!closed) { "ConversationTranscriber is closed" }
+        return lines.filter { it.third != SpeakerLabels.ME && it.third != SpeakerLabels.UNKNOWN }
+            .groupBy({ it.third }, { it.first..it.second })
+            .mapNotNull { (speaker, theirs) -> voiceprints.ofLines(wav, theirs)?.let { speaker to it } }
+            .toMap()
+    }
+
     private class Piece(val start: Double, val end: Double, val speaker: WindowSpeaker?, val text: String)
 
     private fun diarize(samples: FloatArray) = try {

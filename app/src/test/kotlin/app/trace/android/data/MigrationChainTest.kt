@@ -188,6 +188,7 @@ class MigrationChainTest {
             8 to listOf(TraceDatabase.MIGRATION_8_9_SQL),
             9 to listOf(TraceDatabase.MIGRATION_9_10_SQL),
             10 to listOf(TraceDatabase.MIGRATION_10_11_SQL),
+            11 to TraceDatabase.MIGRATION_11_12_SQL,
         )
         for (step in steps.filter { it.startVersion in expected }) {
             TestDatabase().use { db ->

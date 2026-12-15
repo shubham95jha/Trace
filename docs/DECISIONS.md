@@ -4929,3 +4929,148 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   mode and not on a Pixel 9 lock screen. The tile (#415) covers the locked phone instead.
 - **Why:** declaring something the phone doesn't show only adds a path to test.
 - **Revisit if:** Pixel phones get lock-screen widgets; then only the two buttons, never titles, and Note opens #416.
+
+## 390. People pages: three new tables, schema v12 (decided while you were away; review)
+- **Chose:** one schema step (v11 → v12) with three new tables and nothing else changed:
+  - `people` (id, name, nameKey, createdAt): one row per name; `nameKey` is the name folded (lower case, single
+    spaces) and unique, so "Papa" and "papa " are one person. "Me" is never a person: it stays speaker 0, your voice.
+  - `conversation_speakers` (noteId, speaker, personId, voiceprint, voiceprintModel, suggestDismissed): who a speaker
+    number is in one conversation, and how they sound. Deleted with the conversation (CASCADE); deleting a person
+    leaves the speaker unnamed (SET NULL).
+  - `bookmarks` (noteId, atMs, createdAt): ★ moments (#396). Deleted with the conversation.
+  Hand-written migration (only CREATE TABLE / CREATE INDEX, Room's own statements from `schemas/12.json`), like every
+  step since #88. Tested by `MigrationChainTest` (every old version → 12), `MigrationTest`, and `SnapshotUpgradeTest` on a
+  copy of Trace dev's 15 Dec database (v11, 79 notes, 744 lines, 284 corrected → v12, every row and value kept).
+- **Over:** (a) a `name` column on `conversation_segments`: a name belongs to a voice, not to each of 400 lines, and a
+  rename would rewrite every line. (b) Storing names only in the note text: search would work, but "the same person in
+  two conversations" and voiceprints need a person to point at.
+- **Why:** the smallest schema that gives names per conversation, people across conversations and moments, with no
+  existing table touched (nothing can CASCADE during the upgrade).
+- **Revisit if:** people need more than a name (photo, relation, phone number); then columns on `people`.
+
+## 391. Rename and merge speakers from the conversation (decided while you were away; review)
+- **Chose:** tap a speaker's name on any line of a conversation (not "Me", not "?") → a box with:
+  - **Name** (e.g. "Papa"), with buttons for names you already gave someone in other conversations (picking one = the
+    same person). Saving names every line of that speaker at once, in this conversation only.
+  - **Merge into…** Me or another speaker: every line shown as that speaker becomes the other one. It is exactly "Who said
+    this?" (`correctedSpeaker`, #174) done for all their lines at once, so it works with the corrections you already made
+    and survives "Transcribe again" the way those do (#168: always when merged into Me; into another number only when
+    the new run labels the lines alike). A name on the merged speaker goes with the lines if the other one has none.
+  - **Remove name.**
+  Typing a name another speaker here already has, or typing "Me", merges instead of making two speakers with one name.
+  Every change shows a bar at the bottom with **Undo** (puts back the lines' choices, every speaker's name and the summary
+  as they were). The bar goes when you leave the page; the change stays.
+  For the family recording: tap "Speaker 3" → Merge into… → Me (#364 found Speaker 3 is almost surely you).
+- **Over:** (a) a separate "merge map" table that `speakerOf` would read: cleaner undo, but every place that reads speakers
+  (search text, summary, share, export, the scorer) would need it, and "Transcribe again" would need a second carry-over
+  rule. Reusing `correctedSpeaker` keeps one rule. (b) Renaming "Me": Me is the enrolled voice everywhere.
+  (c) An undo that survives leaving the page: each edit can be redone by hand in two taps; not worth stored history.
+- **Why:** the user's most-asked fix ("Speaker 2" → "Papa", "Speaker 3" → Me) in two taps, with nothing new to learn.
+- **Revisit if:** merging into a numbered speaker often fails to survive "Transcribe again" in daily use.
+
+## 392. Names survive "Transcribe again" by voice overlap (decided while you were away; review)
+- **Chose:** before the new transcript is saved, each named speaker's lines (as shown) are laid over the new lines; the
+  name follows the new speaker who covers at least half of the old speaker's talk time, never onto "Me" or "?". If two
+  names want the same new speaker, the one with more shared time wins and the other speaker is left unnamed. A "No" to a
+  suggestion follows the same way. Tested in `SpeakerNamesTest`.
+- **Over:** keeping speaker numbers as they were: the new run numbers voices in its own order, so "Speaker 2" may now be
+  someone else, and the name would land on the wrong person.
+- **Why:** a wrong name is worse than a missing one; at under half the talk the voice was split too differently to tell.
+- **Revisit if:** names often go missing after "Transcribe again"; then lower the share or ask.
+
+## 393. The names everywhere text is made from the transcript (decided while you were away; review)
+- **Chose:** the note's searchable text (`[0:09] Papa: …`) is written again at every rename/merge/undo, so keyword and
+  meaning search, Ask, the home list and the Markdown export (both "My corrections" and "What the model heard") use the
+  names. Share names the speakers too, and drops the "Speaker 1… names aren't known" line when everyone is named. Gemma's
+  summary prompt uses the names for new summaries; an existing summary gets "Speaker 2" replaced by "Papa" (whole label
+  only: "Speaker 21" is untouched), and Undo puts the old summary back. "Redo summary" rewrites it from the named lines.
+- **Over:** writing a new summary with Gemma at every rename: ~1 min and 3 GB each time for a word swap.
+- **Why:** the same name everywhere you read or search the conversation, instantly.
+- **Revisit if:** a summary reads oddly after the swap (e.g. "Speaker 2's" grammar); "Redo summary" fixes it.
+
+## 397. Backups carry people, names, voiceprints and moments (decided while you were away; review)
+- **Chose:** `people`, `conversation_speakers` and `bookmarks` go into every backup (encrypted, like everything else).
+  On restore, a person is matched by name: a name this phone already has is the same person (their conversations join
+  up), a new name is added. Speakers and moments come back only with the conversations the restore adds (like lines and
+  corrections). Backups from before v12 restore with no people, names or moments. Undo of a multi-select delete brings
+  them back too. Tested in `OldBackupRestoreTest`.
+- **Over:** leaving the speakers' voiceprints out (like your own voiceprint, #62): a person's voiceprint can only be
+  remade from the conversations' recordings, so without it every suggestion would stop after a restore. They are numbers
+  about a voice, not audio, and the backup is encrypted.
+- **Why:** a restore must not lose the work of naming people.
+- **Revisit if:** the voiceprint model changes (#363): old prints are then ignored (each stores its model) until remade.
+
+## 394. People list and a page per person, plain and fast (decided while you were away; review)
+- **Chose:** home ⋮ → **People**: everyone named in at least one conversation, A to Z, with "3 conversations · last
+  5 Dec". Tap a person → their page:
+  - **Conversations** they're named in, newest first, each with date · length · "42 lines by Papa" (counted after merges
+    and "Who said this?");
+  - **Notes that mention Papa**: any note whose text, attached image's text or summary has the name as a whole word
+    ("papad" doesn't count), newest first, up to 200; their own conversations are left out (they're listed above);
+  - **Rename** (top right): changes the name in every one of their conversations, text and summaries. A name another
+    person already has is refused; to join two people, rename the speaker in the conversation to the other name.
+  A named speaker's box in a conversation also has "Papa's page". No AI, two database queries and one LIKE scan.
+- **Over:** (a) a Gemma "what we talk about" summary per person: slow (Gemma load ~30 s, 3 GB) for a page you open to
+  find a conversation; can be added on demand later. (b) Loose Roman / Devanagari matching of the name (papa/पापा):
+  more misses than hits for names; the keyword search on Home still does that. (c) Listing people with no conversation
+  left (every name taken back): they stay in the table, reused if the name is typed again, but aren't listed.
+- **Why:** the brief asked for plain and fast; this is what the page is for.
+- **Revisit if:** the user wants Devanagari mentions, or a person summary.
+
+## 395. "Sounds like Papa?": suggest only, at a measured 0.85 (decided while you were away; review)
+- **Chose:** every speaker of a conversation (not Me, not "?") gets a CAM++ voiceprint from up to 30 s of their longest
+  lines (each ≥ 1 s), made right after transcription, when you name or merge them, and once for older conversations when
+  they're opened. A person's centroid = the average of their voiceprints from the conversations where they're named
+  (computed when needed, so Undo and Remove name can't leave it stale). An unnamed speaker gets a card at the top of the
+  conversation, "Speaker 2 sounds like Papa? [Yes, it's Papa] [No]", only when:
+  - similarity to Papa's centroid ≥ **0.85**, and
+  - it beats every other person **and your own enrolled voice** by ≥ **0.05** (your voice is never suggested, but a
+    speaker who might be an unrecognised you is not suggested as anyone), and
+  - the speaker has ≥ **15 s** of usable talk (shorter prints are not stored, and don't build centroids), and
+  - Papa isn't already named here, and isn't the best match for a second speaker here (then neither gets him).
+  Yes = Rename (with Undo); No = never asked again for that speaker (kept through "Transcribe again"). Nobody is ever
+  named automatically. Each print stores its model's file name; prints of another model are never compared (#363).
+- **Measured** (PC, `scripts/voiceprint-bakeoff/person_match.py`, phone rules, CAM++; private report in
+  `local-audio/people-threshold-2026-12-15/`): brothers, friend, English, five-strangers and the 42-min family recording
+  (also cut into halves and 4 windows as separate "conversations"; Speaker 3 counted as Me). 279 same-person and 1130
+  different-person pairs:
+
+  | T | same-person passed | different-person passed (wrong) | same, across recordings | different, across recordings |
+  |---|---|---|---|---|
+  | 0.75 | 179/279 | 40/1130 | 56/145 | 0/862 |
+  | 0.80 | 130/279 | 12/1130 | 22/145 | 0/862 |
+  | **0.85** | **78/279** | **0/1130** | 0/145 | 0/862 |
+  | 0.90 | 33/279 | 0/1130 | 0/145 | 0/862 |
+
+  Simulating the phone (best named person + margin 0.05, Me never suggested): T 0.85 → 69/88 right, **0 wrong**;
+  T 0.80 → 69/88 right, 7 wrong (3 with your voice blocking). Highest different-person score 0.842 (you vs a family
+  member inside the same recording, partly because some of your lines were labelled as them); the highest the phone
+  could actually suggest was 0.824, a 0.026 gap. Brother vs you across recordings: at most 0.58; strangers at most 0.41.
+  Lowest same-person score 0.603 (you, English meeting vs family recording); a family member's 11 s print scored 0.63
+  against themself, ≥ 0.85 once prints under 15 s were dropped.
+- **Honest limits:** only ~8 truly independent same-person comparisons (you in 4 recordings, two family members split
+  in halves); no family member has two real recordings on different days. **At 0.85 no same-person pair across
+  different recordings passed** (your own were 0.60–0.82), so expect suggestions mostly when the room and phone position
+  match; recall should rise as a person is named in more conversations (centroid from 1/2/3 conversations scored
+  0.65–0.75 / 0.73–0.82 / 0.78–0.79 for you).
+- **Over:** (a) 0.80: more suggestions, but 7 wrong in the simulation, all mixing you and a family member, which is the
+  case the user cares about most (brothers alike). (b) Naming automatically above a higher bar: the brief says never.
+  (c) No margin: removes no wrong suggestions at 0.85 but adds risk once more people are named.
+- **Revisit if:** a real second-day recording of Papa or a brother exists: re-run `person_match.py` with it. If people
+  score below 0.85 there, 0.80 with the 15 s minimum and your voice blocking is the next step.
+
+## 396. ★ moments while listening, and "Share clip" (decided while you were away; review)
+- **Chose:** a **★** button on the conversation's player bar marks the moment playing now ("Moment marked at 12:40").
+  A **Moments** list appears at the top of the conversation (under the summary): each ★ with its time and the line being
+  said there; tap to play from 5 s before it; **Share clip** cuts 20 s (15 s before the mark, 5 s after, slid inward at
+  the start or end of the recording) into a WAV file in Trace's private cache (`cache/clips/`, only the newest clip is
+  kept) and opens the share sheet with it; the bin icon deletes a moment. Moments are in backups (#397) and in the
+  multi-select delete's Undo.
+- **How the file leaves Trace:** a FileProvider (not exported) that serves only `cache/clips/`; the app you pick gets
+  read access to that one file for that share. No INTERNET permission, no upload. The clip is named only by its time
+  ("trace-clip-12-25.wav"), never the conversation's title or words.
+- **Over:** (a) 10 s before / 10 s after: you tap ★ after hearing the thing, so most of what matters is before the
+  tap. (b) Sharing as M4A/AAC: a 20 s WAV is 640 KB, every app takes it, and encoding needs MediaCodec code for no gain.
+  (c) A name or note on each moment: the line under it already says what it is; can be added later.
+- **Why:** "save this bit" while listening, and send it to family, in one tap each.
+- **Revisit if:** the user wants longer clips, a label per moment, or moments while recording (not only while playing).

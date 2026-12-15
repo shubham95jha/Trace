@@ -9,6 +9,9 @@ data class DeletedNotes(
     val notes: List<Note>,
     val segments: List<ConversationSegment>,
     val correctionEvents: List<CorrectionEvent>,
+    /** Speakers' names and voiceprints, and ★ moments (database version 12, decision 390). */
+    val speakers: List<ConversationSpeaker> = emptyList(),
+    val bookmarks: List<Bookmark> = emptyList(),
 ) {
     val count: Int get() = notes.size
 }
