@@ -1,0 +1,389 @@
+/*
+ * The Ask baseline on a real test set (decisions 490-499): today's Ask pipeline, run on the PC over a COPY of
+ * the user's notes. Same retrieval (AskRetrieval + the phone's search vectors + EmbeddingGemma 2 for the
+ * question), same prompt (AskPrompt, AnswerStyle), same model and sampler, same answer checks (NumberCheck,
+ * Citations) as AskViewModel. Only the backend differs: the PC's CPU instead of the phone's GPU.
+ *
+ * Input and output hold the user's notes: keep both under local-audio/ (gitignored). The console prints only
+ * ids, counts and timings.
+ *
+ * Run (Git Bash, repo root):
+ *   ./gradlew --offline -p tools/summary-bench run "-Porg.gradle.java.installations.paths=<jdk-25>" \
+ *     --args="asktest <gemma.litertlm> <embeddinggemma.litertlm> <export.json> <testset.json> <out.jsonl> [app|oracle] [ids,…]"
+ *
+ * - export.json: scripts/ask-lab/export_db.py on a DB copy.
+ * - app: today's pipeline. oracle: retrieval limited to the question's expected notes, as "Ask about these"
+ *   (decision 467) does with a scope: what Ask would answer if retrieval (or a filter) found the right notes.
+ *   retrieve / retrieve-oracle: the same retrieval with no Gemma call (seconds, not minutes), to see the exact
+ *   pieces Gemma reads. Every record carries each source's text (private).
+ */
+package bench
+
+import app.trace.ai.ChunkHit
+import app.trace.ai.IndexedChunk
+import app.trace.ai.SearchTuning
+import app.trace.ai.VectorIndex
+import app.trace.ai.Vectors
+import app.trace.ai.ask.AnswerStyle
+import app.trace.ai.ask.AskPrompt
+import app.trace.ai.ask.AskRetrieval
+import app.trace.ai.ask.AskSource
+import app.trace.ai.ask.Citations
+import app.trace.ai.ask.NumberCheck
+import app.trace.ai.ask.RetrievalNote
+import app.trace.speech.Romanizer
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Content
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.EmbeddingEngine
+import com.google.ai.edge.litertlm.EmbeddingEngineConfig
+import com.google.ai.edge.litertlm.EmbeddingOptions
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.ExperimentalApi
+import com.google.ai.edge.litertlm.InputData
+import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.ThinkingConfig
+import com.google.gson.Gson
+import com.google.gson.GsonBuilder
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import java.io.File
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Base64
+import java.util.Locale
+import kotlinx.coroutines.runBlocking
+
+/** A note from export_db.py, with the app's Note.textWithImage rule (decision 370). */
+data class ExportedNote(
+    val id: Long, val text: String, val createdAt: Long, val type: String, val summary: String?,
+    val imageText: String?, val transcriptPending: Boolean, val language: String?,
+) {
+    val textWithImage: String get() = when {
+        imageText.isNullOrBlank() -> text
+        text.isBlank() -> "Text in the attached image: $imageText"
+        else -> "$text\n\nText in the attached image: $imageText"
+    }
+    /** AskViewModel.kindOf. */
+    val kind: String get() = when (type) {
+        "TEXT" -> "text"; "VOICE" -> "voice note"; "CONVERSATION" -> "conversation"; else -> type.lowercase()
+    }
+    /** AskViewModel.summaryForAsk: only a conversation's summary. */
+    val summaryForAsk: String? get() = summary.takeIf { type == "CONVERSATION" }
+}
+
+class NotesExport(val notes: List<ExportedNote>, val index: VectorIndex) {
+    companion object {
+        fun read(file: File): NotesExport {
+            val root = JsonParser.parseString(file.readText()).asJsonObject
+            fun JsonObject.str(k: String) = get(k)?.takeIf { !it.isJsonNull }?.asString
+            val notes = root.getAsJsonArray("notes").map { e ->
+                val o = e.asJsonObject
+                ExportedNote(
+                    o["id"].asLong, o.str("text").orEmpty(), o["createdAt"].asLong, o.str("type") ?: "TEXT",
+                    o.str("summary"), o.str("imageText"), o["transcriptPending"]?.asBoolean ?: false, o.str("language"),
+                )
+            }
+            val index = VectorIndex()
+            root.getAsJsonArray("chunks").map { it.asJsonObject }.groupBy { it["noteId"].asLong }.forEach { (id, cs) ->
+                index.put(id, cs.map { c ->
+                    IndexedChunk(id, c["ordinal"].asInt, c["start"].asInt, c["end"].asInt, Vectors.fromBytes(Base64.getDecoder().decode(c["vector"].asString)))
+                })
+            }
+            return NotesExport(notes, index)
+        }
+    }
+}
+
+/** EmbeddingGemma 2 on the PC, as LiteRtEmbedder does it (QUERY prefix, normalised). */
+class PcEmbedder(model: File, cache: File) : AutoCloseable {
+    private val engine = EmbeddingEngine(EmbeddingEngineConfig(modelPath = model.absolutePath, backend = Backend.CPU(), cacheDir = cache.absolutePath)).also { it.initialize() }
+    fun query(text: String): FloatArray = embed("task: search query | text: " + text.trim())
+    fun document(text: String): FloatArray = embed("task: search result | text: " + text.trim())
+    private fun embed(input: String) = Vectors.normalize(engine.computeEmbedding(listOf(InputData.Text(input)), EmbeddingOptions(normalize = true)).embedding)
+    override fun close() = engine.close()
+}
+
+/** Ask's retrieval exactly as AskViewModel.retrieve, over the exported notes. */
+class PcAskRetrieval(private val export: NotesExport, private val embedder: PcEmbedder, private val zone: ZoneId) {
+    private val promptDate = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+    fun formatDate(ms: Long): String = Instant.ofEpochMilli(ms).atZone(zone).format(promptDate)
+
+    fun retrieve(question: String, tokenBudget: Int, allowed: Set<Long>? = null): Pair<List<AskSource>, List<ChunkHit>> {
+        val notes = export.notes.filter { !it.transcriptPending && it.textWithImage.isNotBlank() && (allowed == null || it.id in allowed) }
+        val retrievalNotes = notes.map { RetrievalNote(it.id, it.textWithImage, it.createdAt, it.kind, it.summaryForAsk) }
+        val queryVector = embedder.query(question)
+        val hits = export.index.search(queryVector, SearchTuning.VECTOR_DEPTH * (if (allowed == null) 1 else 4), SearchTuning.SIMILARITY_FLOOR, SearchTuning.RELATIVE_WINDOW)
+            .let { all -> if (allowed == null) all else all.filter { it.noteId in allowed }.take(SearchTuning.VECTOR_DEPTH) }
+        val chunkScores: (Long) -> List<ChunkHit> = { id ->
+            export.index.chunksOf(id).map { c -> ChunkHit(id, c.ordinal, c.start, c.end, Vectors.dot(queryVector, c.vector)) }
+        }
+        val words = AskRetrieval.keywords(question)
+        BenchSelect.Flags.from(System.getenv("ASK_SELECT"))?.let { flags ->
+            val sources = BenchSelect.select(
+                retrievalNotes.associateBy { it.id }, hits, AskRetrieval.keywordRanking(retrievalNotes, words), words, ::formatDate,
+                System.getenv("ASK_MAX_SOURCES")?.toInt() ?: AskRetrieval.MAX_SOURCES, System.getenv("ASK_BUDGET")?.toInt() ?: tokenBudget,
+                chunkScores, { id, ordinal -> export.index.chunksOf(id).firstOrNull { it.ordinal == ordinal }?.vector }, flags,
+            )
+            return sources to hits
+        }
+        val sources = AskRetrieval.select(
+            notes = retrievalNotes.associateBy { it.id },
+            vectorHits = hits,
+            keywordRanking = AskRetrieval.keywordRanking(retrievalNotes, words),
+            keywords = words,
+            formatDate = ::formatDate,
+            // Retrieval experiments (decision 491): ASK_MAX_SOURCES and ASK_BUDGET override the app's 6 notes and budget.
+            maxSources = System.getenv("ASK_MAX_SOURCES")?.toInt() ?: AskRetrieval.MAX_SOURCES,
+            tokenBudget = System.getenv("ASK_BUDGET")?.toInt() ?: tokenBudget,
+            chunkScores = chunkScores,
+        )
+        return sources to hits
+    }
+}
+
+/** Gemma 4 E2B as LlmEngine.generate runs it for Ask (sampler, no thinking, answer cap). */
+@OptIn(ExperimentalApi::class)
+class PcGemma(model: File, cache: File, maxTokens: Int = 4096) : AutoCloseable {
+    val engine = Engine(EngineConfig(modelPath = model.absolutePath, backend = Backend.CPU(), maxNumTokens = maxTokens, cacheDir = cache.absolutePath))
+
+    init {
+        @OptIn(ExperimentalApi::class)
+        com.google.ai.edge.litertlm.ExperimentalFlags.enableBenchmark = true
+        val started = System.currentTimeMillis()
+        engine.initialize()
+        println("model ${model.name} loaded in ${(System.currentTimeMillis() - started) / 1000.0} s")
+    }
+
+    data class Result(
+        val text: String,
+        val prefillTokens: Int?,
+        val decodeTokens: Int?,
+        val ms: Long,
+        val error: String? = null,
+        val prefillPerSecond: Double? = null,
+        val decodePerSecond: Double? = null,
+    )
+
+    fun generate(system: String, user: String, maxOutputTokens: Int?, sampler: SamplerConfig = SamplerConfig(topK = 10, topP = 0.95, temperature = 0.2)): Result {
+        val started = System.currentTimeMillis()
+        val conversation = engine.createConversation(
+            ConversationConfig(
+                systemInstruction = Contents.of(system),
+                samplerConfig = sampler,
+                thinkingConfig = ThinkingConfig(enableThinking = false),
+                maxOutputToken = maxOutputTokens,
+            ),
+        )
+        return try {
+            val raw = StringBuilder()
+            runBlocking {
+                conversation.sendMessageAsync(user).collect { m ->
+                    raw.append(m.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text })
+                }
+            }
+            val b = runCatching { conversation.getBenchmarkInfo() }.getOrNull()
+            Result(
+                raw.toString(), b?.lastPrefillTokenCount, b?.lastDecodeTokenCount, System.currentTimeMillis() - started,
+                prefillPerSecond = b?.lastPrefillTokensPerSecond, decodePerSecond = b?.lastDecodeTokensPerSecond,
+            )
+        } catch (t: Throwable) {
+            Result("", null, null, System.currentTimeMillis() - started, t.message ?: t.javaClass.simpleName)
+        } finally {
+            conversation.close()
+        }
+    }
+
+    override fun close() = engine.close()
+}
+
+fun askTestBench(args: List<String>) {
+    require(args.size >= 5) { "asktest <gemma> <embedding> <export.json> <testset.json> <out.jsonl> [app|oracle] [ids]" }
+    val (gemmaFile, embedFile, exportFile, testFile, outFile) = args.take(5).map(::File)
+    val variant = args.getOrElse(5) { "app" }
+    val only = args.getOrNull(6)?.split(',')?.map { it.trim() }?.toSet()
+    val zone = ZoneId.of("Asia/Kolkata")
+    val test = JsonParser.parseString(testFile.readText()).asJsonObject
+    val now = ZonedDateTime.parse(test["now"].asString).withZoneSameInstant(zone)
+    val today = now.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH))
+    val export = NotesExport.read(exportFile)
+    val cache = File(System.getProperty("java.io.tmpdir"), "sumbench-cache").apply { mkdirs() }
+    println("Notes ${export.notes.size}, indexed ${export.index.noteCount()} (${export.index.chunkCount()} chunks); today = $today; variant = $variant")
+
+    val gson: Gson = GsonBuilder().disableHtmlEscaping().create()
+    PcEmbedder(embedFile, cache).use { embedder ->
+        // Sanity check: the PC's EmbeddingGemma must give the phone's vectors (same model, same prefix).
+        val probe = export.notes.firstOrNull { export.index.chunksOf(it.id).isNotEmpty() && it.summaryForAsk == null && it.textWithImage.length in 40..2000 }
+        if (probe != null) {
+            val c = export.index.chunksOf(probe.id).first()
+            val sim = Vectors.dot(embedder.document(probe.textWithImage.substring(c.start, c.end)), c.vector)
+            println("Vector check: note ${probe.id} chunk 0, PC vs phone cosine = ${"%.4f".format(Locale.ENGLISH, sim)}")
+        }
+        val retrieval = PcAskRetrieval(export, embedder, zone)
+        val scoped = variant == "oracle" || variant == "retrieve-oracle"
+        val generate = !variant.startsWith("retrieve")
+        (if (generate) PcGemma(gemmaFile, cache) else null).use { gemma ->
+            outFile.bufferedWriter().use { out ->
+                for (q in test.getAsJsonArray("questions").map { it.asJsonObject }) {
+                    val id = q["id"].asString
+                    if (only != null && id !in only) continue
+                    val question = q["question"].asString
+                    val expected = q.getAsJsonArray("expected_notes").map { it.asLong }.toSet()
+                    if (scoped && expected.isEmpty()) continue
+                    val style = AnswerStyle.of(question)
+                    val (sources, hits) = retrieval.retrieve(question, style.noteBudget, allowed = if (scoped) expected else null)
+                    val record = JsonObject()
+                    record.addProperty("id", id)
+                    record.addProperty("variant", variant)
+                    record.addProperty("question", question)
+                    record.addProperty("language", style.language.name)
+                    record.addProperty("detailed", style.detailed)
+                    record.add("keywords", gson.toJsonTree(AskRetrieval.keywords(question)))
+                    record.add("vector_notes", gson.toJsonTree(VectorIndex.notesOf(hits).take(10)))
+                    record.add("sources", gson.toJsonTree(sources.map { mapOf("n" to it.number, "noteId" to it.noteId, "date" to it.date, "kind" to it.kind, "chars" to it.text.length, "text" to it.text) }))
+                    if (sources.isEmpty()) {
+                        // The gate: no model call (AskViewModel).
+                        record.addProperty("gate", true)
+                        record.addProperty("shown", "I couldn't find anything about that in your notes.")
+                        out.write(gson.toJson(record)); out.newLine(); out.flush()
+                        println("[$id] gate: no sources")
+                        continue
+                    }
+                    if (gemma == null) {
+                        out.write(gson.toJson(record)); out.newLine(); out.flush()
+                        println("[$id] sources ${sources.size} (expected found ${expected.count { e -> sources.any { it.noteId == e } }}/${expected.size})")
+                        continue
+                    }
+                    val system = AskPrompt.systemInstruction(today, style)
+                    val forModel = sources.map { s -> s.copy(text = if (s.text.any { it in 'ऀ'..'ॿ' }) Romanizer.romanize(s.text) else s.text) }
+                    val user = AskPrompt.userMessage(forModel, question, style.language)
+                    val result = gemma.generate(system, user, style.maxAnswerTokens)
+                    val shown = AnswerStyle.displayText(result.text, Romanizer::romanize)
+                    val bySource = sources.zip(forModel).associate { (s, m) -> s.number to listOf(s.text, m.text, s.date) }
+                    val numbers = NumberCheck.check(shown, bySource, listOf(today, question))
+                    val checked = Citations.check(numbers.text, sources.size)
+                    record.addProperty("gate", false)
+                    record.addProperty("raw", result.text)
+                    record.addProperty("shown", checked.text)
+                    record.add("cited", gson.toJsonTree(checked.cited.mapNotNull { n -> sources.getOrNull(n - 1)?.noteId }))
+                    record.addProperty("not_found", checked.notFound)
+                    record.addProperty("uncited", checked.uncited)
+                    record.add("repaired", gson.toJsonTree(numbers.repaired.map { "${it.first}->${it.second}" }))
+                    record.add("unverified", gson.toJsonTree(numbers.unverified))
+                    record.addProperty("prefill_tokens", result.prefillTokens)
+                    record.addProperty("decode_tokens", result.decodeTokens)
+                    record.addProperty("ms", result.ms)
+                    result.prefillPerSecond?.let { record.addProperty("prefill_tps", Math.round(it * 10) / 10.0) }
+                    result.decodePerSecond?.let { record.addProperty("decode_tps", Math.round(it * 10) / 10.0) }
+                    result.error?.let { record.addProperty("error", it) }
+                    out.write(gson.toJson(record)); out.newLine(); out.flush()
+                    val got = sources.map { it.noteId }.toSet()
+                    println("[$id] sources ${sources.size} (expected found ${expected.count { it in got }}/${expected.size}), prefill ${result.prefillTokens}, decode ${result.decodeTokens}, ${result.ms / 1000.0} s${result.error?.let { " ERROR $it" } ?: ""}")
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Bench-only variants of AskRetrieval.select, to measure what would put the answer's piece in front of Gemma
+ * (decision 491). Not app code. ASK_SELECT picks the flags, e.g. "nosum,global,dedupe":
+ * - nosum:  a conversation's summary is added only when no transcript piece of it matched (the app adds the top 2
+ *           notes' summaries, up to 500 tokens each, before any second piece);
+ * - global: the budget left after round 1 goes to the best remaining pieces of ALL chosen notes, best first
+ *           (the app fills it note by note, so the first long conversation takes everything);
+ * - dedupe: a note whose best piece is ≥ 0.95 similar to an already chosen note's best piece is skipped
+ *           (the same recording imported twice).
+ */
+object BenchSelect {
+    data class Flags(val summaries: Boolean, val global: Boolean, val dedupe: Boolean) {
+        companion object {
+            fun from(s: String?): Flags? = s?.split(',')?.map { it.trim() }?.toSet()?.let { f ->
+                Flags(summaries = "nosum" !in f, global = "global" in f, dedupe = "dedupe" in f)
+            }
+        }
+    }
+
+    private class Pick(val note: RetrievalNote, val pieces: List<AskRetrieval.Piece>) {
+        val ranges = mutableListOf<IntRange>()
+        val taken = mutableSetOf<AskRetrieval.Piece>()
+        var summary: String? = null
+        fun text(): String {
+            val merged = AskRetrieval.mergeRanges(ranges, note.text.length)
+            val excerpts = merged.joinToString(" … ") { note.text.substring(it.first, it.last + 1).trim() }
+            return when {
+                summary == null -> excerpts
+                excerpts.isEmpty() -> "${AskRetrieval.OVERVIEW} $summary"
+                else -> "${AskRetrieval.OVERVIEW} $summary — ${AskRetrieval.TRANSCRIPT} $excerpts"
+            }
+        }
+        fun cost() = app.trace.ai.Chunker.estimateTokens(text())
+        fun ranges() = AskRetrieval.mergeRanges(ranges, note.text.length)
+    }
+
+    private fun cutSummary(summary: String, budget: Int): String? {
+        val s = summary.trim().replace('\n', ' ')
+        var e = s.length
+        while (e > 0 && app.trace.ai.Chunker.estimateTokens(s, 0, e) > budget) e = s.lastIndexOf(' ', e - 1).takeIf { it > 0 } ?: 0
+        return if (e <= 0) null else s.substring(0, e).trim() + if (e < s.length) " …" else ""
+    }
+
+    fun select(
+        notes: Map<Long, RetrievalNote>, vectorHits: List<ChunkHit>, keywordRanking: List<Long>, keywords: List<String>,
+        formatDate: (Long) -> String, maxSources: Int, tokenBudget: Int, chunkScores: (Long) -> List<ChunkHit>,
+        vectorOf: (Long, Int) -> FloatArray?, flags: Flags,
+    ): List<AskSource> {
+        val fused = app.trace.ai.Rrf.fuse(listOf(keywordRanking.take(AskRetrieval.KEYWORD_DEPTH), VectorIndex.notesOf(vectorHits)))
+        val picks = mutableListOf<Pick>()
+        val bestVectors = mutableListOf<FloatArray>()
+        var left = tokenBudget
+        for (f in fused) {
+            if (picks.size >= maxSources || left < 30) break
+            val note = notes[f.id] ?: continue
+            val scored = chunkScores(note.id).ifEmpty { vectorHits.filter { it.noteId == note.id } }
+            val pieces = AskRetrieval.pieces(note, scored, keywords)
+            val best = pieces.firstOrNull()
+            if (flags.dedupe && best != null) {
+                val ordinal = scored.firstOrNull { it.start == best.range.first }?.ordinal
+                val v = ordinal?.let { vectorOf(note.id, it) }
+                if (v != null && bestVectors.any { Vectors.dot(it, v) >= 0.95f }) continue
+                if (v != null) bestVectors += v
+            }
+            val pick = Pick(note, pieces)
+            if (best != null) {
+                pick.ranges += best.range
+                if (pick.cost() > left) { pick.ranges.clear(); continue }
+                pick.taken += best
+            } else if (!note.summary.isNullOrBlank()) {
+                pick.summary = cutSummary(note.summary, minOf(AskRetrieval.SUMMARY_MAX_TOKENS, left)) ?: continue
+            } else continue
+            left -= pick.cost()
+            picks += pick
+        }
+        if (flags.summaries) {
+            for (pick in picks.filter { !it.note.summary.isNullOrBlank() }.take(AskRetrieval.SUMMARY_NOTES)) {
+                if (pick.summary != null || left < 30) continue
+                val before = pick.cost()
+                pick.summary = cutSummary(pick.note.summary!!, minOf(AskRetrieval.SUMMARY_MAX_TOKENS, left)) ?: continue
+                left -= pick.cost() - before
+            }
+        }
+        fun tryAdd(pick: Pick, piece: AskRetrieval.Piece) {
+            val before = pick.cost()
+            pick.ranges += piece.range
+            val added = pick.cost() - before
+            if (added > left) pick.ranges.removeAt(pick.ranges.lastIndex) else { pick.taken += piece; left -= added }
+        }
+        val candidates = picks.flatMap { pick ->
+            val bestScore = pick.pieces.firstOrNull()?.score ?: return@flatMap emptyList()
+            pick.pieces.filter { it !in pick.taken && (it.score >= bestScore - AskRetrieval.EXTRA_WINDOW || it.keywordHits > 0) }.map { pick to it }
+        }
+        val ordered = if (flags.global) candidates.sortedByDescending { (_, p) -> p.score + 0.02f * minOf(p.keywordHits, 3) } else candidates
+        for ((pick, piece) in ordered) { if (left <= 0) break; tryAdd(pick, piece) }
+        return picks.mapIndexed { i, p -> AskSource(i + 1, p.note.id, formatDate(p.note.createdAt), p.note.kind, p.text(), p.ranges()) }
+    }
+}

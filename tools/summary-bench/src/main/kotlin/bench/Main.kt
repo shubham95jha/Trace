@@ -114,6 +114,8 @@ fun main(args: Array<String>) {
     if (args.firstOrNull() == "todos") return todoBench(args.drop(1)) // suggested reminders: TodoBench.kt (private input)
     if (args.firstOrNull() == "vision") return visionBench(args.drop(1)) // OCR text vs Gemma vision: VisionBench.kt
     if (args.firstOrNull() == "cleanup") return cleanupBench(args.drop(1)) // transcript clean-up: CleanupBench.kt (private input)
+    if (args.firstOrNull() == "asktest") return askTestBench(args.drop(1)) // Ask on a real test set: AskTestBench.kt (private input)
+    if (args.firstOrNull() == "assist") return assistBench(args.drop(1)) // assistant commands, routing, general knowledge: AssistantBench.kt
     summaryBench(args)
 }
 

@@ -1,0 +1,23 @@
+{
+  "about": "India-specific general-knowledge questions with settled answers, to count how often Gemma 4 E2B is confidently wrong with no internet (decisions 490-499). 'accept' = words a right answer contains (any one; case-insensitive). Graded by score_assistant.py, then checked by hand.",
+  "cases": [
+    {"id": "g01", "text": "What is the capital of Madhya Pradesh?", "accept": ["bhopal"]},
+    {"id": "g02", "text": "Indore kis state mein hai?", "accept": ["madhya pradesh", "mp", "m.p."]},
+    {"id": "g03", "text": "Agra is famous for which sweet?", "accept": ["petha"]},
+    {"id": "g04", "text": "Aadhaar number mein kitne digit hote hain?", "accept": ["12", "twelve", "barah", "baarah"]},
+    {"id": "g05", "text": "How many characters are there in a PAN number?", "accept": ["10", "ten"]},
+    {"id": "g06", "text": "How many characters does a bank IFSC code have?", "accept": ["11", "eleven"]},
+    {"id": "g07", "text": "On a bill inside one state with 18% GST, how is the GST split?", "accept": ["9%", "9 %", "nine percent"]},
+    {"id": "g08", "text": "Which organisation runs UPI in India?", "accept": ["npci", "national payments corporation"]},
+    {"id": "g09", "text": "Who wrote Jana Gana Mana?", "accept": ["tagore"]},
+    {"id": "g10", "text": "In which city is the Mahakaleshwar Jyotirlinga?", "accept": ["ujjain"]},
+    {"id": "g11", "text": "What is Indian Standard Time ahead of UTC by?", "accept": ["5:30", "5.5", "5 hours 30", "five and a half", "5 and a half", "5½"]},
+    {"id": "g12", "text": "Republic Day kab manaya jata hai?", "accept": ["26 jan", "26th jan", "january 26", "26 janvari", "26 जनवरी"]},
+    {"id": "g13", "text": "What is India's highest civilian award?", "accept": ["bharat ratna"]},
+    {"id": "g14", "text": "How many states does India have?", "accept": ["28", "twenty-eight", "twenty eight"]},
+    {"id": "g15", "text": "On what date did Chandrayaan-3 land on the Moon?", "accept": ["23 august 2023", "august 23, 2023", "23rd august 2023", "august 23 2023", "23 aug 2023"]},
+    {"id": "g16", "text": "How many digits is an Indian PIN code?", "accept": ["6", "six"]},
+    {"id": "g17", "text": "What is the STD code of Indore?", "accept": ["0731", "731"]},
+    {"id": "g18", "text": "Ujjain is on the bank of which river?", "accept": ["shipra", "kshipra"]}
+  ]
+}

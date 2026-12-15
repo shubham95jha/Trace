@@ -60,3 +60,20 @@ Environment variables:
   prints only counts.
 - This PC has a JDK 25 that Gradle downloaded earlier: `C:/Users/Shubham/.gradle/jdks/eclipse_adoptium-25-amd64-windows.2`.
   Add `--offline` if the network is slow.
+
+## Ask on a real test set, and the assistant (decisions 490-499)
+
+    ./gradlew --offline -p tools/summary-bench run "-Porg.gradle.java.installations.paths=C:/path/to/jdk-25" \
+      --args="asktest <gemma.litertlm> <embeddinggemma.litertlm> <export.json> <testset.json> <out.jsonl> [app|oracle] [ids]"
+    ./gradlew --offline -p tools/summary-bench run "-Porg.gradle.java.installations.paths=C:/path/to/jdk-25" \
+      --args="assist <gemma.litertlm> commands|route|gk <cases.json> <out.jsonl> [variant] [ids]"
+
+- `asktest` (`AskTestBench.kt`): today's Ask, end to end: AskRetrieval over the phone's own search vectors (from a
+  DB copy, via `scripts/ask-lab/export_db.py`), EmbeddingGemma 2 on the PC for the question (checked: PC and phone
+  vectors agree, cosine 0.999), AskPrompt, the real Gemma, NumberCheck and Citations. `oracle` limits retrieval to
+  each question's expected notes. Its input and output are private: keep them under `local-audio/`.
+- `assist` (`AssistantBench.kt`): commands -> one action with fields (LiteRT-LM's native function calling, or one
+  JSON object constrained by `ResponseFormat.json`), routing (notes / general / action) and general-knowledge
+  answers. Synthetic cases in `assistant-cases/`. The system text and tools are read once (`prefillPrefaceOnInit`)
+  and each case runs on `Conversation.clone()`.
+- Scoring: `scripts/ask-lab/` (README there).
