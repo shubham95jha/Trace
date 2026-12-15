@@ -88,6 +88,7 @@ import app.trace.android.conversation.ConversationStatusLine
 import app.trace.android.conversation.openConversation
 import app.trace.android.conversation.openConversationMode
 import app.trace.android.conversation.openFixList
+import app.trace.android.people.openPeople
 import app.trace.android.data.DeletedNotes
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
@@ -717,6 +718,14 @@ private fun NotesTop(
                             onClick = {
                                 menuOpen = false
                                 openFixList(context)
+                            },
+                        )
+                        // Everyone you named in a conversation, and a page per person (decision 394).
+                        DropdownMenuItem(
+                            text = { Text("People") },
+                            onClick = {
+                                menuOpen = false
+                                openPeople(context)
                             },
                         )
                         extraMenuItems { menuOpen = false }

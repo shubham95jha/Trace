@@ -157,6 +157,11 @@
             android:name=".conversation.FixListActivity"
             android:exported="false" />
 
+        <!-- People: everyone named in a conversation, and a page per person (decision 394). Only opened from inside Trace. -->
+        <activity
+            android:name=".people.PeopleActivity"
+            android:exported="false" />
+
         <!--
           Records and transcribes conversations. exported="false": no other app can
           start, stop or talk to it. The types say what it may do in the foreground.

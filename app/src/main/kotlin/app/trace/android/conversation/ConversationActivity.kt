@@ -75,6 +75,7 @@ import app.trace.android.TraceApplication
 import app.trace.android.data.ConversationSegment
 import app.trace.android.data.Note
 import app.trace.android.data.Person
+import app.trace.android.people.openPeople
 import app.trace.android.models.openSpeechModels
 import app.trace.android.ui.components.SectionLabel
 import app.trace.android.ui.components.sectionLabelGap
@@ -398,6 +399,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
             onRename = { name -> speakerBox = null; scope.launch { conversations.renameSpeaker(noteId, who, name)?.let { speakerUndo = it } } },
             onMerge = { into -> speakerBox = null; scope.launch { conversations.mergeSpeaker(noteId, who, into)?.let { speakerUndo = it } } },
             onRemoveName = { speakerBox = null; scope.launch { conversations.removeName(noteId, who)?.let { speakerUndo = it } } },
+            onOpenPerson = { speakerBox = null; scope.launch { conversations.personOf(noteId, who)?.let { openPeople(context, it) } } },
             onDismiss = { speakerBox = null },
         )
     }
@@ -859,6 +861,7 @@ private fun SpeakerDialog(
     onRename: (String) -> Unit,
     onMerge: (Int) -> Unit,
     onRemoveName: () -> Unit,
+    onOpenPerson: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val current = names[speaker]
@@ -902,7 +905,12 @@ private fun SpeakerDialog(
                         }
                     }
                 }
-                if (current != null) TextButton(onClick = onRemoveName) { Text("Remove name") }
+                if (current != null) {
+                    Row {
+                        TextButton(onClick = onOpenPerson) { Text("$current's page") }
+                        TextButton(onClick = onRemoveName) { Text("Remove name") }
+                    }
+                }
             }
         },
         confirmButton = {

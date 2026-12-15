@@ -85,8 +85,8 @@ data class SpeakerName(val speaker: Int, val personId: Long, val name: String)
 /** A person on the People list, with how many conversations they are named in. */
 data class PersonSummary(val id: Long, val name: String, val conversations: Int, val lastAt: Long?)
 
-/** One conversation on a person's page, with how many lines they say in it. */
-data class PersonConversation(val noteId: Long, val createdAt: Long, val text: String, val summary: String?, val audioDurationMs: Long?, val lines: Int)
+/** How many lines a person says in one conversation. */
+data class NoteLines(val noteId: Long, val lines: Int)
 
 /** A named speaker's voiceprint, for "Sounds like …?" (decision 395). */
 data class PersonPrint(val personId: Long, val noteId: Long, val voiceprint: ByteArray)
@@ -198,14 +198,18 @@ interface PeopleDao {
     )
     suspend fun people(): List<PersonSummary>
 
-    /** A person's conversations, newest first, with how many lines they say in each (after merges and "Who said this?"). */
+    /** A person's conversations, newest first. */
     @Query(
-        "SELECT n.id AS noteId, n.createdAt AS createdAt, n.text AS text, n.summary AS summary, n.audioDurationMs AS audioDurationMs, " +
-            "(SELECT COUNT(*) FROM conversation_segments s JOIN conversation_speakers c2 ON c2.noteId = s.noteId " +
-            " AND c2.speaker = COALESCE(s.correctedSpeaker, s.speaker) WHERE s.noteId = n.id AND c2.personId = :personId) AS lines " +
-            "FROM notes n WHERE n.id IN (SELECT noteId FROM conversation_speakers WHERE personId = :personId) ORDER BY n.createdAt DESC",
+        "SELECT * FROM notes WHERE id IN (SELECT noteId FROM conversation_speakers WHERE personId = :personId) ORDER BY createdAt DESC",
     )
-    fun observeConversationsOf(personId: Long): Flow<List<PersonConversation>>
+    fun observeConversationsOf(personId: Long): Flow<List<Note>>
+
+    /** How many lines [personId] says in each of their conversations (after merges and "Who said this?"). */
+    @Query(
+        "SELECT s.noteId AS noteId, COUNT(*) AS lines FROM conversation_segments s JOIN conversation_speakers cs " +
+            "ON cs.noteId = s.noteId AND cs.speaker = COALESCE(s.correctedSpeaker, s.speaker) WHERE cs.personId = :personId GROUP BY s.noteId",
+    )
+    fun observeLinesOf(personId: Long): Flow<List<NoteLines>>
 
     /** Ids of the conversations [personId] is named in. */
     @Query("SELECT DISTINCT noteId FROM conversation_speakers WHERE personId = :personId")

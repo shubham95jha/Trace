@@ -864,6 +864,35 @@ class Conversations(
 
     private suspend fun refreshPrint(noteId: Long, speaker: Int) = refreshPrints(noteId, setOf(speaker))
 
+    // ---- People (decision 394) ----
+
+    /** The person [speaker] of [noteId] is named as, if any. */
+    suspend fun personOf(noteId: Long, speaker: Int): Long? = people?.names(noteId)?.firstOrNull { it.speaker == speaker }?.personId
+
+    fun observePeople(): Flow<List<app.trace.android.data.PersonSummary>> = people?.observePeople() ?: flowOf(emptyList())
+
+    fun observePerson(personId: Long): Flow<Person?> = people?.observePerson(personId) ?: flowOf(null)
+
+    fun observeConversationsOf(personId: Long): Flow<List<Note>> = people?.observeConversationsOf(personId) ?: flowOf(emptyList())
+
+    fun observeLinesOf(personId: Long): Flow<Map<Long, Int>> =
+        people?.observeLinesOf(personId)?.map { list -> list.associate { it.noteId to it.lines } } ?: flowOf(emptyMap())
+
+    /**
+     * Notes that mention [name] as a whole word (decision 394): typed, voice and screenshot notes, attached
+     * images' text, summaries, and other conversations, newest first. Not the person's own conversations:
+     * those are listed above it, and their text names them on every line.
+     */
+    suspend fun notesMentioning(personId: Long, name: String): List<Note> {
+        val dao = people ?: return emptyList()
+        val words = name.trim()
+        if (words.isEmpty()) return emptyList()
+        val like = "%" + words.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        return withContext(Dispatchers.IO) {
+            dao.notesLike(like, personId).filter { n -> PeopleText.mentions(listOfNotNull(n.text, n.summary, n.imageText).joinToString("\n"), words) }
+        }
+    }
+
     // ---- Moments (★ while listening, decision 396) ----
 
     fun observeBookmarks(noteId: Long): Flow<List<Bookmark>> = people?.observeBookmarks(noteId) ?: flowOf(emptyList())

@@ -4999,3 +4999,20 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   about a voice, not audio, and the backup is encrypted.
 - **Why:** a restore must not lose the work of naming people.
 - **Revisit if:** the voiceprint model changes (#363): old prints are then ignored (each stores its model) until remade.
+
+## 394. People list and a page per person, plain and fast (decided while you were away; review)
+- **Chose:** home ⋮ → **People**: everyone named in at least one conversation, A to Z, with "3 conversations · last
+  5 Dec". Tap a person → their page:
+  - **Conversations** they're named in, newest first, each with date · length · "42 lines by Papa" (counted after merges
+    and "Who said this?");
+  - **Notes that mention Papa**: any note whose text, attached image's text or summary has the name as a whole word
+    ("papad" doesn't count), newest first, up to 200; their own conversations are left out (they're listed above);
+  - **Rename** (top right): changes the name in every one of their conversations, text and summaries. A name another
+    person already has is refused; to join two people, rename the speaker in the conversation to the other name.
+  A named speaker's box in a conversation also has "Papa's page". No AI, two database queries and one LIKE scan.
+- **Over:** (a) a Gemma "what we talk about" summary per person: slow (Gemma load ~30 s, 3 GB) for a page you open to
+  find a conversation; can be added on demand later. (b) Loose Roman / Devanagari matching of the name (papa/पापा):
+  more misses than hits for names; the keyword search on Home still does that. (c) Listing people with no conversation
+  left (every name taken back): they stay in the table, reused if the name is typed again, but aren't listed.
+- **Why:** the brief asked for plain and fast; this is what the page is for.
+- **Revisit if:** the user wants Devanagari mentions, or a person summary.
