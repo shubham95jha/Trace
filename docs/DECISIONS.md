@@ -5820,3 +5820,40 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - Nothing that was right got worse. The 5 "not in your notes" questions still get "couldn't find".
 - **Revisit if:** the user's own questions on the phone disagree with these grades (the test set is 45 questions
   written from the notes by Claude, checked by nobody yet).
+
+## 528. E4B after better retrieval: the same score as E2B again, so keep E2B (decided while you were away; review)
+- **Measured:** E4B on the 10 questions whose prompt changed with the new pipeline. The other 30 Gemma questions
+  send exactly the same prompt as the phase-1 E4B run, and the bench gives the same answer for the same input;
+  the 5 code answers use no model.
+- **Result:** E4B 29 of 45 right, 6 partial, 10 wrong: the same as E2B on the new pipeline (before, both were 22).
+  Misses by cause: E4B retrieval 7, misread 7, transcript 1, many notes 1; E2B retrieval 7, misread 6,
+  transcript 2, many notes 1. They differ on 7 questions: E4B is better on 4 (for example the tilak date and time
+  from the Hindi question) and worse on 3 (for example "couldn't find" for last week's tent, with the right notes
+  in the prompt).
+- **Speed:** on these 10, E4B took 19 s per answer and E2B 10 s (PC, median, not back to back); the phone
+  estimate stays about 3× (decision 499).
+- **Chose:** keep E2B. Decision 499 stands.
+- **Over:** E4B. Better retrieval did not open a gap: what is left is choosing the right piece of a long note and
+  reading Hinglish transcript, which both models get wrong about equally.
+- **Revisit if:** a later step leaves misreading as the main cause, and E4B reads long Hinglish pieces clearly
+  better on a set built for that.
+
+## 529. Next for Ask, and what to check on the phone (decided while you were away; review)
+- **Left (16 misses):** retrieval 7 (Gemma was shown the right note but not the piece with the answer), misread 6
+  (the piece was there and Gemma misread it, often raw Hinglish transcript), transcript 2 (the speech model's
+  words were wrong), 1 summary across many notes.
+- **Chose, in order:** (1) the piece-selection experiment for the 7 retrieval misses, judged by answers, not by
+  "piece found" (decision 491 showed the two disagree); (2) for misreads, give Gemma a conversation's piece next
+  to its summary sentence; (3) the loose Roman spelling match that keyword search already has (`LooseRoman`) for Ask's
+  keywords too.
+- **Over:** a bigger model (decision 528) and more prompt rules: neither moved these misses in the lab.
+- **Phone checks (Trace dev, after the merge):**
+  1. Ask "What did I note last week about the tent?": the chip "Only [Made last week (7 Dec–13 Dec) ×]" shows and
+     the answer cites last week's notes. Tap × on the chip: the same question is asked again with no chip.
+  2. Ask "How much did I spend on Rapido rides on 5 Dec?": "Total: ₹151 — 3 payments…", each line has a [1] that
+     opens the payment screenshot, the "726" sentence is there, the footer says "Worked out by Trace, not Gemma",
+     and there is no Gemma wait (the bench can't time this on the phone). Then "How many of my voice notes are empty?" lists them.
+  3. Name a speaker "Papa" in a conversation, then ask "Papa ne mandap ke baare mein kya kaha?": a "Papa" chip
+     shows. Also ask "तिलक कब है?" (finds the tilak notes) and "Summarize everything about the wedding schedule"
+     (a long answer that ends on its own, not cut off).
+- **Revisit if:** a phone check fails; tell me which question.

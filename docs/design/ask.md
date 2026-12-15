@@ -350,7 +350,8 @@ as the app.
 total if the 7 was real. Outside payment lists only amounts with a currency mark count.
 
 **Bench (decision 527):** E2B 22 → 29 of 45 right; filter misses 2 → 0, counting/sums 5 → 1, retrieval 9 → 7,
-transcript 3 → 2, misread 4 → 6 (questions that now find their note but are misread).
+transcript 3 → 2, misread 4 → 6 (questions that now find their note but are misread). E4B on the same pipeline
+also gets 29 (decision 528), so E2B stays.
 
 **Token counts.** LiteRT-LM 0.20.1 can't count tokens before a message is sent. `TokenBench` sent every note of
 the test copy alone to E2B and read the prefill count. Digits are one token each and romanized Hindi words often
