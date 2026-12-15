@@ -36,6 +36,9 @@ in git (`tools/summary-bench/assistant-cases/`).
 these"). `assist commands` variants: `native`, `native-cal`, `json-cal`, `prompt-cal`; `route`: `plain` or
 `regex`; `gk`: `plain`. On this PC's CPU a question takes 7-12 s (40-60 s for the first ones) and a command about 2-3 s.
 
+Gemma 4 E4B: the same `asktest` line with `$M/gemma-4-E4B-2026-12-16/gemma-4-E4B-it.litertlm` as the first path
+(decision 499). Running a variant twice on the same input gives identical answers, so a re-run checks a change.
+
 `asktest` also reads `ASK_SELECT` (bench-only piece selection, e.g. `nosum,global`; see `BenchSelect` in
 `AskTestBench.kt`), `ASK_MAX_SOURCES` and `ASK_BUDGET`; the variants `retrieve` / `retrieve-oracle` skip Gemma
 and only record the sources, for `score_ask.py retrieval`.
