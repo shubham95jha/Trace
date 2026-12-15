@@ -1,5 +1,6 @@
 package app.trace.android.ask
 
+import app.trace.ai.ask.AskFilter
 import app.trace.ai.ask.AskImage
 import app.trace.ai.ask.AskSource
 import app.trace.ai.ask.CheckedAnswer
@@ -43,6 +44,19 @@ data class AskTurn(
     val timing: String? = null,
     /** The attached image this question was asked with (decision 431): its bubble shows it, Gemma read its text. */
     val image: TurnImage? = null,
+    /**
+     * What the question itself said about which notes to read (decisions 520–521): a date, note kinds, people.
+     * Shown as chips with an ×; null or inactive = all notes.
+     */
+    val filter: AskFilter? = null,
+    /** The filter came from an × on a chip, not from reading the question: "Ask again" keeps it as it is. */
+    val filterChosen: Boolean = false,
+    /** The question's filter matched no note, so all notes were read; says so under the chips. */
+    val filterDropped: Boolean = false,
+    /** Counted or added up by Trace's code, not written by Gemma (decisions 522–523). */
+    val byCode: Boolean = false,
+    /** A sentence under the answer about an amount read from a "7…" in a screenshot (decision 523). */
+    val notice: String? = null,
 ) {
     /** Still being worked on: the screen shows Stop instead of Send. */
     val inProgress: Boolean get() = phase == TurnPhase.FINDING || phase == TurnPhase.ANSWERING
@@ -61,8 +75,8 @@ object AskTurns {
     const val MAX_TURNS = 20
 
     /** Adds a new question at the bottom; the oldest drops off past [MAX_TURNS]. */
-    fun start(turns: List<AskTurn>, id: Int, question: String, image: TurnImage? = null): List<AskTurn> =
-        (turns + AskTurn(id = id, question = question, image = image)).takeLast(MAX_TURNS)
+    fun start(turns: List<AskTurn>, id: Int, question: String, image: TurnImage? = null, filter: AskFilter? = null): List<AskTurn> =
+        (turns + AskTurn(id = id, question = question, image = image, filter = filter, filterChosen = filter != null)).takeLast(MAX_TURNS)
 
     /** Changes only the turn with [id]; a turn that has dropped off is simply not found. */
     fun update(turns: List<AskTurn>, id: Int, change: (AskTurn) -> AskTurn): List<AskTurn> =

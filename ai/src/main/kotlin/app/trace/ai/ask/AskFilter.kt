@@ -30,9 +30,10 @@ enum class FilterPart { DATE, KIND, PERSON }
  * - Date: the note was made in [date]'s days; for a named calendar day also when its text mentions that day
  *   (AskDates.mentions), unless [madeOnly] (the question asks what you made/wrote/recorded then).
  * - Kinds: any of them.
- * - People: a named speaker of the conversation, or the name in the note's text or summary. A conversation
- *   with a speaker nobody has named yet stays in (that speaker may be the person); one whose speakers all
- *   have names, none of them this person, is left out.
+ * - People: the name in the note's text or summary. A conversation's text already has the names you gave its
+ *   speakers ("[0:09] Papa: …", decision 390). A conversation with a speaker nobody has named yet ("Speaker 2")
+ *   stays in, since that speaker may be the person; one whose speakers all have names, none of them this
+ *   person, is left out.
  */
 data class AskFilter(
     val date: QuestionDate? = null,
@@ -49,11 +50,16 @@ data class AskFilter(
             val ok = made in d.days || (d.specificDay && !madeOnly && AskDates.mentions(note.searchable, d.days.from))
             if (!ok) return false
         }
-        if (people.isNotEmpty() && people.none { p -> p.id in note.speakers || QuestionFilters.mentionsName(note.searchable, p.name) }) {
-            val unnamedSpeaker = note.kind == NoteKind.CONVERSATION.kind && !note.allSpeakersNamed
+        if (people.isNotEmpty() && people.none { p -> QuestionFilters.mentionsName(note.searchable, p.name) }) {
+            val unnamedSpeaker = note.kind == NoteKind.CONVERSATION.kind && UNNAMED_SPEAKER.containsMatchIn(note.text)
             if (!unnamedSpeaker) return false
         }
         return true
+    }
+
+    private companion object {
+        /** A transcript line by a speaker without a name: "[0:09] Speaker 2: …" or "[0:09] ?: …" (ConversationText). */
+        val UNNAMED_SPEAKER = Regex("^\\[\\d+:\\d{2}(?::\\d{2})?] (?:Speaker \\d+|\\?):", RegexOption.MULTILINE)
     }
 
     fun without(part: FilterPart): AskFilter = when (part) {

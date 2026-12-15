@@ -12,7 +12,8 @@
  *     --args="asktest <gemma.litertlm> <embeddinggemma.litertlm> <export.json> <testset.json> <out.jsonl> [app|oracle] [ids,…]"
  *
  * - export.json: scripts/ask-lab/export_db.py on a DB copy.
- * - app: today's pipeline. oracle: retrieval limited to the question's expected notes, as "Ask about these"
+ * - app: today's pipeline (since decisions 520–525: the question's filter, counts and sums in code, romanized
+ *   keywords, the prompt-size guard; baseline-app.jsonl holds the run before them). oracle: retrieval limited to the question's expected notes, as "Ask about these"
  *   (decision 467) does with a scope: what Ask would answer if retrieval (or a filter) found the right notes.
  *   retrieve / retrieve-oracle: the same retrieval with no Gemma call (seconds, not minutes), to see the exact
  *   pieces Gemma reads. Every record carries each source's text (private).
@@ -29,7 +30,11 @@ import app.trace.ai.ask.AskPrompt
 import app.trace.ai.ask.AskRetrieval
 import app.trace.ai.ask.AskSource
 import app.trace.ai.ask.Citations
+import app.trace.ai.ask.CodeAnswers
+import app.trace.ai.ask.MoneyLines
 import app.trace.ai.ask.NumberCheck
+import app.trace.ai.ask.PromptTokens
+import app.trace.ai.ask.QuestionFilters
 import app.trace.ai.ask.RetrievalNote
 import app.trace.speech.Romanizer
 import com.google.ai.edge.litertlm.Backend
@@ -113,7 +118,10 @@ class PcAskRetrieval(private val export: NotesExport, private val embedder: PcEm
     private val promptDate = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
     fun formatDate(ms: Long): String = Instant.ofEpochMilli(ms).atZone(zone).format(promptDate)
 
-    fun retrieve(question: String, tokenBudget: Int, allowed: Set<Long>? = null): Pair<List<AskSource>, List<ChunkHit>> {
+    fun retrieve(
+        question: String, tokenBudget: Int, allowed: Set<Long>? = null,
+        words: List<String> = AskRetrieval.keywords(question, Romanizer::romanize),
+    ): Pair<List<AskSource>, List<ChunkHit>> {
         val notes = export.notes.filter { !it.transcriptPending && it.textWithImage.isNotBlank() && (allowed == null || it.id in allowed) }
         val retrievalNotes = notes.map { RetrievalNote(it.id, it.textWithImage, it.createdAt, it.kind, it.summaryForAsk) }
         val queryVector = embedder.query(question)
@@ -122,7 +130,6 @@ class PcAskRetrieval(private val export: NotesExport, private val embedder: PcEm
         val chunkScores: (Long) -> List<ChunkHit> = { id ->
             export.index.chunksOf(id).map { c -> ChunkHit(id, c.ordinal, c.start, c.end, Vectors.dot(queryVector, c.vector)) }
         }
-        val words = AskRetrieval.keywords(question)
         BenchSelect.Flags.from(System.getenv("ASK_SELECT"))?.let { flags ->
             val sources = BenchSelect.select(
                 retrievalNotes.associateBy { it.id }, hits, AskRetrieval.keywordRanking(retrievalNotes, words), words, ::formatDate,
@@ -235,14 +242,42 @@ fun askTestBench(args: List<String>) {
                     val expected = q.getAsJsonArray("expected_notes").map { it.asLong }.toSet()
                     if (scoped && expected.isEmpty()) continue
                     val style = AnswerStyle.of(question)
-                    val (sources, hits) = retrieval.retrieve(question, style.noteBudget, allowed = if (scoped) expected else null)
                     val record = JsonObject()
                     record.addProperty("id", id)
                     record.addProperty("variant", variant)
                     record.addProperty("question", question)
                     record.addProperty("language", style.language.name)
                     record.addProperty("detailed", style.detailed)
-                    record.add("keywords", gson.toJsonTree(AskRetrieval.keywords(question)))
+                    val system = AskPrompt.systemInstruction(today, style)
+                    fun userMessage(sources: List<AskSource>) = AskPrompt.userMessage(
+                        sources.map { s -> s.copy(text = if (s.text.any { it in 'ऀ'..'ॿ' }) Romanizer.romanize(s.text) else s.text) }, question, style.language,
+                    )
+                    // AskViewModel.answer since decisions 520–525: the question's filter (no People list in this DB copy),
+                    // then counts and sums by code, then retrieval in the filtered notes with the prompt-size guard.
+                    val candidates = export.notes.filter { !it.transcriptPending }.map { RetrievalNote(it.id, it.textWithImage, it.createdAt, it.kind, it.summaryForAsk) }
+                    val filter = QuestionFilters.parse(question, now.toLocalDate(), emptyList(), Romanizer::romanize)
+                    if (filter.active) record.add("filter", gson.toJsonTree(filter.chips().map { it.second }))
+                    val code = if (scoped) null else CodeAnswers.answer(question, filter, candidates, zone, retrieval::formatDate, style.language, Romanizer::romanize)
+                    if (code != null) {
+                        val checked = Citations.check(code.text, code.sources.size)
+                        record.addProperty("code", code.kind.name)
+                        record.add("sources", gson.toJsonTree(code.sources.map { mapOf("n" to it.number, "noteId" to it.noteId, "date" to it.date, "kind" to it.kind, "chars" to it.text.length, "text" to it.text) }))
+                        record.addProperty("gate", false)
+                        record.addProperty("shown", checked.text)
+                        record.add("cited", gson.toJsonTree(checked.cited.mapNotNull { n -> code.sources.getOrNull(n - 1)?.noteId }))
+                        out.write(gson.toJson(record)); out.newLine(); out.flush()
+                        println("[$id] code ${code.kind}: ${code.sources.size} notes")
+                        continue
+                    }
+                    val matching = if (filter.active && !scoped) candidates.filter { filter.matches(it, zone) && it.text.isNotBlank() }.map { it.id }.toSet() else null
+                    val dropped = matching != null && matching.isEmpty()
+                    if (dropped) record.addProperty("filter_dropped", true)
+                    val allowed = if (scoped) expected else if (matching == null || dropped) null else matching
+                    val words = AskRetrieval.keywords(question, Romanizer::romanize) - QuestionFilters.filterWords(question, filter)
+                    record.add("keywords", gson.toJsonTree(words))
+                    val (sources, hits) = PromptTokens.fit<Pair<List<AskSource>, List<ChunkHit>>>(style.noteBudget, system, style.maxAnswerTokens, { userMessage(it.first) }) { b ->
+                        retrieval.retrieve(question, b, allowed, words)
+                    }
                     record.add("vector_notes", gson.toJsonTree(VectorIndex.notesOf(hits).take(10)))
                     record.add("sources", gson.toJsonTree(sources.map { mapOf("n" to it.number, "noteId" to it.noteId, "date" to it.date, "kind" to it.kind, "chars" to it.text.length, "text" to it.text) }))
                     if (sources.isEmpty()) {
@@ -258,9 +293,9 @@ fun askTestBench(args: List<String>) {
                         println("[$id] sources ${sources.size} (expected found ${expected.count { e -> sources.any { it.noteId == e } }}/${expected.size})")
                         continue
                     }
-                    val system = AskPrompt.systemInstruction(today, style)
                     val forModel = sources.map { s -> s.copy(text = if (s.text.any { it in 'ऀ'..'ॿ' }) Romanizer.romanize(s.text) else s.text) }
                     val user = AskPrompt.userMessage(forModel, question, style.language)
+                    record.addProperty("estimate_tokens", PromptTokens.prompt(system, user))
                     val result = gemma.generate(system, user, style.maxAnswerTokens)
                     val shown = AnswerStyle.displayText(result.text, Romanizer::romanize)
                     val bySource = sources.zip(forModel).associate { (s, m) -> s.number to listOf(s.text, m.text, s.date) }
@@ -274,6 +309,7 @@ fun askTestBench(args: List<String>) {
                     record.addProperty("uncited", checked.uncited)
                     record.add("repaired", gson.toJsonTree(numbers.repaired.map { "${it.first}->${it.second}" }))
                     record.add("unverified", gson.toJsonTree(numbers.unverified))
+                    MoneyLines.sevenNotice(checked.text, forModel)?.let { record.addProperty("notice", it) }
                     record.addProperty("prefill_tokens", result.prefillTokens)
                     record.addProperty("decode_tokens", result.decodeTokens)
                     record.addProperty("ms", result.ms)

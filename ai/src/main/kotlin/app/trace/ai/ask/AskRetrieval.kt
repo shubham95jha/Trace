@@ -8,8 +8,7 @@ import java.text.Normalizer
 
 /**
  * A note as retrieval sees it. [text] is the note itself; [summary] is a conversation's English
- * summary (DB v6, decision 110), or null. [speakers]: the people named as this conversation's
- * speakers (DB v12), for a question's person filter (AskFilter).
+ * summary (DB v6, decision 110), or null.
  */
 data class RetrievalNote(
     val id: Long,
@@ -17,9 +16,6 @@ data class RetrievalNote(
     val createdAt: Long,
     val kind: String,
     val summary: String? = null,
-    val speakers: Set<Long> = emptySet(),
-    /** A conversation whose every speaker has a name: a person filter can then rule it out (AskFilter). */
-    val allSpeakersNamed: Boolean = false,
 ) {
     /**
      * What search vectors were made from: the text, then the summary (the app's Note.searchableText;

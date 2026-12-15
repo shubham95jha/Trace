@@ -56,12 +56,12 @@ class AskFilterTest {
 
     @Test fun `a person filter keeps their conversations, notes naming them, and conversations with unnamed speakers`() {
         val f = AskFilter(people = listOf(papa))
-        val named = RetrievalNote(1, "[0:01] Speaker 1: mandap 9 baje", createdAt = 0, kind = "conversation", speakers = setOf(1L), allSpeakersNamed = true)
-        val others = named.copy(speakers = setOf(2L))
-        val unnamed = named.copy(speakers = setOf(2L), allSpeakersNamed = false)
+        val named = RetrievalNote(1, "[0:01] Papa: mandap 9 baje\n[0:05] Me: theek hai", createdAt = 0, kind = "conversation")
+        val others = named.copy(text = "[0:01] Vivek: mandap 9 baje\n[0:05] Me: theek hai")
+        val unnamed = named.copy(text = "[0:01] Vivek: mandap 9 baje\n[0:05] Speaker 2: theek hai")
         val text = RetrievalNote(2, "Papa ko call karna", createdAt = 0, kind = "text")
         val unrelated = RetrievalNote(3, "doodh lana", createdAt = 0, kind = "text")
-        val summary = RetrievalNote(4, "...", createdAt = 0, kind = "conversation", summary = "Papa asks about lunch", allSpeakersNamed = true)
+        val summary = RetrievalNote(4, "[0:01] Me: lunch kab hai", createdAt = 0, kind = "conversation", summary = "Papa asks about lunch")
         assertTrue(f.matches(named, zone))
         assertFalse(f.matches(others, zone))
         assertTrue(f.matches(unnamed, zone))

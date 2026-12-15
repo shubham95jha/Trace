@@ -43,6 +43,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.trace.ai.ask.FilterPart
 import app.trace.android.R
 import app.trace.android.TraceApplication
 import app.trace.android.conversation.openConversation
@@ -111,6 +112,7 @@ class AskActivity : ComponentActivity() {
                     onAsk = viewModel::ask,
                     onStop = viewModel::stop,
                     onAskAgain = viewModel::askAgain,
+                    onRemoveFilter = viewModel::removeFilterPart,
                     onEditQuestion = viewModel::editQuestion,
                     onRetryLoad = viewModel::retryLoad,
                     onOpenModels = { openSpeechModels(context) },
@@ -151,6 +153,8 @@ class AskActions(
     val onAsk: () -> Unit,
     val onStop: () -> Unit,
     val onAskAgain: (turnId: Int) -> Unit,
+    /** The × on a filter chip (decision 520). */
+    val onRemoveFilter: (turnId: Int, part: FilterPart) -> Unit,
     val onEditQuestion: (turnId: Int) -> Unit,
     val onRetryLoad: () -> Unit,
     val onOpenModels: () -> Unit,
@@ -221,6 +225,7 @@ private fun AskScreen(state: AskState, indexingLine: String?, actions: AskAction
                             onOpenSource = { number -> openSource = row.turn.id to number },
                             onAskAgain = { actions.onAskAgain(row.turn.id) },
                             canAskAgain = !state.busy && state.llmInstalled,
+                            onRemoveFilter = { part -> actions.onRemoveFilter(row.turn.id, part) },
                         )
                         is AskRow.Sources -> SourceList(
                             turn = row.turn,

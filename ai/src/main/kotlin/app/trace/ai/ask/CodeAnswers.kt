@@ -117,7 +117,7 @@ object CodeAnswers {
             QuestionLanguage.ENGLISH -> buildString {
                 append(if (counted.isEmpty()) "No $what" else "${counted.size} $what")
                 if (people.isNotEmpty()) append(" with $people")
-                if (days != null) append(if (filter.date!!.days.single) " on $days" else " from $days")
+                if (days != null) append(if (filter.date.days.single) " on $days" else " from $days")
                 if (words.isNotEmpty()) append(" mention ").append(words.joinToString(" and ") { "“$it”" })
                 if (empty) append(if (counted.size == 1) " is empty" else " are empty")
                 append(if (counted.isEmpty()) "." else ":")
@@ -125,7 +125,7 @@ object CodeAnswers {
             QuestionLanguage.HINGLISH -> buildString {
                 if (counted.isEmpty()) append("Koi $what nahi") else append("${counted.size} $what")
                 if (people.isNotEmpty()) append(" ($people ke saath)")
-                if (days != null) append(if (filter.date!!.days.single) " $days ko" else " $days ke beech")
+                if (days != null) append(if (filter.date.days.single) " $days ko" else " $days ke beech")
                 if (words.isNotEmpty()) append(" jismein ").append(words.joinToString(" aur ") { "“$it”" }).append(" hai")
                 if (empty) append(" khaali")
                 append(if (counted.isEmpty()) " mila." else " hain:")
