@@ -3,11 +3,11 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-10 08:17, main at b1a61d6 (**DB v11**). Installed on Trace dev 03:19 = 1a8304c; **not yet installed: search filters, widget (install at the next plug-in, after a pull + DB backup)** (before it:
-pull + DB backups `trace-dev-db-backup-2026-12-10-0305/` and `-0318/`; v10→v11 migration ran, 75 notes). **The user uses
-Trace dev daily now and made Claude the decision maker until next week (Decision 480): stability first.** Two morning
-notes wait in `local-audio/review-outbox/2026-12-10-morning/` (phone unplugged at 07:50); the phone's
-stay_on_while_plugged_in is still 3: set it to 0 at the next plug-in. Log: `NIGHT-PLAN.md` (local, not in git).
+Last updated: 2026-12-15 22:05, main at cb9e67f (**DB v12**: people, conversation_speakers, bookmarks). **Installed
+on Trace dev 15 Dec 21:44** (backup `trace-dev-db-backup-2026-12-15-before-v12/`, 81 notes; v11→v12 kept every row).
+The user uses Trace dev daily; no real crashes in the error log since 10 Dec; automatic backups are on again. Open
+loops failed the user's check (14 of 33), so it's not built (Decision 481); next is a small true-transcript test set
+the user records and corrects. Review inbox on the phone: 6 notes. Log: `NIGHT-PLAN.md` (local, not in git).
 
 ## On main
 - **Notes:** text notes, edit, delete with Undo, "Save to Trace" in the text-selection menu and share sheet.
@@ -128,10 +128,11 @@ stay_on_while_plugged_in is still 3: set it to 0 at the next plug-in. Log: `NIGH
   Google recognizer test; not adopted).
 
 ## On branches (not merged yet)
-Nothing. **Next:** people pages (big idea #3, 390–399, schema v12): rename and merge speakers (e.g. fold the family
-"Speaker 3" into Me), names across conversations, bookmarks while listening (Decision 480). Then DB encryption design +
-PC prototype (400–409), Play Store readiness (440–449), live transcript (420–429). Stability first: read the pulled
-error log at every plug-in.
+- `widget-from-any-screen` (session widget-fix, being built): the widget's Note/Voice and the "New note" tile open a
+  new note even while the app shows another note (the user's bug, 15 Dec). Decisions 418–419.
+
+**Next:** measure on the user's true-transcript conversation when it arrives (Decision 481). Then DB encryption
+design + PC prototype (400–409), Play Store readiness (440–449). Stability first: read the error log at every plug-in.
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.

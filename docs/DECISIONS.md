@@ -5074,3 +5074,17 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   (c) A name or note on each moment: the line under it already says what it is; can be added later.
 - **Why:** "save this bit" while listening, and send it to family, in one tap each.
 - **Revisit if:** the user wants longer clips, a label per moment, or moments while recording (not only while playing).
+
+## 481. Open loops from conversations: failed the bar, not built; next comes a small true-transcript test set (decided while you were away; review)
+- **Chose:** don't build the "Open loops" list from conversations. Your ticks (15 Dec): 14 of 33 car items right
+  (the bar was 22), 1 of 2 for the English meeting. Your note: "lots of things that are missing and lots of things
+  that are out of place". As Decision 471 says, any open-loops list is built from the watcher requests and the tasks
+  in notes only. "Suggested reminders" after a summary (8 of 9 right) stays as it is.
+- **Over:** (a) tuning the prompt and measuring again on the same car transcript: most errors come from wrong words
+  in the transcript and unnamed speakers, which no prompt fixes. (b) Building it anyway with an "is this right?"
+  button on each item: more than half would be wrong.
+- **Next:** you offered to record short conversations (under 15 min) and give what was really said and by whom.
+  Doing that by correcting the lines inside Trace dev (words and who said it) gives a true transcript lined up
+  with the audio. From it we measure Hindi accuracy, speaker labels, summaries and to-dos on fresh, real speech.
+- **Revisit if:** on true transcripts Gemma's open loops reach 2 of 3 right. Then the speech, not the AI, was the
+  problem, and the list can come back once speech improves.
