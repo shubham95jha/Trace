@@ -217,6 +217,16 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
         open = { note -> if (note.type == NoteType.CONVERSATION) openConversation(context, note.id) else openNoteId = note.id },
     )
 
+    // The widget, tile or shortcut asks for a new note or voice note while the search or the ticking bar
+    // covers the capture box: close them, so the box and its mic button come back and take it (decision 418).
+    val captureAsked by NewNoteShortcut.anyPending.collectAsStateWithLifecycle(initialValue = false)
+    LaunchedEffect(captureAsked, openNote == null) {
+        if (captureAsked && openNote == null) {
+            if (viewModel.searchText != null) viewModel.setSearchQuery(null)
+            if (viewModel.selected.isNotEmpty()) viewModel.clearSelection()
+        }
+    }
+
     if (openNote != null) {
         NoteEditorScreen(
             note = openNote,

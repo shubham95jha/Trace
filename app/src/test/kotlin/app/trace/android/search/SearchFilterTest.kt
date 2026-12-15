@@ -116,4 +116,19 @@ class SearchFilterTest {
         assertNull(askTag("career"))
         assertNull(askTag(null))
     }
+
+    @Test
+    fun voicePlusThisWeekWithNoWordsFindsTodaysVoiceNotes() {
+        // The user's "Type: Voice + Date: This week, no result" (15 Dec): the filter itself keeps today's voice
+        // notes, the empty-transcript ones too, so an empty list means none were recorded that week.
+        val filter = SearchFilter(kinds = setOf(KindFilter.VOICE), date = DateFilter.WEEK)
+        val notes = listOf(
+            note(NoteType.VOICE, text = "buy milk on the way"),
+            note(NoteType.VOICE, text = "(No speech heard in this recording)"),
+            note(NoteType.VOICE, day = today.minusDays(3)), // Monday of this week
+            note(NoteType.VOICE, day = today.minusDays(4)), // last Sunday
+            note(NoteType.TEXT),
+        )
+        assertEquals(listOf(1, 1, 1, 0, 0).map { it == 1 }, notes.map { filter.keeps(it) })
+    }
 }
