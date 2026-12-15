@@ -5149,7 +5149,8 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Chose:** leave `AskRetrieval.select` as it is. Ask's next steps are the ones that narrow or skip reading:
   date, type and person filters from the question, counting and sums in code (decision 498); romanize the
   question's Devanagari keywords (a Devanagari word never matches the romanized notes); and any change that adds
-  transcript to the prompt must count real tokens, not estimate them. ⟨E4B491⟩
+  transcript to the prompt must count real tokens, not estimate them.
+  Gemma 4 E4B on the same set also gets 22 of 45 (decision 499): the model isn't the bottleneck either.
 - **Over:** (a) summaries only as a fallback: worse answers; (b) depth across notes: no change; (c) a bigger budget
   for every question (2,400: piece found 30 of 37, but 60 % more reading on the phone); (d) fewer sources (max 3:
   23 of 37); (e) skipping near-duplicate notes (no change; better as an import-time warning).
@@ -5267,16 +5268,22 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Why:** 7 of the 23 misses are counting, sums or a date filter; code does these exactly.
 - **Revisit if:** OCR's ₹-read-as-7 makes sums wrong often; then amounts need a check against the line shown.
 
-## 499. Gemma 4 E4B: not worth testing yet (decided while you were away; review)
-- **Chose:** don't copy or test E4B now. Of 23 misses, a bigger model could fix at most the 4 "misread" ones (plus
-  maybe 2 oracle cases where E2B misread a long Hinglish transcript); retrieval (9), counting and sums (5),
-  transcript errors (3) and filters (2) don't change with the model. For commands E2B already picks
-  the right action 38 of 40 (37 of 40 fully right with code dates). General knowledge (2 of 18 confidently wrong) is
-  where E4B would most likely help (published MMMLU 76.6 vs 67.4), but a label costs nothing.
-- **Cost if we did:** a 3.65 GB file (E2B 2.59), about 2.4–2.9 times slower prefill and decode from published
-  numbers (a 10 s answer → ~25 s), more memory.
-- **Over:** testing it now on the PC: possible (you approved the download on 16 Dec; this lab was told not to
-  download it), but it would answer a question that isn't the bottleneck. When it is tested, the same bench runs
-  it with only the model path changed (`asktest` and `assist`).
-- **Revisit if:** after build steps 1–2 (piece selection, code for filters and sums) "misread" becomes the largest
-  cause, or command fields stay below 90 % with code dates. Then test E4B on the PC first, with this same set.
+## 499. Gemma 4 E4B: tested on your Ask set, no gain; keep E2B (decided while you were away; review)
+- **Measured:** you approved the download on 16 Dec ("you can try the bigger model see if it helps").
+  `gemma-4-E4B-it.litertlm` from `litert-community/gemma-4-E4B-it-litert-lm` (commit 80a37bb, Apache 2.0, not
+  gated, 3.49 GB, SHA-256 matches the published hash) in `local-models/gemma-4-E4B-2026-12-16/`. Same 45 questions,
+  same retrieval and prompt: **22 right, 9 half right, 14 wrong, the same as E2B.** 4 better (it reads a long piece
+  more carefully: every fact about Kajal's mehndi where E2B looped, "Mid Town" where E2B copied a mishearing),
+  3 worse (it says "couldn't find" with the right notes in the prompt, and pastes raw transcript instead of
+  answering). Misses: retrieval 9, misread 5, many notes 5, transcript 2, filter 2. General knowledge (18 India facts): 13 right
+  vs E2B's 14, 3 confidently wrong vs 2.
+- **Speed and memory:** ⟨SPEED499⟩ On the phone (estimate from E2B's measured Pixel 9 numbers and Google's
+  published 2.4–2.9× ratio): a typical answer ≈ 17–45 s instead of ≈ 6–18 s; memory ≈ 3.0–3.3 GB instead of
+  2.2–2.4 GB; file 3.49 GB instead of 2.59.
+- **Chose:** keep E2B for Ask. Keep the E4B file on the PC; don't copy it to the phone yet.
+- **Over:** (a) switching Ask to E4B: the same score for 2–3 times the wait; (b) an optional "careful" E4B mode:
+  possible later (only the file differs), but not for an equal score.
+- **Why:** most misses are things no model fixes: pieces it never got, counting and sums, filters, wrong words in
+  transcripts.
+- **Revisit if:** after the filter and counting steps, re-run both (`asktest` with only the model path changed);
+  if misreads are then the largest cause, measure E4B on the phone.

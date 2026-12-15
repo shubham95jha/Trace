@@ -13,6 +13,9 @@ in `local-audio/ask-testset-2026-12/` (never in git); the synthetic command and 
   What it misses is the **piece** of a long note that holds the answer: 9 of the 23 misses. Next: counting and sums
   (5), Gemma misreading a piece it was given (4), wrong words in the transcript (3), and a date filter Ask doesn't
   apply (2).
+- **Moving pieces around doesn't fix it.** A selection that puts more answer pieces in front of Gemma (31 of 37)
+  gave *worse* answers (19 right): E2B reads summaries well and raw Hinglish transcript badly. Narrowing to the
+  right notes did help (3 misses right), and that is what filters from the question do.
 - **Gemma 4 E2B can drive actions.** LiteRT-LM 0.20.1 has native function calling (Gemma 4's own tool format).
   On 40 commands (English, Hinglish, Hindi) it picks the right action **38 times out of 40**, but gets
   every field right only 26 times, because **its dates are wrong more often than right** (7 of 17, even with a
@@ -21,12 +24,13 @@ in `local-audio/ask-testset-2026-12/` (never in git); the synthetic command and 
   second; a keyword router gets 19. Both of Gemma's misses are note questions with nothing personal in them.
 - **General knowledge**, 18 easy, checkable India facts: 14 right, **2 confidently wrong** (said as surely as the
   right ones), 2 non-answers. So general answers need a label.
-- **Gemma 4 E4B is not worth testing yet**: at most 4 of the 23 misses are the kind a bigger model fixes.
-  Reasons are in §11.
+- **Gemma 4 E4B vs E2B on the same set:** **the same 22 of 45** (4 better, 3 worse), about 1.3× slower on the PC and an
+  estimated 2–3× slower on the phone. It reads a long piece more carefully but says "couldn't find" more often.
+  Not worth switching now (§11).
 
-**Build order:** (1) fix how Ask picks pieces (summaries after pieces, depth across notes); (2) do in code what
-code does better: date, type and person filters from the question, counting and sums; (3) action cards, starting
-with reminders and lists, through native tool calls. Details at the end.
+**Ask build order** (Ask comes first, 16 Dec): (1) date, type and person filters taken from the question, in code, to narrow
+the notes; (2) counting and sums in code, with the lines shown; (3) romanize the question's Devanagari keywords and
+count real tokens. Keep E2B. Details at the end.
 
 ---
 
@@ -339,6 +343,7 @@ temples and rivers). Gemma alone, a short "no internet, say if unsure" prompt, g
 About 1 answer in 9 is wrong and sounds exactly as sure as the right ones; the prompt's "say if unsure" didn't
 catch either. Median 5.1 s on the PC (21 tokens out). On harder or more local questions the wrong rate will be
 higher, not lower: these were easy, well-known facts.
+E4B on the same 18: 13 right, 3 confidently wrong (§11), so a bigger model doesn't remove the need for a label.
 
 - A general answer is **always labelled**, above the text: "From Gemma's general knowledge, no internet, may be
   wrong." No citations, and it never mixes with note answers in one reply.
@@ -384,27 +389,61 @@ fixes them better than any model:
 - **"Everything about X" / schedules:** many notes → summarize note by note (conversations already have summaries),
   then one combining step. Slow (≈10 s a note on the phone), so it is a "Detailed answer" button, not the default.
 
-## 11. Is Gemma 4 E4B worth testing? (decision 499)
+## 11. Gemma 4 E4B vs E2B (decision 499)
 
-**Not yet.** Judged from the miss causes:
+You approved downloading E4B to test (16 Dec). File: `gemma-4-E4B-it.litertlm` from
+`litert-community/gemma-4-E4B-it-litert-lm` (commit 80a37bb, Apache 2.0, not gated), 3,486,040,064 bytes, SHA-256
+`5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d`, the published hash; in `local-models/gemma-4-E4B-2026-12-16/`. Same bench, same
+retrieval, same prompt; only the model file changes.
 
-| Cause | Misses | Would E4B fix it? |
+**Before measuring, from the miss causes:** a bigger model can't fetch a piece that never reached it, can't count
+notes it never saw, and can't fix wrong words in a transcript. That leaves the 4 misreads. But §2 adds a twist: E2B
+reads raw Hinglish transcript badly, and some "retrieval" misses had the fact there in raw form. If E4B reads raw
+transcript better, it could help more than the cause table says. That is what the run tests; it didn't: on raw
+transcript E4B was better once and worse twice.
+
+**Measured (PC, all 45 questions, same retrieval and prompts; grades in the private `labels-e4b.json`):**
+
+| | E2B (today) | E4B |
 |---|---|---|
-| retrieval | 9 | No: the piece never reaches the model |
-| many_notes | 5 | No: counting and sums belong in code |
-| misread | 4 | Partly: this is what a bigger model is better at |
-| transcript | 3 | No: wrong words in, wrong words out |
-| filter | 2 | No |
+| Right | 22 | **22** |
+| Half right | 9 | 9 |
+| Wrong | 14 | 14 |
+| Better than E2B / worse | — | 4 / 3 |
+| Misses by cause | retrieval 9, many notes 5, misread 4, transcript 3, filter 2 | retrieval 9, misread 5, many notes 5, transcript 2, filter 2 |
+| "Couldn't find" on answerable questions | 5 | 7 |
+| PC prompt reading (prefill) | ~185 tokens/s | ~140 tokens/s (1.3× slower) |
+| PC writing (decode) | 13.6 tokens/s | ~10.4 tokens/s (1.3× slower) |
+| PC time per answer (median) | 16 s | 20 s |
+| PC memory (private / working set incl. mapped file) | ⟨E2BMEM⟩ | 2.1 GB / 4.1 GB |
+| Load (PC, cache warm) | 2.6 s | 3.6 s |
+| File | 2.59 GB | 3.49 GB |
 
-At most 4 of 23 misses (plus maybe 2 of the "still wrong with the right piece" oracle cases) are the kind E4B
-could fix. Its cost: a 3.65 GB file instead of 2.59, about 2.4–2.9 times slower prefill and decode (published
-numbers), and more memory (CPU 3.3 GB). An answer that takes 10 s would take ~25 s.
+- **Better** where it had to read a long piece carefully: every fact about Kajal's mehndi (E2B fell into a
+  repetition loop), "Mid Town" where E2B copied the summary's mishearing, the mandap on the evening of the 9th,
+  and the 10 am call (it found the line; the name is garbled in the transcript).
+- **Worse:** it said "couldn't find" for the henna cones with both right notes in the prompt (E2B was right) and
+  for the tent talk, and it pasted a raw transcript line instead of answering the aloo and paneer price. For the
+  tilak envelopes it said "two" with confidence, where E2B said it couldn't find.
+- **The same on both:** every retrieval, counting and filter miss. Neither can add up the screenshot amounts
+  (both read OCR's "₹26" as 726).
 
-For commands, E2B already picks the right action 38 of 40 times, and the field errors are dates, which code
-handles; E4B would make every command 2–3 times slower for at most the remaining 3 of 40.
+**Phone estimate, from E2B's measured Pixel 9 numbers.** The PC ratio is only 1.3×, but the PC's CPU is not the
+phone's GPU. Google's published phone numbers put E4B at 2.4–2.9× slower than E2B on both GPU and CPU, so for the
+phone that ratio is the safer one: writing ~5–6.5 tokens/s (E2B 12.6–15.9), and a typical Ask answer (2,400
+tokens in, 25 out) ≈ 17–45 s instead of ≈ 6–18 s. If the phone behaved like the PC, ≈ 8–23 s. Memory: E2B uses
+2.2–2.4 GB on the GPU; E4B ≈ 3.0–3.3 GB (file 1.35× bigger; published CPU peak 3.3 GB vs 1.7 GB). It fits in
+the Pixel 9's 12 GB, with less room beside the speech models.
 
-**Revisit:** after build steps 1 and 2, re-run this set. If "misread" becomes the largest cause (say 5 or more of
-the remaining misses), copy E4B to the PC (not the phone) and run the same bench; only then think about the phone.
+**General knowledge (the 18 India facts of §8):** E4B got 13 right (E2B 14). Checked by hand: 3 confidently
+wrong (Indore "in mahanadpur state", Indore's STD code "0755", which is Bhopal's, and Ujjain "on the Mahanadi") and
+2 vague non-answers; E2B had 2 confidently wrong and 2 non-answers. On these questions the bigger model is not
+more reliable, so the "general answer" label stays either way.
+
+**My honest opinion: not now.** Same 22 of 45; it swaps which questions it gets right, and on the phone each
+answer would take about 2–3 times as long. It helps exactly where expected (reading a long piece it was given),
+and that is a small share of today's misses. Keep the file on the PC. After the filter and counting steps, re-run
+both models (only the model path changes); if misreads are then the largest cause, test E4B on the phone.
 
 ## 12. What is not possible offline
 
@@ -427,7 +466,8 @@ time), prefill 150–630 tokens/s, decode 12.6–15.9 tokens/s, memory 2.2–2.7
 | Gemma router | ~15 tokens in, 1–2 out (its 105-token prompt pre-read) | ≈ 0.5–1 s | 1.2 s median |
 | Tool declarations (once per chat) | 1,305 tokens | ≈ 2–9 s, hidden while you type | 4.4 s |
 | A command | ~17 in, ~33 out (median) | ≈ 2.5–3.5 s | 2.1 s median |
-| A notes answer | 2,000–2,600 in, 100–300 out | 10–25 s (as today) | 7–12 s (60 s first) |
+| A notes answer (E2B) | ~2,400 in, ~25 out (median; up to 300 when detailed) | ≈ 6–18 s | 8.6 s median (40–60 s for the first) |
+| A notes answer (E4B) | the same | ≈ 17–45 s (published 2.4–2.9× ratio) | 20 s median |
 | A general answer | ~20 in, ~20–60 out | ≈ 3–6 s | 5.1 s median |
 
 - **Memory:** one model, the same as Ask (2.2–2.7 GB). The assistant needs two prefilled conversations (notes
@@ -439,12 +479,18 @@ time), prefill 150–630 tokens/s, decode 12.6–15.9 tokens/s, memory 2.2–2.7
 
 ## Build order
 
-1. **Question parser in code**: date, type and person filters from the question (reusing Search's filters and
-   people), counting and sums done by code with the lines shown. Fixes the 7 many_notes/filter misses directly, and
-   narrowing the notes is what helped in the oracle run.
-2. **Small retrieval fixes**: romanize the question's Devanagari keywords; count real tokens before adding
-   transcript to a prompt. Leave the summary order as it is (§2: moving pieces around made answers worse).
-3. ⟨E4BSTEP⟩
+1. **Filters from the question, in code**: date, type and person (reusing Search's filters and people) to narrow
+   the notes Ask reads. Fixes the 2 filter misses, and narrowing to the right notes turned 3 retrieval misses right
+   in the oracle run.
+2. **Counting and sums in code**, with the matching lines shown: the 5 "many notes" misses; neither E2B nor E4B
+   can do them (E2B got 1 of 8 counting questions). Amounts from screenshots need care: OCR reads "₹" as "7".
+3. **Small retrieval fixes**: romanize the question's Devanagari keywords (a Devanagari word never matches the
+   romanized notes); count real tokens before adding transcript to a prompt. Leave the summary order as it is
+   (§2), and keep E2B (§11).
+
+After these, re-run the set. The 9 retrieval misses (the right note, the wrong piece) are the largest cause left
+that no step above fixes fully; finding the right piece in a long note needs its own experiment, judged by answers
+(for example English words against romanized Hindi: "envelopes" vs "lifafe").
 
 Assistant (after Ask): **action cards through native tool calls**, starting with reminders (with repeat), create
 note, append to a list, tag and search. Bench: right action 38 of 40, fully right 37 of 40 with dates from the rules
@@ -453,4 +499,5 @@ note, append to a list, tag and search. Bench: right action 38 of 40, fully righ
 Then: the router and general answers in the Assistant chat, follow-ups.
 
 With your focus on Ask and transcription (16 Dec), steps 1–3 are Ask work and come now; the Assistant waits until
-Ask answers well on this set.
+Ask answers well on this set. Better transcripts (the transcript lab) help Ask too: 2–3 misses come straight from
+wrong words, and raw transcript is where both models misread.
