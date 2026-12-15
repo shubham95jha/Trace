@@ -5116,3 +5116,212 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   with the audio. From it we measure Hindi accuracy, speaker labels, summaries and to-dos on fresh, real speech.
 - **Revisit if:** on true transcripts Gemma's open loops reach 2 of 3 right. Then the speech, not the AI, was the
   problem, and the list can come back once speech improves.
+
+## 500. A measuring set from your own corrections, replayed on the PC exactly like the phone (decided while you were away; review)
+- **Chose:** `scripts/transcript-eval/` builds an eval from a **copy** of a Trace dev DB backup plus the recording,
+  and keeps every output in `local-audio/transcript-eval/`, which is private and never committed. For the car
+  conversation (5 Dec, 42 min) it gives two sets:
+  - **checked:** 00:00–07:00, the stretch you went through line by line. That's 38 lines and 1,165 words; lines you
+    left alone there count as right.
+  - **yours:** the 60 lines you corrected anywhere in the recording, 3,360 words and 15.6 min of speech.
+
+  Scoring uses the app's own word comparison: WordAlign and LooseRoman, through a new `align` mode in
+  `tools/transcript-score` that also says, word by word, what was right. The phone's pipeline is replayed on the PC:
+  same models, same voice-detector settings, the same 10-minute windows, and greedy decoding.
+- **Getting identical audio:** the only copy on the PC is the m4a you imported. `build.py` decodes and resamples it
+  exactly the way Trace's importer does. ffmpeg's decoder starts 20 ms earlier than the phone's. I found that by
+  shifting the audio until the voice detector's cuts landed where the phone's lines start: 57 of 74 match within
+  2 ms. After that shift, the PC writes the same words as the phone except for 5.8 %, which is no more than
+  inaudible noise changes (Decision 501). Before the shift, 17–20 % of the words differed.
+- **Over:**
+  - **Scoring only the phone's own text:** you can't test a change that way.
+  - **Using the whole 42 minutes as the reference:** after 8 minutes you corrected only some lines. A line you didn't
+    touch there isn't proof that it was right.
+- **New conversations:** once you correct the two new recordings in Trace dev, the coordinator pulls a fresh backup
+  and `build.py list` / `build` adds them, using the phone's own WAV if possible (`pull-audio`). Steps are in
+  `scripts/transcript-eval/README.md`.
+- **Revisit if:** a conversation corrected from start to end exists. Score on that first; it's the cleanest set.
+
+## 501. How to read these numbers: chance moves WER by about ±0.7, and the reference favours the phone (decided while you were away; review)
+- **Chose:** every comparison is made against "base", meaning today's pipeline replayed on the PC. Each one also
+  runs four "null" replays: base on audio with ±1 step of random noise (the smallest change a 16-bit file can
+  hold, far below hearing).
+  - **What the null runs show:** that tiny noise alone changes about 5 % of IndicConformer's words. WER on the
+    checked set ranges 34.3–35.3 (base 34.6), and on yours 26.8–27.3 (base 26.9).
+  - **What counts as real:** a change within about ±0.7 is chance. The brief's bar of −1.5 points sits safely
+    beyond that.
+- **The reference favours the phone.** It is the phone's text with your edits, so a word you left alone is "right"
+  only when it's written exactly as the phone wrote it. That's why the phone itself scores 33.3 / 23.7 against the
+  PC base's 34.6 / 26.9: any change of audio or cutting looks a bit worse than it is.
+  - **Compensation 1:** every table also shows "fixed / broke", meaning your words that a change got right where
+    base was wrong, and the reverse.
+  - **Compensation 2:** variants are compared with base, never with the phone.
+- **These WERs are not the 26.6 % of Decision 245.** They count near-misses as errors, as transcript-score always
+  does, and they cover different lines.
+- **Over:** one run per change. With 5 % of words moving by chance, a single run can show a 1-point "gain" that
+  isn't there.
+- **Revisit if:** a true transcript exists (typed from scratch, not edited from the phone's text). That removes
+  the bias.
+
+## 502. (a) Turning quiet turns up doesn't help; the model already evens out loudness (decided while you were away; review)
+- **Measured** (checked WER / change from base; yours WER / change):
+
+  | Change | Checked | Yours |
+  |---|---|---|
+  | Every piece to −20 dBFS | 34.1 / −0.5 | 27.0 / +0.1 |
+  | Only quiet pieces (< −30 dBFS) up to −20 | 34.6 / 0.0: identical words | 26.9 / 0.0 |
+  | Every piece's peak to −1 dBFS | 34.5 / −0.1 | 27.2 / +0.2 |
+  | Level evened within a piece, 0.5 s windows | AGC05_C | AGC05_Y |
+  | Level evened within a piece, 1 s windows | AGC1_C | AGC1_Y |
+  | Car rumble below 100 Hz cut | 36.8 / +2.2 | 29.1 / +2.1 |
+  | Rumble below 200 Hz cut | 39.1 / +4.5 | 31.2 / +4.2 |
+
+- **Why it does nothing:** IndicConformer normalises every input feature over the whole piece before it looks at
+  it. Making a piece louder is undone in its first step. The quiet turns go wrong because they are quiet *next to
+  the car noise* (signal-to-noise), not quiet in absolute terms. That points at denoising (Decision 507), not gain.
+  Cutting low frequencies changes the sound the model was trained on, and it moves the voice detector's cuts
+  (225 pieces instead of 265). Both hurt.
+- **Chose:** no change.
+- **Revisit if:** a recording is so quiet that it clips to digital silence. That's a level problem these tests
+  didn't have.
+
+## 503. (b) Today's cutting settings stay: padding, context, merging and other detector settings all score worse (decided while you were away; review)
+- **Measured** (checked WER / change; fixed/broke; yours change). The null runs move by up to ±0.7:
+
+  | Change | Checked | Fixed / broke | Yours |
+  |---|---|---|---|
+  | 0.1 s added at each end of a piece | 37.2 / +2.6 | 37 / 54 | +3.0 |
+  | 0.2 s added | 35.8 / +1.2 | 36 / 34 | +1.1 |
+  | 0.5 / 1 / 2 s of context heard, words kept only inside the piece | +3.6 / +2.1 / +2.8 | 37/70, 38/60, 45/75 | +3.8 / +2.1 / +2.7 |
+  | Pieces < 1 s merged with a neighbour ≤ 1 s away | 34.7 / +0.1 | 5 / 7 | +0.2 |
+  | < 2 s merged | 35.1 / +0.5 | 13 / 20 | +0.3 |
+  | < 3 s, gap ≤ 1.5 s | 35.5 / +0.9 | 19 / 29 | +0.4 |
+  | Shortest speech 0.25 → 0.1 s | 36.6 / +2.0 | 41 / 48 | +3.0 |
+  | Speech threshold 0.5 → 0.4 | 35.0 / +0.4 | 46 / 37 | +0.6 |
+  | Silence to end a piece 0.3 → 0.5 s | 36.0 / +1.5 | 26 / 36 | +1.4 |
+  | Longest piece 20 → 10 s | 37.2 / +2.7 | 14 / 38 | +2.8 |
+  | Longest piece 20 → 30 s | 35.3 / +0.7 | 4 / 11 | +0.8 |
+
+- **What happens:** looser settings (padding, shorter minimum, lower threshold) catch some dropped words. For
+  example, the 0.1 s minimum cuts dropped words from 137 to 115. But they add as many invented words in the
+  pauses (20 → 36) and garble words at the edges. Short turns aren't lost because the detector misses them.
+  The model just doesn't get them right even when it hears them.
+- **Chose:** no change. The reference's bias toward the phone (Decision 501) costs each change a little, but
+  "broke" beats "fixed" in almost every row, so the verdict holds.
+- **Revisit if:** the speech model changes. These settings were tuned around IndicConformer's habits.
+
+## 504. (c) Decoding stays greedy: sherpa-onnx offers nothing else for this model, and a blank penalty turns dropped words into wrong ones (decided while you were away; review)
+- **What sherpa-onnx offers for IndicConformer (NeMo CTC):**
+  - Greedy search only.
+  - `blank_penalty` is accepted but ignored: I tested it, and the output was identical.
+  - No per-word scores (`ys_log_probs` is empty).
+  - The only other decoder is a CTC "FST" decoder. It needs a Hindi language-model graph (HLG) that nobody
+    publishes, and a sherpa patch, because that decoder assumes the blank token is number 0, while this model's is
+    the last.
+- **To test what sherpa can't do,** I run the same int8 ONNX model through ONNX Runtime myself:
+  - `ort.py` is a small binding to the onnxruntime.dll that sherpa-onnx ships.
+  - `ctc.py` rebuilds sherpa's audio features in numpy.
+  - It writes the same words as sherpa within the noise: 34.2 against base 34.6.
+- **Blank penalty** (makes "say nothing" less likely):
+
+  | Penalty | Checked | Dropped | Extra | Yours |
+  |---|---|---|---|---|
+  | 0 (today) | 34.2 | 136 | 20 | 26.9 |
+  | 0.5 | 34.2 (−0.4 vs base) | 105 | 38 | 29.3 (+2.4) |
+  | 1 | 35.7 | 82 | 53 | 31.6 |
+  | 2 | 40.5 | 51 | 97 | 37.6 |
+  | 3 | 48.4 | 52 | 151 | 45.4 |
+
+  Dropped words do come back, but mostly as wrong or invented words. The model was unsure there for a reason.
+- **Chose:** keep greedy, no penalty.
+- **Over:** building a Hindi n-gram language model for beam search. Converting an existing one (vakyansh's
+  1.5 GB KenLM binary, Apache-2.0) to a graph needs several tool installs and a sherpa patch, and the error
+  breakdown (Decision 245) says most errors are sounds misheard, not word choice. A big effort with an uncertain
+  payoff.
+- **Revisit if:** sherpa-onnx gains beam search with a language model for NeMo CTC, or a Hindi HLG appears.
+
+## 505. (d) Hinglish Swift on the unsure pieces: no, even a perfect chooser gains nothing (decided while you were away; review)
+- **Measured:**
+  - **Hinglish Swift alone on every piece:** 55.2 % on the checked set, against 34.6 for IndicConformer.
+  - **Switching to Swift where IndicConformer's own confidence is low** (the mean of its words' lowest token
+    probability):
+
+    | Confidence below | Pieces switched | Checked WER |
+    |---|---|---|
+    | 0.5 | 73 of 265 | 41.7 (+7.1) |
+    | 0.6 | – | 45.9 |
+    | 0.7 | – | 52.4 |
+    | 0.8 | – | 54.9 |
+
+  - **The oracle:** a chooser that knows your corrections and takes the better engine per piece. It finds Swift
+    better on only 4–7 of 265 pieces and ends at 34.9, no gain at all.
+  - Swift gives no scores of its own in sherpa-onnx, so nothing better than IndicConformer's confidence is
+    available to choose with.
+- **Chose:** drop the idea. Swift stays the English/Hinglish engine it is today.
+- **Revisit if:** a different second engine (e.g. Decision 507's Nemotron) scores within 5 points of IndicConformer
+  on this set. Then per-piece choice is worth trying again with `pick.py`.
+
+## 506. "Unsure words": the model's scores find wrong words 2.4× better than chance; worth building as a correcting aid, after a small engine change (decided while you were away; review)
+- **What the model gives:** IndicConformer computes a probability for every token. sherpa-onnx throws it away for
+  this model, so it was measured with my own decoder (Decision 504), which writes the same text. A word's score is
+  its lowest token probability ("min_prob").
+- **How well low scores point at real errors**, checked set: 1,049 words, 25 % wrong, 136 dropped. The marking
+  ranks wrong words above right ones 75 % of the time (AUC 0.75).
+
+  | Mark words below | Words marked | Of those, really wrong (precision) | Wrong words caught (recall) | Dropped words next to a mark | Same, marking at random |
+  |---|---|---|---|---|---|
+  | 0.3 | 16 % | 60 % | 39 % | 66 % | 30 % |
+  | 0.5 | 36 % | 44 % | 63 % | 94 % | 60 % |
+  | 0.7 | 58 % | 36 % | 83 % | 95 % | 83 % |
+
+  Marking at random would give 25 % precision.
+  - **Yours set** (3,183 words, 20 % wrong): AUC 0.73. At 0.3: 14 % marked, 53 % precision, 37 % recall, and 63 %
+    of dropped words next to a mark.
+  - **"Margin"** (how far ahead the best token was of the runner-up) does about the same (AUC 0.76).
+- **What that means in use:** at 0.3, about one word in six gets a faint underline. Six in ten underlined words
+  really are wrong, and two thirds of the places where a word was dropped sit next to one. It doesn't lower WER.
+  It makes correcting faster, and correcting is the slow part: about 8.5 minutes per minute of audio for the car
+  conversation, the input to Decision 508, and the only source of ground truth.
+- **What the app would need:** the scores aren't reachable through sherpa-onnx today. There are two ways in:
+  - **Run the model ourselves** through ONNX Runtime, plus a Kotlin port of `ctc.py`'s features and decoder (about
+    200 lines). The text stays the same within noise. ONNX Runtime is already inside sherpa-onnx's Android library,
+    so a small JNI bridge to it (C, like `ort.py`) adds almost nothing. The onnxruntime-android package would be
+    simpler to call, but it adds over 10 MB and a second copy of ONNX Runtime that may clash with sherpa's.
+  - **Patch sherpa-onnx** to fill in `ys_log_probs` for NeMo CTC. That means building its Android library
+    ourselves instead of using the prebuilt one.
+- **Chose:** propose it; don't build it yet. It's a new feature, not a transcript fix, so it's the user's call
+  (Decision 509).
+- **Revisit if:** sherpa-onnx starts returning token scores for NeMo CTC. Then it's a small app-only change.
+
+## 508. Fine-tuning IndicConformer on your corrections (Decision 165): not now; worth it at 2+ hours of corrected audio, ideally with a GPU (decided while you were away; review)
+- **What's there:** 15.6 minutes of audio with your corrections (60 lines). That's also the whole eval: training on
+  it leaves nothing to measure with.
+- **How much would matter:** typical results for adapting a pretrained model like this to a new domain with
+  in-domain speech:
+  - under 1 hour: gains don't reliably beat the ±0.7 noise of Decision 501;
+  - 2–5 hours: roughly 2–6 points of WER;
+  - about 10 hours: maybe 5–10 points.
+
+  These are estimates from published adaptation results, not measured here.
+- **Cost of the audio:** correcting the car conversation took about 8.5 minutes per minute of speech. One hour of
+  corrected audio is about 8–9 hours of your time; two hours is about 17. The "unsure words" marking (Decision 506)
+  could shorten that.
+- **CPU time on this PC** (Core Ultra 7 155H, 16 GB, no NVIDIA GPU):
+  - From the replay speed: one pass over 1 hour of audio in full precision, forward and backward, takes about
+    10–20 minutes. 20–50 passes for 1–2 hours of audio is roughly 3–15 hours, one or two nights.
+  - 16 GB is enough with small batches. **CPU time is not the blocker.**
+- **The blockers:**
+  - **Trainable weights:** the trainable model (the AI4Bharat .nemo file, 523 MB) is behind a Hugging Face
+    login/licence click, so I can't fetch it. An ungated copy exists, but its hash differs and its provenance is
+    unclear.
+  - **Installs:** PyTorch plus NeMo, several GB.
+  - **Script:** your corrections are in Roman letters, while the model is trained on Devanagari, so every line
+    needs transliterating back. That's error-prone for names and English words.
+  - **Packaging the result:** it has to be exported back to int8 ONNX in sherpa-onnx's format.
+  - **Testing:** it needs a held-out set big enough to see a 1.5-point change through the noise, roughly 30+ minutes
+    that isn't used for training.
+- **Chose:** don't start. **Over:** a small trial on the 15 minutes. It would overfit, and nothing would be left to
+  measure it with.
+- **Revisit if:** you have about 2 hours of corrected conversation, and you click through the AI4Bharat licence
+  once (or the coordinator finds an ungated official copy). A rented GPU for an evening would turn nights into an
+  hour, but that needs an account, so it's your call.
