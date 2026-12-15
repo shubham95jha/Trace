@@ -132,6 +132,15 @@ def db(x):
     return 20 * np.log10(max(float(np.sqrt(np.mean(x.astype(np.float64) ** 2))), 1e-9))
 
 
+def moving_average(x, win):
+    """Same as np.convolve(x, ones(win) / win, "same") (zeros beyond the ends), but from running sums: fast for
+    1 s windows."""
+    c = np.concatenate(([0.0], np.cumsum(x)))
+    lo = np.clip(np.arange(len(x)) - win // 2, 0, len(x))
+    hi = np.clip(np.arange(len(x)) - win // 2 + win, 0, len(x))
+    return (c[hi] - c[lo]) / win
+
+
 def apply_gain(piece, spec):
     if not spec:
         return piece
@@ -151,11 +160,11 @@ def apply_gain(piece, spec):
         # Smooth gain from a running RMS (window args[0] s), aiming at -20 dBFS, at most +20 dB, never cutting speech
         # below the piece's own loudest stretch.
         win = max(1, min(len(piece), int(float(args[0]) * SR)))  # a piece shorter than the window: whole piece
-        e = np.convolve(piece.astype(np.float64) ** 2, np.ones(win) / win, mode="same")
+        e = moving_average(piece.astype(np.float64) ** 2, win)
         rms = np.sqrt(np.maximum(e, 1e-12))
         target = 10 ** (-20 / 20)
         g = np.clip(target / rms, 0.1, 10.0)
-        g = np.convolve(g, np.ones(win) / win, mode="same")
+        g = moving_average(g, win)
         return np.clip(piece * g, -1, 1).astype(np.float32)
     raise ValueError(spec)
 

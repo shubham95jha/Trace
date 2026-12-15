@@ -5172,7 +5172,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   | Only quiet pieces (< −30 dBFS) up to −20 | 34.6 / 0.0: identical words | 26.9 / 0.0 |
   | Every piece's peak to −1 dBFS | 34.5 / −0.1 | 27.2 / +0.2 |
   | Level evened within a piece, 0.5 s windows | 34.3 / −0.3 | 28.2 / +1.3 |
-  | Level evened within a piece, 1 s windows | AGC1_C | AGC1_Y |
+  | Level evened within a piece, 1 s windows | 34.9 / +0.3 | 28.1 / +1.2 |
   | Car rumble below 100 Hz cut | 36.8 / +2.2 | 29.1 / +2.1 |
   | Rumble below 200 Hz cut | 39.1 / +4.5 | 31.2 / +4.2 |
 
