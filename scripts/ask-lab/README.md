@@ -1,0 +1,41 @@
+# ask-lab: measuring Ask and the assistant on the PC (decisions 490-499)
+
+Design: `docs/design/assistant.md`. The model runs in `tools/summary-bench` (modes `asktest` and `assist`);
+these scripts prepare its input and score its output. Standard-library Python only.
+
+| File | What it does |
+|---|---|
+| `export_db.py` | A COPY of Trace dev's `trace.db` + `vectors.db` -> one JSON file for `asktest` (opened read-only). |
+| `score_ask.py` | `table`: each Ask answer next to its expected answer and notes; `counts`: graded misses by cause. |
+| `score_assistant.py` | Commands (right action / fields / dates), routing (vs a no-model keyword router), general knowledge. |
+| `when.py` | Dates, times and repeats read from a command by rules (decision 494); scores them on the commands, and Gemma's commands with these dates. |
+| `when-heldout.json` | 32 date phrases written after the rules, to check them on wording they weren't built from. |
+| `test_score_assistant.py`, `test_when.py` | Unit tests: `python -m unittest discover -s scripts/ask-lab` |
+
+Private data stays in `local-audio/ask-testset-2026-12/` (gitignored): the DB copy, its export, the 45-question
+test set (`testset.json`), routing messages, every model output and the graded labels. Only synthetic cases are
+in git (`tools/summary-bench/assistant-cases/`).
+
+## Run (Git Bash, repo root)
+
+    JDK=C:/Users/Shubham/.gradle/jdks/eclipse_adoptium-25-amd64-windows.2
+    M=C:/Users/Shubham/Desktop/second/local-models
+    P=C:/Users/Shubham/Desktop/second/local-audio/ask-testset-2026-12
+    python scripts/ask-lab/export_db.py $P/db-copy $P/export.json
+    ./gradlew --offline -q -p tools/summary-bench run "-Porg.gradle.java.installations.paths=$JDK" \
+      --args="asktest $M/gemma-4-E2B-it.litertlm $M/embeddinggemma-2-text-270m.litertlm $P/export.json $P/testset.json $P/baseline-app.jsonl app"
+    python scripts/ask-lab/score_ask.py table $P/testset.json $P/baseline-app.jsonl $P/labels.json > $P/review-app.md
+    python scripts/ask-lab/score_ask.py counts $P/testset.json $P/labels.json
+
+    ./gradlew --offline -q -p tools/summary-bench run "-Porg.gradle.java.installations.paths=$JDK" \
+      --args="assist $M/gemma-4-E2B-it.litertlm commands tools/summary-bench/assistant-cases/commands.json $P/cmd-native.jsonl native"
+    python scripts/ask-lab/score_assistant.py commands tools/summary-bench/assistant-cases/commands.json $P/cmd-*.jsonl --detail
+    (cd scripts/ask-lab && python when.py ../../tools/summary-bench/assistant-cases/commands.json $P/cmd-native.jsonl)
+
+`asktest` variants: `app` (today's Ask) and `oracle` (retrieval limited to the expected notes, like "Ask about
+these"). `assist commands` variants: `native`, `native-cal`, `json-cal`, `prompt-cal`; `route`: `plain` or
+`regex`; `gk`: `plain`. On this PC's CPU a question takes 7-12 s (40-60 s for the first ones) and a command about 2-3 s.
+
+`asktest` also reads `ASK_SELECT` (bench-only piece selection, e.g. `nosum,global`; see `BenchSelect` in
+`AskTestBench.kt`), `ASK_MAX_SOURCES` and `ASK_BUDGET`; the variants `retrieve` / `retrieve-oracle` skip Gemma
+and only record the sources, for `score_ask.py retrieval`.

@@ -1,0 +1,420 @@
+# Assistant: Ask grows into one chat for notes, general questions and actions (proposed, 2026-12-16)
+
+Status: **measured on the PC, nothing built in the app.** Decisions 490–499. Bench code: `tools/summary-bench`
+(modes `asktest` and `assist`) and `scripts/ask-lab/` (export, scoring, unit tests). The real test set is private,
+in `local-audio/ask-testset-2026-12/` (never in git); the synthetic command and general-knowledge cases are in
+`tools/summary-bench/assistant-cases/`.
+
+## In short
+
+- **Today's Ask, on your real notes: 22 of 45 right** (17 of 40 answerable questions, and all 5 that the notes
+  can't answer), 9 half right, 14 wrong. [measured, PC]
+- **The biggest cause is retrieval, but not the way you'd guess.** Ask finds the right note 39 times out of 40.
+  What it misses is the **piece** of a long note that holds the answer: 9 of the 23 misses. Next: counting and sums
+  (5), Gemma misreading a piece it was given (4), wrong words in the transcript (3), and a date filter Ask doesn't
+  apply (2).
+- **Gemma 4 E2B can drive actions.** LiteRT-LM 0.20.1 has native function calling (Gemma 4's own tool format).
+  On 40 commands (English, Hinglish, Hindi) it picks the right action **38 times out of 40**, but gets
+  every field right only 26 times, because **its dates are wrong more often than right** (7 of 17, even with a
+  calendar in the prompt). With dates read by rules in code instead, **37 of 40** commands come out fully right.
+- **Routing** (is this about my notes, a general question, or an action?): Gemma gets **22 of 24** right in about a
+  second; a keyword router gets 19. Both of Gemma's misses are note questions with nothing personal in them.
+- **General knowledge**, 18 easy, checkable India facts: 14 right, **2 confidently wrong** (said as surely as the
+  right ones), 2 non-answers. So general answers need a label.
+- **Gemma 4 E4B is not worth testing yet**: at most 4 of the 23 misses are the kind a bigger model fixes.
+  Reasons are in §11.
+
+**Build order:** (1) fix how Ask picks pieces (summaries after pieces, depth across notes); (2) do in code what
+code does better: date, type and person filters from the question, counting and sums; (3) action cards, starting
+with reminders and lists, through native tool calls. Details at the end.
+
+---
+
+## 1. The test set (decision 490)
+
+45 questions written from a copy of Trace dev's database backup of 15 Dec (before v12): 81 notes, 80 of them
+indexed for meaning search, 255 pieces. They are questions you would really ask about what is in there. Most of the
+notes are about one family event in early December (an invitation card screenshot, a 42-minute car conversation
+imported twice, a task-plan note, a talk with Papa, voice notes, bills), so most questions are too.
+
+| Kind (a question can have several) | Count |
+|---|---|
+| One fact | 21 |
+| A person ("what did Papa say about…") | 10 |
+| A date or time ("last week…", "on the 11th") | 9 |
+| Counting or sums | 8 |
+| "Summarize everything about X" | 7 |
+| Hinglish | 13 |
+| Hindi in Devanagari | 2 |
+| Not answerable from the notes | 5 |
+
+Each question has the expected answer, the note(s) it comes from, and the exact line (the "evidence") that holds the
+answer, so retrieval can be checked without Gemma. **You check the set later** (`testset.json`); I wrote the answers
+from the notes, and a few depend on my reading of a transcript (which speaker is Papa, for example).
+
+Grading is by hand, three grades: right, half right (some of it, or right with a wrong extra), wrong. Each miss gets
+one main cause:
+
+| Cause | Meaning |
+|---|---|
+| retrieval | the note or the piece with the answer never reached Gemma |
+| misread | the piece was in front of Gemma and the answer is still wrong |
+| transcript | the note itself has the wrong words (speech or OCR error) |
+| many_notes | needs counting, a sum, or a list across many notes |
+| filter | needs a date, type or person filter that Ask doesn't apply |
+
+## 2. Baseline: today's Ask, run on the PC (decision 491)
+
+**How:** the bench compiles the app's own Ask code (`AskRetrieval`, `AskPrompt`, `AnswerStyle`, `NumberCheck`,
+`Citations`, `VectorIndex`) and copies `AskViewModel.retrieve` step by step: same filters, same 30-piece vector
+search, same keyword ranking and RRF, 6 sources, 1,500 / 2,400 token budgets, same prompt, sampler and answer caps.
+Same model files (Gemma 4 E2B, EmbeddingGemma 2). The PC's query vectors match the phone's stored vectors (cosine
+0.9992). Differences: CPU instead of the phone's GPU, and "today" fixed at 15 Dec 22:00.
+
+| Result | Count |
+|---|---|
+| Right | **22 / 45** (17 / 40 answerable + 5 / 5 not answerable) |
+| Half right | 9 |
+| Wrong | 14 |
+
+| By kind | Right |
+|---|---|
+| Not answerable: says "couldn't find" | 5 / 5 |
+| One fact | 11 / 21 |
+| Person | 6 / 10 |
+| Hinglish | 7 / 13 |
+| Date | 4 / 9 |
+| Summary of everything | 2 / 7 |
+| Counting / sums | 1 / 8 |
+| Devanagari | 0 / 2 |
+
+**Misses by cause (23):**
+
+| Cause | Misses | What they look like |
+|---|---|---|
+| retrieval | **9** | all "right note, wrong piece": a line from the plan or Papa's talk that never got in |
+| many_notes | **5** | "how much did I spend…", "how many conversations…", "the whole schedule" |
+| misread | **4** | the invitation card's two columns mixed up; a venue left out; one answer looped until the 700-token cap |
+| transcript | **3** | ₹ read as 7 by OCR ("7599" for 599); a name heard as "ke hit"; "Mid Town" heard wrong in a summary |
+| filter | **2** | "last week" answered from a talk outside last week; "what did I note on the 11th" |
+
+The "couldn't find" gate never fired (every question had some source), but all 5 unanswerable questions got the
+fixed "I couldn't find…" sentence from Gemma. That part works.
+
+### Why the right piece doesn't get in
+
+Retrieval found an expected note for 39 of 40 questions but put **the piece with the answer** in front of Gemma
+for only **28 of 37** (37 questions have one evidence line). Three things push it out:
+
+1. **Summaries come before second pieces.** Round 2 adds the summaries of the top two conversations, up to 500
+   tokens each, before any note gets a second piece. On a 1,500-token budget that is up to two thirds of it, and a
+   summary of a 42-minute talk rarely has the exact line asked about.
+2. **Depth is filled note by note.** Round 3 gives the first long note every piece close to its best one before the
+   next note gets anything. The 6-piece plan note got one piece (578 characters) in several questions.
+3. **The same recording is there twice** (the car conversation was imported twice), so two of six slots and their
+   summaries carry the same talk.
+
+**What changes it** (retrieval only, no Gemma, checking whether the evidence line is in the sources):
+
+| Variant | Note found | Piece found |
+|---|---|---|
+| Today (max 6, 1,500 tokens) | 39 / 40 | 28 / 37 |
+| Max 3 sources | 33 / 40 | 23 / 37 |
+| Max 4 sources | 37 / 40 | 26 / 37 |
+| 2,400 tokens for every question | 39 / 40 | 30 / 37 |
+| Summaries only when no piece of that note matched ("nosum") | 39 / 40 | 30 / 37 |
+| Depth by best piece across all notes ("global") | 39 / 40 | 29 / 37 |
+| Skip a note whose best piece is ≥ 0.95 like an earlier pick ("dedupe") | 39 / 40 | 28 / 37 |
+| **nosum + global** | 39 / 40 | **31 / 37** |
+| nosum + global + dedupe | 39 / 40 | 31 / 37 |
+| "Oracle": only the expected notes allowed (like "Ask about these") | 40 / 40 | 33 / 37 |
+
+Fewer sources is worse; a bigger budget helps a little; **nosum + global** helps most without costing tokens.
+Dedupe changes nothing on this set. A duplicate recording is still worth catching, but at import time ("this looks
+like a recording you already have"), not in Ask.
+
+⟨FIXRUN⟩
+
+**The oracle run** shows what is left once retrieval is right. With only the expected notes allowed: 2 misses become
+right (the photographer's time, one person's task list), 2 become half right, but 2 stay wrong with the piece in
+front of Gemma (a count read from a long Hinglish transcript, the envelopes line read vaguely), and sums still say
+"couldn't find". One count comes out right ("how many voice notes are empty?"), but only because the oracle lets
+in just those six notes: that is what a type filter would do (§10). So fixing retrieval turns about half of its 9 misses into right answers; the rest is
+the model or the transcript.
+
+Two smaller retrieval findings:
+
+- **Devanagari questions miss keywords.** A Devanagari question word never matches the romanized note text ("तिलक"
+  vs "Tilak"), because Ask romanizes sources for Gemma but not the question's keywords. Romanizing the question's
+  keywords too is a small fix.
+- **English question, Hinglish note.** "Envelopes" never matches "lifafe". Meaning search should bridge that and
+  doesn't, for short lines inside long transcripts. A small list of common Hinglish words for things (lifafa,
+  maala, mehndi, naashta…) next to the keywords would help; not measured.
+
+## 3. One chat, three kinds of answer
+
+```
+message ─► router ─┬─ notes   ─► (filters from the question) ─► retrieve ─► Gemma ─► answer with [1] [2] citations
+                   ├─ general ─► Gemma, no notes ─► answer labelled "From Gemma's general knowledge…"
+                   └─ action  ─► Gemma with tools ─► action card ─► Do it / Edit ─► done, with Undo
+```
+
+The chat looks like Ask today (one thread), but each answer shows which kind it is. You can always override:
+long-press an answer → "Search my notes instead" / "Answer from general knowledge" / "That was a command".
+
+## 4. Routing (decision 492)
+
+24 mixed messages (9 about notes, 9 general, 6 actions; English and Hinglish).
+
+| Router | Right | Notes | General | Action | Time (PC) |
+|---|---|---|---|---|---|
+| Keyword rules, no model (action verbs, then "my / I / Papa / kaha…", else general) | 19 / 24 | 6 / 9 | 7 / 9 | 6 / 6 | 0 |
+| **Gemma, one-word reply, 105-token prompt read once** | **22 / 24** | 7 / 9 | 9 / 9 | 6 / 6 | 1.2 s |
+| Gemma, reply forced to one of the three words (`ResponseFormat.regex`) | 22 / 24 | 7 / 9 | 9 / 9 | 6 / 6 | 3.5 s |
+
+Forcing the word changed nothing (Gemma already answers with one word) and was three times slower on the PC.
+
+Gemma's two misses are the same kind: a question about the notes with nothing personal in it ("When is the
+tilak ceremony?", "Who is <a name from the notes>?"). Only the notes know these are about the notes. Checking
+words against the notes doesn't settle it either: general questions share words with them too ("wedding",
+"Diwali", "dal").
+
+Two "general" messages need live data ("kal ka weather", "aaj sensex"); Gemma routes them to general, where it
+would make something up. Code catches them first.
+
+**Proposed router:**
+
+1. **Code first:** live-data words (weather / mausam, news, score, sensex / share price, train status, "aaj ka
+   rate") → a fixed "Trace has no internet" reply. A plain sum ("18% of 4,999") → code.
+2. **Gemma's one-word router** for the rest (notes / general / action).
+3. **Safety net for general:** if a word that is rare in the notes (a name, an event) appears in the question,
+   the general answer gets a chip: "Your notes mention *tilak* (6 notes). Answer from notes?" Retrieval for the
+   chip is the same cheap step Ask does first (~0.1 s).
+4. **You can always switch** an answer: long-press → "From my notes" / "General answer" / "That was a command".
+
+## 5. Actions through native tool calls (decision 493)
+
+**LiteRT-LM 0.20.1 has native function calling.** `ConversationConfig(tools = …)` takes tool declarations (OpenAPI
+JSON), LiteRT-LM writes them into Gemma 4's own `<|tool>declaration:…<tool|>` format, and the reply comes back as
+`Message.toolCalls` (name + arguments), not as text to parse. `ToolChoice.Required` is meant to force a call (it
+didn't always, see below); `automaticToolCalling = false` means **nothing runs by itself**: the app gets the call
+and decides. There is also constrained decoding (`ResponseFormat.json(schema)`, `ResponseFormat.regex(…)`), so a
+JSON answer can be forced to fit a schema.
+
+12 tools, the size of what an assistant in Trace would need: `create_reminder` (text, date, time, repeat),
+`cancel_reminder`, `create_note`, `make_note_from` (last conversation / current note / selected / search),
+`append_to_note`, `tick_item`, `tag_notes`, `delete_notes` (query, type, only empty, date range), `merge_notes`,
+`rename_speaker`, `pin_notes`, `search_notes` (query, type, date range, person). Their declarations and the system
+text take 1,305 tokens (1,522 with a calendar); they are read once and reused (`prefillPrefaceOnInit` +
+`Conversation.clone()`), so each command costs only its own ~20 tokens of reading.
+
+40 commands (20 English, 15 Hinglish, 5 Devanagari Hindi), "now" = Tue 15 Dec 2026, 22:00. Checked: right action;
+every field right (dates, times, repeat, type, tag, names); dates and times right relative to now.
+
+| Variant | Right action | Action + every field | Dates and times right | Median time (PC CPU) |
+|---|---|---|---|---|
+| Native tool calls | 38 / 40 | 25 / 40 | 5 / 17 | 2.1 s |
+| Native tool calls + a 15-day calendar in the prompt | 38 / 40 | 26 / 40 | 7 / 17 | 2.1 s |
+| One JSON object, constrained to a flat schema, + calendar | 36 / 40 | 19 / 40 | 6 / 17 | 3.2 s |
+| JSON asked for in the prompt (no constraint), + calendar | 36 / 40 | 19 / 40 | 7 / 17 | 5.3 s |
+| **Native tool calls, dates from rules in code (§6)** | 38 / 40 | **37 / 40** | 17 / 17 | 2.1 s + ~0 |
+
+By language (native + calendar): English 18 / 20 right action, Hinglish 15 / 15, Hindi 5 / 5; all fields 12 / 20,
+10 / 15 and 4 / 5. Hinglish and Hindi are not the problem; dates are.
+
+What goes wrong besides dates (native, with code dates):
+
+- "Merge these two notes": no tool call; Gemma asks which notes. `ToolChoice.Required` did **not** force a call.
+  The card can do the same ("Which notes? Select them").
+- "Add eggs and bread to my shopping list" → `create_note` instead of `append_to_note`. A card that says "New
+  note: shopping list" shows the mistake; Edit can switch it to the existing list.
+- "is note ko pin kar do" → query "note" instead of "this note". On the note's own screen the app knows which note.
+
+Both JSON variants were worse than native tool calls, even with the dates from code (31 and 27 of 40 vs 37).
+Forced to fill one flat schema, Gemma writes things like "Please provide the last conversation…" as the new note's
+text and leaves out "repeat". Native tool calls keep each tool's own
+required fields, and the format is the one Gemma 4 was trained on.
+
+## 6. Dates and times (decision 494)
+
+**Gemma can't be trusted with dates.** Errors seen: "2026-16-12" (day and month swapped: 5 times, every time with
+the calendar in the prompt, which writes "Wed 16 Dec 2026"), "this Saturday" → the Saturday after, "every
+Monday" → a date in the past, "in 2 hours" → "24:00" on the wrong day, "agle mahine 5 tarikh" → the 5th of this
+month, "har mahine 10 tarikh" → 10 Dec (already past). The calendar helped a little (5 → 7 of 17) and costs 217
+tokens.
+
+**Rules in code do it instead.** `scripts/ask-lab/when.py` (a prototype; in the app it would be a small Kotlin
+class) reads date, time and repeat from the user's own message, relative to now:
+
+- English: today, tonight, tomorrow, day after tomorrow, this / next / on Saturday, 25 December, in 2 hours,
+  in half an hour, at 7:30 pm, every Monday, every day, the first of every month, next month on the 5th;
+- Hinglish: aaj, kal, parso, subah / dopahar / shaam / raat, N baje, saadhe / sava / paune N, aadhe ghante baad,
+  N minute mein, har Sunday, roz, har mahine N tarikh, agle mahine N tarikh, shukravar, pichle hafte;
+- Hindi in Devanagari: the same words and Devanagari digits;
+- looking back (search, delete, tag): kal = yesterday, last week / pichle hafte = Mon–Sun before this week,
+  "November" = that month, a weekday = the last one.
+
+A bare hour follows how people talk: 1–6 means afternoon or evening, 7–11 morning, unless subah / shaam / raat
+says otherwise. "Next Friday" means Friday of next week; that one is ambiguous in speech, so the card always shows
+the date it found ("Fri 25 Dec, 19:30").
+
+| Set | Right |
+|---|---|
+| The 17 dated commands (rules written after seeing them) | 17 / 17 |
+| 32 new phrases written after the rules, first run (`when-heldout.json`) | 32 / 32 |
+
+I wrote both sets, so this proves the rules are easy to get right, not that they cover how you talk. Your own
+commands are the real test: every miss becomes one more rule and one more test. Gemma still decides the action and
+the words ("call Papa"); only date, time and repeat come from the rules.
+
+## 7. Action cards: Do it, Edit, Undo (decision 495)
+
+- **Every action is a card**, never done straight from Gemma's reply. The card says in plain words what will happen
+  and to what: "Remind you **Wed 16 Dec, 9:00**: call Papa", "Tag **7 notes** #bills" with the first few titles and
+  "show all", "Delete **6 empty voice notes**" with the list. Buttons: **Do it**, **Edit** (the same fields as a
+  small form; dates as a date picker), **Cancel**.
+- **The app finds the notes, not Gemma.** Gemma only fills the search words, type, date range or person; the app
+  runs that search with the same code as Search's filters (decisions 460–463) and shows exactly the notes it will
+  touch. A wrong guess is visible before anything happens.
+- **Undo after every action**, in the chat ("Done. Undo") and in the snackbar: delete goes through the existing
+  delete-with-Undo path; tag → remove that tag from those notes; reminder → cancel it; rename speaker → rename back
+  (decision 391's rename is reversible); merge keeps the original notes until Undo is no longer offered.
+- **No silent bulk delete, ever.** Delete always shows the list; more than 10 notes needs a second, explicit tap
+  ("Delete 23 notes"). Deleting never happens from a general or notes answer, only from a card.
+- **Actions only come from your own typed (or spoken) words, never from note text.** When Gemma has tools it never
+  sees note contents; when it reads notes it has no tools. A screenshot or forwarded message that says "delete all
+  notes" is just text in a note. This is the main defence against prompt injection, and it costs nothing.
+- **Repeating reminders don't exist yet.** Reminders today are one-off and belong to a note (decisions 310–311).
+  "Every Monday remind me to pay the milk bill" needs a repeat field and a re-schedule after each ring. Small, but
+  a real feature, not just a prompt.
+- **What a card can't do offline:** send a WhatsApp message or place a call. Trace could open the dialer with a
+  number (`ACTION_DIAL`, no permission needed), but finding "Papa" in contacts needs `READ_CONTACTS`; not proposed.
+
+## 8. General knowledge (decision 496)
+
+18 India-specific facts with one checkable answer (capitals, Aadhaar / PAN / IFSC / PIN lengths, GST split, who
+runs UPI, the national anthem, IST, Republic Day, Bharat Ratna, number of states, Chandrayaan-3's landing date,
+temples and rivers). Gemma alone, a short "no internet, say if unsure" prompt, graded by hand:
+
+| Result | Count |
+|---|---|
+| Right | 14 / 18 |
+| Confidently wrong | **2 / 18** ("Agra is famous for jalebi and peda" for petha; Mahakaleshwar "in Nashik" for Ujjain, with a confident extra sentence) |
+| Didn't really answer | 2 / 18 (the GST split: "check your bill"; an STD code: "I don't have information") |
+
+About 1 answer in 9 is wrong and sounds exactly as sure as the right ones; the prompt's "say if unsure" didn't
+catch either. Median 5.1 s on the PC (21 tokens out). On harder or more local questions the wrong rate will be
+higher, not lower: these were easy, well-known facts.
+
+- A general answer is **always labelled**, above the text: "From Gemma's general knowledge, no internet, may be
+  wrong." No citations, and it never mixes with note answers in one reply.
+- Things that need live data get a fixed answer without calling Gemma: weather, news, scores, share prices,
+  train status, today's rates. "Trace has no internet, so it can't know today's weather."
+- Arithmetic ("18% of 4,999") is done by code when the message is a plain sum; Gemma is weak at it.
+
+## 9. Follow-ups within 4k tokens (decision 497)
+
+Today every Ask question starts fresh. A chat needs "and what time?" after "when is the tilak?". With a 4,096-token
+window (sources 1,500–2,400, prompt ~300, answer 350–700) there is room for **a few hundred tokens of history** when
+the answer is a detailed one (about 700), more for short answers. Not a long chat.
+
+- **Keep the last answer's sources** for the next question if it is a follow-up (short, starts with "and", "aur",
+  "uska", "what about", has a pronoun and no new name or topic). The same notes are read again, so "what time?"
+  goes to the same plan note.
+- **Carry the last 2 turns** as one line each (question + first sentence of the answer), ~100–150 tokens.
+- **Rewrite only when needed:** if the follow-up has no topic of its own, retrieval uses "previous question +
+  this one" as the search text (code, no extra Gemma call). A Gemma rewrite step costs a second call (≈2–4 s on
+  the phone); not worth it at first.
+- **Bigger context** (Gemma 4 supports far more than 4k): every extra 4k tokens costs more memory for the cache and
+  more prefill time (4k tokens of prompt ≈ 7–25 s at the phone's 150–630 tok/s). Stay at 4k until a follow-up test
+  shows we need more.
+- Actions as follow-ups ("do the same for screenshots", "no, 10 baje") need the last card's fields: the card is
+  kept and the new message edits it ("time = 10:00").
+
+## 10. Code before Gemma: filters, people, counting and sums (decision 498)
+
+Seven of the 23 misses (many_notes 5 + filter 2) are not reading problems at all; a small question parser in code
+fixes them better than any model:
+
+- **Dates:** "last week" / "pichle hafte", "yesterday" / "kal" (past tense), "on the 11th", "in November",
+  "this month" → a date range applied as Ask's scope before retrieval (the same check as Search's date chip).
+- **Types:** "voice notes", "screenshots", "photos", "conversations", "recordings", "bills" → Search's type filter.
+- **People:** names from the people table (v12: Papa, Mummy, …) → a person filter on conversations where that
+  speaker is named, and the speaker's lines get priority when choosing pieces. (On the v11 copy used here, Papa
+  was still "Speaker 1", which is part of why person questions scored 6 / 10.)
+- **Counting:** "how many / kitne / kul kitne" → a database count with the same filters, shown with the list
+  ("8 conversations: 6 Dec, 7 Dec ×3, …"). Gemma isn't called.
+- **Sums:** "how much did I spend on X / total kitna" → find amounts (₹ and Rs patterns) in the matching notes, add
+  them in code, show each line with its note so you can check. OCR reads ₹ as 7 sometimes ("7599"); the sum shows
+  the line so you catch it.
+- **"Everything about X" / schedules:** many notes → summarize note by note (conversations already have summaries),
+  then one combining step. Slow (≈10 s a note on the phone), so it is a "Detailed answer" button, not the default.
+
+## 11. Is Gemma 4 E4B worth testing? (decision 499)
+
+**Not yet.** Judged from the miss causes:
+
+| Cause | Misses | Would E4B fix it? |
+|---|---|---|
+| retrieval | 9 | No: the piece never reaches the model |
+| many_notes | 5 | No: counting and sums belong in code |
+| misread | 4 | Partly: this is what a bigger model is better at |
+| transcript | 3 | No: wrong words in, wrong words out |
+| filter | 2 | No |
+
+At most 4 of 23 misses (plus maybe 2 of the "still wrong with the right piece" oracle cases) are the kind E4B
+could fix. Its cost: a 3.65 GB file instead of 2.59, about 2.4–2.9 times slower prefill and decode (published
+numbers), and more memory (CPU 3.3 GB). An answer that takes 10 s would take ~25 s.
+
+For commands, E2B already picks the right action 38 of 40 times, and the field errors are dates, which code
+handles; E4B would make every command 2–3 times slower for at most the remaining 3 of 40.
+
+**Revisit:** after build steps 1 and 2, re-run this set. If "misread" becomes the largest cause (say 5 or more of
+the remaining misses), copy E4B to the PC (not the phone) and run the same bench; only then think about the phone.
+
+## 12. What is not possible offline
+
+- Anything live: weather, news, cricket scores, share prices, train running status, today's petrol price.
+- Looking things up: web search, opening a link's content, checking a fact Gemma isn't sure about.
+- Sending: WhatsApp or SMS messages, emails, calls (the dialer can be opened; contacts need a permission).
+- Anything about the world after Gemma's training cut-off.
+
+Everything else (notes answers, reminders, lists, tags, renames, general explanations, translations, small
+drafts) works offline; quality is the limit, not the internet.
+
+## 13. Cost: speed, memory, battery
+
+Phone numbers from Ask today (Pixel 9 GPU, measured in `docs/design/ask.md`): load 4.6–5.5 s (45 s the very first
+time), prefill 150–630 tokens/s, decode 12.6–15.9 tokens/s, memory 2.2–2.7 GB while answering.
+
+| Step | Work | Phone estimate | PC (CPU) measured |
+|---|---|---|---|
+| Keyword router | code | 0 s | 0 s |
+| Gemma router | ~15 tokens in, 1–2 out (its 105-token prompt pre-read) | ≈ 0.5–1 s | 1.2 s median |
+| Tool declarations (once per chat) | 1,305 tokens | ≈ 2–9 s, hidden while you type | 4.4 s |
+| A command | ~17 in, ~33 out (median) | ≈ 2.5–3.5 s | 2.1 s median |
+| A notes answer | 2,000–2,600 in, 100–300 out | 10–25 s (as today) | 7–12 s (60 s first) |
+| A general answer | ~20 in, ~20–60 out | ≈ 3–6 s | 5.1 s median |
+
+- **Memory:** one model, the same as Ask (2.2–2.7 GB). The assistant needs two prefilled conversations (notes
+  prompt, tools prompt); LiteRT-LM's `clone()` shares the engine and its weights. How much each conversation's
+  cache adds is not measured; check the PSS with both open on the phone before building. Keep one "heavy model at a
+  time" (speech and Gemma never loaded together).
+- **Battery:** a command is about 33 decode tokens, a fraction of a notes answer; a dozen commands a day is noise.
+  The cost is the same as Ask: a few seconds of GPU per answer, and heat only in long sessions.
+
+## Build order
+
+1. **Ask picks pieces better** (app code in `AskRetrieval.select`, measured here): summaries only when no piece of
+   a conversation matched, depth across notes by best piece, romanize Devanagari keywords. Bench: piece found 28 →
+   31 of 37 with no extra tokens. Then re-run this set on the phone build.
+2. **Question parser in code**: date, type and person filters from the question (reusing Search's filters and
+   people), counting and sums done by code with the lines shown. Fixes the 7 many_notes/filter misses directly.
+3. **Action cards through native tool calls**, starting with reminders (with repeat), create note, append to a
+   list, tag and search. Bench: right action 38 of 40, fully right 37 of 40 with dates from the rules (§5–6).
+   Delete, merge and rename come after, each with its own card and Undo.
+
+Then: the router and general answers in the same chat, follow-ups, and E4B only if "misread" leads after 1 and 2.
+
+With your focus on Ask and transcription (16 Dec), steps 1 and 2 are Ask work and come now; step 3 and the
+rest of the assistant can wait until Ask answers well on this set.
