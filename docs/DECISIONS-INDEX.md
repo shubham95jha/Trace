@@ -349,3 +349,8 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 395 | "Sounds like Papa?": suggest only, at a measured 0.85 | review |
 | 396 | ★ moments while listening, and "Share clip" | review |
 | 481 | Open loops from conversations: failed the bar, not built; next comes a small true-transcript test set | review |
+| 510 | A one-word fix on a real word changes it only next to the words you corrected it with | review |
+| 511 | My fixes and the Learned card say when a fix only applies next to certain words | review |
+| 512 | An Always fix waits for its context too once you've kept the word in 2 of your own lines | review |
+| 513 | Undoing a fix on a line teaches nothing new, and that fix stops everywhere it isn't sure | review |
+| 514 | How fixes were judged, so the numbers can be redone | review |
