@@ -35,10 +35,12 @@ object ShareText {
         length: String,
         roman: Boolean,
         fallbackText: String,
+        names: Map<Int, String> = emptyMap(),
     ): String {
         val english = language == ConversationLanguage.ENGLISH
         val speakers = segments.map { ConversationText.speakerOf(it) }.toSet()
-        val others = speakers.any { it != SpeakerLabels.ME && it != SpeakerLabels.UNKNOWN }
+        // Speakers you named (decision 393) are shown by name; only unnamed ones need the "Speaker 1" line.
+        val others = speakers.any { it != SpeakerLabels.ME && it != SpeakerLabels.UNKNOWN && it !in names }
         val unsure = SpeakerLabels.UNKNOWN in speakers
         val corrected = segments.count { it.correctedText != null }
         val hasSummary = !summary.isNullOrBlank()
@@ -76,7 +78,7 @@ object ShareText {
             } else {
                 segments.forEach {
                     append('[').append(ConversationText.clock(it.startMs)).append("] ")
-                    append(SpeakerLabels.name(ConversationText.speakerOf(it))).append(": ")
+                    append(ConversationText.speakerName(ConversationText.speakerOf(it), names)).append(": ")
                     // exact = false: your corrections, never the raw model text.
                     append(ConversationText.lineText(it, roman = roman, exact = false).replace('\n', ' '))
                     append('\n')

@@ -56,6 +56,35 @@ class Voiceprints private constructor(
         }
     }
 
+    /**
+     * One speaker's voiceprint in a finished recording (decision 395): the audio of their
+     * longest [lines] (start..end, seconds), longest first, up to [maxSeconds] in all; lines
+     * shorter than [minLineSeconds] are skipped (too short to say much about a voice). Read
+     * from [wav] piece by piece, so an hour-long recording is never loaded whole. Null when
+     * there is under 1 s to go on.
+     */
+    suspend fun ofLines(
+        wav: File,
+        lines: List<ClosedFloatingPointRange<Double>>,
+        maxSeconds: Double = SPEAKER_SECONDS,
+        minLineSeconds: Double = 1.0,
+    ): FloatArray? = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val sr = Transcriber.SAMPLE_RATE
+            val data = WavReader.locate(wav)
+            var total = 0.0
+            val parts = ArrayList<FloatArray>()
+            for (line in lines.filter { it.endInclusive - it.start >= minLineSeconds }.sortedByDescending { it.endInclusive - it.start }) {
+                if (total >= maxSeconds) break
+                val seconds = minOf(line.endInclusive - line.start, maxSeconds - total)
+                total += seconds
+                parts += WavReader.readRange(wav, data, (line.start.coerceAtLeast(0.0) * sr).toLong(), (seconds * sr).toInt())
+            }
+            val audio = concat(parts)
+            if (audio.size < sr) null else compute(audio)
+        }
+    }
+
     override fun close() {
         if (closed) return
         closed = true
@@ -63,6 +92,9 @@ class Voiceprints private constructor(
     }
 
     companion object {
+        /** How much of one speaker's talk makes their voiceprint in a conversation (as for each window-speaker). */
+        const val SPEAKER_SECONDS = 30.0
+
         /** Loads the voiceprint model; [vadModel] (optional) lets [ofSpeech] cut out silences. */
         suspend fun load(model: File, vadModel: File?, threads: Int = 2): Voiceprints = withContext(Dispatchers.IO) {
             require(model.isFile) { "Missing model file: $model" }

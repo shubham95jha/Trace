@@ -37,6 +37,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  *       Hand-written (MIGRATION_9_10), one ADD COLUMN. Decision 335.
  *  11 = + notes.imageText (nullable TEXT): the text read in an image attached to a text note
  *       (the image reuses imageFile/imageHash). Hand-written (MIGRATION_10_11), one ADD COLUMN. Decision 370.
+ *  12 = + three new tables: people, conversation_speakers (a speaker's name and voiceprint per
+ *       conversation, CASCADE with the note) and bookmarks (★ moments, CASCADE with the note).
+ *       Hand-written (MIGRATION_11_12): only CREATEs, no existing table is touched. Decision 390.
  *
  * We will never use fallbackToDestructiveMigration(), which "fixes" a
  * version mismatch by deleting every note. Every version bump comes with a
@@ -49,8 +52,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * the result matches the expected schema exactly.
  */
 @Database(
-    entities = [Note::class, ConversationSegment::class, Fix::class, CorrectionEvent::class],
-    version = 11,
+    entities = [Note::class, ConversationSegment::class, Fix::class, CorrectionEvent::class, Person::class, ConversationSpeaker::class, Bookmark::class],
+    version = 12,
     // A phone on version 1 runs 1->2->3->4; Room chains them by itself.
     // 3->4 (Conversation mode) only CREATEs the conversation_segments table and
     // its index; the notes table is untouched (DECISIONS.md #58, checked by
@@ -71,6 +74,8 @@ abstract class TraceDatabase : RoomDatabase() {
 
     abstract fun correctionDao(): CorrectionDao
 
+    abstract fun peopleDao(): PeopleDao
+
     /**
      * `companion object` = Kotlin's home for what Java would make `static`.
      * Called as TraceDatabase.create(context).
@@ -80,7 +85,7 @@ abstract class TraceDatabase : RoomDatabase() {
             // File: /data/data/<applicationId>/databases/trace.db
             // (app-private; other apps cannot read it)
             Room.databaseBuilder(context, TraceDatabase::class.java, "trace.db")
-                .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+                .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
                 .build()
 
         /**
@@ -189,6 +194,27 @@ abstract class TraceDatabase : RoomDatabase() {
         val MIGRATION_10_11 = object : Migration(10, 11) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(MIGRATION_10_11_SQL)
+            }
+        }
+
+        /**
+         * 11 -> 12: people pages (decision 390). Three new, empty tables; no existing row is copied or
+         * rewritten and `notes` isn't touched, so nothing can CASCADE. The CREATE statements are Room's
+         * own, from schemas/12.json. Tested in MigrationChainTest and on a copy of the real database.
+         */
+        val MIGRATION_11_12_SQL = listOf(
+            "CREATE TABLE IF NOT EXISTS `people` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `nameKey` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_people_nameKey` ON `people` (`nameKey`)",
+            "CREATE TABLE IF NOT EXISTS `conversation_speakers` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `noteId` INTEGER NOT NULL, `speaker` INTEGER NOT NULL, `personId` INTEGER, `voiceprint` BLOB, `voiceprintModel` TEXT, `suggestDismissed` INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(`noteId`) REFERENCES `notes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`personId`) REFERENCES `people`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_conversation_speakers_noteId_speaker` ON `conversation_speakers` (`noteId`, `speaker`)",
+            "CREATE INDEX IF NOT EXISTS `index_conversation_speakers_personId` ON `conversation_speakers` (`personId`)",
+            "CREATE TABLE IF NOT EXISTS `bookmarks` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `noteId` INTEGER NOT NULL, `atMs` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, FOREIGN KEY(`noteId`) REFERENCES `notes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            "CREATE INDEX IF NOT EXISTS `index_bookmarks_noteId` ON `bookmarks` (`noteId`)",
+        )
+
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_11_12_SQL.forEach(db::execSQL)
             }
         }
     }

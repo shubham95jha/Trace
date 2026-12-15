@@ -52,7 +52,7 @@ class Backups private constructor(
     private val busy = Mutex()
 
     /** The tables a backup holds. Each new table that holds your data must be added here (and to restore). */
-    private val tables = listOf(NOTES, SEGMENTS, FIXES, CORRECTION_EVENTS)
+    private val tables = listOf(NOTES, SEGMENTS, FIXES, CORRECTION_EVENTS, PEOPLE, SPEAKERS, BOOKMARKS)
 
     /** This phone's backup key, or null if no backup password has been set yet. */
     suspend fun currentKey(): BackupKeyBlock? = withContext(Dispatchers.IO) { keyStore.load() }
@@ -421,6 +421,17 @@ class Backups private constructor(
         /** The history of your transcript corrections (database version 8); rows point to notes by noteId. */
         const val CORRECTION_EVENTS = "correction_events"
 
+        /** People you named (database version 12, decision 390); matched on restore by [PERSON_KEY]. */
+        const val PEOPLE = "people"
+        const val PERSON_KEY = "nameKey"
+
+        /** Each conversation's speakers: name (personId) and voiceprint (version 12); rows point to notes by noteId. */
+        const val SPEAKERS = "conversation_speakers"
+        const val SPEAKER_PERSON = "personId"
+
+        /** ★ moments in conversations (version 12, decision 396); rows point to notes by noteId. */
+        const val BOOKMARKS = "bookmarks"
+
         /** The notes column holding a voice note's recording file name (database version 3). */
         const val AUDIO_FILE = "audioFile"
 
@@ -460,7 +471,7 @@ class Backups private constructor(
             access: TableAccess,
             tables: Map<String, List<Row>>,
             newIdOf: Map<Long, Long>,
-            insert: (String, Row) -> Unit = { table, row -> access.insert(table, row) },
+            insert: (String, Row) -> Long = { table, row -> access.insert(table, row) },
         ) {
             // Conversation segments (database version 4). A backup from before
             // version 4 simply has none.
@@ -486,6 +497,38 @@ class Backups private constructor(
                     tableColumns = columns.map { it.name }.toSet(),
                     primaryKey = columns.single { it.isPrimaryKey }.name,
                 ).forEach { insert(CORRECTION_EVENTS, it) }
+            }
+            // People (database version 12, decision 397): one person per name. A name this phone already has is
+            // the same person (their conversations join up); a new name is added. Backup id -> id here.
+            val personIdOf = HashMap<Long, Long>()
+            val peopleRows = tables[PEOPLE].orEmpty()
+            if (peopleRows.isNotEmpty() && access.hasTable(PEOPLE)) {
+                val columns = access.columns(PEOPLE)
+                val names = columns.map { it.name }.toSet()
+                val primaryKey = columns.single { it.isPrimaryKey }.name
+                val have = access.readAll(PEOPLE, orderBy = "id").associate { it[PERSON_KEY] to it[primaryKey] as Long }.toMutableMap()
+                for (row in peopleRows) {
+                    val key = row[PERSON_KEY] as? String ?: continue
+                    val old = row[primaryKey] as? Long ?: continue
+                    personIdOf[old] = have[key] ?: insert(PEOPLE, row.filterKeys { it != primaryKey && it in names }).also { have[key] = it }
+                }
+            }
+            // Speakers' names and voiceprints, and ★ moments: like the segments, only for notes added now.
+            // A speaker whose person isn't in the backup comes back unnamed.
+            for (table in listOf(SPEAKERS, BOOKMARKS)) {
+                val rows = tables[table].orEmpty()
+                if (rows.isEmpty() || !access.hasTable(table)) continue
+                val columns = access.columns(table)
+                RestorePlanner.planChildren(
+                    rows = rows,
+                    newIdOf = newIdOf,
+                    parentColumn = SEGMENT_NOTE_ID,
+                    tableColumns = columns.map { it.name }.toSet(),
+                    primaryKey = columns.single { it.isPrimaryKey }.name,
+                ).forEach { row ->
+                    val linked = if (SPEAKER_PERSON in row) row + (SPEAKER_PERSON to (row[SPEAKER_PERSON] as? Long)?.let(personIdOf::get)) else row
+                    insert(table, linked)
+                }
             }
             // Your fix list (decision 163): entries this phone doesn't have yet are added; existing ones stay as they are.
             val fixRows = tables[FIXES].orEmpty()

@@ -150,7 +150,8 @@ class OldBackupRestoreTest {
     /** Backups.backUpTo's content, with bytes instead of a Uri: snapshot (TableAccess, SELECT *), recordings, images. */
     private fun backUp(db: TestDatabase, tables: List<String>, key: BackupKeyBlock): ByteArray {
         val access = TableAccess(db.support)
-        val data = tables.associateWith { access.readAll(it, orderBy = "rowid") }
+        // An older app's database lacks the newer tables: its backup simply has none of them.
+        val data = tables.filter { access.hasTable(it) }.associateWith { access.readAll(it, orderBy = "rowid") }
         val notes = data.getValue(Backups.NOTES)
         val recordings = notes.mapNotNull { it[Backups.AUDIO_FILE] as? String }.distinct().filter { File(voiceDir, it).isFile }
             .map { name -> PayloadFile("voice/$name") { File(voiceDir, name).inputStream() } }
@@ -314,6 +315,8 @@ class OldBackupRestoreTest {
             assertEquals(1, db.rows(Backups.CORRECTION_EVENTS).size)
             // A backup from before pins (version 10, decision 335) restores with no note pinned.
             assertTrue("no note pinned", db.rows(Backups.NOTES).all { it["pinnedAt"] == null })
+            // ...and from before people pages (version 12, decision 397) with no names, people or moments.
+            for (table in listOf(Backups.PEOPLE, Backups.SPEAKERS, Backups.BOOKMARKS)) assertEquals(table, 0, db.count(table))
         }
     }
 
@@ -407,6 +410,43 @@ class OldBackupRestoreTest {
     }
 
     /**
+     * People, speakers' names and voiceprints, and ★ moments go through a backup (decision 397). Restored
+     * into a phone that already knows "Papa", the conversation's speaker joins that same person instead of
+     * a second "Papa"; the moment and the "No" come back on the restored conversation.
+     */
+    @Test
+    fun peopleNamesAndMoments_roundTrip_andJoinAPersonOfTheSameName() {
+        val source = newestDatabase()
+        SampleNotes.fill(source, Schemas.latest)
+        val speakersBefore = source.rows(Backups.SPEAKERS)
+        val file = source.use { backUp(it, BACKED_UP_TABLES, fastKey("people password")) }
+        newestDatabase().use { db ->
+            db.exec("INSERT INTO people (id, name, nameKey, createdAt) VALUES (40, 'PAPA', 'papa', 5)")
+            restore(db, open(file, "people password"))
+            assertEquals("no second Papa", 1, db.count(Backups.PEOPLE))
+            val conversation = db.rows(Backups.NOTES).single { it["createdAt"] == 1_733_400_000_000L }["id"]
+            val speakers = db.rows(Backups.SPEAKERS)
+            assertEquals(speakersBefore.size, speakers.size)
+            assertTrue(speakers.all { it["noteId"] == conversation })
+            val papa = speakers.single { it["speaker"] == 1L }
+            assertEquals(40L, papa["personId"])
+            assertTrue((papa["voiceprint"] as ByteArray).contentEquals(speakersBefore.single { it["speaker"] == 1L }["voiceprint"] as ByteArray))
+            assertEquals(1L, speakers.single { it["speaker"] == 2L }["suggestDismissed"])
+            assertEquals(61_000L, db.rows(Backups.BOOKMARKS).single()["atMs"])
+            assertEquals(conversation, db.rows(Backups.BOOKMARKS).single()["noteId"])
+        }
+        // On a new phone, Papa is added as a person of their own.
+        val again = TestDatabase().apply { createVersion(Schemas.latest); SampleNotes.fill(this, Schemas.latest) }
+        val file2 = again.use { backUp(it, BACKED_UP_TABLES, fastKey("people password")) }
+        newestDatabase().use { db ->
+            restore(db, open(file2, "people password"))
+            val papa = db.rows(Backups.PEOPLE).single()
+            assertEquals("Papa", papa["name"])
+            assertEquals(papa["id"], db.rows(Backups.SPEAKERS).single { it["speaker"] == 1L }["personId"])
+        }
+    }
+
+    /**
      * Every table of the newest schema is in backups (Backups.tables, and
      * restore merges it), or is left out on purpose with a decision. Data
      * kept outside trace.db is not in backups on purpose: vectors.db (#104,
@@ -427,6 +467,6 @@ class OldBackupRestoreTest {
 
     companion object {
         /** Must equal Backups.tables (private there). */
-        val BACKED_UP_TABLES = listOf(Backups.NOTES, Backups.SEGMENTS, Backups.FIXES, Backups.CORRECTION_EVENTS)
+        val BACKED_UP_TABLES = listOf(Backups.NOTES, Backups.SEGMENTS, Backups.FIXES, Backups.CORRECTION_EVENTS, Backups.PEOPLE, Backups.SPEAKERS, Backups.BOOKMARKS)
     }
 }

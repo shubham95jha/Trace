@@ -12,6 +12,19 @@ import app.trace.android.data.ConversationDao
 import app.trace.android.data.CorrectionDao
 import app.trace.android.data.CorrectionEvent
 import app.trace.android.data.Fix
+import app.trace.android.data.ConversationSpeaker
+import app.trace.android.data.PeopleDao
+import app.trace.android.data.Person
+import app.trace.android.data.Bookmark
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import app.trace.speech.SpeakerLabels
+import app.trace.speech.Voiceprints
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import app.trace.android.data.ConversationSegment
@@ -82,6 +95,10 @@ class Conversations(
     private val corrections: CorrectionDao? = null,
     /** Where "Suggested reminders" found after each summary go (decision 380); null in tests. */
     private val todos: app.trace.android.reminders.SuggestedTodoStore? = null,
+    /** Speakers' names, people and ★ moments (database version 12, decision 390); null in tests. */
+    private val people: PeopleDao? = null,
+    /** Where speaker edits run, so leaving the screen never stops one halfway; null = the caller's own. */
+    private val scope: CoroutineScope? = null,
 ) {
     private val _recording = MutableStateFlow<ConversationRecording>(ConversationRecording.Idle)
     val recording: StateFlow<ConversationRecording> = _recording.asStateFlow()
@@ -306,10 +323,16 @@ class Conversations(
                     // Your fix list goes into the new transcript right away (decision 164).
                     // A second run ("Transcribe again", new speaker labels) keeps your corrections (decision 168).
                     // A line cut differently this time gets its correction shared out or joined (decision 247).
-                    val (rows, notPlaced) = LineCorrection.carryOver(dao.segments(note.id), withFixes(ConversationText.toRows(result.segments)), ConversationText::romanLine)
+                    val old = dao.segments(note.id)
+                    val (rows, notPlaced) = LineCorrection.carryOver(old, withFixes(ConversationText.toRows(result.segments)), ConversationText::romanLine)
                     if (notPlaced > 0) Log.i(TAG, "Conversation ${note.id}: $notPlaced corrections didn't match a new line (shown as not placed)")
                     Log.i(TAG, "Conversation ${note.id}: ${result.audioSeconds.toInt()} s in ${result.processingMillis} ms, ${result.speakers} speakers")
-                    dao.finish(note.id, ConversationText.noteText(rows), rows) // the summary comes after all transcripts
+                    // Names you gave follow their voices to the new speaker numbers (decision 392).
+                    val speakers = carriedSpeakers(note.id, old, rows)
+                    val names = speakers.mapNotNull { r -> r.personId?.let { id -> people?.person(id)?.let { r.speaker to it.name } } }.toMap()
+                    dao.finish(note.id, ConversationText.noteText(rows, names), rows) // the summary comes after all transcripts
+                    people?.replaceSpeakers(note.id, speakers)
+                    storeSpeakerPrints(note.id, rows) { lines -> current.speakerPrints(file, lines) }
                 } catch (e: CancellationException) {
                     throw e // service stopped (time limit, a new recording): stays pending, done again later
                 } catch (e: Exception) {
@@ -339,7 +362,8 @@ class Conversations(
         if (!summarizer.isAvailable()) return false
         val note = dao.newestUnsummarized(summaryFailed.toList()) ?: return false
         val segments = dao.segments(note.id)
-        if (!ConversationSummaryWriter.worthSummarizing(ConversationSummaryText.turns(segments))) {
+        val names = namesOf(note.id)
+        if (!ConversationSummaryWriter.worthSummarizing(ConversationSummaryText.turns(segments, names))) {
             dao.setSummary(note.id, "")
             return true
         }
@@ -350,9 +374,9 @@ class Conversations(
             // holding: Gemma stays loaded from the summary through the to-do pass (one load, not two).
             summarizer.holding {
                 val started = System.currentTimeMillis()
-                val summary = summarizer.summarize(segments) { p ->
+                val summary = summarizer.summarize(segments, { p ->
                     _work.value = ConversationWork(ConversationWork.Phase.SUMMARIZING, wholePercent(p), note.id)
-                }
+                }, names)
                 if (summary.isNullOrBlank()) {
                     summaryFailed += note.id
                 } else {
@@ -392,7 +416,7 @@ class Conversations(
     suspend fun modelNoteText(noteId: Long): String? {
         val segments = dao.segments(noteId)
         if (segments.none { it.correctedText != null || it.correctedSpeaker != null }) return null
-        return ConversationText.noteText(segments.map { it.copy(correctedText = null, correctedBy = null, correctedSpeaker = null) })
+        return ConversationText.noteText(segments.map { it.copy(correctedText = null, correctedBy = null, correctedSpeaker = null) }, namesOf(noteId))
     }
 
     /**
@@ -505,7 +529,7 @@ class Conversations(
         val dao = corrections ?: return emptyList()
         // "Who said this?" (decision 174): stored apart from the model's label; choosing the model's label clears it.
         if (newSpeaker != null && newSpeaker != ConversationText.speakerOf(segment)) {
-            dao.updateSpeaker(segment.noteId, segment.id, newSpeaker.takeIf { it != segment.speaker }, ConversationText::noteText)
+            dao.updateSpeaker(segment.noteId, segment.id, newSpeaker.takeIf { it != segment.speaker }, textOf(segment.noteId))
         }
         val before = ConversationText.romanLine(segment)
         val after = newText.trim().replace(WHITESPACE, " ")
@@ -513,7 +537,7 @@ class Conversations(
         val now = System.currentTimeMillis()
         dao.insertEvent(CorrectionEvent(noteId = segment.noteId, startMs = segment.startMs, endMs = segment.endMs, modelText = segment.text, beforeText = before, afterText = after, createdAt = now))
         val change = if (after == modelRoman(segment)) Triple(segment.id, null, null) else Triple(segment.id, after, ConversationSegment.BY_YOU)
-        dao.updateLines(segment.noteId, listOf(change), ConversationText::noteText)
+        dao.updateLines(segment.noteId, listOf(change), textOf(segment.noteId))
         val learned = LineCorrection.learned(before, after).map { l ->
             // Found by the key of its words, so a fix saved by an older build is found too (decision 326).
             val old = dao.fixByKey(l.fromKey) ?: dao.fixes().firstOrNull { LineCorrection.keyOf(it) == l.fromKey }
@@ -577,10 +601,10 @@ class Conversations(
     /** Takes your correction off a line: it shows what the model heard again (plus any automatic fixes), and the model's speaker. */
     suspend fun undoCorrection(segment: ConversationSegment) {
         val dao = corrections ?: return
-        if (segment.correctedSpeaker != null) dao.updateSpeaker(segment.noteId, segment.id, null, ConversationText::noteText)
+        if (segment.correctedSpeaker != null) dao.updateSpeaker(segment.noteId, segment.id, null, textOf(segment.noteId))
         val yours = segment.correctedText?.takeIf { segment.correctedBy == ConversationSegment.BY_YOU } ?: return
         dao.insertEvent(CorrectionEvent(noteId = segment.noteId, startMs = segment.startMs, endMs = segment.endMs, modelText = segment.text, beforeText = yours, afterText = modelRoman(segment), createdAt = System.currentTimeMillis()))
-        dao.updateLines(segment.noteId, listOf(Triple(segment.id, null, null)), ConversationText::noteText)
+        dao.updateLines(segment.noteId, listOf(Triple(segment.id, null, null)), textOf(segment.noteId))
         applyFixes(segment.noteId)
     }
 
@@ -624,7 +648,7 @@ class Conversations(
         val dao = corrections ?: return
         val fixes = dao.fixes()
         val changes = LineCorrection.fixListChanges(dao.segments(noteId), fixes, ::modelRoman)
-        if (changes.isNotEmpty()) dao.updateLines(noteId, changes, ConversationText::noteText)
+        if (changes.isNotEmpty()) dao.updateLines(noteId, changes, textOf(noteId))
     }
 
     /** A new transcript's lines with the fix list applied. */
@@ -636,6 +660,225 @@ class Conversations(
 
     private fun modelRoman(s: ConversationSegment) = modelRoman(s.text)
     private fun modelRoman(modelText: String) = Romanizer.romanize(HindiText.format(modelText))
+
+
+    // ---- Speakers' names, merges and people (database version 12, decisions 390-395) ----
+
+    /** The names given to this conversation's speakers: speaker number -> name. */
+    fun observeNames(noteId: Long): Flow<Map<Int, String>> =
+        people?.observeNames(noteId)?.map { list -> list.associate { it.speaker to it.name } } ?: flowOf(emptyMap())
+
+    suspend fun namesOf(noteId: Long): Map<Int, String> = people?.names(noteId)?.associate { it.speaker to it.name }.orEmpty()
+
+    /** How the note's searchable text is written from its lines, with this conversation's names. */
+    private suspend fun textOf(noteId: Long): (List<ConversationSegment>) -> String {
+        val names = namesOf(noteId)
+        return { ConversationText.noteText(it, names) }
+    }
+
+    /** Everyone named in any conversation (for "pick from existing names"), A to Z. */
+    suspend fun knownPeople(): List<app.trace.android.data.PersonSummary> = people?.people().orEmpty()
+
+    /**
+     * What Undo puts back after a rename, a merge or a removed name (decision 391): the lines'
+     * "Who said this?" choices, every speaker's person, and the summary as they were.
+     */
+    data class SpeakerUndo(
+        val noteId: Long,
+        val message: String,
+        val lines: List<Pair<Long, Int?>>,
+        val speakers: Map<Int, Long?>,
+        val summary: String?,
+    )
+
+    /**
+     * "Rename" on a speaker (decision 391): names [speaker] of this conversation [name]. The same
+     * name in another conversation is the same person. A name another speaker here already has
+     * merges the two; "Me" merges into you. Every line, the searchable text (so search, Ask and
+     * the Markdown export) and the summary follow. Null if nothing changed.
+     */
+    suspend fun renameSpeaker(noteId: Long, speaker: Int, name: String): SpeakerUndo? = write {
+        val dao = people ?: return@write null
+        val clean = name.trim().replace(WHITESPACE, " ").take(Person.MAX_NAME)
+        if (clean.isEmpty() || speaker == SpeakerLabels.ME || speaker == SpeakerLabels.UNKNOWN) return@write null
+        if (Person.keyOf(clean) == Person.keyOf(SpeakerLabels.name(SpeakerLabels.ME))) return@write merge(noteId, speaker, SpeakerLabels.ME)
+        val names = dao.names(noteId)
+        val person = dao.personNamed(clean, System.currentTimeMillis())
+        names.firstOrNull { it.personId == person.id && it.speaker != speaker }?.let { return@write merge(noteId, speaker, it.speaker) }
+        if (names.any { it.speaker == speaker && it.personId == person.id }) return@write null
+        val before = snapshot(noteId, emptyList())
+        val oldLabel = ConversationText.speakerName(speaker, names.associate { it.speaker to it.name })
+        dao.setPerson(noteId, speaker, person.id)
+        rewrite(noteId, oldLabel, person.name)
+        later { refreshPrint(noteId, speaker) }
+        before.copy(message = "$oldLabel is now ${person.name}")
+    }
+
+    /** "Remove name": the speaker is "Speaker N" again here; the person stays for other conversations. */
+    suspend fun removeName(noteId: Long, speaker: Int): SpeakerUndo? = write {
+        val dao = people ?: return@write null
+        val name = dao.names(noteId).firstOrNull { it.speaker == speaker }?.name ?: return@write null
+        val before = snapshot(noteId, emptyList())
+        dao.setPerson(noteId, speaker, null)
+        rewrite(noteId, name, SpeakerLabels.name(speaker))
+        before.copy(message = "$name is ${SpeakerLabels.name(speaker)} again")
+    }
+
+    /**
+     * "Merge into…" (decision 391): every line said by [from] is now said by [into], e.g. the
+     * family recording's Speaker 3 into Me. It is "Who said this?" for all those lines at once, so
+     * it survives "Transcribe again" the way those choices do (decision 168: always into Me; into
+     * another number when the new run gives the lines the same label). If [from] had a name and
+     * [into] has none, the name goes with the lines.
+     */
+    suspend fun mergeSpeaker(noteId: Long, from: Int, into: Int): SpeakerUndo? = write { merge(noteId, from, into) }
+
+    private suspend fun merge(noteId: Long, from: Int, into: Int): SpeakerUndo? {
+        val c = corrections ?: return null
+        if (from == into || from == SpeakerLabels.ME || into == SpeakerLabels.UNKNOWN) return null
+        val changes = SpeakerNames.mergeChanges(c.segments(noteId), from, into)
+        val named = people?.names(noteId).orEmpty()
+        val names = named.associate { it.speaker to it.name }
+        val before = snapshot(noteId, changes.map { (line, _) -> line.id to line.correctedSpeaker })
+        val fromLabel = ConversationText.speakerName(from, names)
+        for ((line, speaker) in changes) c.setCorrectedSpeaker(line.id, speaker)
+        val fromPerson = named.firstOrNull { it.speaker == from }?.personId
+        if (fromPerson != null && people != null) {
+            people.setPerson(noteId, from, null)
+            if (into != SpeakerLabels.ME && into !in names) people.setPerson(noteId, into, fromPerson)
+        }
+        val intoLabel = ConversationText.speakerName(into, namesOf(noteId))
+        rewrite(noteId, fromLabel, intoLabel)
+        if (into != SpeakerLabels.ME) later { refreshPrint(noteId, into) }
+        return before.copy(message = "${changes.size} line${if (changes.size == 1) "" else "s"} of $fromLabel moved to $intoLabel")
+    }
+
+    /** Undo for [renameSpeaker], [mergeSpeaker] and [removeName]. */
+    suspend fun undoSpeakerEdit(undo: SpeakerUndo) = write {
+        val c = corrections ?: return@write
+        for ((id, speaker) in undo.lines) c.setCorrectedSpeaker(id, speaker)
+        people?.let { dao ->
+            for (row in dao.speakers(undo.noteId)) if (row.speaker !in undo.speakers && row.personId != null) dao.updatePerson(undo.noteId, row.speaker, null)
+            for ((speaker, person) in undo.speakers) dao.setPerson(undo.noteId, speaker, person)
+        }
+        undo.summary?.let { dao.setSummary(undo.noteId, it) }
+        c.setNoteText(undo.noteId, ConversationText.noteText(c.segments(undo.noteId), namesOf(undo.noteId)))
+    }
+
+    private suspend fun snapshot(noteId: Long, lines: List<Pair<Long, Int?>>): SpeakerUndo = SpeakerUndo(
+        noteId = noteId,
+        message = "",
+        lines = lines,
+        speakers = people?.speakers(noteId).orEmpty().associate { it.speaker to it.personId },
+        summary = dao.observeNote(noteId).first()?.summary,
+    )
+
+    /** The note's text written again with the names, and [oldLabel] renamed in its summary (decision 393). */
+    private suspend fun rewrite(noteId: Long, oldLabel: String, newLabel: String) {
+        val c = corrections ?: return
+        c.setNoteText(noteId, ConversationText.noteText(c.segments(noteId), namesOf(noteId)))
+        val summary = dao.observeNote(noteId).first()?.summary
+        val renamed = ConversationText.renameInSummary(summary, oldLabel, newLabel)
+        if (renamed != null && renamed != summary) dao.setSummary(noteId, renamed)
+    }
+
+    /**
+     * Renames a person everywhere (their page's "Rename"): every conversation they're named in
+     * gets the new name in its text and summary. A name someone else already has is refused (false).
+     */
+    suspend fun renamePerson(personId: Long, name: String): Boolean = write {
+        val dao = people ?: return@write false
+        val clean = name.trim().replace(WHITESPACE, " ").take(Person.MAX_NAME)
+        val person = dao.person(personId) ?: return@write false
+        val key = Person.keyOf(clean)
+        if (clean.isEmpty() || key == Person.keyOf(SpeakerLabels.name(SpeakerLabels.ME))) return@write false
+        dao.personByKey(key)?.let { if (it.id != personId) return@write false }
+        dao.renamePerson(personId, clean, key)
+        for (noteId in dao.conversationIdsOf(personId)) rewrite(noteId, person.name, clean)
+        true
+    }
+
+    /** Which speakers keep their name and "No" after "Transcribe again", under their new numbers (decision 392). */
+    private suspend fun carriedSpeakers(noteId: Long, old: List<ConversationSegment>, new: List<ConversationSegment>): List<ConversationSpeaker> {
+        val rows = people?.speakers(noteId).orEmpty().filter { it.personId != null || it.suggestDismissed }
+        if (rows.isEmpty()) return emptyList()
+        val moved = SpeakerNames.carryOver(old, new, rows.map { it.speaker }.toSet())
+        return rows.mapNotNull { r ->
+            moved[r.speaker]?.let { ConversationSpeaker(noteId = noteId, speaker = it, personId = r.personId, suggestDismissed = r.suggestDismissed) }
+        }
+    }
+
+    // ---- Voiceprints of named speakers, for "Sounds like …?" (decision 395) ----
+
+    /** Which voiceprint model made a speaker's voiceprint: only prints of the same model are compared (decision 363). */
+    private val printModel: String get() = models.speakerEmbedding.name
+
+    private val printLock = Mutex()
+
+    /** Stores the voiceprint of every speaker in [lines] (as shown), made by [make]. A failure only means no suggestions. */
+    private suspend fun storeSpeakerPrints(noteId: Long, lines: List<ConversationSegment>, make: suspend (List<Triple<Double, Double, Int>>) -> Map<Int, FloatArray>) {
+        val dao = people ?: return
+        try {
+            val prints = make(lines.map { Triple(it.startMs / 1000.0, it.endMs / 1000.0, ConversationText.speakerOf(it)) })
+            for ((speaker, print) in prints) dao.setVoiceprint(noteId, speaker, VoiceprintStore.encode(print), printModel)
+            Log.i(TAG, "Conversation $noteId: voiceprints of ${prints.size} speakers")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Speaker voiceprints of conversation $noteId failed", e)
+            ErrorLog.caught(ErrorLog.Feature.CONVERSATION_TRANSCRIPTION, e)
+        }
+    }
+
+    /**
+     * Makes the voiceprint of [speakers] (default: every speaker but you) of a conversation from its
+     * recording now, with the lines as they are after your corrections: after naming or merging, and
+     * for conversations transcribed before people pages. Loads the small voiceprint model for it.
+     */
+    suspend fun refreshPrints(noteId: Long, speakers: Set<Int>? = null) {
+        if (people == null || models.missingForEnrollment().isNotEmpty()) return
+        val note = dao.observeNote(noteId).first() ?: return
+        if (note.transcriptPending) return
+        val file = note.audioFile?.let { File(audioDir, it) }?.takeIf { it.isFile } ?: return
+        val lines = dao.segments(noteId).filter { speakers == null || ConversationText.speakerOf(it) in speakers }
+        if (lines.isEmpty()) return
+        printLock.withLock {
+            val engine = try {
+                Voiceprints.load(models.speakerEmbedding, vadModel = null, threads = 2)
+            } catch (e: Exception) {
+                Log.e(TAG, "Loading the voiceprint model failed", e)
+                return
+            }
+            try {
+                storeSpeakerPrints(noteId, lines) { all ->
+                    all.filter { it.third != SpeakerLabels.ME && it.third != SpeakerLabels.UNKNOWN }
+                        .groupBy({ it.third }, { it.first..it.second })
+                        .mapNotNull { (speaker, theirs) -> engine.ofLines(file, theirs)?.let { speaker to it } }
+                        .toMap()
+                }
+            } finally {
+                engine.close()
+            }
+        }
+    }
+
+    private suspend fun refreshPrint(noteId: Long, speaker: Int) = refreshPrints(noteId, setOf(speaker))
+
+    // ---- Moments (★ while listening, decision 396) ----
+
+    fun observeBookmarks(noteId: Long): Flow<List<Bookmark>> = people?.observeBookmarks(noteId) ?: flowOf(emptyList())
+
+    suspend fun addBookmark(noteId: Long, atMs: Long) = write { people?.insertBookmark(Bookmark(noteId = noteId, atMs = atMs.coerceAtLeast(0), createdAt = System.currentTimeMillis())) }
+
+    suspend fun deleteBookmark(id: Long) = write { people?.deleteBookmark(id) }
+
+    /** Runs [block] in the app-wide scope and waits for it: leaving the screen never stops an edit halfway. */
+    private suspend fun <T> write(block: suspend () -> T): T = if (scope == null) block() else scope.async { block() }.await()
+
+    /** Starts [block] in the app-wide scope without waiting (a voiceprint takes a second or two). */
+    private fun later(block: suspend () -> Unit) {
+        scope?.launch { block() }
+    }
 
     /** Deletes the conversation and (CASCADE) its segments. Its audio file goes at the next start's clean-up. */
     suspend fun delete(noteId: Long) {

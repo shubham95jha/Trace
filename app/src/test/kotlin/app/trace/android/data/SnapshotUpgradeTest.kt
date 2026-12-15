@@ -64,6 +64,10 @@ class SnapshotUpgradeTest {
                     lines += segments.size
                     assertTrue("conversation $id: lines in time order", segments.zipWithNext().all { (a, b) -> (a["startMs"] as Long) <= (b["startMs"] as Long) })
                 }
+                // People pages (version 12, decision 390): the new tables arrive empty, nothing named yet.
+                for (table in listOf("people", "conversation_speakers", "bookmarks").filter { it in db.tables() && it !in before }) {
+                    assertEquals("new table $table", 0, db.count(table))
+                }
                 val corrected = db.query("SELECT COUNT(*) FROM conversation_segments WHERE correctedText IS NOT NULL").rows.single().values.single()
                 println("Upgraded to ${Upgrade.latest}: ${conversations.size} conversations, $lines lines, $corrected corrected; every row and value kept.")
             }

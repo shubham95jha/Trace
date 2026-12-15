@@ -4929,3 +4929,73 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   mode and not on a Pixel 9 lock screen. The tile (#415) covers the locked phone instead.
 - **Why:** declaring something the phone doesn't show only adds a path to test.
 - **Revisit if:** Pixel phones get lock-screen widgets; then only the two buttons, never titles, and Note opens #416.
+
+## 390. People pages: three new tables, schema v12 (decided while you were away; review)
+- **Chose:** one schema step (v11 → v12) with three new tables and nothing else changed:
+  - `people` (id, name, nameKey, createdAt): one row per name; `nameKey` is the name folded (lower case, single
+    spaces) and unique, so "Papa" and "papa " are one person. "Me" is never a person: it stays speaker 0, your voice.
+  - `conversation_speakers` (noteId, speaker, personId, voiceprint, voiceprintModel, suggestDismissed): who a speaker
+    number is in one conversation, and how they sound. Deleted with the conversation (CASCADE); deleting a person
+    leaves the speaker unnamed (SET NULL).
+  - `bookmarks` (noteId, atMs, createdAt): ★ moments (#396). Deleted with the conversation.
+  Hand-written migration (only CREATE TABLE / CREATE INDEX, Room's own statements from `schemas/12.json`), like every
+  step since #88. Tested by `MigrationChainTest` (every old version → 12), `MigrationTest`, and `SnapshotUpgradeTest` on a
+  copy of Trace dev's 15 Dec database (v11, 79 notes, 744 lines, 284 corrected → v12, every row and value kept).
+- **Over:** (a) a `name` column on `conversation_segments`: a name belongs to a voice, not to each of 400 lines, and a
+  rename would rewrite every line. (b) Storing names only in the note text: search would work, but "the same person in
+  two conversations" and voiceprints need a person to point at.
+- **Why:** the smallest schema that gives names per conversation, people across conversations and moments, with no
+  existing table touched (nothing can CASCADE during the upgrade).
+- **Revisit if:** people need more than a name (photo, relation, phone number); then columns on `people`.
+
+## 391. Rename and merge speakers from the conversation (decided while you were away; review)
+- **Chose:** tap a speaker's name on any line of a conversation (not "Me", not "?") → a box with:
+  - **Name** (e.g. "Papa"), with buttons for names you already gave someone in other conversations (picking one = the
+    same person). Saving names every line of that speaker at once, in this conversation only.
+  - **Merge into…** Me or another speaker: every line shown as that speaker becomes the other one. It is exactly "Who said
+    this?" (`correctedSpeaker`, #174) done for all their lines at once, so it works with the corrections you already made
+    and survives "Transcribe again" the way those do (#168: always when merged into Me; into another number only when
+    the new run labels the lines alike). A name on the merged speaker goes with the lines if the other one has none.
+  - **Remove name.**
+  Typing a name another speaker here already has, or typing "Me", merges instead of making two speakers with one name.
+  Every change shows a bar at the bottom with **Undo** (puts back the lines' choices, every speaker's name and the summary
+  as they were). The bar goes when you leave the page; the change stays.
+  For the family recording: tap "Speaker 3" → Merge into… → Me (#364 found Speaker 3 is almost surely you).
+- **Over:** (a) a separate "merge map" table that `speakerOf` would read: cleaner undo, but every place that reads speakers
+  (search text, summary, share, export, the scorer) would need it, and "Transcribe again" would need a second carry-over
+  rule. Reusing `correctedSpeaker` keeps one rule. (b) Renaming "Me": Me is the enrolled voice everywhere.
+  (c) An undo that survives leaving the page: each edit can be redone by hand in two taps; not worth stored history.
+- **Why:** the user's most-asked fix ("Speaker 2" → "Papa", "Speaker 3" → Me) in two taps, with nothing new to learn.
+- **Revisit if:** merging into a numbered speaker often fails to survive "Transcribe again" in daily use.
+
+## 392. Names survive "Transcribe again" by voice overlap (decided while you were away; review)
+- **Chose:** before the new transcript is saved, each named speaker's lines (as shown) are laid over the new lines; the
+  name follows the new speaker who covers at least half of the old speaker's talk time, never onto "Me" or "?". If two
+  names want the same new speaker, the one with more shared time wins and the other speaker is left unnamed. A "No" to a
+  suggestion follows the same way. Tested in `SpeakerNamesTest`.
+- **Over:** keeping speaker numbers as they were: the new run numbers voices in its own order, so "Speaker 2" may now be
+  someone else, and the name would land on the wrong person.
+- **Why:** a wrong name is worse than a missing one; at under half the talk the voice was split too differently to tell.
+- **Revisit if:** names often go missing after "Transcribe again"; then lower the share or ask.
+
+## 393. The names everywhere text is made from the transcript (decided while you were away; review)
+- **Chose:** the note's searchable text (`[0:09] Papa: …`) is written again at every rename/merge/undo, so keyword and
+  meaning search, Ask, the home list and the Markdown export (both "My corrections" and "What the model heard") use the
+  names. Share names the speakers too, and drops the "Speaker 1… names aren't known" line when everyone is named. Gemma's
+  summary prompt uses the names for new summaries; an existing summary gets "Speaker 2" replaced by "Papa" (whole label
+  only: "Speaker 21" is untouched), and Undo puts the old summary back. "Redo summary" rewrites it from the named lines.
+- **Over:** writing a new summary with Gemma at every rename: ~1 min and 3 GB each time for a word swap.
+- **Why:** the same name everywhere you read or search the conversation, instantly.
+- **Revisit if:** a summary reads oddly after the swap (e.g. "Speaker 2's" grammar); "Redo summary" fixes it.
+
+## 397. Backups carry people, names, voiceprints and moments (decided while you were away; review)
+- **Chose:** `people`, `conversation_speakers` and `bookmarks` go into every backup (encrypted, like everything else).
+  On restore, a person is matched by name: a name this phone already has is the same person (their conversations join
+  up), a new name is added. Speakers and moments come back only with the conversations the restore adds (like lines and
+  corrections). Backups from before v12 restore with no people, names or moments. Undo of a multi-select delete brings
+  them back too. Tested in `OldBackupRestoreTest`.
+- **Over:** leaving the speakers' voiceprints out (like your own voiceprint, #62): a person's voiceprint can only be
+  remade from the conversations' recordings, so without it every suggestion would stop after a restore. They are numbers
+  about a voice, not audio, and the backup is encrypted.
+- **Why:** a restore must not lose the work of naming people.
+- **Revisit if:** the voiceprint model changes (#363): old prints are then ignored (each stores its model) until remade.

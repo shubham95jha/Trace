@@ -8,6 +8,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import app.trace.android.lock.setLockedContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,6 +74,7 @@ import app.trace.android.data.Fix
 import app.trace.android.TraceApplication
 import app.trace.android.data.ConversationSegment
 import app.trace.android.data.Note
+import app.trace.android.data.Person
 import app.trace.android.models.openSpeechModels
 import app.trace.android.ui.components.SectionLabel
 import app.trace.android.ui.components.sectionLabelGap
@@ -160,6 +162,11 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     var unplaced by remember { mutableStateOf<List<Conversations.Unplaced>>(emptyList()) }
     LaunchedEffect(noteId, segments) { unplaced = conversations.unplacedCorrections(noteId) }
     var showUnplaced by rememberSaveable { mutableStateOf(false) }
+    // Speakers' names (decision 390): shown instead of "Speaker 2" everywhere on this page.
+    val names by remember(noteId) { conversations.observeNames(noteId) }.collectAsStateWithLifecycle(initialValue = emptyMap())
+    // The speaker whose Rename / Merge box is open (decision 391), and what Undo puts back after an edit.
+    var speakerBox by rememberSaveable { mutableStateOf<Int?>(null) }
+    var speakerUndo by remember { mutableStateOf<Conversations.SpeakerUndo?>(null) }
 
     val current = note
     // Recording type (DECISIONS.md #145): an English meeting's text is already in Roman letters.
@@ -241,6 +248,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                                             length = formatDuration(current.audioDurationMs ?: 0),
                                             roman = roman,
                                             fallbackText = current.text,
+                                            names = names,
                                         )
                                         shareText(context, text, conversationName(current))
                                     }
@@ -285,6 +293,13 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                                 TextButton(onClick = { showUnplaced = true }) { Text("See") }
                             }
                         }
+                        speakerUndo?.let { u ->
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(u.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { speakerUndo = null; scope.launch { conversations.undoSpeakerEdit(u) } }) { Text("Undo") }
+                                TextButton(onClick = { speakerUndo = null }) { Text("OK") }
+                            }
+                        }
                         if (learned.isNotEmpty()) {
                             LearnedCard(
                                 learned,
@@ -309,7 +324,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
         when {
             current == null -> Unit // loading, or deleted (then the screen closes)
             current.transcriptPending -> SegmentList(
-                segments, roman, exact, player, listState, padding, onCorrect = null, onUndo = null,
+                segments, names, roman, exact, player, listState, padding, onCorrect = null, onUndo = null, onSpeaker = null,
                 header = {
                     Column {
                         ConversationHeader(current, segments)
@@ -327,9 +342,10 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                 },
             )
             else -> SegmentList(
-                segments, roman, exact, player, listState, padding,
+                segments, names, roman, exact, player, listState, padding,
                 onCorrect = { editingId = it.id },
                 onUndo = { s -> scope.launch { conversations.undoCorrection(s) } },
+                onSpeaker = { speakerBox = it },
                 header = {
                     Column {
                         ConversationHeader(current, segments)
@@ -341,8 +357,8 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                             Modifier.sectionLabelGap(),
                             hint = when {
                                 segments.isEmpty() -> null
-                                player.failed -> "Hold a line to correct it"
-                                else -> "Tap a line to play it · hold to correct"
+                                player.failed -> "Hold a line to correct it · tap a name to rename"
+                                else -> "Tap a line to play it · hold to correct · tap a name to rename"
                             },
                         )
                         // A conversation without lines (from before speaker labels, or nothing heard): its text.
@@ -370,10 +386,27 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
         )
     }
 
+    speakerBox?.let { who ->
+        var known by remember { mutableStateOf<List<String>>(emptyList()) }
+        LaunchedEffect(who) { known = conversations.knownPeople().map { it.name } }
+        SpeakerDialog(
+            speaker = who,
+            names = names,
+            lines = SpeakerNames.lineCounts(segments)[who] ?: 0,
+            others = speakerChoices(segments).filter { it != who },
+            known = known,
+            onRename = { name -> speakerBox = null; scope.launch { conversations.renameSpeaker(noteId, who, name)?.let { speakerUndo = it } } },
+            onMerge = { into -> speakerBox = null; scope.launch { conversations.mergeSpeaker(noteId, who, into)?.let { speakerUndo = it } } },
+            onRemoveName = { speakerBox = null; scope.launch { conversations.removeName(noteId, who)?.let { speakerUndo = it } } },
+            onDismiss = { speakerBox = null },
+        )
+    }
+
     editing?.let { s ->
         CorrectDialog(
             segment = s,
             speakers = speakerChoices(segments),
+            names = names,
             player = player,
             startText = editingStart,
             draft = drafts.correction(noteId)?.takeIf { it.segmentId == s.id },
@@ -451,6 +484,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
 @Composable
 private fun SegmentList(
     segments: List<ConversationSegment>,
+    names: Map<Int, String>,
     roman: Boolean,
     exact: Boolean,
     player: Playback,
@@ -458,6 +492,7 @@ private fun SegmentList(
     padding: PaddingValues,
     onCorrect: ((ConversationSegment) -> Unit)?,
     onUndo: ((ConversationSegment) -> Unit)?,
+    onSpeaker: ((Int) -> Unit)?,
     header: @Composable () -> Unit = {},
     footer: @Composable () -> Unit = {},
 ) {
@@ -469,7 +504,7 @@ private fun SegmentList(
     ) {
         item(key = "header") { header() }
         items(segments, key = { it.id }) { s ->
-            SegmentRow(s, s.id == active?.id, roman, exact, player, onCorrect, onUndo)
+            SegmentRow(s, names, s.id == active?.id, roman, exact, player, onCorrect, onUndo, onSpeaker)
         }
         item(key = "footer") { footer() }
     }
@@ -497,12 +532,14 @@ private fun ConversationHeader(note: Note, segments: List<ConversationSegment>) 
 @Composable
 private fun SegmentRow(
     s: ConversationSegment,
+    names: Map<Int, String>,
     highlight: Boolean,
     roman: Boolean,
     exact: Boolean,
     player: Playback,
     onCorrect: ((ConversationSegment) -> Unit)?,
     onUndo: ((ConversationSegment) -> Unit)?,
+    onSpeaker: ((Int) -> Unit)?,
 ) {
     var menu by remember { mutableStateOf(false) }
     var showModel by remember(s.id) { mutableStateOf(false) }
@@ -520,11 +557,14 @@ private fun SegmentRow(
         ) {
             Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Tap the name: Rename / Merge into… (decision 391). "Me" and "?" can't be renamed.
+                    val renamable = onSpeaker != null && !exact && speaker != SpeakerLabels.ME && speaker != SpeakerLabels.UNKNOWN
                     Text(
-                        SpeakerLabels.name(speaker),
+                        ConversationText.speakerName(speaker, names),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = speakerColor(speaker),
+                        modifier = if (renamable) Modifier.clickable(onClickLabel = "Rename or merge this speaker") { onSpeaker(speaker) } else Modifier,
                     )
                     Text(ConversationText.clock(s.startMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (corrected || (s.correctedSpeaker != null && !exact)) {
@@ -587,6 +627,7 @@ private fun SegmentRow(
 private fun CorrectDialog(
     segment: ConversationSegment,
     speakers: List<Int>,
+    names: Map<Int, String>,
     player: Playback,
     startText: String? = null,
     draft: Drafts.Correction? = null,
@@ -621,7 +662,7 @@ private fun CorrectDialog(
     val joined = pieces.joinToString(" ") { it.trim() }.trim()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Correct ${SpeakerLabels.name(ConversationText.speakerOf(segment))} · ${ConversationText.clock(segment.startMs)}") },
+        title = { Text("Correct ${ConversationText.speakerName(ConversationText.speakerOf(segment), names)} · ${ConversationText.clock(segment.startMs)}") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 // "Who said this?" (decision 174): the voices of this conversation, and one more.
@@ -631,7 +672,7 @@ private fun CorrectDialog(
                         val chosen = choice == speaker
                         TextButton(onClick = { speaker = choice }) {
                             Text(
-                                (if (chosen) "✓ " else "") + SpeakerLabels.name(choice),
+                                (if (chosen) "✓ " else "") + ConversationText.speakerName(choice, names),
                                 fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
                                 color = speakerColor(choice),
                             )
@@ -801,6 +842,74 @@ private fun SummarySection(note: Note, work: ConversationWork?, available: Boole
             }
         }
     }
+}
+
+/**
+ * A speaker's box (decision 391): give them a name (or pick one you gave someone in another
+ * conversation: the same person), move all their lines to another speaker ("Merge into…"), or
+ * take the name back. Every change can be undone from the bar at the bottom.
+ */
+@Composable
+private fun SpeakerDialog(
+    speaker: Int,
+    names: Map<Int, String>,
+    lines: Int,
+    others: List<Int>,
+    known: List<String>,
+    onRename: (String) -> Unit,
+    onMerge: (Int) -> Unit,
+    onRemoveName: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val current = names[speaker]
+    var name by rememberSaveable(speaker) { mutableStateOf(current.orEmpty()) }
+    val typed = name.trim()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${ConversationText.speakerName(speaker, names)} · $lines line${if (lines == 1) "" else "s"}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(Person.MAX_NAME) },
+                    label = { Text("Name") },
+                    placeholder = { Text("e.g. Papa") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                val picks = known.filter { it != current && (typed.isEmpty() || it.contains(typed, ignoreCase = true)) }.take(12)
+                if (picks.isNotEmpty()) {
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        picks.forEach { p -> TextButton(onClick = { name = p }) { Text(p) } }
+                    }
+                }
+                Text(
+                    "Every line of this speaker gets the name, here only. The same name in another conversation is the same person.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                if (others.isNotEmpty()) {
+                    Text("Merge into…", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 12.dp))
+                    Text(
+                        "Same person split in two? Move all $lines line${if (lines == 1) "" else "s"} to:",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        others.forEach { o ->
+                            TextButton(onClick = { onMerge(o) }) { Text(ConversationText.speakerName(o, names), color = speakerColor(o)) }
+                        }
+                    }
+                }
+                if (current != null) TextButton(onClick = onRemoveName) { Text("Remove name") }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onRename(typed) }, enabled = typed.isNotEmpty() && typed != current) { Text("Save name") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** The speakers to choose from in "Who said this?": you, and every voice heard in this conversation. */

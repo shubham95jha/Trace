@@ -272,6 +272,35 @@ class MigrationTest {
         }
     }
 
+    /** 11 -> 12 (decision 390): three new empty tables that accept rows; no existing table changes. */
+    @Test
+    fun version11To12_addsPeopleSpeakersAndBookmarks_andMatchesSchema12() {
+        createVersion(11)
+        exec("INSERT INTO notes (id, text, createdAt, type, transcriptPending) VALUES (7, '[0:01] Speaker 1: haan', 1, 'CONVERSATION', 0)")
+
+        db.autoCommit = false
+        TraceDatabase.MIGRATION_11_12_SQL.forEach(::exec)
+        db.commit()
+
+        for (table in listOf("notes", "conversation_segments", "fixes", "correction_events", "people", "conversation_speakers", "bookmarks")) {
+            assertEquals(table, expected(12, table, "fields"), columns(table))
+        }
+        exec("INSERT INTO people (id, name, nameKey, createdAt) VALUES (1, 'Papa', 'papa', 2)")
+        exec("INSERT INTO conversation_speakers (noteId, speaker, personId) VALUES (7, 1, 1)")
+        exec("INSERT INTO bookmarks (noteId, atMs, createdAt) VALUES (7, 61000, 3)")
+        db.createStatement().use { s ->
+            s.executeQuery("SELECT suggestDismissed, voiceprint FROM conversation_speakers").use { r ->
+                r.next()
+                assertEquals(0, r.getInt(1))
+                assertNull(r.getObject(2))
+            }
+            s.executeQuery("SELECT text FROM notes WHERE id = 7").use { r ->
+                r.next()
+                assertEquals("[0:01] Speaker 1: haan", r.getString(1))
+            }
+        }
+    }
+
     /**
      * Keyword search's real SQL on the newest database: words in the summary and in an attached image's
      * text (decision 370) count, NULL summaries and image texts don't break it.
