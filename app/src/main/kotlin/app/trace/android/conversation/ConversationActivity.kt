@@ -168,6 +168,10 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     // The speaker whose Rename / Merge box is open (decision 391), and what Undo puts back after an edit.
     var speakerBox by rememberSaveable { mutableStateOf<Int?>(null) }
     var speakerUndo by remember { mutableStateOf<Conversations.SpeakerUndo?>(null) }
+    // "Sounds like Papa?" (decision 395): worked out again whenever the names here change.
+    var suggestions by remember { mutableStateOf<List<Conversations.NameSuggestion>>(emptyList()) }
+    val transcribed = note?.transcriptPending == false
+    LaunchedEffect(noteId, names, transcribed) { suggestions = if (transcribed) conversations.suggestions(noteId) else emptyList() }
 
     val current = note
     // Recording type (DECISIONS.md #145): an English meeting's text is already in Roman letters.
@@ -351,6 +355,20 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                     Column {
                         ConversationHeader(current, segments)
                         ReminderChip(noteId, Modifier.padding(top = 8.dp))
+                        suggestions.forEach { sg ->
+                            NameSuggestionCard(
+                                sg,
+                                label = ConversationText.speakerName(sg.speaker, names),
+                                onYes = {
+                                    suggestions = suggestions - sg
+                                    scope.launch { conversations.renameSpeaker(noteId, sg.speaker, sg.name)?.let { speakerUndo = it } }
+                                },
+                                onNo = {
+                                    suggestions = suggestions - sg
+                                    scope.launch { conversations.dismissSuggestion(noteId, sg.speaker) }
+                                },
+                            )
+                        }
                         SummarySection(current, work.takeIf { it.noteId == noteId }, conversations.summariesAvailable(), onImportModels = { openSpeechModels(context) })
                         SuggestedReminders(current, Modifier.padding(top = 12.dp))
                         SectionLabel(
@@ -918,6 +936,28 @@ private fun SpeakerDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/**
+ * "Speaker 2 sounds like Papa" (decision 395), with a one-tap Yes. Never named without it: "No" stops
+ * suggestions for this speaker here. Tap the speaker's name on a line first to listen, if unsure.
+ */
+@Composable
+private fun NameSuggestionCard(suggestion: Conversations.NameSuggestion, label: String, onYes: () -> Unit, onNo: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Text("$label sounds like ${suggestion.name}?", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Their voice is close to ${suggestion.name}'s in other conversations. Brothers can sound alike: play a line first if unsure.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row {
+                TextButton(onClick = onYes) { Text("Yes, it's ${suggestion.name}") }
+                TextButton(onClick = onNo) { Text("No") }
+            }
+        }
+    }
 }
 
 /** The speakers to choose from in "Who said this?": you, and every voice heard in this conversation. */

@@ -815,13 +815,20 @@ class Conversations(
 
     private val printLock = Mutex()
 
-    /** Stores the voiceprint of every speaker in [lines] (as shown), made by [make]. A failure only means no suggestions. */
+    /**
+     * Stores the voiceprint of every speaker in [lines] (as shown), made by [make]. A speaker with under
+     * [PersonMatch.MIN_SECONDS] of usable talk gets none, stored as "tried" (null print, this model) so it isn't
+     * tried at every opening. A failure only means no suggestions.
+     */
     private suspend fun storeSpeakerPrints(noteId: Long, lines: List<ConversationSegment>, make: suspend (List<Triple<Double, Double, Int>>) -> Map<Int, FloatArray>) {
         val dao = people ?: return
         try {
-            val prints = make(lines.map { Triple(it.startMs / 1000.0, it.endMs / 1000.0, ConversationText.speakerOf(it)) })
-            for ((speaker, print) in prints) dao.setVoiceprint(noteId, speaker, VoiceprintStore.encode(print), printModel)
-            Log.i(TAG, "Conversation $noteId: voiceprints of ${prints.size} speakers")
+            val bySpeaker = lines.map { Triple(it.startMs / 1000.0, it.endMs / 1000.0, ConversationText.speakerOf(it)) }
+                .groupBy { it.third }.filterKeys { it != SpeakerLabels.ME && it != SpeakerLabels.UNKNOWN }
+            val enough = bySpeaker.filterValues { theirs -> PersonMatch.usableSeconds(theirs.map { it.first..it.second }) >= PersonMatch.MIN_SECONDS }
+            val prints = if (enough.isEmpty()) emptyMap() else make(enough.values.flatten())
+            for (speaker in bySpeaker.keys) dao.setVoiceprint(noteId, speaker, prints[speaker]?.let(VoiceprintStore::encode), printModel)
+            Log.i(TAG, "Conversation $noteId: voiceprints of ${prints.size} of ${bySpeaker.size} speakers")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -863,6 +870,40 @@ class Conversations(
     }
 
     private suspend fun refreshPrint(noteId: Long, speaker: Int) = refreshPrints(noteId, setOf(speaker))
+
+    /** "Sounds like Papa?" for one unnamed speaker (decision 395). */
+    data class NameSuggestion(val speaker: Int, val personId: Long, val name: String, val score: Float)
+
+    /**
+     * The suggestions for this conversation's unnamed speakers, from their voiceprints and the centroids of
+     * everyone named elsewhere. A conversation from before people pages first gets its speakers' voiceprints
+     * made (once; it takes a few seconds). Never names anyone: the screen asks, and only "Yes" names.
+     */
+    suspend fun suggestions(noteId: Long): List<NameSuggestion> {
+        val dao = people ?: return emptyList()
+        val model = printModel
+        val named = withContext(Dispatchers.IO) { dao.namedPrints(model) }.filter { it.noteId != noteId }
+        if (named.isEmpty()) return emptyList()
+        val present = SpeakerNames.lineCounts(dao.segmentsOf(noteId)).keys
+        val waiting = present.filter { s -> s != SpeakerLabels.ME && s != SpeakerLabels.UNKNOWN && dao.speaker(noteId, s).let { it == null || (it.personId == null && it.voiceprintModel != model) } }
+        if (waiting.isNotEmpty()) refreshPrints(noteId, waiting.toSet())
+        val rows = dao.speakers(noteId)
+        val taken = rows.mapNotNull { it.personId }.toSet()
+        val open = rows.filter { it.personId == null && !it.suggestDismissed && it.speaker in present && it.voiceprintModel == model && it.voiceprint != null }
+        if (open.isEmpty()) return emptyList()
+        return withContext(Dispatchers.Default) {
+            val centroids = PersonMatch.centroids(named.filter { it.personId !in taken }.map { it.personId to VoiceprintStore.decode(it.voiceprint) })
+            val me = voiceprint.load()
+            PersonMatch.suggest(open.associate { it.speaker to VoiceprintStore.decode(it.voiceprint!!) }, centroids, me).mapNotNull { (speaker, m) ->
+                dao.person(m.personId)?.let { NameSuggestion(speaker, m.personId, it.name, m.score) }
+            }.sortedBy { it.speaker }
+        }
+    }
+
+    /** "No" to a suggestion: no more suggestions for that speaker of this conversation. */
+    suspend fun dismissSuggestion(noteId: Long, speaker: Int) = write {
+        people?.let { if (it.speaker(noteId, speaker) == null) it.setPerson(noteId, speaker, null); it.setDismissed(noteId, speaker, true) }
+    }
 
     // ---- People (decision 394) ----
 

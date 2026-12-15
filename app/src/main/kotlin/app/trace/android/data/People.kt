@@ -232,6 +232,9 @@ interface PeopleDao {
     )
     suspend fun namedPrints(model: String): List<PersonPrint>
 
+    @Query("SELECT * FROM conversation_segments WHERE noteId = :noteId ORDER BY startMs, id")
+    suspend fun segmentsOf(noteId: Long): List<ConversationSegment>
+
     // ---- bookmarks (decision 396) ----
 
     @Query("SELECT * FROM bookmarks WHERE noteId = :noteId ORDER BY atMs, id")
