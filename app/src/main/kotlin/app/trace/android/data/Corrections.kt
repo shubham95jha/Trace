@@ -27,18 +27,27 @@ data class Fix(
     val fromText: String,
     /** What you corrected them to. */
     val toText: String,
-    /** [ALWAYS], [AUTO] or [SUGGEST]: see there. */
+    /** [ALWAYS], [EVERYWHERE], [AUTO] or [SUGGEST]: see there. */
     val mode: String,
     /** How many times you've made this same correction. */
     val timesSeen: Int = 1,
     val createdAt: Long,
 ) {
     /** Whether the fix list changes this word by itself. */
-    val applies: Boolean get() = mode == ALWAYS || mode == AUTO
+    val applies: Boolean get() = mode == ALWAYS || mode == EVERYWHERE || mode == AUTO
+
+    /** You chose it ("Always fix this" or "Fix everywhere"), so it isn't only a guess from one correction. */
+    val confirmed: Boolean get() = mode == ALWAYS || mode == EVERYWHERE
 
     companion object {
         /** You tapped "Always fix this". */
         const val ALWAYS = "ALWAYS"
+        /**
+         * You confirmed "Fix everywhere" after Trace showed that you kept the word as it is in your own lines
+         * (decision 512): applied everywhere, even where a one-word fix would otherwise wait for its context.
+         * A new mode in the same text column, so no schema change.
+         */
+        const val EVERYWHERE = "EVERYWHERE"
         /** An uncommon word you corrected and didn't say "Only here" to: fixed automatically. */
         const val AUTO = "AUTO"
         /** A common word ("hai", "ki"): remembered, but only fixed once you say "Always fix this". */
@@ -104,6 +113,14 @@ interface CorrectionDao {
     /** One conversation's correction history, oldest first. */
     @Query("SELECT * FROM correction_events WHERE noteId = :noteId ORDER BY createdAt, id")
     suspend fun events(noteId: Long): List<CorrectionEvent>
+
+    /** Every correction you made, oldest first: where each fix was learned, and next to which words (decision 510). */
+    @Query("SELECT * FROM correction_events ORDER BY createdAt, id")
+    suspend fun allEvents(): List<CorrectionEvent>
+
+    /** Every conversation line: which words the model writes, and which you kept (decision 510). */
+    @Query("SELECT * FROM conversation_segments")
+    suspend fun allSegments(): List<ConversationSegment>
 
     @Query("SELECT * FROM conversation_segments WHERE id = :id")
     suspend fun segment(id: Long): ConversationSegment?

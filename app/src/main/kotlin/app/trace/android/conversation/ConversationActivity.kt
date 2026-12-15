@@ -468,7 +468,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
             onConfirm = {
                 alwaysPreview = null
                 learned = learned.filterNot { it.fixId == p.fixId }
-                scope.launch { conversations.setFixMode(p.fixId, Fix.ALWAYS, noteId) }
+                scope.launch { conversations.setFixMode(p.fixId, p.mode, noteId) }
             },
             onDismiss = { alwaysPreview = null },
         )
@@ -795,6 +795,17 @@ private fun UnplacedDialog(
 }
 
 /**
+ * Why a one-word fix changes its word only next to the words you corrected it with (decision 510), for the
+ * "Learned" card and My fixes: "pas" is also a real word, so "pas → purse" waits for "ek … do".
+ */
+internal fun onlyNearText(fromText: String, near: List<String>, kept: Int, otherLines: Int): String {
+    val why = if (kept > 0) "you kept it as it is in $kept of your lines" else "the model writes it in $otherLines other lines"
+    return if (near.isEmpty()) "\"$fromText\" is also a real word ($why), so this fixes it only next to the words you " +
+        "corrected it with. That conversation is gone, so it changes nothing now."
+    else "Fixed only next to " + near.joinToString(" or ") { "\"$it\"" } + ": \"$fromText\" is also a real word ($why)."
+}
+
+/**
  * After a save: what Trace learned, with a choice for each (decision 163).
  * "Always fix this" makes it apply everywhere, even for common words;
  * "Only here" removes it from the fix list (this line keeps your correction).
@@ -818,6 +829,7 @@ private fun LearnedCard(
                 Text("${l.fromText} → ${l.toText}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                 Text(
                     when {
+                        l.onlyNear != null -> onlyNearText(l.fromText, l.onlyNear, l.kept, l.seenElsewhere)
                         l.mode != Fix.SUGGEST -> "Fixed by itself in new transcripts."
                         l.seenElsewhere >= Conversations.REAL_WORD_LINES ->
                             "\"${l.fromText}\" is in ${l.seenElsewhere} other lines, so it's probably a real word: only remembered."
@@ -827,7 +839,7 @@ private fun LearnedCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row {
-                    if (l.mode != Fix.ALWAYS) TextButton(onClick = { onAlways(l) }) { Text("Always fix this") }
+                    if (l.mode != Fix.ALWAYS && l.mode != Fix.EVERYWHERE) TextButton(onClick = { onAlways(l) }) { Text("Always fix this") }
                     TextButton(onClick = { onOnlyHere(l) }) { Text("Only here") }
                 }
             }

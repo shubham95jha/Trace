@@ -121,6 +121,8 @@ class TraceApplication : Application() {
             conversations.recover()
             voiceNotes.recoverAndClean()
             transcription.start()
+            // Once after the fix rules change (decision 510): every conversation's fix-list lines redone.
+            conversations.applyFixRulesOnce()
         }
         // Screenshots left waiting by a crash get read; images of deleted notes go.
         appScope.launch { screenshots.recoverAndClean() }

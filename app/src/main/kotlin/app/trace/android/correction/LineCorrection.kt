@@ -115,6 +115,15 @@ object LineCorrection {
      */
     fun paused(fix: Fix): Boolean = fix.mode == Fix.AUTO && isEveryday(fix.fromText)
 
+    /**
+     * Whether [l] only puts back what a fix in [fixes] changed: the fix list wrote "purse" for the model's "paas" and
+     * you changed it back (decision 513). That's an undo of the fix, not a new mishearing "purse → paas" to learn.
+     */
+    fun undoes(l: Learned, fixes: List<Fix>): Boolean {
+        val to = WordAlign.words(l.toText).joinToString(" ") { WordAlign.key(it) }
+        return fixes.any { f -> f.applies && keyOf(f) == to && WordAlign.words(f.toText).joinToString(" ") { WordAlign.key(it) } == l.fromKey }
+    }
+
     /** Whether [fix] changes lines now: Always, or automatic and not [paused]. */
     fun applies(fix: Fix): Boolean = fix.applies && !paused(fix)
 
@@ -123,9 +132,14 @@ object LineCorrection {
      * ([roman]): (line id, new text or null, who changed it) for each line whose
      * fix-list text changes. Lines you corrected yourself are never in it.
      */
-    fun fixListChanges(segments: List<ConversationSegment>, fixes: List<Fix>, roman: (ConversationSegment) -> String): List<Triple<Long, String?, Int?>> =
+    fun fixListChanges(
+        segments: List<ConversationSegment>,
+        fixes: List<Fix>,
+        context: FixContext = FixContext.NONE,
+        roman: (ConversationSegment) -> String,
+    ): List<Triple<Long, String?, Int?>> =
         segments.filter { it.correctedBy != ConversationSegment.BY_YOU }.mapNotNull { s ->
-            val fixed = applyFixes(roman(s), fixes)
+            val fixed = applyFixes(roman(s), fixes, context, s.id)
             if (fixed == s.correctedText) null else Triple(s.id, fixed, fixed?.let { ConversationSegment.BY_FIX_LIST })
         }
 
@@ -134,13 +148,18 @@ object LineCorrection {
      * loose key ([keyOf]) of a fix that [applies], they're replaced by its words.
      * Longer fixes win over shorter ones at the same place. Returns null when
      * nothing changed. Words with digits are never touched.
+     *
+     * With [context] (decision 510), a one-word automatic fix on a real word
+     * changes it only next to a word it was learned with ([FixContext]);
+     * [lineId] is this line, left out of the evidence about itself.
      */
-    fun applyFixes(line: String, fixes: List<Fix>): String? {
+    fun applyFixes(line: String, fixes: List<Fix>, context: FixContext = FixContext.NONE, lineId: Long? = null): String? {
         val active = fixes.filter(::applies).map { keyOf(it) to it }.filter { it.first.isNotBlank() }.toMap()
         if (active.isEmpty()) return null
         val longest = active.keys.maxOf { it.count { c -> c == ' ' } + 1 }.coerceAtMost(MAX_RUN_WORDS)
         val matches = WORD.findAll(line).toList()
         val keys = matches.map { WordAlign.key(it.value) }
+        val words = matches.map { it.value }
         val out = StringBuilder()
         var copiedTo = 0
         var i = 0
@@ -152,6 +171,7 @@ object LineCorrection {
                 val span = matches.subList(i, i + n)
                 if (span.any { m -> m.value.any(Char::isDigit) }) continue
                 val fix = active[keys.subList(i, i + n).joinToString(" ")] ?: continue
+                if (!context.appliesAt(fix, words, i, lineId)) continue
                 hit = fix; len = n; break
             }
             if (hit == null) { i++; continue }
