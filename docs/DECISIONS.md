@@ -5158,13 +5158,15 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   Gemma's two misses are both questions about the notes with nothing personal in them ("When is the tilak
   ceremony?", "Who is <name>?"). It sent "kal ka weather" and "aaj sensex" to general, where it would make
   something up.
+- **Where:** in the Assistant chat beside Ask (your wish, 16 Dec), sharing Ask's Gemma, retrieval and filters.
+  Ask itself stays notes-only and needs no router.
 - **Chose:** (1) code first: live-data words get a fixed "Trace has no internet" reply, plain sums go to code;
   (2) Gemma's one-word router for the rest; (3) a general answer whose question has a word that is rare in your
   notes gets a chip "Your notes mention X. Answer from notes?"; (4) long-press any answer to switch its kind.
 - **Over:** (a) keyword rules alone: 19 of 24, and every new phrasing needs a rule. (b) Always searching the notes
   first and using general knowledge only when nothing matches: Ask's "nothing found" gate never fired on the 45
-  questions (something always matches), so it can't tell "no notes about this". (c) No routing (two separate
-  screens): you asked for one assistant.
+  questions (something always matches), so it can't tell "no notes about this". (c) No router, with you picking
+  the kind of answer each time: slower to use; the long-press switch keeps that option.
 - **Why:** best measured accuracy for about a second; the chip and the long-press cover the kind of miss it makes.
 - **Revisit if:** your real messages show the router wrong more than 1 time in 10.
 
@@ -5231,7 +5233,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Chose:** a general answer always starts with "From Gemma's general knowledge, no internet, may be wrong", has no
   citations and never mixes with a notes answer. Weather, news, scores, prices, train status and "today's" anything
   get a fixed "Trace has no internet, so it can't know that" without calling Gemma. Plain arithmetic is done by code.
-- **Over:** (a) no general answers at all (Ask only about notes): you asked for one assistant; recipes,
+- **Over:** (a) no general answers at all: you asked for an Assistant chat beside Ask (16 Dec); recipes,
   explanations and translations are useful offline. (b) Answering without a label: Gemma sounds equally sure when
   it is wrong.
 - **Why:** a label costs nothing and matches what was measured.
@@ -5267,6 +5269,8 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   where E4B would most likely help (published MMMLU 76.6 vs 67.4), but a label costs nothing.
 - **Cost if we did:** a 3.65 GB file (E2B 2.59), about 2.4–2.9 times slower prefill and decode from published
   numbers (a 10 s answer → ~25 s), more memory.
-- **Over:** testing it now on the PC: possible, but it would answer a question that isn't the bottleneck.
+- **Over:** testing it now on the PC: possible (you approved the download on 16 Dec; this lab was told not to
+  download it), but it would answer a question that isn't the bottleneck. When it is tested, the same bench runs
+  it with only the model path changed (`asktest` and `assist`).
 - **Revisit if:** after build steps 1–2 (piece selection, code for filters and sums) "misread" becomes the largest
   cause, or command fields stay below 90 % with code dates. Then test E4B on the PC first, with this same set.

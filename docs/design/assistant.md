@@ -1,4 +1,4 @@
-# Assistant: Ask grows into one chat for notes, general questions and actions (proposed, 2026-12-16)
+# Assistant: a chat beside Ask for notes, general questions and actions (proposed, 2026-12-16)
 
 Status: **measured on the PC, nothing built in the app.** Decisions 490–499. Bench code: `tools/summary-bench`
 (modes `asktest` and `assist`) and `scripts/ask-lab/` (export, scoring, unit tests). The real test set is private,
@@ -151,7 +151,18 @@ Two smaller retrieval findings:
   doesn't, for short lines inside long transcripts. A small list of common Hinglish words for things (lifafa,
   maala, mehndi, naashta…) next to the keywords would help; not measured.
 
-## 3. One chat, three kinds of answer
+## 3. Ask and the Assistant: two screens, one engine
+
+You asked (16 Dec) for an Assistant chat **beside** Ask, sharing one engine, with Ask first. So:
+
+- **Ask** stays what it is: questions about your notes, answers with citations. It gets the retrieval and
+  code-before-Gemma work (§2, §10) first.
+- **Assistant** is a second chat that uses the same Gemma, the same retrieval and the same filters, and adds a
+  router, general answers and actions. A notes question typed there gets the same answer Ask would give.
+- One engine: one loaded Gemma serves both (one heavy model at a time); each screen keeps its own prefilled
+  conversation (Ask's prompt, the tools prompt).
+
+Inside the Assistant, three kinds of answer:
 
 ```
 message ─► router ─┬─ notes   ─► (filters from the question) ─► retrieve ─► Gemma ─► answer with [1] [2] citations
@@ -159,7 +170,7 @@ message ─► router ─┬─ notes   ─► (filters from the question) ─�
                    └─ action  ─► Gemma with tools ─► action card ─► Do it / Edit ─► done, with Undo
 ```
 
-The chat looks like Ask today (one thread), but each answer shows which kind it is. You can always override:
+The Assistant looks like Ask (one thread), but each answer shows which kind it is. You can always override:
 long-press an answer → "Search my notes instead" / "Answer from general knowledge" / "That was a command".
 
 ## 4. Routing (decision 492)
