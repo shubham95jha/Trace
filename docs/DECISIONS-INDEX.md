@@ -338,3 +338,11 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 415 | A second Quick Settings tile: "New note" | review |
 | 416 | Lock-screen capture: an add-only card, built | review |
 | 417 | No widget on the lock screen | review |
+| 390 | People pages: three new tables, schema v12 | review |
+| 391 | Rename and merge speakers from the conversation | review |
+| 392 | Names survive "Transcribe again" by voice overlap | review |
+| 393 | The names everywhere text is made from the transcript | review |
+| 397 | Backups carry people, names, voiceprints and moments | review |
+| 394 | People list and a page per person, plain and fast | review |
+| 395 | "Sounds like Papa?": suggest only, at a measured 0.85 | review |
+| 396 | ★ moments while listening, and "Share clip" | review |
