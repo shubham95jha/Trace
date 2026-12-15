@@ -24,13 +24,13 @@ in `local-audio/ask-testset-2026-12/` (never in git); the synthetic command and 
   second; a keyword router gets 19. Both of Gemma's misses are note questions with nothing personal in them.
 - **General knowledge**, 18 easy, checkable India facts: 14 right, **2 confidently wrong** (said as surely as the
   right ones), 2 non-answers. So general answers need a label.
-- **Gemma 4 E4B vs E2B on the same set:** **the same 22 of 45** (4 better, 3 worse), about 1.3× slower on the PC and an
-  estimated 2–3× slower on the phone. It reads a long piece more carefully but says "couldn't find" more often.
-  Not worth switching now (§11).
+- **Gemma 4 E4B vs E2B on the same set:** **the same 22 of 45** (4 better, 3 worse), and about 3 times as long
+  per answer (PC, back to back; Google's phone numbers say 2.4–2.9×). It reads a long piece more carefully but says
+  "couldn't find" more often. General knowledge no better (13 of 18). Not worth switching now (§11).
 
-**Ask build order** (Ask comes first, 16 Dec): (1) date, type and person filters taken from the question, in code, to narrow
-the notes; (2) counting and sums in code, with the lines shown; (3) romanize the question's Devanagari keywords and
-count real tokens. Keep E2B. Details at the end.
+**Ask build order** (Ask comes first, 16 Dec): (1) date, type and person filters taken from the question, in
+code, to narrow the notes; (2) counting and sums in code, with the lines shown; (3) romanize the question's
+Devanagari keywords and count real tokens. Keep E2B. Details at the end.
 
 ---
 
@@ -393,8 +393,8 @@ fixes them better than any model:
 
 You approved downloading E4B to test (16 Dec). File: `gemma-4-E4B-it.litertlm` from
 `litert-community/gemma-4-E4B-it-litert-lm` (commit 80a37bb, Apache 2.0, not gated), 3,486,040,064 bytes, SHA-256
-`5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d`, the published hash; in `local-models/gemma-4-E4B-2026-12-16/`. Same bench, same
-retrieval, same prompt; only the model file changes.
+`5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d`, the published hash; in
+`local-models/gemma-4-E4B-2026-12-16/`. Same bench, same retrieval, same prompt; only the model file changes.
 
 **Before measuring, from the miss causes:** a bigger model can't fetch a piece that never reached it, can't count
 notes it never saw, and can't fix wrong words in a transcript. That leaves the 4 misreads. But §2 adds a twist: E2B
@@ -412,11 +412,9 @@ transcript E4B was better once and worse twice.
 | Better than E2B / worse | — | 4 / 3 |
 | Misses by cause | retrieval 9, many notes 5, misread 4, transcript 3, filter 2 | retrieval 9, misread 5, many notes 5, transcript 2, filter 2 |
 | "Couldn't find" on answerable questions | 5 | 7 |
-| PC prompt reading (prefill) | ~185 tokens/s | ~140 tokens/s (1.3× slower) |
-| PC writing (decode) | 13.6 tokens/s | ~10.4 tokens/s (1.3× slower) |
-| PC time per answer (median) | 16 s | 20 s |
-| PC memory (private / working set incl. mapped file) | ⟨E2BMEM⟩ | 2.1 GB / 4.1 GB |
-| Load (PC, cache warm) | 2.6 s | 3.6 s |
+| PC prompt reading (prefill), back to back | 375 tokens/s | 108 tokens/s (3.5× slower) |
+| PC writing (decode), back to back | 19.5 tokens/s | 9.5 tokens/s (2× slower) |
+| PC time per answer (median), back to back | 8 s | 24 s (3×) |
 | File | 2.59 GB | 3.49 GB |
 
 - **Better** where it had to read a long piece carefully: every fact about Kajal's mehndi (E2B fell into a
@@ -428,12 +426,17 @@ transcript E4B was better once and worse twice.
 - **The same on both:** every retrieval, counting and filter miss. Neither can add up the screenshot amounts
   (both read OCR's "₹26" as 726).
 
-**Phone estimate, from E2B's measured Pixel 9 numbers.** The PC ratio is only 1.3×, but the PC's CPU is not the
-phone's GPU. Google's published phone numbers put E4B at 2.4–2.9× slower than E2B on both GPU and CPU, so for the
-phone that ratio is the safer one: writing ~5–6.5 tokens/s (E2B 12.6–15.9), and a typical Ask answer (2,400
-tokens in, 25 out) ≈ 17–45 s instead of ≈ 6–18 s. If the phone behaved like the PC, ≈ 8–23 s. Memory: E2B uses
-2.2–2.4 GB on the GPU; E4B ≈ 3.0–3.3 GB (file 1.35× bigger; published CPU peak 3.3 GB vs 1.7 GB). It fits in
-the Pixel 9's 12 GB, with less room beside the speech models.
+Speed on the PC was measured back to back on the same 10 questions (E2B, E4B, E2B), because other sessions load
+this PC: the same E2B run read 185 tokens/s at one moment and 375 thirty minutes later. Both models gave the same
+answers on every repeat. PC memory isn't comparable between the two runs (the CPU backend maps and copies weights
+differently), so memory below comes from published numbers.
+
+**Phone estimate, from E2B's measured Pixel 9 numbers.** Google's published phone numbers put E4B at 2.4–2.9×
+slower than E2B (GPU and CPU); the PC back to back says 2× for writing and 3.5× for reading the prompt. So about
+3 times as long: a typical Ask answer (2,400 tokens in, 25 out) ≈ 25 s instead of ≈ 8 s (range ≈ 15–60 s instead
+of ≈ 6–18 s), writing ~5–6.5 tokens/s instead of 12.6–15.9. Memory: E2B uses 2.2–2.4 GB on the GPU; E4B ≈ 3.0–3.3 GB
+(file 1.35× bigger; published CPU peak 3.3 GB vs 1.7 GB). It fits in the Pixel 9's 12 GB, with less room beside the
+speech models.
 
 **General knowledge (the 18 India facts of §8):** E4B got 13 right (E2B 14). Checked by hand: 3 confidently
 wrong (Indore "in mahanadpur state", Indore's STD code "0755", which is Bhopal's, and Ujjain "on the Mahanadi") and
@@ -441,7 +444,7 @@ wrong (Indore "in mahanadpur state", Indore's STD code "0755", which is Bhopal's
 more reliable, so the "general answer" label stays either way.
 
 **My honest opinion: not now.** Same 22 of 45; it swaps which questions it gets right, and on the phone each
-answer would take about 2–3 times as long. It helps exactly where expected (reading a long piece it was given),
+answer would take about 3 times as long (≈ 25 s instead of ≈ 8 s). It helps exactly where expected (reading a long piece it was given),
 and that is a small share of today's misses. Keep the file on the PC. After the filter and counting steps, re-run
 both models (only the model path changes); if misreads are then the largest cause, test E4B on the phone.
 
@@ -466,8 +469,8 @@ time), prefill 150–630 tokens/s, decode 12.6–15.9 tokens/s, memory 2.2–2.7
 | Gemma router | ~15 tokens in, 1–2 out (its 105-token prompt pre-read) | ≈ 0.5–1 s | 1.2 s median |
 | Tool declarations (once per chat) | 1,305 tokens | ≈ 2–9 s, hidden while you type | 4.4 s |
 | A command | ~17 in, ~33 out (median) | ≈ 2.5–3.5 s | 2.1 s median |
-| A notes answer (E2B) | ~2,400 in, ~25 out (median; up to 300 when detailed) | ≈ 6–18 s | 8.6 s median (40–60 s for the first) |
-| A notes answer (E4B) | the same | ≈ 17–45 s (published 2.4–2.9× ratio) | 20 s median |
+| A notes answer (E2B) | ~2,400 in, ~25 out (median; up to 300 when detailed) | ≈ 8 s typical, 6–18 s | 8–16 s median, depending on the PC's load |
+| A notes answer (E4B) | the same | ≈ 25 s typical, 15–60 s | 24 s median (E2B 8 s back to back) |
 | A general answer | ~20 in, ~20–60 out | ≈ 3–6 s | 5.1 s median |
 
 - **Memory:** one model, the same as Ask (2.2–2.7 GB). The assistant needs two prefilled conversations (notes

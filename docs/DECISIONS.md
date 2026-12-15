@@ -5277,8 +5277,9 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   3 worse (it says "couldn't find" with the right notes in the prompt, and pastes raw transcript instead of
   answering). Misses: retrieval 9, misread 5, many notes 5, transcript 2, filter 2. General knowledge (18 India facts): 13 right
   vs E2B's 14, 3 confidently wrong vs 2.
-- **Speed and memory:** ⟨SPEED499⟩ On the phone (estimate from E2B's measured Pixel 9 numbers and Google's
-  published 2.4–2.9× ratio): a typical answer ≈ 17–45 s instead of ≈ 6–18 s; memory ≈ 3.0–3.3 GB instead of
+- **Speed and memory:** on the PC, back to back on the same questions, E4B reads the prompt 3.5× slower
+  and writes 2× slower (24 s per answer vs 8 s). On the phone (estimate from E2B's measured Pixel 9 numbers and
+  Google's published 2.4–2.9× ratio): a typical answer ≈ 25 s instead of ≈ 8 s; memory ≈ 3.0–3.3 GB instead of
   2.2–2.4 GB; file 3.49 GB instead of 2.59.
 - **Chose:** keep E2B for Ask. Keep the E4B file on the PC; don't copy it to the phone yet.
 - **Over:** (a) switching Ask to E4B: the same score for 2–3 times the wait; (b) an optional "careful" E4B mode:

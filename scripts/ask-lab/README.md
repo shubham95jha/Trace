@@ -34,7 +34,7 @@ in git (`tools/summary-bench/assistant-cases/`).
 
 `asktest` variants: `app` (today's Ask) and `oracle` (retrieval limited to the expected notes, like "Ask about
 these"). `assist commands` variants: `native`, `native-cal`, `json-cal`, `prompt-cal`; `route`: `plain` or
-`regex`; `gk`: `plain`. On this PC's CPU a question takes 7-12 s (40-60 s for the first ones) and a command about 2-3 s.
+`regex`; `gk`: `plain`. On this PC's CPU a question takes 7-12 s with E2B (40-60 s for the first ones; more when other sessions load the PC), about 3 times that with E4B, and a command about 2-3 s.
 
 Gemma 4 E4B: the same `asktest` line with `$M/gemma-4-E4B-2026-12-16/gemma-4-E4B-it.litertlm` as the first path
 (decision 499). Running a variant twice on the same input gives identical answers, so a re-run checks a change.
