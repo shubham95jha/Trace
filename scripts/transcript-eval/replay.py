@@ -72,7 +72,19 @@ VARIANTS = {
     "ctc-blank-2": {"rec": "ctc", "blank": 2.0}, "ctc-blank-3": {"rec": "ctc", "blank": 3.0},
     # (d) Hinglish Swift (Whisper) on every piece, for picking per piece afterwards (pick.py)
     "whisper": {"rec": "whisper"},
+    # Denoisers (downloaded 16 Dec with the user's OK; local-models/denoisers-2026-12-16, see DENOISERS). The whole
+    # recording is cleaned once before anything else; "asr" variants still cut on the original audio, so only the
+    # words change. "mix" keeps that share of the original under the cleaned audio (less of the warble that
+    # denoisers leave, which recognisers dislike). dpdfnet:N limits how far it may turn noise down, in dB.
+    "dn-gtcrn": {"denoise": "gtcrn"},
+    "dn-gtcrn-asr": {"denoise": "gtcrn", "dn_vad": False},
+    "dn-gtcrn-mix-asr": {"denoise": "gtcrn", "dn_vad": False, "mix": 0.3},
+    "dn-dpdf": {"denoise": "dpdfnet"},
+    "dn-dpdf-asr": {"denoise": "dpdfnet", "dn_vad": False},
+    "dn-dpdf-12db-asr": {"denoise": "dpdfnet:12", "dn_vad": False},
+    "dn-dpdf-mix-asr": {"denoise": "dpdfnet", "dn_vad": False, "mix": 0.3},
 }
+DENOISERS = Path(__import__("os").environ.get("TRACE_DENOISERS", SPEECH_TEST.parent / "local-models" / "denoisers-2026-12-16"))
 
 
 # ---------- audio ----------
@@ -135,7 +147,7 @@ def apply_gain(piece, spec):
     if kind == "agc":
         # Smooth gain from a running RMS (window args[0] s), aiming at -20 dBFS, at most +20 dB, never cutting speech
         # below the piece's own loudest stretch.
-        win = max(1, int(float(args[0]) * SR))
+        win = max(1, min(len(piece), int(float(args[0]) * SR)))  # a piece shorter than the window: whole piece
         e = np.convolve(piece.astype(np.float64) ** 2, np.ones(win) / win, mode="same")
         rms = np.sqrt(np.maximum(e, 1e-12))
         target = 10 ** (-20 / 20)
@@ -143,6 +155,31 @@ def apply_gain(piece, spec):
         g = np.convolve(g, np.ones(win) / win, mode="same")
         return np.clip(piece * g, -1, 1).astype(np.float32)
     raise ValueError(spec)
+
+
+def denoise(audio, spec, cache_dir: Path = None):
+    """The whole recording through a sherpa-onnx offline denoiser: "gtcrn" | "dpdfnet" | "dpdfnet:<limit dB>".
+    Cached as .npy under cache_dir (private, beside the eval) so variants that share it don't redo it."""
+    model, _, limit = spec.partition(":")
+    cache = cache_dir / f"denoised-{spec.replace(':', '-')}-{len(audio)}.npy" if cache_dir else None
+    if cache and cache.exists():
+        return np.load(cache)
+    c = sherpa_onnx.OfflineSpeechDenoiserConfig()
+    if model == "gtcrn":
+        c.model.gtcrn.model = str(DENOISERS / "gtcrn_simple.onnx")
+    elif model == "dpdfnet":
+        c.model.dpdfnet.model = str(DENOISERS / "dpdfnet2.onnx")
+        if limit:
+            c.model.dpdfnet.attenuation_limit_db = float(limit)
+    else:
+        raise ValueError(spec)
+    c.model.num_threads = THREADS
+    out = np.asarray(sherpa_onnx.OfflineSpeechDenoiser(c)(audio, SR).samples, dtype=np.float32)
+    out = np.pad(out, (0, max(0, len(audio) - len(out))))[:len(audio)]
+    if cache:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        np.save(cache, out)
+    return out
 
 
 # ---------- cutting ----------
@@ -283,8 +320,15 @@ def run(eval_dir: Path, name: str):
     v = VARIANTS[name]
     t0 = time.time()
     audio = preprocess(read_wav(eval_dir / "audio.wav"), v.get("pre"))
+    vad_audio = audio
+    if "denoise" in v:
+        clean = denoise(audio, v["denoise"], eval_dir / "cache")
+        if v.get("mix"):
+            clean = ((1 - v["mix"]) * clean + v["mix"] * audio).astype(np.float32)
+        vad_audio = clean if v.get("dn_vad", True) else audio
+        audio = clean
     params = dict(PHONE_VAD, **v.get("vad", {}))
-    pieces = vad_pieces(audio, params)
+    pieces = vad_pieces(vad_audio, params)
     if "merge" in v:
         pieces = merge_short(pieces, *v["merge"])
     rec = {"sherpa": Sherpa, "ctc": lambda: Ctc(v.get("blank", 0.0)), "whisper": Whisper}[v.get("rec", "sherpa")]()

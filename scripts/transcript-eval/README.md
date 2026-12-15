@@ -42,6 +42,10 @@ inaudible changes alter about 5 % of IndicConformer's words, so these show how m
 Other variants change one thing each (loudness, cutting, decoding, Whisper). Each takes 2–10 min for 42 minutes
 of audio; run several at once (4 threads each).
 
+`dn-*` variants clean the whole recording first with a sherpa-onnx denoiser (GTCRN or DPDFNet2) from
+`local-models/denoisers-2026-12-16/` (set `TRACE_DENOISERS` to use another folder). The cleaned audio is cached
+in `<eval dir>/cache/`. `-asr` variants still cut on the original audio, so only the words can change.
+
 `ctc` variants run the same ONNX model through `ort.py` (a ctypes binding to the onnxruntime.dll that sherpa-onnx
 ships) and `ctc.py` (sherpa-onnx's NeMo features in numpy, greedy CTC). That gives each token's probability, which
 sherpa-onnx doesn't expose for this model, and decodings it can't do (blank penalty). Its text differs from
@@ -56,3 +60,18 @@ sherpa-onnx's on about 4 % of words, the same as ±1 LSB of noise does.
 `score.py` calls `tools/transcript-score`'s `align` mode (the app's WordAlign and LooseRoman) and writes
 `results.md`. A change is worth proposing for the app only if it lowers WER by at least 1.5 points on the
 checked set, beyond the null runs' spread, and doesn't hurt the "yours" set or `speech-test/`.
+
+Read the numbers this way:
+- **Compare with `base` and the null runs, not with `phone`.** The reference is the phone's own text with your
+  edits, so a word you left alone counts as right only when a variant writes exactly what the phone wrote. Any
+  change of audio or cutting therefore scores a little worse than the phone, even one that's no worse.
+- **Whisper on the "yours" set is unfair to Whisper:** it gives no word times, so its words are spread evenly over
+  a piece and some fall outside your lines. Use the checked set for it.
+
+## 4. Clean speech (`regress.py`)
+
+    python -I scripts/transcript-eval/regress.py null-1 null-2 <variant> …
+
+It transcribes the clean `speech-test/` clips (read-only) with base and each variant, then counts the words that
+differ. No clip has a Hindi reference, so a difference isn't by itself an error. Compare against the null runs: a
+variant that changes far more words than they do on clean speech needs a person to read its diffs.

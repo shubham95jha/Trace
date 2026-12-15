@@ -36,7 +36,15 @@ def load(path: Path):
 
 
 def transcribe(audio, v, recs):
-    pieces = replay.vad_pieces(replay.preprocess(audio, v.get("pre")), dict(replay.PHONE_VAD, **v.get("vad", {})))
+    audio = replay.preprocess(audio, v.get("pre"))
+    vad_audio = audio
+    if "denoise" in v:  # same as replay.run, without the cache
+        clean = replay.denoise(audio, v["denoise"])
+        if v.get("mix"):
+            clean = ((1 - v["mix"]) * clean + v["mix"] * audio).astype(np.float32)
+        vad_audio = clean if v.get("dn_vad", True) else audio
+        audio = clean
+    pieces = replay.vad_pieces(vad_audio, dict(replay.PHONE_VAD, **v.get("vad", {})))
     if "merge" in v:
         pieces = replay.merge_short(pieces, *v["merge"])
     kind = v.get("rec", "sherpa")
