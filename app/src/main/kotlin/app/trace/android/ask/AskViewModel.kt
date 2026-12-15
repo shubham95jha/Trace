@@ -18,12 +18,19 @@ import app.trace.ai.LlmBackend
 import app.trace.ai.SearchTuning
 import app.trace.ai.Vectors
 import app.trace.ai.ask.AnswerStyle
+import app.trace.ai.ask.AskFilter
 import app.trace.ai.ask.AskImage
 import app.trace.ai.ask.AskPrompt
 import app.trace.ai.ask.AskRetrieval
 import app.trace.ai.ask.AskSource
 import app.trace.ai.ask.Citations
+import app.trace.ai.ask.CodeAnswers
+import app.trace.ai.ask.FilterPart
+import app.trace.ai.ask.MoneyLines
 import app.trace.ai.ask.NumberCheck
+import app.trace.ai.ask.PersonName
+import app.trace.ai.ask.PromptTokens
+import app.trace.ai.ask.QuestionFilters
 import app.trace.ai.ask.RetrievalNote
 import app.trace.android.TraceApplication
 import app.trace.android.ai.AiServices
@@ -103,6 +110,8 @@ class AskViewModel(
     private val appScope: CoroutineScope,
     private val listener: QuestionListener,
     private val images: AskImageReader,
+    /** The People list (decision 390), for names in a question (decision 521). */
+    private val people: suspend () -> List<PersonName> = { emptyList() },
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -218,23 +227,30 @@ class AskViewModel(
         if (startTurn(question)) _state.update { it.copy(draft = "") }
     }
 
-    /** "Ask again" under a stopped or failed answer: the same question, with the image it had. */
+    /** "Ask again" under a stopped or failed answer: the same question, with the image it had (and a filter chosen with ×). */
     fun askAgain(turnId: Int) {
-        _state.value.turns.firstOrNull { it.id == turnId }?.let { startTurn(it.question, it.image) }
+        _state.value.turns.firstOrNull { it.id == turnId }?.let { startTurn(it.question, it.image, it.filter?.takeIf { _ -> it.filterChosen }) }
+    }
+
+    /** The × on a filter chip (decision 520): the same question again, as a new turn, without that part of the filter. */
+    fun removeFilterPart(turnId: Int, part: FilterPart) {
+        val turn = _state.value.turns.firstOrNull { it.id == turnId } ?: return
+        val filter = turn.filter ?: return
+        startTurn(turn.question, turn.image, filter.without(part))
     }
 
     /**
      * Adds [question] to the chat and answers it. False if it can't be asked now. The image above the box
      * goes with it while one is attached and read (decision 431); [image] is for "Ask again".
      */
-    private fun startTurn(question: String, image: TurnImage? = currentTurnImage()): Boolean {
+    private fun startTurn(question: String, image: TurnImage? = currentTurnImage(), filter: AskFilter? = null): Boolean {
         val current = _state.value
         if (question.isEmpty() || current.busy || !current.llmInstalled) return false
         val id = nextTurnId++
-        _state.update { it.copy(turns = AskTurns.start(it.turns, id, question, image), inputNote = null) }
+        _state.update { it.copy(turns = AskTurns.start(it.turns, id, question, image, filter), inputNote = null) }
         val noteOnly = current.noteOnly
         val scope = current.scope
-        answerJob = viewModelScope.launch { answer(id, question, noteOnly, image, scope) }
+        answerJob = viewModelScope.launch { answer(id, question, noteOnly, image, scope, filter) }
         return true
     }
 
@@ -300,7 +316,7 @@ class AskViewModel(
         else -> "Couldn't read the text in this image (${(t.message ?: t.javaClass.simpleName).take(80)})."
     }
 
-    private suspend fun answer(id: Int, question: String, noteOnly: Long?, image: TurnImage?, scope: AskScope? = null) {
+    private suspend fun answer(id: Int, question: String, noteOnly: Long?, image: TurnImage?, scope: AskScope? = null, chosenFilter: AskFilter? = null) {
         val started = System.currentTimeMillis()
         try {
             // Language, script and length of the answer follow the question (decisions 140-142).
@@ -310,16 +326,65 @@ class AskViewModel(
             // It shares the notes' budget, and its start helps find related notes (decision 433).
             val budget = AskImage.noteBudget(if (noteOnly != null) AskRetrieval.NOTE_ONLY_BUDGET else style.noteBudget, imageForModel)
             val searchText = AskImage.searchText(question, image?.text)
+            val today = LocalDate.now().format(promptDate)
+            val system = AskPrompt.systemInstruction(today, style, image = imageForModel != null)
+            // The whole prompt must fit Gemma's 4,096 tokens with the answer (decision 525): if the estimate says
+            // it doesn't, the notes are chosen again with a smaller budget.
+            fun userMessage(sources: List<AskSource>) =
+                AskPrompt.userMessage(sources.map { s -> s.copy(text = romanizedIfDevanagari(s.text)) }, question, style.language, imageForModel)
             val (sources, byId) = if (noteOnly != null) {
-                retrieveInNote(noteOnly, question, searchText, budget)
+                PromptTokens.fit<Pair<List<AskSource>, Map<Long, Note>>>(budget, system, style.maxAnswerTokens, { userMessage(it.first) }) { b ->
+                    retrieveInNote(noteOnly, question, searchText, b)
+                }
             } else {
                 // With a scope only its notes are read, so only they can be cited (decision 467).
-                val allowed = scope?.allowed(ai.allNotes.value.orEmpty().filter { !it.transcriptPending && it.textWithImage.isNotBlank() })
+                val askable = ai.allNotes.value.orEmpty().filter { !it.transcriptPending }
+                val allowed = scope?.allowed(askable.filter { it.textWithImage.isNotBlank() })
                 if (allowed != null && allowed.isEmpty()) {
                     updateTurn(id) { it.copy(phase = TurnPhase.DONE, message = scope.emptyMessage) }
                     return
                 }
-                retrieve(question, searchText, budget, allowed)
+                // What the question says about which notes (decisions 520–521): a date, kinds, people.
+                val zone = ZoneId.systemDefault()
+                val filter = chosenFilter ?: QuestionFilters.parse(question, LocalDate.now(zone), loadPeople(), Romanizer::romanize)
+                val candidates = askable.filter { allowed == null || it.id in allowed }.map(::retrievalNote)
+                updateTurn(id) { it.copy(filter = filter.takeIf { f -> f.active }) }
+                // Counting notes and adding up amounts are done by code, not Gemma (decisions 522–523). Not with an
+                // attached image: then the question is about the image.
+                val code = if (image == null) {
+                    withContext(Dispatchers.Default) {
+                        CodeAnswers.answer(question, filter, candidates, zone, ::formatDate, style.language, Romanizer::romanize)
+                    }
+                } else null
+                if (code != null) {
+                    val notesById = askable.associateBy { it.id }
+                    val seconds = (System.currentTimeMillis() - started) / 1000.0
+                    updateTurn(id) {
+                        it.copy(
+                            phase = TurnPhase.DONE,
+                            answer = code.text,
+                            checked = Citations.check(code.text, code.sources.size),
+                            sources = code.sources,
+                            sourceNotes = code.sources.mapNotNull { s -> notesById[s.noteId]?.let { n -> s.noteId to n } }.toMap(),
+                            byCode = true,
+                            timing = "${"%.1f".format(Locale.ENGLISH, seconds)} s",
+                        )
+                    }
+                    return
+                }
+                // Off the main thread: a named day is looked for in every note's text.
+                val matching = if (filter.active) {
+                    withContext(Dispatchers.Default) { candidates.filter { filter.matches(it, zone) && it.text.isNotBlank() }.map { it.id }.toSet() }
+                } else null
+                // A filter that matches nothing is dropped, and the screen says so: better an answer from all
+                // notes than "couldn't find" because of a misread date.
+                val dropped = matching != null && matching.isEmpty()
+                if (dropped) updateTurn(id) { it.copy(filterDropped = true) }
+                val narrowed = if (matching == null || dropped) allowed else matching
+                val words = AskRetrieval.keywords(question, Romanizer::romanize) - QuestionFilters.filterWords(question, filter)
+                PromptTokens.fit<Pair<List<AskSource>, Map<Long, Note>>>(budget, system, style.maxAnswerTokens, { userMessage(it.first) }) { b ->
+                    retrieve(searchText, b, narrowed, words)
+                }
             }
             if (sources.isEmpty() && noteOnly != null) {
                 // No gate for one note (you chose it): this only happens when it has no text (yet).
@@ -334,8 +399,6 @@ class AskViewModel(
                 return
             }
             updateTurn(id) { it.copy(phase = TurnPhase.ANSWERING, sources = sources, sourceNotes = byId) }
-            val today = LocalDate.now().format(promptDate)
-            val system = AskPrompt.systemInstruction(today, style, image = imageForModel != null)
             // Gemma reads every note in a-z letters (decision 156): a Devanagari note ("किताबें वापस
             // करनी हैं") next to a Roman question ("kitaabon…") and a "never Devanagari" rule was
             // answered "couldn't find". The screen still shows the notes as written.
@@ -377,6 +440,8 @@ class AskViewModel(
                     phase = TurnPhase.DONE,
                     checked = checked,
                     unverifiedNumbers = numbers.unverified,
+                    // An amount Trace read from a "7…" in a screenshot is never used silently (decision 523).
+                    notice = MoneyLines.sevenNotice(checked.text, forModel),
                     timing = "${"%.1f".format(Locale.ENGLISH, seconds)} s on ${ai.llm.backend.value ?: "?"}",
                 )
             }
@@ -438,15 +503,32 @@ class AskViewModel(
 
     // ---- Finding the notes Gemma reads (unchanged) ----
 
-    /** Hybrid retrieval over every note (AskRetrieval); the embedding model is optional. */
-    private suspend fun retrieve(question: String, searchText: String, tokenBudget: Int, allowed: Set<Long>? = null): Pair<List<AskSource>, Map<Long, Note>> = withContext(Dispatchers.Default) {
+    /** The People list's names, for a question's person filter (decision 521); none if it can't be read. */
+    private suspend fun loadPeople(): List<PersonName> = try {
+        people()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (t: Throwable) {
+        Log.w(TAG, "People list not readable", t)
+        emptyList()
+    }
+
+    private fun retrievalNote(note: Note) = RetrievalNote(note.id, note.textWithImage, note.createdAt, kindOf(note), summaryForAsk(note))
+
+    private fun formatDate(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(promptDate)
+
+    /**
+     * Hybrid retrieval over every note (AskRetrieval); the embedding model is optional. [words]: the question's
+     * keywords, romanized too and without the words a filter used (decision 524).
+     */
+    private suspend fun retrieve(searchText: String, tokenBudget: Int, allowed: Set<Long>?, words: List<String>): Pair<List<AskSource>, Map<Long, Note>> = withContext(Dispatchers.Default) {
         // Off the main thread: scanning every note's text for the keywords takes a moment with thousands of notes.
         // [allowed]: "Ask about these" (decision 467): the other notes aren't even candidates.
         val notes = (ai.allNotes.value ?: emptyList()).filter { !it.transcriptPending && it.textWithImage.isNotBlank() && (allowed == null || it.id in allowed) }
         val byId = notes.associateBy { it.id }
         // textWithImage: a text note's attached image is read too (decision 370), after the typed text.
         // The summary goes separately: retrieval shows it whole and drops vector chunks that fall inside it.
-        val retrievalNotes = notes.map { RetrievalNote(it.id, it.textWithImage, it.createdAt, kindOf(it), summaryForAsk(it)) }
+        val retrievalNotes = notes.map(::retrievalNote)
         // By meaning: the question, plus the start of an attached image's text (decision 433).
         val queryVector = ai.embedder.value?.embed(searchText, EmbedKind.QUERY)
         // In a scope, 4× as many chunks are fetched and the ones from other notes dropped.
@@ -459,13 +541,12 @@ class AskViewModel(
             if (queryVector == null) emptyList()
             else ai.index.chunksOf(id).map { c -> ChunkHit(id, c.ordinal, c.start, c.end, Vectors.dot(queryVector, c.vector)) }
         }
-        val words = AskRetrieval.keywords(question)
         val sources = AskRetrieval.select(
             notes = retrievalNotes.associateBy { it.id },
             vectorHits = hits,
             keywordRanking = AskRetrieval.keywordRanking(retrievalNotes, words),
             keywords = words,
-            formatDate = { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(promptDate) },
+            formatDate = ::formatDate,
             tokenBudget = tokenBudget,
             chunkScores = chunkScores,
         )
@@ -485,10 +566,10 @@ class AskViewModel(
             ai.index.chunksOf(noteId).map { c -> ChunkHit(noteId, c.ordinal, c.start, c.end, Vectors.dot(q, c.vector)) }
         }.orEmpty()
         val source = AskRetrieval.selectInNote(
-            note = RetrievalNote(note.id, note.textWithImage, note.createdAt, kindOf(note), summaryForAsk(note)),
+            note = retrievalNote(note),
             scored = scored,
-            keywords = AskRetrieval.keywords(question),
-            formatDate = { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(promptDate) },
+            keywords = AskRetrieval.keywords(question, Romanizer::romanize),
+            formatDate = ::formatDate,
             tokenBudget = tokenBudget,
         )
         listOfNotNull(source) to mapOf(note.id to note)
@@ -532,6 +613,7 @@ class AskViewModel(
                     app.appScope,
                     QuestionListener(app.speechModels, File(app.cacheDir, "ask"), app.appScope),
                     AskImageReader(app, app.screenshots),
+                    people = { app.database.peopleDao().people().map { PersonName(it.id, it.name) } },
                 )
             }
         }

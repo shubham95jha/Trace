@@ -116,6 +116,7 @@ fun main(args: Array<String>) {
     if (args.firstOrNull() == "cleanup") return cleanupBench(args.drop(1)) // transcript clean-up: CleanupBench.kt (private input)
     if (args.firstOrNull() == "asktest") return askTestBench(args.drop(1)) // Ask on a real test set: AskTestBench.kt (private input)
     if (args.firstOrNull() == "assist") return assistBench(args.drop(1)) // assistant commands, routing, general knowledge: AssistantBench.kt
+    if (args.firstOrNull() == "tokens") return tokenBench(args.drop(1)) // real Gemma token counts of notes: TokenBench.kt (private input)
     summaryBench(args)
 }
 

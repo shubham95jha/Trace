@@ -65,13 +65,27 @@ object AskRetrieval {
      * ("what", "kya", "hai", "का"). Questions are full sentences, so the notes
      * screen's rule (every word must appear) would find nothing; here a note
      * counts if it contains ANY of these words, ranked by how many.
+     *
+     * [romanize] (decision 524): the app's Romanizer. A Devanagari word then also comes in a-z letters
+     * ("मम्मी" and "mammi"), because transcripts and typed notes are in Roman letters and the Devanagari
+     * word alone never matched them.
      */
-    fun keywords(question: String): List<String> =
+    fun keywords(question: String, romanize: ((String) -> String)? = null): List<String> =
+        keywordGroups(question, romanize).flatten().distinct()
+
+    /** [keywords] one group per word of the question: the word, and its a-z form if it is in Devanagari. */
+    fun keywordGroups(question: String, romanize: ((String) -> String)? = null): List<List<String>> =
         Normalizer.normalize(question, Normalizer.Form.NFC)
             .lowercase()
             .split(Regex("[^\\p{L}\\p{M}\\p{N}]+")) // letters, combining marks (Devanagari vowel signs), digits
             .filter { it.isNotEmpty() && it !in STOP_WORDS && (it.length >= 3 || it.any { c -> c.code >= 0x900 }) }
             .distinct()
+            .map { w ->
+                val roman = if (romanize != null && w.any { c -> c in 'ऀ'..'ॿ' }) {
+                    Normalizer.normalize(romanize(w), Normalizer.Form.NFC).lowercase().trim()
+                } else null
+                if (roman != null && roman != w && roman.length >= 3 && roman !in STOP_WORDS && roman.none { it in 'ऀ'..'ॿ' }) listOf(w, roman) else listOf(w)
+            }
 
     /** Notes containing any of [words] (in text or summary), most distinct words first, then most hits, then newest. */
     fun keywordRanking(notes: List<RetrievalNote>, words: List<String>): List<Long> {
@@ -168,7 +182,7 @@ object AskRetrieval {
 
         return picks.mapIndexed { i, p ->
             val ranges = mergeRanges(p.ranges, p.note.text.length)
-            AskSource(i + 1, p.note.id, formatDate(p.note.createdAt), p.note.kind, p.text(ranges), ranges)
+            AskSource(i + 1, p.note.id, formatDate(p.note.createdAt), p.note.kind, MoneyLines.forModel(p.text(ranges), p.note.text, p.note.kind), ranges)
         }
     }
 
@@ -203,7 +217,7 @@ object AskRetrieval {
         val pick = Pick(note, emptyList())
         fun source(): AskSource {
             val ranges = mergeRanges(pick.ranges, note.text.length)
-            return AskSource(1, note.id, formatDate(note.createdAt), note.kind, pick.text(ranges), ranges)
+            return AskSource(1, note.id, formatDate(note.createdAt), note.kind, MoneyLines.forModel(pick.text(ranges), note.text, note.kind), ranges)
         }
 
         // The whole note, if it fits.

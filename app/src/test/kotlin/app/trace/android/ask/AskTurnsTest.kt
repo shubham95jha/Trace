@@ -1,8 +1,11 @@
 package app.trace.android.ask
 
+import app.trace.ai.ask.AskFilter
 import app.trace.ai.ask.AskSource
 import app.trace.ai.ask.CheckedAnswer
 import app.trace.ai.ask.CitationMark
+import app.trace.ai.ask.FilterPart
+import app.trace.ai.ask.NoteKind
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
 import java.io.FileNotFoundException
@@ -215,5 +218,15 @@ class AskTurnsTest {
         assertEquals("1 word · tap to hide", AskTurns.imageChipLines(false, null, "Total", true).second)
         val page = (1..1500).joinToString(" ") { "word$it" }
         assertEquals("1500 words · Gemma reads the first part · tap to show", AskTurns.imageChipLines(false, null, page, false).second)
+    }
+
+    @Test fun `a question re-asked from a chip's x keeps the chosen filter, a typed one reads it later`() {
+        val typed = AskTurns.start(emptyList(), 1, "voice notes last week")
+        assertNull(typed.single().filter)
+        assertFalse(typed.single().filterChosen)
+        val chosen = AskFilter(kinds = setOf(NoteKind.VOICE)).without(FilterPart.DATE)
+        val again = AskTurns.start(typed, 2, "voice notes last week", filter = chosen)
+        assertEquals(chosen, again.last().filter)
+        assertTrue(again.last().filterChosen)
     }
 }

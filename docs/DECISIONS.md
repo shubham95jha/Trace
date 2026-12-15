@@ -5704,3 +5704,156 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   transcripts.
 - **Revisit if:** after the filter and counting steps, re-run both (`asktest` with only the model path changed);
   if misreads are then the largest cause, measure E4B on the phone.
+
+## 520. Ask reads dates, note types and people out of the question, in code, and shows them as chips you can remove (decided while you were away; review)
+- **Chose:** rules in code (`AskDates`, `QuestionFilters`, in `:ai` so the PC bench runs the same code) read:
+  - dates: today/aaj, yesterday, kal and parso (only next to a past-tense word: "kal kya bola tha" = yesterday,
+    "kal kya karna hai" gives no date), this/last week (weeks start on Monday, as in Search), this/last month,
+    last N days, last Monday / pichhle somvaar, "11 Dec", "5th December", "Dec 5", "5/12", "9 tarikh" / "९ तारीख"
+    (that day in the nearest month), "December" / "दिसंबर में" (the latest December);
+  - note types: voice notes, conversations / baatcheet / बातचीत, screenshots, text notes;
+  - people: names on the People list (decision 521).
+  Ask then reads only the notes that pass. Each part shows as a chip above the answer ("Only [Made last week
+  (7 Dec–13 Dec) ×] [Voice notes ×]"); the × asks the same question again without that part.
+- A named day ("on 5 Dec") also lets in a note that mentions that day ("05 Dec" in a payment screenshot saved
+  on the 6th). With "did I make / write / record / note" it means only notes made that day. Relative words
+  ("last week") always mean when the note was made.
+- **Over:** (a) asking Gemma to read the date: slower, and it can't be checked; (b) a hidden filter: a wrong
+  reading would silently hide the right note; the chip makes it visible and one tap undoes it; (c) weekdays alone
+  ("on Monday") and "kal" without a past-tense word: they can mean next Monday or tomorrow, so they're left out.
+- **Why:** the baseline's two date questions (last week about the tent; notes made on 11 December) were only half
+  right because Ask read notes from every date.
+- **Revisit if:** a chip is wrong often in daily use (tell me the question), or you want a filter you can add by
+  hand.
+
+## 521. People in a question: names from the People list; a conversation with an unnamed speaker stays in (decided while you were away; review)
+- **Chose:** a person filter keeps a note when the person's name is in its text or summary. A conversation's text
+  already has the names you gave its speakers ("[0:09] Papa: …", decision 390). A conversation that still has an
+  unnamed speaker ("Speaker 2") stays in, since that speaker may be the person. "Vivek Bhaiya" wins over "Vivek"
+  when both are on the list. A Hindi question is romanized first, so "पापा" finds "Papa".
+- **Over:** (a) only conversations where the person is a named speaker: most conversations still have unnamed
+  speakers, so the right one would be left out; (b) a new query of speaker rows: not needed, the text has the names.
+- **Why:** narrowing to the person's notes is what helps; leaving out a conversation that may hold them is worse.
+- **Revisit if:** most speakers get names (then unnamed conversations could be left out), or people get nicknames.
+- Not measured on the bench: its DB copy is from before the People list (v11). Phone check 3 covers it.
+
+## 522. Counting and listing notes is done by code, with the list shown (decided while you were away; review)
+- **Chose:** "How many voice notes are empty?", "kitni baatcheet record ki December mein?", "What notes did I make
+  on 11 December?" are answered by code: the count (made in the date range, of the kind, with the person, with
+  every other word of the question in the note), then up to 15 lines "• 7 Dec · title [1]" you can tap. Empty =
+  blank or "(No speech heard…)". A list question with nothing found goes to Gemma ("couldn't find"); a count says
+  "No screenshots from 7 Dec – 13 Dec 2026."
+- **Over:** Gemma counting: it only sees 6 notes, and got 0 of 2 counts right in the baseline.
+- **Why:** a count needs every note; code sees them all and is exact.
+- **Revisit if:** a count question is phrased in a way it doesn't catch (it falls back to Gemma, no harm).
+
+## 523. Sums are done by code; a ₹ read as 7 is taken as ₹ and always said; Gemma doesn't word the result (decided while you were away; review)
+- **Chose:** "How much did I spend on Rapido on 5 Dec?", "4 dec ko kitna kharcha hua?" add up amounts in code
+  (`MoneyLines`, `CodeAnswers`):
+  - payment-list screenshots: OCR gives each payment as name / amount / tag / date line; each date line closes
+    one payment, and its date is the payment's date, not the screenshot's;
+  - elsewhere only amounts with a currency next to them (₹, Rs, rupaye, /-, रुपये): "Room 302" is not money;
+  - a leading 7 on a payment-list amount with no ₹ before it is taken as the ₹ sign ("726" = ₹26). The answer
+    always says so and gives the total if the 7 was real: "The screenshot text has 726 here; Trace read its first
+    7 as the ₹ sign… If it really is 726, the total is ₹851." In the pieces Gemma reads, such lines become
+    "₹26 (screenshot text: 726)", and an answer that uses one gets a line under it;
+  - the same payment in two overlapping screenshots counts once (and the answer says so).
+  The answer lists every payment with its note [n]. If nothing matches the question's words or date, Gemma answers
+  as before.
+- **Over:** the night plan's "Gemma only words the result": copying numbers is where Gemma went wrong in the
+  baseline ("100" for three Rapido rides that add up to ₹151, "7599" for a ₹599 ticket), it adds ~8 s, and a fixed
+  sentence in English or Hinglish says the same. So code writes the whole answer, marked "Worked out by Trace, not
+  Gemma".
+- **Why:** 2 of the baseline's 5 counting/sum misses were sums over a payment screenshot; OCR turns ₹ into 7 in
+  4 of its 9 amounts (all 4 leading 7s in it were the ₹ sign).
+- **Revisit if:** another payment app's screenshots are laid out differently (tell me which), or an invoice
+  without currency signs needs adding up (now left to Gemma).
+
+## 524. Hindi words in a question are also looked for in a-z letters (decided while you were away; review)
+- **Chose:** each Devanagari word of the question is also romanized with the app's Romanizer ("तिलक" → "tilak")
+  and both forms are keywords. Words a filter used ("December", "voice notes") are no longer keywords, so they
+  don't pull in every December note.
+- **Over:** loose matching (LooseRoman) in Ask: worth trying next, but it lives in `:app` and changes ranking for
+  every question; this change only adds words.
+- **Why:** transcripts and typed notes are in Roman letters; a Devanagari keyword never matched them.
+- **Revisit if:** Hindi questions still miss notes the Roman version finds.
+
+## 525. Prompt size: real token counts measured, a calibrated estimate, and a guard so no prompt goes over 4,096 (decided while you were away; review)
+- **Chose:** `PromptTokens`: an estimate fitted on real Gemma counts (every note of the test copy, 124 pieces,
+  sent alone to E2B on the PC: TokenBench), ×1.05, plus the chat template. Checked on the bench's 40 real Ask
+  prompts: the estimate is 10–26 % above the real count on every one. Before Gemma runs, if prompt + answer cap
+  > 4,096, the notes are chosen again with a smaller budget (up to 4 times).
+- **Over:** (a) a real tokenizer on the phone: LiteRT-LM 0.20.1 has no tokenizer call; Gemma's tokenizer could be
+  rebuilt from the model file, but its 262k pieces would cost tens of MB of phone memory and a day of work;
+  (b) counting by prefilling first: as slow as the answer itself; (c) changing Chunker's estimate: it also cuts
+  the search chunks, so every vector would have to be rebuilt.
+- **Why:** Gemma gives each digit its own token and splits romanized Hindi words, so the old estimate was 1.4×
+  low on a typical note and 2.6× on the worst; the budget allowed 1.25×. In the baseline all 3 "detailed"
+  questions' prompts (3,544–3,696 real tokens) left less than their 700-token answer cap, and one answer ran into
+  the 4,096 limit (it was repeating a line). With the guard those prompts are ~2,800 tokens and the answers end
+  on their own; short questions are unchanged (none was over).
+- **Note:** 1.15 (the worst single note piece) was tried first: it cut long answers' notes by ~700 tokens for
+  nothing, since whole prompts average out.
+- **Revisit if:** LiteRT-LM adds a tokenizer call (then count exactly), or the guard trims often on the phone.
+
+## 526. A filter that matches no note is dropped, and Ask says so (decided while you were away; review)
+- **Chose:** if the question's filter leaves no note, Ask reads all notes and shows "No note matched “Made last
+  week (…)”, so Ask read all your notes." Counts are the exception: "No screenshots from …" is the answer.
+- **Over:** answering "couldn't find" when the filter is empty: a misread date would hide the answer.
+- **Why:** a wrong reading should cost a line of text, not the answer.
+- **Revisit if:** you'd rather see "nothing from last week" for every question.
+
+## 527. Ask bench after these steps: 29 of 45 right with E2B (was 22) (decided while you were away; review)
+- **Measured:** the same 45 questions, the same DB copy, the same model and sampler, the new pipeline on the PC
+  (`asktest … app`, which now runs the filter, the code answers and the guard exactly as the app does). Answers
+  that didn't change keep their grade; the 13 that changed were graded again against the expected answers.
+- **Result:** right 22 → 29, partial 9 → 6, wrong 14 → 10. Misses by cause, before → after:
+  - filter 2 → 0 (last week's tent talk now reads last week's notes; "notes made on 11 December" lists exactly
+    the two notes);
+  - counting and sums 5 → 1 (Rapido on 5 Dec ₹151, all of 4 Dec ₹1,217, 8 conversations in December, 6 empty
+    voice notes: all right, by code; the one left is "summarize everything about the wedding schedule");
+  - retrieval 9 → 7 (two Hindi questions now find their notes through the romanized keywords);
+  - transcript 3 → 2 (the train ticket is ₹599 now, not "7599");
+  - misread 4 → 6: three moved here from other causes (the tent question, whose filter now works but whose
+    answer leaves out the tent size; the two Hindi questions, which now find the right note that Gemma then reads
+    badly), and one long answer that repeated a line until the limit is now right.
+- Nothing that was right got worse. The 5 "not in your notes" questions still get "couldn't find".
+- **Revisit if:** the user's own questions on the phone disagree with these grades (the test set is 45 questions
+  written from the notes by Claude, checked by nobody yet).
+
+## 528. E4B after better retrieval: the same score as E2B again, so keep E2B (decided while you were away; review)
+- **Measured:** E4B on the 10 questions whose prompt changed with the new pipeline. The other 30 Gemma questions
+  send exactly the same prompt as the phase-1 E4B run, and the bench gives the same answer for the same input;
+  the 5 code answers use no model.
+- **Result:** E4B 29 of 45 right, 6 partial, 10 wrong: the same as E2B on the new pipeline (before, both were 22).
+  Misses by cause: E4B retrieval 7, misread 7, transcript 1, many notes 1; E2B retrieval 7, misread 6,
+  transcript 2, many notes 1. They differ on 7 questions: E4B is better on 4 (for example the tilak date and time
+  from the Hindi question) and worse on 3 (for example "couldn't find" for last week's tent, with the right notes
+  in the prompt).
+- **Speed:** on these 10, E4B took 19 s per answer and E2B 10 s (PC, median, not back to back); the phone
+  estimate stays about 3× (decision 499).
+- **Chose:** keep E2B. Decision 499 stands.
+- **Over:** E4B. Better retrieval did not open a gap: what is left is choosing the right piece of a long note and
+  reading Hinglish transcript, which both models get wrong about equally.
+- **Revisit if:** a later step leaves misreading as the main cause, and E4B reads long Hinglish pieces clearly
+  better on a set built for that.
+
+## 529. Next for Ask, and what to check on the phone (decided while you were away; review)
+- **Left (16 misses):** retrieval 7 (Gemma was shown the right note but not the piece with the answer), misread 6
+  (the piece was there and Gemma misread it, often raw Hinglish transcript), transcript 2 (the speech model's
+  words were wrong), 1 summary across many notes.
+- **Chose, in order:** (1) the piece-selection experiment for the 7 retrieval misses, judged by answers, not by
+  "piece found" (decision 491 showed the two disagree); (2) for misreads, give Gemma a conversation's piece next
+  to its summary sentence; (3) the loose Roman spelling match that keyword search already has (`LooseRoman`) for Ask's
+  keywords too.
+- **Over:** a bigger model (decision 528) and more prompt rules: neither moved these misses in the lab.
+- **Phone checks (Trace dev, after the merge):**
+  1. Ask "What did I note last week about the tent?": the chip "Only [Made last week (7 Dec–13 Dec) ×]" shows and
+     the answer cites last week's notes. Tap × on the chip: the same question is asked again with no chip.
+  2. Ask "How much did I spend on Rapido rides on 5 Dec?": "Total: ₹151 — 3 payments…", each line has a [1] that
+     opens the payment screenshot, the "726" sentence is there, the footer says "Worked out by Trace, not Gemma",
+     and there is no Gemma wait (the bench can't time this on the phone). Then "How many of my voice notes are empty?" lists them.
+  3. Name a speaker "Papa" in a conversation, then ask "Papa ne mandap ke baare mein kya kaha?": a "Papa" chip
+     shows. Also ask "तिलक कब है?" (finds the tilak notes) and "Summarize everything about the wedding schedule"
+     (a long answer that ends on its own, not cut off).
+- **Revisit if:** a phone check fails; tell me which question.

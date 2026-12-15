@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +75,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.trace.ai.ask.AskSource
 import app.trace.ai.ask.CheckedAnswer
+import app.trace.ai.ask.FilterPart
 import app.trace.android.R
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
@@ -186,7 +189,7 @@ internal fun QuestionBubble(question: String, image: TurnImage?, onTap: () -> Un
     }
 }
 
-/** The answer under its question: progress, streamed text, warnings, then a small footer. */
+/** The answer under its question: the question's filter, progress, streamed text, warnings, then a small footer. */
 @Composable
 internal fun AnswerBlock(
     turn: AskTurn,
@@ -195,10 +198,12 @@ internal fun AnswerBlock(
     onOpenSource: (Int) -> Unit,
     onAskAgain: () -> Unit,
     canAskAgain: Boolean,
+    onRemoveFilter: (FilterPart) -> Unit = {},
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val error = MaterialTheme.colorScheme.error
     Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChips(turn, onRemoveFilter, enabled = canAskAgain)
         AskTurns.progressLine(turn, gemmaLoading)?.let { line ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -220,6 +225,7 @@ internal fun AnswerBlock(
                 val list = turn.unverifiedNumbers.joinToString(", ")
                 Text("$list isn't in the notes: double-check.", style = MaterialTheme.typography.bodySmall, color = error)
             }
+            turn.notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = error) }
         }
         turn.message?.let { message ->
             Text(
@@ -232,7 +238,8 @@ internal fun AnswerBlock(
             TurnPhase.DONE -> if (turn.checked != null) {
                 val footer = listOfNotNull(
                     if (oneNote) "From this note" else null,
-                    "Can be wrong: tap a number to check",
+                    // Decisions 522–523: counted or added up by code from the notes; Gemma wrote nothing.
+                    if (turn.byCode) "Worked out by Trace, not Gemma: tap a number to check" else "Can be wrong: tap a number to check",
                     turn.timing,
                 ).joinToString(" · ")
                 Text(footer, style = MaterialTheme.typography.labelSmall, color = muted)
@@ -243,6 +250,44 @@ internal fun AnswerBlock(
                 TextButton(onClick = onAskAgain, enabled = canAskAgain) { Text("Ask again") }
             }
             else -> Unit
+        }
+    }
+}
+
+/**
+ * What the question said about which notes to read (decisions 520–521), as chips: "Made last week (7 Dec–13 Dec)",
+ * "Voice notes", "Papa". The × asks the same question again, as a new turn, without that part. When nothing
+ * matched, one line says the filter was dropped and all notes were read.
+ */
+@Composable
+private fun FilterChips(turn: AskTurn, onRemove: (FilterPart) -> Unit, enabled: Boolean) {
+    val filter = turn.filter?.takeIf { it.active } ?: return
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val chips = filter.chips()
+    if (turn.filterDropped) {
+        Text(
+            "No note matched ${chips.joinToString(", ") { "“${it.second}”" }}, so Ask read all your notes.",
+            style = MaterialTheme.typography.bodySmall,
+            color = muted,
+        )
+        return
+    }
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Only", style = MaterialTheme.typography.labelMedium, color = muted)
+        for ((part, label) in chips) {
+            InputChip(
+                selected = true,
+                onClick = { onRemove(part) },
+                enabled = enabled,
+                label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                trailingIcon = {
+                    Icon(painterResource(R.drawable.ic_close), contentDescription = "Ask again without $label", modifier = Modifier.size(16.dp))
+                },
+            )
         }
     }
 }
