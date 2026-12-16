@@ -148,11 +148,6 @@ class PcAskRetrieval(private val export: NotesExport, private val embedder: PcEm
             maxSources = System.getenv("ASK_MAX_SOURCES")?.toInt() ?: AskRetrieval.MAX_SOURCES,
             tokenBudget = System.getenv("ASK_BUDGET")?.toInt() ?: tokenBudget,
             chunkScores = chunkScores,
-            // Piece-ranking experiment (decisions 530–): ASK_RARITY = the bonus per rare question word.
-            rarityBonus = System.getenv("ASK_RARITY")?.toFloat() ?: 0f,
-            maxWindows = System.getenv("ASK_WINDOWS")?.toInt() ?: 0,
-            windowsFirst = System.getenv("ASK_WINDOWS_FIRST") == "1",
-            windowsInConversations = System.getenv("ASK_WINDOWS_TEXT") != "1",
         )
         return sources to hits
     }

@@ -5,7 +5,6 @@ import app.trace.ai.Chunker
 import app.trace.ai.Rrf
 import app.trace.ai.VectorIndex
 import java.text.Normalizer
-import kotlin.math.ln
 
 /**
  * A note as retrieval sees it. [text] is the note itself; [summary] is a conversation's English
@@ -126,13 +125,8 @@ object AskRetrieval {
         maxSources: Int = MAX_SOURCES,
         tokenBudget: Int = TOKEN_BUDGET,
         chunkScores: (Long) -> List<ChunkHit> = { emptyList() },
-        rarityBonus: Float = 0f,
-        maxWindows: Int = 0,
-        windowsFirst: Boolean = false,
-        windowsInConversations: Boolean = true,
     ): List<AskSource> {
         val fused = Rrf.fuse(listOf(keywordRanking.take(KEYWORD_DEPTH), VectorIndex.notesOf(vectorHits)))
-        val weights = if (rarityBonus > 0f || maxWindows > 0) keywordWeights(notes.values, keywords) else null
         val picks = mutableListOf<Pick>()
         var left = tokenBudget
 
@@ -141,7 +135,7 @@ object AskRetrieval {
             if (picks.size >= maxSources || left < MIN_PIECE_TOKENS) break
             val note = notes[f.id] ?: continue
             val scored = chunkScores(note.id).ifEmpty { vectorHits.filter { it.noteId == note.id } }
-            val pieces = pieces(note, scored, keywords, weights.takeIf { rarityBonus > 0f }, rarityBonus)
+            val pieces = pieces(note, scored, keywords)
             val pick = Pick(note, pieces)
             val best = pieces.firstOrNull()
             if (best != null) {
@@ -159,24 +153,6 @@ object AskRetrieval {
             picks += pick
         }
 
-        // Round 2a: small windows around the question's rarer words, in every chosen note.
-        fun addWindows() {
-            if (maxWindows <= 0 || weights == null) return
-            val all = picks.filter { windowsInConversations || !it.note.kind.equals("conversation", ignoreCase = true) }
-                .flatMap { pick -> windows(pick.note.text, keywords, weights).map { pick to it } }
-                .sortedByDescending { it.second.weight }
-            var added = 0
-            for ((pick, win) in all) {
-                if (added >= maxWindows || left < MIN_PIECE_TOKENS) break
-                if (pick.ranges.any { it.first <= win.range.first && win.range.last <= it.last }) continue
-                val before = pick.cost()
-                pick.ranges += win.range
-                val cost = pick.cost() - before
-                if (cost > left) pick.ranges.removeAt(pick.ranges.lastIndex) else { left -= cost; added++ }
-            }
-        }
-        if (windowsFirst) addWindows()
-
         // Round 2: overview.
         for (pick in picks.filter { !it.note.summary.isNullOrBlank() }.take(SUMMARY_NOTES)) {
             if (pick.summary != null || left < MIN_PIECE_TOKENS) continue
@@ -184,8 +160,6 @@ object AskRetrieval {
             pick.summary = cutSummary(pick.note.summary!!, minOf(SUMMARY_MAX_TOKENS, left)) ?: continue
             left -= pick.cost() - before
         }
-
-        if (!windowsFirst) addWindows()
 
         // Round 3: depth, best note first.
         for (pick in picks) {
@@ -274,23 +248,7 @@ object AskRetrieval {
     private const val OVERHEAD_TOKENS = 12
 
     /** A candidate piece of a note's text, with its similarity to the question and its keyword count. */
-    internal data class Piece(val range: IntRange, val score: Float, val keywordHits: Int, val rank: Float = score)
-
-    /**
-     * How much each question word tells apart the notes: ln(notes / notes with the word), scaled so the rarest word
-     * that occurs at all is 1. A word in no note gets 0. "photographer" (in 2 notes) then counts far more than
-     * "baje" (in 40) when a long note's pieces are ranked.
-     */
-    fun keywordWeights(notes: Collection<RetrievalNote>, words: List<String>): Map<String, Float> {
-        if (words.isEmpty() || notes.isEmpty()) return emptyMap()
-        val texts = notes.map { Normalizer.normalize(it.searchable, Normalizer.Form.NFC) }
-        val idf = words.distinct().associateWith { w ->
-            val df = texts.count { countOccurrences(it, w) > 0 }
-            if (df == 0) 0.0 else ln(texts.size.toDouble() / df)
-        }
-        val max = idf.values.maxOrNull()?.takeIf { it > 0 } ?: return words.associateWith { 0f }
-        return idf.mapValues { (it.value / max).toFloat() }
-    }
+    internal data class Piece(val range: IntRange, val score: Float, val keywordHits: Int)
 
     private class Pick(val note: RetrievalNote, val pieces: List<Piece>) {
         val ranges = mutableListOf<IntRange>()
@@ -315,70 +273,21 @@ object AskRetrieval {
      * (chunks in the summary part are dropped; the summary is shown whole instead), by similarity plus
      * a small bonus for keywords. Without: the chunks that contain a keyword, most keywords first.
      */
-    internal fun pieces(
-        note: RetrievalNote, scored: List<ChunkHit>, keywords: List<String>,
-        weights: Map<String, Float>? = null, rarityBonus: Float = 0f,
-    ): List<Piece> {
+    internal fun pieces(note: RetrievalNote, scored: List<ChunkHit>, keywords: List<String>): List<Piece> {
         val textLength = note.text.length
-        fun present(range: IntRange): List<String> {
-            val piece = note.text.substring(range.first, range.last + 1)
-            return keywords.filter { w -> countOccurrences(piece, w) > 0 }
-        }
+        fun hitsIn(range: IntRange) = keywords.count { w -> countOccurrences(note.text.substring(range.first, range.last + 1), w) > 0 }
         return if (scored.isNotEmpty()) {
             scored.filter { it.start < textLength && it.end > it.start }
-                .map {
-                    val r = it.start until minOf(it.end, textLength)
-                    val words = present(r)
-                    val bonus = if (weights != null) rarityBonus * words.sumOf { w -> (weights[w] ?: 0f).toDouble() }.toFloat()
-                    else KEYWORD_BONUS * minOf(words.size, 3)
-                    Piece(r, it.score, words.size, it.score + bonus)
-                }
-                .sortedByDescending { it.rank }
+                .map { val r = it.start until minOf(it.end, textLength); Piece(r, it.score, hitsIn(r)) }
+                .sortedByDescending { it.score + KEYWORD_BONUS * minOf(it.keywordHits, 3) }
         } else {
-            Chunker.chunk(note.text).map { val r = it.start until it.end; Piece(r, 0f, present(r).size) }
+            Chunker.chunk(note.text).map { val r = it.start until it.end; Piece(r, 0f, hitsIn(r)) }
                 .filter { it.keywordHits > 0 }
                 .sortedByDescending { it.keywordHits }
         }
     }
 
     private const val KEYWORD_BONUS = 0.02f
-
-    /** A window of text around question words, and the rarity weight of the distinct words in it. */
-    internal data class Window(val range: IntRange, val weight: Float)
-
-    /** At most this many characters per window: the hit's line, with the lines before and after if they fit. */
-    private const val WINDOW_CHARS = 600
-
-    /** A window needs words worth at least this much (the rarest question word is 1), so "baje" alone isn't enough. */
-    private const val MIN_WINDOW_WEIGHT = 0.5f
-
-    internal fun windows(text: String, keywords: List<String>, weights: Map<String, Float>): List<Window> {
-        val words = keywords.distinct().filter { (weights[it] ?: 0f) > 0f }
-        val starts = words.flatMap { w ->
-            generateSequence(text.indexOf(w, ignoreCase = true).takeIf { it >= 0 }) { at ->
-                text.indexOf(w, at + w.length, ignoreCase = true).takeIf { it >= 0 }
-            }.toList()
-        }
-        return starts.map { lineWindow(text, it) }.distinct().map { r ->
-            val piece = text.substring(r.first, r.last + 1)
-            Window(r, words.filter { countOccurrences(piece, it) > 0 }.sumOf { (weights[it] ?: 0f).toDouble() }.toFloat())
-        }.filter { it.weight >= MIN_WINDOW_WEIGHT }
-    }
-
-    private fun lineWindow(text: String, at: Int): IntRange {
-        fun lineStart(i: Int) = text.lastIndexOf('\n', i - 1).let { if (it < 0) 0 else it + 1 }
-        fun lineEnd(i: Int) = text.indexOf('\n', i).let { if (it < 0) text.length else it }
-        var start = lineStart(at)
-        var end = lineEnd(at)
-        if (end - start > WINDOW_CHARS) {
-            start = maxOf(start, at - WINDOW_CHARS * 2 / 5).let { s -> text.indexOf(' ', s).takeIf { it in s until at }?.plus(1) ?: s }
-            end = minOf(end, at + WINDOW_CHARS * 3 / 5).let { e -> text.lastIndexOf(' ', e).takeIf { it > at } ?: e }
-            return start until end
-        }
-        if (start > 0) lineStart(start - 1).let { if (end - it <= WINDOW_CHARS) start = it }
-        if (end < text.length) lineEnd(end + 1).let { if (it - start <= WINDOW_CHARS) end = it }
-        return start until end
-    }
 
     private fun summaryMatches(note: RetrievalNote, scored: List<ChunkHit>, keywords: List<String>): Boolean =
         scored.any { it.end > note.text.length } || keywords.any { countOccurrences(note.summary.orEmpty(), it) > 0 }
