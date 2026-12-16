@@ -3,11 +3,10 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-15 22:05, main at cb9e67f (**DB v12**: people, conversation_speakers, bookmarks). **Installed
-on Trace dev 15 Dec 21:44** (backup `trace-dev-db-backup-2026-12-15-before-v12/`, 81 notes; v11→v12 kept every row).
-The user uses Trace dev daily; no real crashes in the error log since 10 Dec; automatic backups are on again. Open
-loops failed the user's check (14 of 33), so it's not built (Decision 481); next is a small true-transcript test set
-the user records and corrects. Review inbox on the phone: 6 notes. Log: `NIGHT-PLAN.md` (local, not in git).
+Last updated: 2026-12-16 05:30, main at 2505155 (DB v12). **Installed on Trace dev: cb9e67f (15 Dec 21:44).
+Not yet installed (install at the next plug-in, after a DB backup):** widget fix (418–419), context-only fixes
+(pass→purse, 510–514), smarter Ask (520–529). Notes waiting in `local-audio/review-outbox/`: 2026-12-15-widgetfix,
+2026-12-16-fixes, 2026-12-16-ask. **Focus (the user, 16 Dec): only Ask and transcription.**
 
 ## On main
 - **Notes:** text notes, edit, delete with Undo, "Save to Trace" in the text-selection menu and share sheet.
@@ -128,19 +127,16 @@ the user records and corrects. Review inbox on the phone: 6 notes. Log: `NIGHT-P
   Google recognizer test; not adopted).
 
 ## On branches (not merged yet)
-- `widget-from-any-screen` (session widget-fix, being built): the widget's Note/Voice and the "New note" tile open a
-  new note even while the app shows another note (the user's bug, 15 Dec). Decisions 418–419.
-- `claude/transcript-lab-aab0d9` (session transcript-lab, PC only, no app change): `scripts/transcript-eval/` turns
-  the user's in-app corrections into a private eval (`local-audio/transcript-eval/`) and replays the phone's Hindi
-  pipeline with one change at a time. Decisions 500–509: loudness, cutting, decoding and Whisper-per-piece all fail
-  the −1.5-point bar; "unsure words" works (60 % precision at 16 % marked); fine-tuning not before about 2 h of
-  corrections. Ready for the two new conversations once corrected (README step 1).
+Nothing. Results of 16 Dec:
+- **Ask:** 22 → 29 of 45 right on the user's real questions (filters from the question, sums by code). Gemma 4 E4B
+  (downloaded) ties E2B at 2–3× the time: keep E2B (499, 528). Remaining misses: retrieval 7 (right note, wrong
+  piece), misread 6, transcript 2, sums 1.
+- **Transcripts:** no processing change beats today's pipeline; denoisers are much worse (500–509). Unsure words
+  measured (AUC 0.75), not built. Fine-tuning waits for ~2 h of corrections.
 
-**Focus (the user, 16 Dec): only Ask and transcription until they are really usable; everything else waits.**
-Running: ask-assistant-lab (490–499: Ask test set from real notes, baseline, Gemma 4 E4B vs E2B, then an Assistant
-chat design beside Ask), transcript-lab (500–509: eval from the user's corrections, quiet turns, segmenting,
-denoiser), fix-context (510–519: one-word fixes no longer apply everywhere, e.g. pass→purse). On hold: DB encryption,
-Play Store, live transcript.
+**Next (waiting on the user):** OK to download Nemotron 3.5 ASR 0.6B int8 (475 MB) for a Hindi test; build
+"unsure words"? Then Ask: the "right note, wrong piece" experiment and misreads on raw transcript; the two new
+conversations into the transcript eval once corrected. Assistant chat after Ask (design: `docs/design/assistant.md`).
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
