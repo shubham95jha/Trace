@@ -3,9 +3,9 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-16 05:30, main at 2505155 (DB v12). **Installed on Trace dev: cb9e67f (15 Dec 21:44).
+Last updated: 2026-12-16 10:05, main at 19e258f+index (DB v12). **Installed on Trace dev: cb9e67f (15 Dec 21:44).
 Not yet installed (install at the next plug-in, after a DB backup):** widget fix (418–419), context-only fixes
-(pass→purse, 510–514), smarter Ask (520–529). Notes waiting in `local-audio/review-outbox/`: 2026-12-15-widgetfix,
+(pass→purse, 510–514), smarter Ask (520–529, 532–533). Notes waiting in `local-audio/review-outbox/`: 2026-12-15-widgetfix,
 2026-12-16-fixes, 2026-12-16-ask. **Focus (the user, 16 Dec): only Ask and transcription.**
 
 ## On main
@@ -128,14 +128,16 @@ Not yet installed (install at the next plug-in, after a DB backup):** widget fix
 
 ## On branches (not merged yet)
 Nothing. Results of 16 Dec:
-- **Ask:** 22 → 29 of 45 right on the user's real questions (filters from the question, sums by code). Gemma 4 E4B
+- **Ask:** 22 → 31 of 45 right (29 after filters and sums, 31 after list rows with their headings, 532–533) on the user's real questions (filters from the question, sums by code). Gemma 4 E4B
   (downloaded) ties E2B at 2–3× the time: keep E2B (499, 528). Remaining misses: retrieval 7 (right note, wrong
   piece), misread 6, transcript 2, sums 1.
 - **Transcripts:** no processing change beats today's pipeline; denoisers are much worse (500–509). Unsure words
   measured (AUC 0.75), not built. Fine-tuning waits for ~2 h of corrections.
 
-**Next (waiting on the user):** OK to download Nemotron 3.5 ASR 0.6B int8 (475 MB) for a Hindi test; build
-"unsure words"? Then Ask: the "right note, wrong piece" experiment and misreads on raw transcript; the two new
+- **Nemotron 3.5** (downloaded, user OK): clearly worse than IndicConformer (+7.2 / +11.6 WER, 4.4× slower); not used.
+- **Ask piece picking** (530–531): four variants each fixed one answer and broke another; remaining misses are mostly Gemma reading badly.
+
+**Next (waiting on the user):** build "unsure words"? Then Ask: the "right note, wrong piece" experiment and misreads on raw transcript; the two new
 conversations into the transcript eval once corrected. Assistant chat after Ask (design: `docs/design/assistant.md`).
 
 ## Needs testing on the phone
