@@ -35,6 +35,8 @@ SPEECH_TEST = next(p / "speech-test" for p in HERE.parents if (p / "speech-test"
 MODELS = SPEECH_TEST / "models"
 IC = MODELS / "indicconformer-hi"
 SWIFT = MODELS / "hinglish-swift"
+NEMOTRON = Path(__import__("os").environ.get("TRACE_NEMOTRON", SPEECH_TEST.parent / "local-models" / "nemotron-2026-12-16"
+                                             / "sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11"))
 VAD = MODELS / "vad" / "silero_vad.onnx"
 
 PHONE_VAD = dict(threshold=0.5, min_silence=0.3, min_speech=0.25, max_speech=20.0)
@@ -72,6 +74,9 @@ VARIANTS = {
     "ctc-blank-2": {"rec": "ctc", "blank": 2.0}, "ctc-blank-3": {"rec": "ctc", "blank": 3.0},
     # (d) Hinglish Swift (Whisper) on every piece, for picking per piece afterwards (pick.py)
     "whisper": {"rec": "whisper"},
+    # NVIDIA Nemotron 3.5 ASR streaming 0.6B (downloaded 16 Dec with the user's OK), same cuts, language "hi"
+    "nemotron": {"rec": "nemotron"},
+    "nemotron-lead": {"rec": "nemotron", "lead": 1.0},  # 1 s of silence before each piece (it drops first words)
     # Denoisers (downloaded 16 Dec with the user's OK; local-models/denoisers-2026-12-16, see DENOISERS). The whole
     # recording is cleaned once before anything else; "asr" variants still cut on the original audio, so only the
     # words change. "mix" keeps that share of the original under the cleaned audio (less of the warble that
@@ -298,6 +303,40 @@ class Ctc:
         return out
 
 
+class Nemotron:
+    """Nemotron 3.5 streaming transducer, fed one piece at a time like IndicConformer (560 ms chunks inside)."""
+    PUNCT = str.maketrans("", "", ",.?!\u0964\u0965\"'\u201c\u201d\u2018\u2019:;")
+
+    def __init__(self, method="greedy_search", hotwords=None, score=1.5, lead=0.0):
+        self.lead = lead
+        kw = dict(hotwords_file=str(hotwords), hotwords_score=score) if hotwords else {}
+        self.r = sherpa_onnx.OnlineRecognizer.from_transducer(
+            encoder=str(NEMOTRON / "encoder.int8.onnx"), decoder=str(NEMOTRON / "decoder.int8.onnx"),
+            joiner=str(NEMOTRON / "joiner.int8.onnx"), tokens=str(NEMOTRON / "tokens.txt"), num_threads=THREADS,
+            decoding_method=method, **kw)
+
+    def words(self, samples):
+        s = self.r.create_stream()
+        s.set_option("language", "hi")
+        if self.lead:
+            s.accept_waveform(SR, np.zeros(int(self.lead * SR), dtype=np.float32))
+        s.accept_waveform(SR, samples)
+        s.accept_waveform(SR, np.zeros(SR, dtype=np.float32))  # 1 s of silence pushes the last chunk through
+        s.input_finished()
+        while self.r.is_ready(s):
+            self.r.decode_stream(s)
+        res = self.r.get_result_all(s)
+        out = []
+        for tok, t in zip(res.tokens, res.timestamps):
+            if tok.startswith(" ") or tok.startswith("\u2581") or not out:
+                out.append([float(t), tok.replace("\u2581", " ").strip()])
+            else:
+                out[-1][1] += tok
+        # punctuation is the model's own (IndicConformer writes none); drop it so only words are compared
+        return [{"t": min(max(0.0, t - self.lead), len(samples) / SR), "w": w.translate(self.PUNCT)}
+                for t, w in out if w.translate(self.PUNCT)]
+
+
 class Whisper:
     def __init__(self):
         self.r = sherpa_onnx.OfflineRecognizer.from_whisper(
@@ -343,13 +382,19 @@ def run(eval_dir: Path, name: str):
     pieces = vad_pieces(vad_audio, params)
     if "merge" in v:
         pieces = merge_short(pieces, *v["merge"])
-    rec = {"sherpa": Sherpa, "ctc": lambda: Ctc(v.get("blank", 0.0)), "whisper": Whisper}[v.get("rec", "sherpa")]()
+    rec = {"sherpa": Sherpa, "ctc": lambda: Ctc(v.get("blank", 0.0)), "whisper": Whisper,
+           "nemotron": lambda: Nemotron(v.get("method", "greedy_search"), v.get("hotwords"), v.get("hotwords_score", 1.5),
+                                        v.get("lead", 0.0)),
+           }[v.get("rec", "sherpa")]()
+    t_rec = 0.0
     pad, ctx = v.get("pad", 0.0), v.get("context", 0.0)
     result = []
     for i, (s, e) in enumerate(pieces):
         a, b = max(0.0, s - pad - ctx), min(len(audio) / SR, e + pad + ctx)
         samples = apply_gain(audio[int(a * SR):int(b * SR)], v.get("gain"))
+        t1 = time.time()
         words = rec.words(samples)
+        t_rec += time.time() - t1
         for w in words:
             w["t"] = round(a + w["t"], 3)
         if ctx:
@@ -357,7 +402,31 @@ def run(eval_dir: Path, name: str):
         result.append({"id": i, "start": round(s, 3), "end": round(e, 3), "text": " ".join(w["w"] for w in words), "words": words})
     (out / "pieces.json").write_text(json.dumps({"variant": name, "spec": v, "pieces": result}, ensure_ascii=False), encoding="utf-8")
     write_words(eval_dir, out, result)
-    print(f"{name}: {len(result)} pieces, {sum(len(p['words']) for p in result)} words, {time.time() - t0:.0f} s", flush=True)
+    print(f"{name}: {len(result)} pieces, {sum(len(p['words']) for p in result)} words, {time.time() - t0:.0f} s"
+          f" (recognising {t_rec:.0f} s, peak memory {peak_mb()} MB)", flush=True)
+
+
+def peak_mb():
+    """Peak working set of this process (Windows), to compare models' memory; "?" elsewhere."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class PMC(ctypes.Structure):
+            _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD)] + [
+                (n, ctypes.c_size_t) for n in ("PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage",
+                                               "QuotaPagedPoolUsage", "QuotaPeakNonPagedPoolUsage",
+                                               "QuotaNonPagedPoolUsage", "PagefileUsage", "PeakPagefileUsage")]
+        c = PMC()
+        c.cb = ctypes.sizeof(c)
+        k = ctypes.WinDLL("kernel32")
+        k.GetCurrentProcess.restype = wintypes.HANDLE
+        f = k.K32GetProcessMemoryInfo
+        f.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD]
+        f(k.GetCurrentProcess(), ctypes.byref(c), c.cb)
+        return round(c.PeakWorkingSetSize / 2 ** 20)
+    except Exception:
+        return "?"
 
 
 def write_words(eval_dir: Path, out: Path, pieces):

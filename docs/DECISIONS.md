@@ -5520,7 +5520,8 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   changed.
 - **What's left, best first:**
   1. **Test Nemotron 3.5** (Decision 507): a 475 MB download that needs your OK. It's the only candidate with a
-     published Hindi number well ahead of IndicConformer's, and it runs on today's engine.
+     published Hindi number well ahead of IndicConformer's, and it runs on today's engine. **Done 16 Dec: +5.2
+     points worse; see the update below.**
   2. **Score the two new conversations** once you've corrected them in Trace dev (Decision 481). The coordinator
      pulls a fresh backup and `build.py` adds them. That shows whether today's findings hold on other voices and
      rooms. A conversation corrected from start to end is worth more than a corrected stretch.
@@ -5532,6 +5533,30 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   and every app change has a cost.
 - **Revisit if:** item 1 or 2 changes the picture. Everything here re-runs with `scripts/transcript-eval/`
   (README).
+- **Update 16 Dec, Nemotron 3.5 tested** (item 1). You approved the download. The file matches its SHA-256 and
+  is in `local-models/nemotron-2026-12-16/`. The test used today's cuts, language set to `hi`, sherpa-onnx 2.0.3
+  on the PC (`replay.py nemotron`). Figures are checked WER / change, fixed/broke, then yours WER / change:
+
+  | Engine | Checked | Fixed / broke | Yours | Time recognising 42 min, 4 threads | Model size |
+  |---|---|---|---|---|---|
+  | IndicConformer (today) | 34.6 | – | 26.9 | 97 s | 198 MB |
+  | Nemotron 3.5 | 41.8 / +7.2 | 77 / 148 | 38.5 / +11.6 | 422 s (4.4× slower) | 682 MB |
+  | Nemotron 3.5, 1 s of silence before each piece | 39.8 / +5.2 | 81 / 121 | 37.0 / +10.1 | 440 s | 682 MB |
+
+  - **It runs on the app's sherpa-onnx 2.0.3** as is: a streaming transducer, with the `language` option per
+    stream. On clean Hindi it writes good Devanagari.
+  - **On the car conversation it's clearly worse.** It drops first words of pieces (the lead-in silence recovers
+    some), and it mishears more in the noise.
+  - **The yours set is unfair to it:** as a streaming model it stamps words a little late, so some land outside
+    your lines. The checked set doesn't have that problem.
+  - **Phone estimate:** today's model runs at about 8× real time (#7). At 4.4× slower, Nemotron would be about
+    2× real time: roughly 23 minutes of recognising for the 42-minute recording instead of about 5.
+  - **Memory:** the PC process peaked about the same (974 MB against 1,021 MB, both holding the 42 minutes of
+    audio). On the phone, though, the model is 3.4× bigger to copy and keep loaded.
+  - **Hotwords for family names: not tested.** They would work with this model (modified beam search, names
+    written out as its tokens), but names are about 4 % of errors (Decision 245), at most about 1.4 points. That
+    can't close a 5-point gap.
+  - **Chose:** don't wire it into the app. Keep the files in `local-models/` in case of a later, better export.
 
 ## 490. A real Ask test set: 45 questions from your notes, kept private (decided while you were away; review)
 - **Chose:** 45 questions written from a copy of Trace dev's 15 Dec database backup (81 notes): 21 one-fact, 10 about
