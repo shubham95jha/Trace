@@ -5919,3 +5919,32 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   heading it sits under, so Gemma can see which block a task belongs to. Judge it by the same answers.
 - **Over:** more piece reshuffles (decision 530) and E4B (it ties, decision 528).
 - **Revisit if:** the user's own questions on the phone miss for other reasons than these.
+
+## 532. Ask shows a typed plan's matching rows with their headings (decided while you were away; review)
+- **Chose:** when a chosen note is a typed list or plan too long to show whole, Ask sends the rows that match the
+  question, each with the heading and time block above it. "Typed list" means Markdown: "#" headings, plain lines
+  such as "6 AM – 8 AM", and "*" rows. Rows are chosen by the question's rarer words, and a heading that matches
+  ("### 3. Shubham") brings the rows under it. They get no more room than the single piece Ask sent before.
+  Other notes and conversations are unchanged.
+- **Measured:** PC, E2B, the 45 questions. Gemma was re-run on the 25 prompts that changed, and the 8 right answers
+  whose wording changed were checked by hand.
+  - Right 29 → 31, partial 6 → 6, wrong 10 → 8. No right answer became wrong.
+  - Better: the photographer time and the tilak date became right; Preeti Bhabhi's tasks and Himanshu went from
+    wrong to half right.
+  - Worse: the tent question went from half right to "couldn't find". The plan's share shrank to one row and the
+    freed room went to the tent conversation itself, so Gemma gave up with more of the right note in front of it.
+  - Misses by cause: retrieval 7 → 6, misread 6 → 5, transcript 2, many notes 1.
+  - The answer's text now reaches Gemma in 30 of 34 questions (was 27).
+- **Over:** the four variants in decision 530 (each broke a right answer); sending the whole typed note (5,300
+  characters would squeeze out the other notes).
+- **Why:** a row under its heading says who does what and when on its own. "Photographer ko 9 AM…" under
+  "Vivek Bhaiya · Morning calls" can't be mixed up with another person's block, which is what went wrong when
+  Gemma got bigger raw pieces.
+- **Revisit if:** the tent question (or one like it) fails on the phone, or typed notes in other layouts (tables,
+  numbered lists without headings) need the same.
+
+## 533. Two phone checks for list rows (decided while you were away; review)
+1. Ask "Photographer ko kitne baje bulana hai?": the answer says 9 AM and cites the 11 Dec plan.
+2. Ask "What are Preeti Bhabhi's tasks?": her calls (Pandit ji's list, Anvesh's mummy, Radha, sweets, the halwais),
+   not another person's tasks.
+- **Revisit if:** either answer gives someone else's row; tell me which question.
