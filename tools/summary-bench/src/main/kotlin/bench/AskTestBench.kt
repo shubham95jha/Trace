@@ -148,6 +148,7 @@ class PcAskRetrieval(private val export: NotesExport, private val embedder: PcEm
             maxSources = System.getenv("ASK_MAX_SOURCES")?.toInt() ?: AskRetrieval.MAX_SOURCES,
             tokenBudget = System.getenv("ASK_BUDGET")?.toInt() ?: tokenBudget,
             chunkScores = chunkScores,
+            listRows = System.getenv("ASK_ROWS") != "0", // decision 532; ASK_ROWS=0 = the old selection
         )
         return sources to hits
     }

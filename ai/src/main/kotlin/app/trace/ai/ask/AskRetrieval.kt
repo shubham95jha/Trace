@@ -5,6 +5,7 @@ import app.trace.ai.Chunker
 import app.trace.ai.Rrf
 import app.trace.ai.VectorIndex
 import java.text.Normalizer
+import kotlin.math.ln
 
 /**
  * A note as retrieval sees it. [text] is the note itself; [summary] is a conversation's English
@@ -125,8 +126,10 @@ object AskRetrieval {
         maxSources: Int = MAX_SOURCES,
         tokenBudget: Int = TOKEN_BUDGET,
         chunkScores: (Long) -> List<ChunkHit> = { emptyList() },
+        listRows: Boolean = true,
     ): List<AskSource> {
         val fused = Rrf.fuse(listOf(keywordRanking.take(KEYWORD_DEPTH), VectorIndex.notesOf(vectorHits)))
+        val weights = if (listRows) keywordWeights(notes.values, keywords) else null
         val picks = mutableListOf<Pick>()
         var left = tokenBudget
 
@@ -141,8 +144,19 @@ object AskRetrieval {
             if (best != null) {
                 val end = cutToFit(note.text, best.range.first, best.range.last + 1, left)
                 if (end <= best.range.first) continue
-                pick.ranges += best.range.first until end
-                pick.taken += best
+                // A typed list or plan too long to show whole: its matching rows under their headings, in the
+                // room the piece would have taken (decision 532).
+                val pieceTokens = Chunker.estimateTokens(note.text, best.range.first, end)
+                val rows = if (weights != null && note.kind.equals("text", ignoreCase = true) && Chunker.estimateTokens(note.text) > pieceTokens) {
+                    listRows(note.text, keywords, weights, pieceTokens)
+                } else null
+                if (rows != null) {
+                    pick.ranges += rows
+                    pick.taken += pieces
+                } else {
+                    pick.ranges += best.range.first until end
+                    pick.taken += best
+                }
             } else if (!note.summary.isNullOrBlank() && summaryMatches(note, scored, keywords)) {
                 // Only the summary matched (e.g. an English question about a Hindi conversation).
                 pick.summary = cutSummary(note.summary, minOf(SUMMARY_MAX_TOKENS, left)) ?: continue
@@ -288,6 +302,78 @@ object AskRetrieval {
     }
 
     private const val KEYWORD_BONUS = 0.02f
+
+    /**
+     * How much each question word tells the notes apart: ln(notes / notes with the word), scaled so the rarest word
+     * that occurs at all is 1. A word in no note gets 0.
+     */
+    fun keywordWeights(notes: Collection<RetrievalNote>, words: List<String>): Map<String, Float> {
+        if (words.isEmpty() || notes.isEmpty()) return emptyMap()
+        val texts = notes.map { Normalizer.normalize(it.searchable, Normalizer.Form.NFC) }
+        val idf = words.distinct().associateWith { w ->
+            val df = texts.count { countOccurrences(it, w) > 0 }
+            if (df == 0) 0.0 else ln(texts.size.toDouble() / df)
+        }
+        val max = idf.values.maxOrNull()?.takeIf { it > 0 } ?: return idf.mapValues { 0f }
+        return idf.mapValues { (it.value / max).toFloat() }
+    }
+
+    /** A question word must weigh at least this much to pick a row ("kitne" or "baje" alone don't). */
+    private const val MIN_ROW_WEIGHT = 0.25f
+    private val BULLET = Regex("""^([-*•]|\d+[.)])\s""")
+
+    /**
+     * Rows of a typed list or plan (Markdown: "#" headings, plain sub-heading lines such as "6 AM – 8 AM", "*" rows)
+     * that match the question, each with the heading and sub-heading above it, best first until [maxTokens].
+     * A heading that matches ("### 3. Shubham") picks the rows under it. Null when the text isn't such a list or
+     * nothing matches. Each range runs to the next line, so neighbouring rows are shown with their line breaks.
+     */
+    internal fun listRows(text: String, keywords: List<String>, weights: Map<String, Float>, maxTokens: Int): List<IntRange>? {
+        class Line(val range: IntRange, val level: Int, val weight: Float)
+        val words = keywords.distinct().filter { (weights[it] ?: 0f) >= MIN_ROW_WEIGHT }
+        if (words.isEmpty()) return null
+        val lines = mutableListOf<Line>()
+        var i = 0
+        while (i < text.length) {
+            val lineEnd = text.indexOf('\n', i).let { if (it < 0) text.length else it }
+            val raw = text.substring(i, lineEnd).trim()
+            if (raw.isNotEmpty()) {
+                var next = lineEnd
+                while (next < text.length && text[next] == '\n') next++
+                val level = when { raw.startsWith("#") -> 1; BULLET.containsMatchIn(raw) -> 3; else -> 2 }
+                val w = words.filter { raw.contains(it, ignoreCase = true) }.sumOf { weights.getValue(it).toDouble() }.toFloat()
+                lines += Line(i until next, level, w)
+            }
+            i = lineEnd + 1
+        }
+        if (lines.count { it.level == 3 } < 3 || lines.count { it.level < 3 } < 2) return null
+        val heading = IntArray(lines.size) { -1 }
+        val sub = IntArray(lines.size) { -1 }
+        var h1 = -1
+        var h2 = -1
+        lines.forEachIndexed { k, line ->
+            when (line.level) {
+                1 -> { h1 = k; h2 = -1 }
+                2 -> h2 = k
+                else -> { heading[k] = h1; sub[k] = h2 }
+            }
+        }
+        fun weightOf(k: Int) = if (k < 0) 0f else lines[k].weight
+        val rows = lines.indices.filter { lines[it].level == 3 }
+            .map { k -> k to lines[k].weight + weightOf(heading[k]) + weightOf(sub[k]) }
+            .filter { it.second > 0f }
+            .sortedByDescending { it.second } // stable: ties stay in text order
+        fun cost(chosen: Set<Int>): Int = Chunker.estimateTokens(
+            mergeRanges(chosen.map { lines[it].range }, text.length).joinToString(" … ") { text.substring(it.first, it.last + 1).trim() },
+        )
+        val chosen = sortedSetOf<Int>()
+        for ((k, _) in rows) {
+            val add = listOf(heading[k], sub[k], k).filter { it >= 0 }
+            if (cost(chosen + add) > maxTokens) break
+            chosen += add
+        }
+        return if (chosen.none { lines[it].level == 3 }) null else chosen.map { lines[it].range }
+    }
 
     private fun summaryMatches(note: RetrievalNote, scored: List<ChunkHit>, keywords: List<String>): Boolean =
         scored.any { it.end > note.text.length } || keywords.any { countOccurrences(note.summary.orEmpty(), it) > 0 }
