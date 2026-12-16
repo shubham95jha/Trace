@@ -5882,3 +5882,40 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
      shows. Also ask "तिलक कब है?" (finds the tilak notes) and "Summarize everything about the wedding schedule"
      (a long answer that ends on its own, not cut off).
 - **Revisit if:** a phone check fails; tell me which question.
+
+## 530. Ask's piece selection stays as it is: four new ways of picking pieces each fix one answer and break another (decided while you were away; review)
+- **Tried:** bench-only switches on the PC, E2B, the same 45 questions. Gemma was re-run on every question whose
+  prompt changed, and the answers were graded against the expected answers. Today the answer's text reaches Gemma
+  in 27 of 34 questions that have one.
+  1. Rank a note's pieces by how rare the matching question words are (a word in few notes counts more): 27 → 27
+     reach Gemma. Not worth a Gemma run.
+  2. Up to 8 windows (the line with a rare question word and its neighbours, at most 600 characters), before the
+     summaries: 27 → 29 reach Gemma.
+     - Better: the tilak date becomes right; the mandap time and the maala count go from wrong to half right.
+     - Worse: Shubham's tasks goes from right to wrong.
+     - Still 29 right.
+  3. A 2,000-token budget instead of 1,500, with and without windows: 30 and 28 reach Gemma.
+     - Both: the tilak question becomes right, but the tent question becomes "couldn't find". With windows,
+       Shubham's tasks also goes wrong.
+     - Prompts get about 25 % longer (median 2,414 → 3,028–3,150 real tokens), so slower on the phone.
+  4. Windows only in typed notes and screenshots, not conversations: 30 reach Gemma.
+     - Better: the photographer time becomes right; Himanshu goes to half right.
+     - Worse: Shubham's tasks goes wrong, and the tent question becomes "couldn't find".
+     - Still 29 right.
+- **Chose:** no change to the app. The switches are in commit 0c16e7f and reverted in the next commit, so the bench
+  can rerun them (`git cherry-pick 0c16e7f`, then `ASK_WINDOWS=8 ASK_WINDOWS_FIRST=1 …`).
+- **Over:** any of the four. Each trades one right answer for another, and the bar was "without making any right
+  one wrong".
+- **Why:** more of the right text reaches Gemma (up to 30 of 34), but E2B, reading more fragments of the same
+  schedule, mixes up its rows (Shubham's tasks) or gives up (the tent). What is left is reading, not finding: the
+  same as decision 491.
+- **Revisit if:** a model that copes with many fragments arrives, or with the shape in decision 531.
+
+## 531. Next for Ask: speaker names on a real export, then list rows with their headings (decided while you were away; review)
+- **Not tested:** lines labelled with speaker names ("Papa:" instead of "Speaker 1:"). This test copy is v11 and
+  has no People table. It needs a fresh export from Trace dev after the user names speakers.
+- **Chose, next:** 5 of the 7 questions that moved in decision 530 are rows of one typed schedule (the 11 Dec
+  plan). Next try: when a chosen note is a typed list, send each matching row together with the time or section
+  heading it sits under, so Gemma can see which block a task belongs to. Judge it by the same answers.
+- **Over:** more piece reshuffles (decision 530) and E4B (it ties, decision 528).
+- **Revisit if:** the user's own questions on the phone miss for other reasons than these.
