@@ -384,3 +384,7 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 527 | Ask bench after these steps: 29 of 45 right with E2B (was 22) | review |
 | 528 | E4B after better retrieval: the same score as E2B again, so keep E2B | review |
 | 529 | Next for Ask, and what to check on the phone | review |
+| 530 | Ask's piece selection stays as it is: four new ways of picking pieces each fix one answer and break another | review |
+| 531 | Next for Ask: speaker names on a real export, then list rows with their headings | review |
+| 532 | Ask shows a typed plan's matching rows with their headings | review |
+| 533 | Two phone checks for list rows | review |
