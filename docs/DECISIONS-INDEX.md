@@ -457,3 +457,33 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 636 | Old marked lines: a one-time "Split" banner with a confirm, not an automatic split | review |
 | 637 | Where each split line starts: the model's words lined up with yours, time shared by letters | review |
 | 638 | The summary isn't redone by itself after a split | review |
+| 620 | Notes get a real title field, like Google Keep | review |
+| 621 | The title is everywhere the note is: list, timeline, search, Ask, Share, export, backup | review |
+| 622 | A screenshot's Gemma title becomes its editable title, without being copied | review |
+| 623 | Titles only in the editor, not in quick capture | review |
+| 624 | Several images per note: a new note_images table, each image with its own text | review |
+| 625 | Old single images move into the new table when the database opens, not in the migration | review |
+| 626 | Reordering images is "Move up / Move down" in a menu | review |
+| 627 | Backups carry every image, and old backups still restore | review |
+| 628 | Undo after deleting a note brings its images back | review |
+| 629 | Phone checks for 620–628 | review |
+| 660 | Tasks get their own table in database v15 | review |
+| 661 | A task's reminder lives on the task; note reminders stay as they are | review |
+| 662 | Existing checklist lines stay in notes; nothing is migrated | review |
+| 663 | A linked line and its task are ticked together; the line is found by its words | review |
+| 664 | Ways to make a task | review |
+| 665 | "Make checklist" suggestion on typed task lists | review |
+| 666 | A Tasks screen, on the floating toolbar in place of Chat | review |
+| 667 | "In your notes": open boxes from recent task lists, shown on the Tasks screen | review |
+| 668 | A separate "Trace tasks" widget | review |
+| 669 | Tasks widget and the app lock: titles and ticking only while the lock is off | review |
+| 670 | Ask's task answers read tasks and unlinked list lines, without listing anything twice | review |
+| 671 | Timeline gets a "Tasks" kind | review |
+| 672 | Tasks are backed up; restore only adds them | review |
+| 673 | Markdown export gets a "Tasks" section | review |
+| 674 | v14 → v15 is additions-only, after v14 is merged | review |
+| 675 | A task's note link has no foreign key | review |
+| 676 | Tasks have a due day, not a due time; no repeating tasks yet | review |
+| 677 | Build order for tasks, in small commits | review |
+| 678 | Phase 1 builds only the "Make checklist" suggestion | review |
+| 679 | Phone checks for "Make checklist" | review |
