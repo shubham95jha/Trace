@@ -43,6 +43,9 @@ Today the weakest link is "hear":
    - Each card links to its source line, and the user can fix one with a tap.
    - Ask reads the cards first: Gemma E2B reads clean summaries well and raw Hinglish transcript badly (491).
    - **Measure first.** Never build cards from uncorrected conversations; that is exactly where open loops failed.
+   - **Measured 22 Dec (Decisions 590–592): failed, not built.** Ask got worse (29 right → 26 with cards added, 28
+     with cards first), and 16 % of cards were wrong (typed notes 12 %, corrected conversations 30 %). Retry only
+     with a bigger model (E4B) or after fine-tuning.
 2. **Tasks → checklist suggestions** in typed notes (the user's request, 16 Dec).
 3. **Speaker names everywhere:** people pages exist (v12). Use the names in Ask prompts, then re-run the bench with
    named speakers.
@@ -85,15 +88,18 @@ Today the weakest link is "hear":
 - **Memory profile, approve-first:** Trace proposes a memory (fact, preference, goal, person detail) only from typed
   notes and corrected lines; the user approves or dismisses; each memory links to its source and is never merged
   into the note. Kept separate from notes; newer facts flag older ones instead of rewriting them. Ask reads approved
-  memories first. Waits for the memory-cards measurement (590s), which tells whether the proposals are good enough.
+  memories first. The memory-cards measurement (590–592) says about 1 in 6 proposals would be wrong today, so it
+  starts only from typed notes, the user approves every one, and it waits until the timeline and the new look have
+  settled.
 - **"Waiting for" commitments:** after the memory profile, as one of its kinds (who, what, by when, source line).
 - **Later / no:** people intelligence (needs named speakers plus commitments), chapters (feasible), decisions and
   "what changed" from raw Hinglish (too unreliable today), knowledge graph (no, Decision 480).
 
 ## Order for the next two to three weeks
-1. Finish unsure words and General chat (running).
-2. 👍 / 👎 feedback, and a bench of about 100 questions.
-3. Unified timeline (started 22 Dec). Memory cards measured → approve-first memory profile → "Waiting for".
+1. Unsure words (merged; switch off, phone test 22 Dec) and General chat (done).
+2. 👍 / 👎 feedback (done), and a bench of about 100 questions.
+3. Unified timeline (on Trace dev 22 Dec). Memory cards failed (590–592) → approve-first memory profile from
+   typed notes only, later → "Waiting for".
 4. Capture test.
 5. Tasks → checklists; morning card.
 6. Notification triage.

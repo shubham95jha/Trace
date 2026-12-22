@@ -3,10 +3,16 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-22 15:55, main at 7617546 (DB v12). **Installed on Trace dev 22 Dec 15:52** (backup
-`trace-dev-db-backup-2026-12-22`, 65 notes): widget fix, context-only fixes, smarter Ask (31/45), Ask freeze + native
-abort fixes (550–556), task lists in Ask + Always-fix dialog (560–566). **Focus: only Ask and transcription.** In
-progress: "unsure words" (transcript-lab, WIP `claude/unsure-words` 64b6a23, own ORT path behind an OFF switch; v13 owner).
+Last updated: 2026-12-22 21:50, main at 49ec1f9 (DB v13). **Installed on Trace dev 22 Dec 21:37** (backup
+`trace-dev-db-backup-2026-12-22`, 70 notes): everything below. Since 21:45 Trace dev runs a **test build with
+"unsure words" switched on** (not committed; the next normal install turns it off again). Plan: `docs/design/roadmap-100x.md`.
+
+**Merged 22 Dec:** Ask freeze + native abort fixes (550–556); task lists in Ask + Always-fix dialog (560–566);
+offline General chat, ⋮ → "Chat with Gemma (no notes)" (570–576); 👍/👎 answer ratings, ⋮ → Answer ratings, pulled
+by `review-sync.py feedback` (580–586); unsure words, DB v13 word scores, own CTC decoder behind
+`UnsureWords.ENABLED = false` (540–543, release APK +36.7 MB); unified timeline, ⋮ → Timeline (600–607); new look in
+Material 3 Expressive, dynamic colour + optional "Trace ink" (610–619). **Measured, not built:** memory cards
+(590–592: Ask 29 → 26/28, 16 % of cards wrong).
 
 ## On main
 - **Notes:** text notes, edit, delete with Undo, "Save to Trace" in the text-selection menu and share sheet.
@@ -127,18 +133,12 @@ progress: "unsure words" (transcript-lab, WIP `claude/unsure-words` 64b6a23, own
   Google recognizer test; not adopted).
 
 ## On branches (not merged yet)
-Nothing. Results of 16 Dec:
-- **Ask:** 22 → 31 of 45 right (29 after filters and sums, 31 after list rows with their headings, 532–533) on the user's real questions (filters from the question, sums by code). Gemma 4 E4B
-  (downloaded) ties E2B at 2–3× the time: keep E2B (499, 528). Remaining misses: retrieval 7 (right note, wrong
-  piece), misread 6, transcript 2, sums 1.
-- **Transcripts:** no processing change beats today's pipeline; denoisers are much worse (500–509). Unsure words
-  measured (AUC 0.75), not built. Fine-tuning waits for ~2 h of corrections.
+Nothing (22 Dec 21:50). Older results (16 Dec): Ask 31/45 on the user's questions, E4B ties E2B at 2–3× the time
+(keep E2B); no processing change beats today's transcript pipeline; Nemotron 3.5 worse. New Ask baseline after the
+user deleted 30 notes: 29/6/10 (Decision 590).
 
-- **Nemotron 3.5** (downloaded, user OK): clearly worse than IndicConformer (+7.2 / +11.6 WER, 4.4× slower); not used.
-- **Ask piece picking** (530–531): four variants each fixed one answer and broke another; remaining misses are mostly Gemma reading badly.
-
-**Next (waiting on the user):** build "unsure words"? Then Ask: the "right note, wrong piece" experiment and misreads on raw transcript; the two new
-conversations into the transcript eval once corrected. Assistant chat after Ask (design: `docs/design/assistant.md`).
+**Next:** unsure words phone test (phone note "One Transcribe again for the unsure-words test"), then decide whether
+to switch it on. Then the roadmap order: capture test, tasks → checklists, morning card.
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
