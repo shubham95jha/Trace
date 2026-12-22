@@ -5,6 +5,7 @@ these scripts prepare its input and score its output. Standard-library Python on
 
 | File | What it does |
 |---|---|
+| `cards_input.py` | The same DB copy -> the text the `cards` bench turns into memory cards: every typed note's lines, and only the lines of conversation 126 (or `--conversations`) corrected by hand (decisions 590-592). |
 | `export_db.py` | A COPY of Trace dev's `trace.db` + `vectors.db` -> one JSON file for `asktest` (opened read-only). |
 | `score_ask.py` | `table`: each Ask answer next to its expected answer and notes; `counts`: graded misses by cause. |
 | `score_assistant.py` | Commands (right action / fields / dates), routing (vs a no-model keyword router), general knowledge. |
@@ -43,3 +44,13 @@ Gemma 4 E4B: the same `asktest` line with `$M/gemma-4-E4B-2026-12-16/gemma-4-E4B
 `asktest` also reads `ASK_TASKS=0` (task questions go to Gemma as before decision 560), `ASK_SELECT` (bench-only piece selection, e.g. `nosum,global`; see `BenchSelect` in
 `AskTestBench.kt`), `ASK_MAX_SOURCES` and `ASK_BUDGET`; the variants `retrieve` / `retrieve-oracle` skip Gemma
 and only record the sources, for `score_ask.py retrieval`.
+
+Memory cards (roadmap 2.1, decisions 590-592; measured, not built):
+
+    python scripts/ask-lab/cards_input.py $P/db-copy $P/cards-input.json
+    ./gradlew --offline -q -p tools/summary-bench run "-Porg.gradle.java.installations.paths=$JDK" \
+      --args="cards $M/gemma-4-E2B-it.litertlm $P/cards-input.json $P/cards.jsonl"
+    ASK_CARDS=$P/cards.jsonl ASK_CARDS_MODE=add ./gradlew ... --args="asktest ... app"   # (b) cards of the retrieved notes added
+    ASK_CARDS=$P/cards.jsonl ASK_CARDS_MODE=first ./gradlew ... --args="asktest ... app" # (c) best cards first, notes in the rest
+
+`CARDS_PIECE_TOKENS` (default 400) sets how many tokens of a note go into one card prompt.

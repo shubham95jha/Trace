@@ -6604,3 +6604,83 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
    conversation. Then try the filters: Type → Corrections shows only those; Person → a named speaker shows only
    their conversations; Date → This week. "Clear" brings everything back.
 - **Revisit if:** any check fails; tell me which.
+
+## 590. Memory cards: measured, not built; Ask keeps today's pipeline (decided while you were away; review)
+- **The idea (roadmap 2.1):** at night, Gemma 4 E2B turns each typed note, and the conversation lines you corrected by
+  hand, into one-fact "cards" ("task: Pay Ramesh 2,500 on Friday", each pointing at its note and line). Ask then
+  reads the cards too.
+- **The bar:** build only if Ask gets at least 36 of 45 with no right answer broken, AND at most 5 % of cards state
+  something wrong. **Both failed.**
+- **Measured (PC, the app's E2B model and Ask code, a copy of the 22 Dec 16:08 backup; bench only, no app code):**
+  - (a) Today's Ask on the new copy: **29 right, 6 half right, 10 wrong.**
+  - (b) Today's notes plus the cards of those notes: **26 / 7 / 12.** It fixed 1 answer and broke 4 right ones.
+  - (c) The best cards first, then notes in the rest of the room: **28 / 9 / 8.** It fixed 2 and broke 3.
+  - Cards: **16 % wrong** in a hand-check of 80 cards (12 % from typed notes, 30 % from the corrected conversation).
+- **Chose:** don't build cards; keep Ask as it is.
+- **Over:** (b) or (c) in the app, with a cards.db and a charging-only night job.
+- **Why:** both ways scored below today's Ask, and broke answers that were right. Gemma copied cards' mistakes
+  straight into answers: one misread conversation card showed up word for word in an answer.
+  - Where cards helped, it was by luck of wording: they fixed a wrong time in one answer and found a missing count
+    in another.
+  - The cards also pushed useful note text out of the prompt. In (c) a chat screenshot and a voice note that had
+    the answers dropped out.
+- **Revisit if:** cards can be checked before Ask uses them (you confirm them, or code checks every number and name
+  against the line), or a model makes far fewer card mistakes. Re-run this bench (`cards`, then `asktest` with
+  `ASK_CARDS`).
+
+## 591. What the cards bench found, in numbers (decided while you were away; review)
+- **Input:** all 39 typed notes, plus the 17 lines of the 15 Dec conversation you corrected by hand.
+  - The 3 lines changed only by the fix list were left out: the rest of each such line is unchecked.
+  - Text read from pictures was left out too.
+  - Another conversation (the 5 Dec family recording) has 60 lines you corrected. It wasn't in this brief, so it
+    wasn't used.
+- **Cards:** 250 in total, 6.25 per note.
+  - 162 of the first run's 227 were tasks. Gemma calls almost any list line a task, even "what's new" lines that
+    describe features.
+  - The 11 Dec plan gives 120 cards. But no task card says whose task it is: the person is only in the heading
+    above the list. So a card says "call X" but not who has to call.
+- **Hand-check (80 cards from 7 notes, the 11 Dec plan included):** 13 wrong (16 %), 4 important facts missed.
+  - Typed notes: 7 of 60 wrong. Examples: a menu path read as "you chose it", the Hindi word for "both" read as a
+    name, and a time instruction garbled.
+  - Corrected conversation: 6 of 20 wrong, even though the text is correct. One card says the opposite of the line
+    (keep / don't keep), and one gets an amount spoken in Hindi wrong.
+    E2B misreads Hinglish speech even when it is spelled right.
+- **First run's piece size was too big:** 800 tokens of a note per prompt cut the 11 Dec plan's first answer at the
+  1,024-token cap, and its lines 109–137 got no card. 400 fixed that (now the default).
+- **Speed (PC CPU):** 10 min for all 40 notes. Most notes take 3–15 s; the 11 Dec plan takes 4.3 min. The work is
+  35,000 tokens read (mostly the 700-token instruction repeated per piece) and 4,900 written; the PC wrote 14.5
+  tokens/s.
+  - **Phone estimate**, from measured E2B speeds (reading 150–630 tokens/s on the GPU, writing 13–16 tokens/s):
+    about 6–10 min for the first full night run, about 10–15 s for a typical new note, and 2.5–3.5 min for the
+    11 Dec plan.
+  - Speed is not the problem.
+- **Extra prompt per Ask (real tokens):**
+  - (b): +322 on average (up to +970). 39 cards per question, which the guard trims when needed.
+  - (c): +87 on average, the same budget as today.
+  - Every prompt plus the answer cap stayed within 4,096: the largest was 3,662.
+- **Task questions (the 9 of decision 566):** answered by code first in all three ways, so 9 of 9 each.
+  - With the code switched off (Gemma only): (a) 2 right / 1 half / 6 wrong, (b) the same, (c) 1 / 1 / 7.
+  - In (c), "what's left on my todo list" listed the ticked-off items too: a card doesn't know an item was ticked.
+- **Revisit if:** the same as 590.
+
+## 592. The new copy of your notes changed the Ask baseline: 31 → 29 (decided while you were away; review)
+- **What changed since 15 Dec:**
+  - 30 notes were deleted, including the source notes of 2 test questions (q04, q22).
+    Two of the empty voice notes were also deleted.
+  - 15 notes were added.
+  - 4 conversations changed (your corrections).
+- **How the test set was graded:**
+  - For the 2 questions whose note is gone, "I couldn't find that" now counts as right.
+  - The empty-voice-notes count is now 4.
+  - The conversations count is 10, including the two 15 Dec recordings.
+  - The test set itself is unchanged.
+- **Today's Ask on the new copy: 29 / 6 / 10** (was 31 / 6 / 8).
+  - q35's time went from right to the summary's wrong time.
+  - q37 lost its date.
+  - q40 got worse.
+  - Misses by cause: misread 7, retrieval 6, transcript 2, many notes 1.
+- **Chose:** grade future Ask changes against this run (private `local-audio/memory-cards-2026-12-22/a-app.jsonl`,
+  `labels-a.json`), not the 15 Dec files.
+- **Over:** restoring the deleted notes into the copy.
+- **Why:** the bench should measure the notes you actually have.
+- **Revisit if:** you want the 45 questions refreshed to today's notes; 3 of them now point at deleted notes.

@@ -232,6 +232,10 @@ fun askTestBench(args: List<String>) {
             println("Vector check: note ${probe.id} chunk 0, PC vs phone cosine = ${"%.4f".format(Locale.ENGLISH, sim)}")
         }
         val retrieval = PcAskRetrieval(export, embedder, zone)
+        // Memory cards (decisions 590-599, bench only): ASK_CARDS=<cards.jsonl>, ASK_CARDS_MODE=add|first (CardsBench.kt).
+        val cardsMode = System.getenv("ASK_CARDS_MODE") ?: "add"
+        val deck = System.getenv("ASK_CARDS")?.let { CardDeck(File(it), embedder, export.notes.associateBy { n -> n.id }, retrieval::formatDate) }
+        if (deck != null) println("Cards ${deck.cards.size} (mode $cardsMode)")
         val scoped = variant == "oracle" || variant == "retrieve-oracle"
         val generate = !variant.startsWith("retrieve")
         (if (generate) PcGemma(gemmaFile, cache) else null).use { gemma ->
@@ -279,8 +283,32 @@ fun askTestBench(args: List<String>) {
                     val allowed = if (scoped) expected else if (matching == null || dropped) null else matching
                     val words = AskRetrieval.keywords(question, Romanizer::romanize) - QuestionFilters.filterWords(question, filter)
                     record.add("keywords", gson.toJsonTree(words))
+                    val queryVector = deck?.let { embedder.query(question) }
                     val (sources, hits) = PromptTokens.fit<Pair<List<AskSource>, List<ChunkHit>>>(style.noteBudget, system, style.maxAnswerTokens, { userMessage(it.first) }) { b ->
-                        retrieval.retrieve(question, b, allowed, words)
+                        when {
+                            deck == null -> retrieval.retrieve(question, b, allowed, words)
+                            cardsMode == "first" -> {
+                                // The best cards of all (allowed) notes first, then today's retrieval in the rest of the budget.
+                                val groups = deck.pick(deck.ranked(queryVector!!, words, allowed), minOf(CardDeck.capFor(style), b / 2))
+                                val cardSources = deck.sources(groups, 1)
+                                val (s, h) = retrieval.retrieve(question, b - deck.cost(groups), allowed, words)
+                                (cardSources + s.map { it.copy(number = it.number + cardSources.size) }) to h
+                            }
+                            else -> {
+                                // Today's sources, then the cards of the notes they came from (best first), citing those notes.
+                                val (s, h) = retrieval.retrieve(question, b, allowed, words)
+                                val ids = s.map { it.noteId }.distinct()
+                                val order = deck.ranked(queryVector!!, words, ids.toSet()) + ids.flatMap { deck.ofNote(it) }
+                                (s + deck.sources(deck.pick(order, CardDeck.capFor(style), ids), s.size + 1)) to h
+                            }
+                        }
+                    }
+                    if (deck != null) {
+                        val cardSources = sources.filter { it.kind.startsWith("key facts") }
+                        record.addProperty("cards_mode", cardsMode)
+                        record.addProperty("card_sources", cardSources.size)
+                        record.addProperty("card_count", cardSources.sumOf { s -> s.text.split(" • ").size })
+                        record.addProperty("card_tokens", cardSources.sumOf { PromptTokens.estimate(it.text) })
                     }
                     record.add("vector_notes", gson.toJsonTree(VectorIndex.notesOf(hits).take(10)))
                     record.add("sources", gson.toJsonTree(sources.map { mapOf("n" to it.number, "noteId" to it.noteId, "date" to it.date, "kind" to it.kind, "chars" to it.text.length, "text" to it.text) }))
