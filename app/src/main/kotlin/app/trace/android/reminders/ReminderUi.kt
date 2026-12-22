@@ -209,11 +209,12 @@ fun ReminderChip(noteId: Long, modifier: Modifier = Modifier) {
  * Call it always: its dialog lives here.
  */
 @Composable
-fun TaskFoundBanner(note: Note, text: String, modifier: Modifier = Modifier) {
+fun TaskFoundBanner(note: Note, text: String, modifier: Modifier = Modifier, hidden: Boolean = false) {
     val context = LocalContext.current
     val state by remember { reminders(context).state }.collectAsStateWithLifecycle()
     var choosing by rememberSaveable(note.id) { mutableStateOf(false) }
     ReminderDialogHost(note, open = choosing, onClose = { choosing = false })
+    if (hidden) return
     if (note.type != NoteType.TEXT && note.type != NoteType.VOICE) return
     if (note.id in state.reminders || note.id in state.dismissedTasks) return
     val task = remember(text) { TaskFinder.find(text) } ?: return

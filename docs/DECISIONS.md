@@ -6951,3 +6951,127 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** —
 - **Why:** the PC tests can't run Compose, the photo picker or ML Kit.
 - **Revisit if:** —
+
+## 660. Tasks get their own table in database v15 (decided while you were away; review)
+- **Chose:** a `tasks` table: title, done, doneAt, dueDay, remindAt, noteId + noteCreatedAt + lineText (link to a
+  note line), createdAt, updatedAt, position. Design: `docs/design/tasks-and-reminders.md`.
+- **Over:** hidden codes inside checklist lines ("[ ] milk ⟨due 23 Dec⟩"), or a TASK note type.
+- **Why:** you asked for tasks to be their own thing. Codes would show up in Share, export, search and Ask; a note
+  type would put tasks into the notes list, search and Related.
+- **Revisit if:** tasks turn out to be used only inside notes.
+
+## 661. A task's reminder lives on the task; note reminders stay as they are (decided while you were away; review)
+- **Chose:** `remindAt` on the task (backed up with it), its own WorkManager job, a notification with a Done button
+  (asks for the fingerprint from the lock screen on Android 12+). Note reminders keep decision 311's JSON store.
+- **Over:** one shared reminders table for notes and tasks.
+- **Why:** no visible gain from moving working note reminders; a task's reminder belongs with the task when restored.
+- **Revisit if:** you want note reminders in backups too.
+
+## 662. Existing checklist lines stay in notes; nothing is migrated (decided while you were away; review)
+- **Chose:** "[ ] " lines stay exactly as written. A line becomes a task only when you press "Make task".
+- **Over:** moving every box into tasks, or mirroring every box as a task automatically.
+- **Why:** least surprising for your real notes; grocery lists won't flood the Tasks screen; Ask's list answers keep
+  their source.
+- **Revisit if:** you find yourself making every line a task by hand.
+
+## 663. A linked line and its task are ticked together; the line is found by its words (decided while you were away; review)
+- **Chose:** ticking either ticks both. The link is note id + the line's words. Editing the words makes the link
+  "loose" (the task says so and ticks only itself). Deleting the line or note never deletes the task.
+- **Over:** character positions (move as you type) or a hidden id in the line (changes your text).
+- **Revisit if:** loose links happen often; then add fuzzy re-matching.
+
+## 664. Ways to make a task (decided while you were away; review)
+- **Chose:** "+" menu → Task; an Add field on the Tasks screen; long-press a note line → Make task; ⋮ → Make tasks
+  from this list; "Make task" next to "Remind me" on the "Task found" banner and on suggested reminders.
+- **Over:** Gemma creating tasks by itself.
+- **Why:** every task is one tap from you; nothing appears that you didn't ask for (as decision 380).
+
+## 665. "Make checklist" suggestion on typed task lists (decided while you were away; review)
+- **Chose:** a note whose first line says it holds tasks (Ask's words: task, todo, kaam, karna hai, काम…) with 2+
+  items and no boxes shows "This looks like a list of N tasks · Not now · Make checklist". Items: bullet lines,
+  plain lines up to a blank line, or items after " * " / " • " on the title line itself (your 16 Dec
+  "task for tomorrow * get external drive * …"). Undo right after. Built on this branch (phase 1).
+- **Over:** offering it on any bulleted note.
+- **Why:** bullets are also ideas and minutes; without a task title the guess is often wrong.
+- **Revisit if:** you want it on untitled lists too.
+
+## 666. A Tasks screen, on the floating toolbar in place of Chat (decided while you were away; review)
+- **Chose:** toolbar Search · Ask · Tasks · People; Chat with Gemma back to ⋮. Sections Today (incl. overdue),
+  Upcoming, No date, In your notes, Done. Also an app shortcut "Tasks".
+- **Over:** a fifth toolbar icon, or tabs on Home.
+- **Why:** Tasks will be opened daily, Chat rarely; five icons crowd the bar. Home stays your notes.
+- **Revisit if:** you miss Chat on the toolbar.
+
+## 667. "In your notes": open boxes from recent task lists, shown on the Tasks screen (decided while you were away; review)
+- **Chose:** open boxes of task-list notes from the last 14 days that aren't linked yet, read-only, each with Make task.
+- **Over:** an empty Tasks screen until you make tasks, or importing them.
+- **Why:** useful from day one, and nothing in your notes moves.
+
+## 668. A separate "Trace tasks" widget (decided while you were away; review)
+- **Chose:** its own resizable widget: "Today · N open", +, today's and overdue tasks with tick circles.
+- **Over:** a tasks section inside the current capture widget.
+- **Why:** you size and place each one; the small capture widget stays small.
+- **Revisit if:** you'd rather have one widget with both.
+
+## 669. Tasks widget and the app lock: titles and ticking only while the lock is off (decided while you were away; review)
+- **Chose:** lock on → "N tasks today" only, tap opens Tasks through the fingerprint. Lock off → titles, tick from
+  the home screen (Trace updates in the background, the linked note line too).
+- **Over:** titles always.
+- **Why:** same rule as decision 413; anyone holding your unlocked phone would see your tasks.
+- **Revisit if:** you want a per-widget switch.
+
+## 670. Ask's task answers read tasks and unlinked list lines, without listing anything twice (decided while you were away; review)
+- **Chose:** "tasks for today / kal kya karna hai / pending" (560–563) answers from tasks due (and overdue), then
+  open lines of that day's lists not linked to a task, each marked where it came from, with "Open in Tasks".
+- **Over:** feeding the tasks table to Gemma.
+- **Why:** the code answer is exact (9/9 on 22 Dec); Gemma stays for questions about what notes say.
+
+## 671. Timeline gets a "Tasks" kind (decided while you were away; review)
+- **Chose:** rows for a task done (real time), a task reminder that rang, and a standalone task created. A linked
+  line ticked shows once, as "done".
+- **Over:** TickLog rows plus task rows for the same tick.
+
+## 672. Tasks are backed up; restore only adds them (decided while you were away; review)
+- **Chose:** `tasks` joins the backed-up tables. Same task = same createdAt + title. Note links are re-pointed with
+  the restore's note id map. Future reminders are booked again after a restore; past ones aren't rung late. Old
+  backups simply have no tasks.
+- **Over:** leaving tasks out of backups like note reminders.
+- **Why:** tasks are your data, not this phone's next few days.
+
+## 673. Markdown export gets a "Tasks" section (decided while you were away; review)
+- **Chose:** `## Tasks` at the end, `- [ ] title (due 23 Dec, ⏰ 6:00 pm)`, done ones as `[x]` with their day.
+
+## 674. v14 → v15 is additions-only, after v14 is merged (decided while you were away; review)
+- **Chose:** one new table and two indexes, hand-written migration, MigrationTest 14→15, MigrationChainTest to 15,
+  OldBackupRestoreTest case without tasks. Started only after titles-images (v14) is on main.
+- **Why:** no existing row is touched, so the step can't lose notes.
+
+## 675. A task's note link has no foreign key (decided while you were away; review)
+- **Chose:** noteId + noteCreatedAt, checked when used; a missing note shows "from a deleted note".
+- **Over:** a foreign key with ON DELETE SET NULL or CASCADE.
+- **Why:** deleting a note has Undo; a foreign key would lose the link (or the task) even after Undo. Same trick as
+  reminders (311).
+
+## 676. Tasks have a due day, not a due time; no repeating tasks yet (decided while you were away; review)
+- **Chose:** a day ("23 Dec"); a time only through the reminder. Setting a reminder sets the day if none.
+- **Over:** due date+time, and repeats ("every Sunday").
+- **Why:** your lists are per day ("task for tomorrow"); repeats can come later if you want them.
+- **Revisit if:** you ask for repeats.
+
+## 677. Build order for tasks, in small commits (decided while you were away; review)
+- **Chose:** 1 table + migration + tests; 2 backup/restore/export; 3 repository with line sync; 4 Tasks screen +
+  toolbar; 5 Make task entry points; 6 task reminders; 7 widget; 8 Ask + Timeline; 9 phone checks. About three
+  sessions of work.
+
+## 678. Phase 1 builds only the "Make checklist" suggestion (decided while you were away; review)
+- **Chose:** only what needs no table: the suggestion (665), with `TaskLists.isTaskTitle` shared with Ask so both
+  agree on what a task list is. One banner at a time ("Task found" waits while it shows).
+- **Over:** building the Tasks screen and widget on a temporary store now.
+- **Why:** they'd be rewritten after v15: work done twice.
+
+## 679. Phone checks for "Make checklist" (decided while you were away; review)
+- Type a note "task for tomorrow * get external drive * call bank" → banner "a list of 2 tasks" → Make checklist →
+  two boxes under the title, ticking works, Undo puts the line back.
+- A note "Tasks\n- one\n- two" → same. "Trip ideas\n- Goa\n- Manali" → no banner.
+- Not now → closes for good on that note (also after reopening Trace). A "Task found" note without a list still
+  shows its reminder banner.

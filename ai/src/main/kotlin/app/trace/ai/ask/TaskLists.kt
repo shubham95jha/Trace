@@ -58,6 +58,12 @@ object TaskLists {
     /** A list written this soon after midnight is "the night before" (decision 561). */
     private const val NIGHT_ENDS_HOUR = 5
 
+    /**
+     * True when a note's first line says the note holds tasks ("task for tomorrow", "todo list", "aaj ke kaam").
+     * Also used by the app's "Make checklist" suggestion (decision 665), so both agree on what a task list is.
+     */
+    fun isTaskTitle(line: String): Boolean = !line.trim().startsWith("#task", ignoreCase = true) && TASK_TITLE.containsMatchIn(line)
+
     /** The task list in [note], or null when it isn't one. Only typed text notes are read. */
     fun parse(note: RetrievalNote, zone: ZoneId): TaskList? {
         if (note.kind != NoteKind.TEXT.kind) return null
