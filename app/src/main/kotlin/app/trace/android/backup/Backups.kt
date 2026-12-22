@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import app.trace.android.TraceApplication
+import kotlinx.coroutines.launch
 import app.trace.android.backup.BackupException.Reason
 import app.trace.android.data.TraceDatabase
 import java.io.File
@@ -368,6 +369,8 @@ class Backups private constructor(
                 val adopt = keyStore.load() == null
                 if (adopt) keyStore.save(backup.key)
                 if (result.recordingsAdded > 0) onRecordingsRestored()
+                // Restored tasks' reminders still ahead are booked (decision 672).
+                (context.applicationContext as? TraceApplication)?.let { app -> app.appScope.launch { app.taskReminders.rebookAll() } }
                 result.copy(keyAdopted = adopt)
             } finally {
                 // Only non-empty if the transaction failed: its notes were rolled

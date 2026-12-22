@@ -73,7 +73,11 @@ class TraceApplication : Application() {
 
     /** After every task change: its reminder is booked or cancelled, the tasks widget redrawn. */
     private fun taskChanged(id: Long, task: app.trace.android.data.Task?) {
+        taskReminders.changed(id, task)
     }
+
+    /** Task reminders (decision 661). */
+    val taskReminders: app.trace.android.tasks.TaskReminders by lazy { app.trace.android.tasks.TaskReminders(this) }
 
     /** "Remind me" on notes and conversations (reminders/). */
     val reminders: Reminders by lazy { Reminders(this) }
@@ -162,6 +166,8 @@ class TraceApplication : Application() {
         }
         // Screenshots left waiting by a crash get read; images of deleted notes go.
         appScope.launch { screenshots.recoverAndClean() }
+        // Task reminders still ahead are booked (WorkManager keeps them, but a restore adds new ones; decision 672).
+        appScope.launch { taskReminders.rebookAll() }
         // The home-screen widget, if there is one, follows the newest notes and the app lock (decision 413).
         appScope.launch { QuickCaptureWidget.follow(this@TraceApplication) }
         // Keeps search vectors up to date in the background whenever the search
