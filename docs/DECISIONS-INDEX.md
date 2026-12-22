@@ -395,3 +395,10 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 554 | The error log names the native step that was running | review |
 | 555 | Ask holds a question while the attached image is still being read or has no text | review |
 | 556 | Phone checks for decisions 550–555 | review |
+| 560 | "What are my tasks for today" is answered by code from your task lists | review |
+| 561 | Which day a task list is for | review |
+| 562 | What counts as a task list | review |
+| 563 | Which lists answer which question | review |
+| 564 | "Always fix this" opens its confirm screen at once | review |
+| 565 | The confirm screen marks the changed word in each line | review |
+| 566 | Task bench results and phone checks for 560–565 | review |
