@@ -1,5 +1,7 @@
 package app.trace.android.conversation
 
+import app.trace.android.ui.theme.TraceLoading
+import app.trace.android.ui.theme.TraceTopBar
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -92,15 +94,7 @@ private fun FixListScreen(conversations: Conversations, onBack: () -> Unit) {
     val context by produceState(FixContext.NONE, fixes) { value = conversations.fixContext() }
     Scaffold(
         topBar = {
-            Surface {
-                Row(
-                    modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
-                    Text("My fixes", style = MaterialTheme.typography.titleLarge)
-                }
-            }
+            TraceTopBar("My fixes", onBack = onBack)
         },
     ) { padding ->
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 8.dp)) {
@@ -187,7 +181,7 @@ internal fun AlwaysFixDialog(
                 val p = preview
                 if (p == null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        TraceLoading(size = 32.dp)
                         Text("Finding the lines it would change…", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 12.dp))
                     }
                     return@Column

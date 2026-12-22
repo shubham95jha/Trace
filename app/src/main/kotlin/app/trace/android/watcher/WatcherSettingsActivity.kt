@@ -1,5 +1,6 @@
 package app.trace.android.watcher
 
+import app.trace.android.ui.theme.TraceTopBar
 import android.Manifest
 import android.app.TimePickerDialog
 import android.content.Intent
@@ -112,20 +113,7 @@ private fun WatcherSettingsScreen(watcher: Watcher, onBack: () -> Unit) {
 
     Scaffold(
         topBar = {
-            Surface {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(horizontal = 4.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
-                    }
-                    Text("Requests from messages", style = MaterialTheme.typography.titleLarge)
-                }
-            }
+            TraceTopBar("Requests from messages", onBack = onBack)
         },
     ) { innerPadding ->
         Column(

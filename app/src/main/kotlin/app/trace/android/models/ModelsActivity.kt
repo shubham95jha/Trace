@@ -1,5 +1,8 @@
 package app.trace.android.models
 
+import app.trace.android.ui.theme.WavyProgressIndeterminate
+import app.trace.android.ui.theme.WavyProgress
+import app.trace.android.ui.theme.TraceTopBar
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -88,20 +91,7 @@ private fun ModelsRoute(onBack: () -> Unit, viewModel: ModelsViewModel = viewMod
 private fun ModelsScreen(state: ModelsState, onBack: () -> Unit, onPickFolder: () -> Unit, onPickFiles: () -> Unit, onCancel: () -> Unit) {
     Scaffold(
         topBar = {
-            Surface {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(horizontal = 4.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
-                    }
-                    Text("Models", style = MaterialTheme.typography.titleLarge)
-                }
-            }
+            TraceTopBar("Models", onBack = onBack)
         },
     ) { innerPadding ->
         Column(
@@ -154,9 +144,9 @@ private fun ModelsScreen(state: ModelsState, onBack: () -> Unit, onPickFolder: (
                 Text(busy, style = MaterialTheme.typography.bodyMedium)
                 val progress = state.progress
                 if (progress != null) {
-                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                    WavyProgress(progress = { progress }, modifier = Modifier.fillMaxWidth())
                 } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) // moving bar: no known end
+                    WavyProgressIndeterminate(Modifier.fillMaxWidth()) // moving wave: no known end
                 }
                 OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancel import") }
             }

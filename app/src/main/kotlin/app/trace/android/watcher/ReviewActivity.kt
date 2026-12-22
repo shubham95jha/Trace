@@ -1,5 +1,6 @@
 package app.trace.android.watcher
 
+import app.trace.android.ui.theme.TraceTopBar
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -113,21 +114,13 @@ private fun ReviewScreen(
 
     Scaffold(
         topBar = {
-            Surface {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(horizontal = 4.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
-                    }
-                    Text("Requests", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            TraceTopBar(
+                "Requests",
+                onBack = onBack,
+                actions = {
                     TextButton(onClick = onSettings) { Text("Settings") }
-                }
-            }
+                },
+            )
         },
     ) { innerPadding ->
         LazyColumn(

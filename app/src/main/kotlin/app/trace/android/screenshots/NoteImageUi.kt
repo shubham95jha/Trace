@@ -1,5 +1,6 @@
 package app.trace.android.screenshots
 
+import app.trace.android.ui.theme.TraceLoading
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -75,7 +76,7 @@ fun rememberImageAttacher(noteId: Long): ImageAttacher {
 @Composable
 fun AttachingImageLine(modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+        TraceLoading(size = 28.dp)
         Spacer(Modifier.width(8.dp))
         Text("Reading the image…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

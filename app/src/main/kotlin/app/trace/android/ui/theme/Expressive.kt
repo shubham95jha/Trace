@@ -5,6 +5,15 @@ package app.trace.android.ui.theme
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
@@ -200,6 +209,44 @@ fun groupedShape(index: Int, count: Int, pressed: Boolean = false): Shape {
     val top by animateDpAsState(if (pressed) pressedCorner else if (index == 0) outer else inner, spec, label = "top")
     val bottom by animateDpAsState(if (pressed) pressedCorner else if (index == count - 1) outer else inner, spec, label = "bottom")
     return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
+/**
+ * One row of a group (decision 612): its place in the group gives its corners, a press rounds it fully
+ * with the theme's spring, and rows sit [GroupGap] apart. 56 dp tall at least: an easy target.
+ */
+@Composable
+fun GroupedRow(
+    index: Int,
+    count: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    onClickLabel: String? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val shape = groupedShape(index, count, pressed)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(bottom = if (index < count - 1) GroupGap else 0.dp)
+            .clip(shape)
+            .background(rowColour())
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = ripple(),
+                onClickLabel = onClickLabel,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            )
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        content = content,
+    )
 }
 
 /** The gap between rows of one group. */

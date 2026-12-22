@@ -1,5 +1,6 @@
 package app.trace.android.lock
 
+import app.trace.android.ui.theme.TraceTopBar
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -85,20 +86,7 @@ private fun LockSettingsScreen(lock: AppLock, onBack: () -> Unit) {
 
     Scaffold(
         topBar = {
-            Surface {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(horizontal = 4.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
-                    }
-                    Text("App lock", style = MaterialTheme.typography.titleLarge)
-                }
-            }
+            TraceTopBar("App lock", onBack = onBack)
         },
     ) { innerPadding ->
         Column(

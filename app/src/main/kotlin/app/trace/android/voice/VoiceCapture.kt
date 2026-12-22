@@ -1,5 +1,6 @@
 package app.trace.android.voice
 
+import app.trace.android.ui.theme.VoiceLevelWave
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -170,10 +171,11 @@ private fun RecordingBar(state: RecorderState.Recording, onStop: () -> Unit, onC
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.error,
                 )
-                // The level bar: how loud the microphone hears you right now.
-                LinearProgressIndicator(
-                    progress = { state.level },
+                // The level wave: its waves grow with how loud the microphone hears you right now.
+                VoiceLevelWave(
+                    level = { state.level },
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    color = MaterialTheme.colorScheme.error,
                 )
                 if (state.elapsedMs > VoiceViewModel.MAX_DURATION_MS - 60_000) {
                     Text("Stops by itself at ${formatDuration(VoiceViewModel.MAX_DURATION_MS)}", style = MaterialTheme.typography.labelSmall)

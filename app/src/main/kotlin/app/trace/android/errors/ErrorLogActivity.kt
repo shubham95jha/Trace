@@ -1,5 +1,6 @@
 package app.trace.android.errors
 
+import app.trace.android.ui.theme.TraceTopBar
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -102,18 +103,10 @@ private fun ErrorLogScreen(onBack: () -> Unit) {
 
     Scaffold(
         topBar = {
-            Surface {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(horizontal = 4.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
-                    }
-                    Text("Error log", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            TraceTopBar(
+                "Error log",
+                onBack = onBack,
+                actions = {
                     val list = entries.orEmpty()
                     IconButton(
                         enabled = list.isNotEmpty(),
@@ -129,8 +122,8 @@ private fun ErrorLogScreen(onBack: () -> Unit) {
                     IconButton(enabled = list.isNotEmpty(), onClick = { confirmClear = true }) {
                         Icon(painterResource(R.drawable.ic_delete), contentDescription = "Clear")
                     }
-                }
-            }
+                },
+            )
         },
     ) { innerPadding ->
         val list = entries
