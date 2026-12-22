@@ -23,6 +23,11 @@ import org.json.JSONObject
  * - ADD [text64 = the note's UTF-8 text in Base64; tag = optional "review" etc.]
  * - DELETE [id]: refused unless the note is a text note carrying a tag
  * - LIST: every inbox note
+ * - TIDY_DELETE [ids = "1,2,3"; confirm = "yes"]: deletes ANY notes, the same way as Delete on
+ *   selected notes (their files go at the next start). Only for a clean-up the user asked for in
+ *   chat, with a database backup taken first.
+ * - PIN / UNPIN [ids = "1,2,3"]
+ * - FIX_DELETE [id]: removes one My fixes entry the way My fixes does (every conversation redone)
  *
  * The answer goes back in the broadcast's result: `am broadcast` prints it as
  * data="…", Base64 of a JSON object with "ok": true/false. Base64 keeps Hindi,
@@ -36,6 +41,7 @@ class ReviewSyncReceiver : BroadcastReceiver() {
         // main thread, and the broadcast stays open until finish().
         val pending = goAsync()
         app.appScope.launch {
+            fixDeleter = { id -> app.conversations.deleteFix(id) }
             val reply = try {
                 handle(app.notes, intent)
             } catch (e: Exception) {
@@ -52,8 +58,33 @@ class ReviewSyncReceiver : BroadcastReceiver() {
         ACTION_ADD -> add(notes, intent)
         ACTION_DELETE -> delete(notes, intent.getLongExtra("id", -1))
         ACTION_LIST -> JSONObject().put("ok", true).put("notes", ReviewNotes.toJson(notes.allOldestFirst()))
+        ACTION_TIDY_DELETE -> {
+            if (intent.getStringExtra("confirm") != "yes") refuse("TIDY_DELETE needs confirm=yes")
+            else {
+                val ids = ids(intent)
+                val existing = notes.allOldestFirst().map { it.id }.toSet()
+                val gone = notes.deleteMany(ids.filter { it in existing })
+                JSONObject().put("ok", true).put("deleted", gone.notes.size).put("missing", ids.count { it !in existing })
+            }
+        }
+        ACTION_PIN, ACTION_UNPIN -> {
+            notes.setPinned(ids(intent), pinned = intent.action == ACTION_PIN)
+            JSONObject().put("ok", true)
+        }
+        ACTION_FIX_DELETE -> {
+            val id = intent.getLongExtra("id", -1)
+            if (id < 0) refuse("missing id") else {
+                fixDeleter(id)
+                JSONObject().put("ok", true).put("id", id)
+            }
+        }
         else -> refuse("unknown action ${intent.action}")
     }
+
+    private fun ids(intent: Intent): List<Long> =
+        intent.getStringExtra("ids").orEmpty().split(',').mapNotNull { it.trim().toLongOrNull() }
+
+    private var fixDeleter: suspend (Long) -> Unit = {}
 
     private suspend fun add(notes: NoteRepository, intent: Intent): JSONObject {
         val encoded = intent.getStringExtra("text64") ?: return refuse("missing text64")
@@ -89,5 +120,9 @@ class ReviewSyncReceiver : BroadcastReceiver() {
         const val ACTION_ADD = "app.trace.android.review.ADD"
         const val ACTION_DELETE = "app.trace.android.review.DELETE"
         const val ACTION_LIST = "app.trace.android.review.LIST"
+        const val ACTION_TIDY_DELETE = "app.trace.android.review.TIDY_DELETE"
+        const val ACTION_PIN = "app.trace.android.review.PIN"
+        const val ACTION_UNPIN = "app.trace.android.review.UNPIN"
+        const val ACTION_FIX_DELETE = "app.trace.android.review.FIX_DELETE"
     }
 }
