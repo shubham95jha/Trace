@@ -37,6 +37,7 @@ IC = MODELS / "indicconformer-hi"
 SWIFT = MODELS / "hinglish-swift"
 NEMOTRON = Path(__import__("os").environ.get("TRACE_NEMOTRON", SPEECH_TEST.parent / "local-models" / "nemotron-2026-12-16"
                                              / "sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11"))
+QWEN3 = Path(__import__("os").environ.get("TRACE_QWEN3", SPEECH_TEST.parent / "local-models" / "qwen3-asr-2026-12-22"))
 VAD = MODELS / "vad" / "silero_vad.onnx"
 
 PHONE_VAD = dict(threshold=0.5, min_silence=0.3, min_speech=0.25, max_speech=20.0)
@@ -77,6 +78,10 @@ VARIANTS = {
     # NVIDIA Nemotron 3.5 ASR streaming 0.6B (downloaded 16 Dec with the user's OK), same cuts, language "hi"
     "nemotron": {"rec": "nemotron"},
     "nemotron-lead": {"rec": "nemotron", "lead": 1.0},  # 1 s of silence before each piece (it drops first words)
+    # Qwen3-ASR (Alibaba, Apache-2.0; downloaded 22 Dec with the user's OK), sherpa-onnx's own int8 export, same cuts.
+    # It writes text with no word times (spread evenly over the piece, as for Whisper) and picks the language itself.
+    "qwen3-0.6b": {"rec": "qwen3", "model": "sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25"},
+    "qwen3-1.7b": {"rec": "qwen3", "model": "qwen3-asr-1.7B-int8"},
     # Denoisers (downloaded 16 Dec with the user's OK; local-models/denoisers-2026-12-16, see DENOISERS). The whole
     # recording is cleaned once before anything else; "asr" variants still cut on the original audio, so only the
     # words change. "mix" keeps that share of the original under the cleaned audio (less of the warble that
@@ -337,6 +342,27 @@ class Nemotron:
                 for t, w in out if w.translate(self.PUNCT)]
 
 
+class Qwen3:
+    """Qwen3-ASR through sherpa-onnx's OfflineRecognizer (audio encoder + Qwen3 LLM decoder), one piece at a time."""
+    PUNCT = str.maketrans("", "", ",.?!\u0964\u0965\"'\u201c\u201d\u2018\u2019:;\u060c\u061f\u3001\u3002\uff0c\uff1f\uff01")
+
+    def __init__(self, model):
+        d = QWEN3 / model
+        self.r = sherpa_onnx.OfflineRecognizer.from_qwen3_asr(
+            conv_frontend=str(d / "conv_frontend.onnx"), encoder=str(d / "encoder.int8.onnx"),
+            decoder=str(d / "decoder.int8.onnx"), tokenizer=str(d / "tokenizer"), num_threads=THREADS,
+            max_total_len=512, max_new_tokens=256)
+
+    def words(self, samples):
+        s = self.r.create_stream()
+        s.accept_waveform(SR, samples)
+        self.r.decode_stream(s)
+        ws = [w.translate(self.PUNCT) for w in s.result.text.split()]
+        ws = [w for w in ws if w]
+        dur = len(samples) / SR
+        return [{"t": dur * i / max(1, len(ws)), "w": w} for i, w in enumerate(ws)]
+
+
 class Whisper:
     def __init__(self):
         self.r = sherpa_onnx.OfflineRecognizer.from_whisper(
@@ -385,6 +411,7 @@ def run(eval_dir: Path, name: str):
     rec = {"sherpa": Sherpa, "ctc": lambda: Ctc(v.get("blank", 0.0)), "whisper": Whisper,
            "nemotron": lambda: Nemotron(v.get("method", "greedy_search"), v.get("hotwords"), v.get("hotwords_score", 1.5),
                                         v.get("lead", 0.0)),
+           "qwen3": lambda: Qwen3(v["model"]),
            }[v.get("rec", "sherpa")]()
     t_rec = 0.0
     pad, ctx = v.get("pad", 0.0), v.get("context", 0.0)
