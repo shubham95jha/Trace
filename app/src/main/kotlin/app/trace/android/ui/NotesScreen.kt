@@ -21,10 +21,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -112,7 +114,6 @@ import app.trace.android.watcher.WatcherMenuItem
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -128,7 +129,7 @@ import androidx.compose.material3.FloatingToolbarExitDirection
 import androidx.compose.material3.FloatingToolbarScrollBehavior
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.ToggleFloatingActionButton
@@ -148,6 +149,7 @@ import app.trace.android.ui.theme.ColourSource
 import app.trace.android.ui.theme.GroupedRow
 import app.trace.android.ui.theme.HighlightCard
 import app.trace.android.ui.theme.LookSettings
+import app.trace.android.ui.theme.NoteLayout
 import app.trace.android.ui.theme.ShapedIcon
 import app.trace.android.ui.theme.TraceLoading
 import app.trace.android.ui.theme.WavyProgress
@@ -187,7 +189,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     // Where the list is scrolled to (decision 234). Created here, not inside NotesScreen: while a note is
     // open, NotesScreen isn't drawn at all, and everything it remembered was thrown away, so closing a
     // note always landed on the top note. Here it lives on, and keeps its place by note (key), not by row.
-    val listState = rememberLazyListState()
+    val listState = rememberLazyStaggeredGridState()
     // The list's other remembered things (the note you were typing in the box) are kept the same way
     // while a note is open: a "state holder" stores them under "list" and hands them back.
     val listHolder = rememberSaveableStateHolder()
@@ -400,12 +402,12 @@ data class NoteWork(val noteId: Long, val label: String, val progress: Float? = 
 
 /**
  * The home screen (decisions 271–274; new look, decision 616), top to bottom:
- * - a large "Trace" title with today's date under it, Search and ⋮ on the right; it shrinks into a normal
- *   bar as the list scrolls;
+ * - "Trace" with today's date under it, the cards/list switch, Search and ⋮ on the right, all in one row
+ *   (decision 697);
  * - status strips (recording, transcribing, reading images), then the capture pill "What's on your mind?"
  *   with a filled mic button in it;
- * - the list: banners, then pinned notes, then notes grouped by day ("Today", "Yesterday", …), each group
- *   one rounded card;
+ * - the notes: banners, then pinned notes, then notes grouped by day ("Today", "Yesterday", …), as cards in a
+ *   two-column grid or as rows, each day one rounded card (decisions 690–692); search results are rows;
  * - floating at the bottom: a toolbar (Search, Ask, Chat, People) that hides while you scroll down, and the
  *   "+" button whose menu holds Text note, Voice note, Conversation and Screenshot.
  * While notes are ticked ([selection]), the toolbar turns into the selection actions (decision 336).
@@ -449,7 +451,7 @@ fun NotesScreen(
     // in as a parameter). It gets a function that closes the menu.
     extraMenuItems: @Composable (closeMenu: () -> Unit) -> Unit = {},
     // Where the list is scrolled to; NotesRoute keeps it while a note is open.
-    listState: LazyListState = rememberLazyListState(),
+    listState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
 ) {
     // What's typed in the box. `remember` keeps it across redraws;
     // `Saveable` also keeps it across rotation. `var` = reassignable.
@@ -520,47 +522,58 @@ fun NotesScreen(
         }
     }
 
-    // One row, the same everywhere in the list: a tap opens the note, or ticks it while selecting.
-    // [index] and [count] = its place in its group, which gives its corners. [below] goes under its text.
-    val oneRow: @Composable (Note, List<String>, Int, Int, (@Composable () -> Unit)?) -> Unit = { note, words, index, count, below ->
-        NoteRow(
-            note, words, now, working?.takeIf { it.noteId == note.id },
-            index = index,
-            count = count,
-            selected = note.id in selected,
-            onClick = { if (selecting) selection?.onToggle(note.id) else onOpenNote(note) },
-            onLongClick = selection?.let { s -> { if (selecting) s.onToggle(note.id) else s.onStart(note.id) } },
-            below = below,
-        )
+    // Cards or rows (decisions 690, 692): your choice from the top bar. Search results are always rows: a
+    // match needs a wide line to show why the note was found.
+    val look = LookSettings.get(LocalContext.current)
+    val cards = look.noteLayout == NoteLayout.CARDS && !searching
+    // The card grid's side padding; full-width items (labels, banners) reach past it (fullBleed).
+    val gridPad = if (cards) GRID_SIDE else 0.dp
+
+    // One note, the same everywhere in the list: a tap opens it, or ticks it while selecting. [card] = draw it
+    // as a card of the grid; otherwise a row, whose [index] and [count] (its place in its group) give its
+    // corners. [below] goes under its text ("3 similar").
+    val oneRow: @Composable (Note, List<String>, Int, Int, Boolean, (@Composable () -> Unit)?) -> Unit = { note, words, index, count, card, below ->
+        val onClick: () -> Unit = { if (selecting) selection?.onToggle(note.id) else onOpenNote(note) }
+        val onLongClick = selection?.let { s -> { if (selecting) s.onToggle(note.id) else s.onStart(note.id) } }
+        val work = working?.takeIf { it.noteId == note.id }
+        if (card) {
+            NoteCard(note, now, work, selecting, note.id in selected, onClick, onLongClick, below = below)
+        } else {
+            NoteListRow(note, words, now, work, index, count, selecting, note.id in selected, onClick, onLongClick, below)
+        }
     }
-    // A row, plus "N similar" under the newest screenshot of a run; opened, the older ones join the card
-    // under it, indented.
-    val row: @Composable (Note, List<String>, Int, Int) -> Unit = { note, words, index, count ->
+    // A note, plus "N similar" under the newest screenshot of a run; opened, the older ones follow it (as
+    // indented rows, or as cards under it in the same column).
+    val row: @Composable (Note, List<String>, Int, Int, Boolean) -> Unit = { note, words, index, count, card ->
         val group = similar[note.id]
         if (group == null) {
-            oneRow(note, words, index, count, null)
+            oneRow(note, words, index, count, card, null)
         } else {
             val open = note.id in openGroups
             val last = index == count - 1
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(if (card) GRID_GAP else 0.dp)) {
                 // While open, the newest isn't the card's last row any more: the older ones follow it.
-                oneRow(note, words, index, if (open && last) count + 1 else count) {
+                oneRow(note, words, index, if (open && last) count + 1 else count, card) {
                     SimilarToggle(group.size, open) { openGroups = if (open) openGroups - note.id else openGroups + note.id }
                 }
                 if (open) {
                     group.forEachIndexed { i, older ->
-                        // Inner corners, except the very end of the card.
-                        val end = last && i == group.lastIndex
-                        Box(Modifier.padding(start = 24.dp)) { oneRow(older, words, 1, if (end) 2 else 3, null) }
+                        if (card) {
+                            oneRow(older, words, 0, 1, true, null)
+                        } else {
+                            // Inner corners, except the very end of the card.
+                            val end = last && i == group.lastIndex
+                            Box(Modifier.padding(start = 24.dp)) { oneRow(older, words, 1, if (end) 2 else 3, false, null) }
+                        }
                     }
                 }
             }
         }
     }
 
-    // The large title shrinks as the list scrolls up; the floating toolbar slides away while you scroll down
-    // and comes back when you scroll up (decision 616). Both listen to the list's scrolling (nestedScroll).
-    val topBarScroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    // The top bar stays put (one 88 dp row since decision 697); the floating toolbar slides away while you scroll
+    // down and comes back when you scroll up (decision 616). Both listen to the list's scrolling (nestedScroll).
+    val topBarScroll = TopAppBarDefaults.pinnedScrollBehavior()
     val toolbarScroll = FloatingToolbarDefaults.exitAlwaysScrollBehavior(exitDirection = FloatingToolbarExitDirection.Bottom)
     // Read through derivedStateOf: this whole screen redraws when the search opens or closes, not for
     // every letter typed (decision 322).
@@ -645,14 +658,21 @@ fun NotesScreen(
         Box(Modifier.fillMaxSize()) {
             // LazyColumn only builds the rows that are on screen, like a
             // RecyclerView, so thousands of notes stay smooth.
-            LazyColumn(
+            // A staggered grid: two (or more, on a wide screen) columns of cards of their own heights, like
+            // Keep; with rows, one column. Both keep their place by note (key), like a RecyclerView.
+            LazyVerticalStaggeredGrid(
+                columns = if (cards) StaggeredGridCells.Adaptive(CARD_MIN_WIDTH) else StaggeredGridCells.Fixed(1),
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 // Keep rows clear of the top part and the gesture bar, and the last row clear of the toolbar.
                 contentPadding = PaddingValues(
+                    start = gridPad,
+                    end = gridPad,
                     top = innerPadding.calculateTopPadding(),
                     bottom = innerPadding.calculateBottomPadding() + if (showFloating) FLOATING_ROOM else 8.dp,
                 ),
+                horizontalArrangement = Arrangement.spacedBy(GRID_GAP),
+                verticalItemSpacing = if (cards) GRID_GAP else 0.dp,
             ) {
                 // `when` = a more powerful switch. After the `notes == null` branch,
                 // the compiler knows notes is not null in the later branches
@@ -664,26 +684,32 @@ fun NotesScreen(
                 }
                 // Always exactly one row above the notes (LIST_TOP_ROWS), even when it shows nothing: then a
                 // banner or message appearing in it later grows in place instead of landing above the screen.
-                item(key = "list-top") {
-                    ListTop(
+                item(key = "list-top", span = StaggeredGridItemSpan.FullLine) {
+                    Box(Modifier.fullBleed(gridPad)) { ListTop(
                         notes = notes,
                         searching = searching,
                         noExactMatches = notes != null && listWords.isNotEmpty() && exact.isEmpty(),
                         words = listWords,
                         today = today,
-                    ) { note, index, count -> row(note, emptyList(), index, count) }
+                    ) { note, index, count -> row(note, emptyList(), index, count, false) } }
                 }
                 if (sections != null) {
                     // Pinned notes first, then the rest by day (decisions 335, 616). The keys stay the note ids,
                     // so pinning or unpinning a note slides its row to its new place.
                     if (sections.pinned.isNotEmpty()) {
-                        item(key = "label-pinned") { GroupLabel("Pinned") }
-                        itemsIndexed(sections.pinned, key = { _, note -> note.id }) { i, note -> row(note, listWords, i, sections.pinned.size) }
+                        item(key = "label-pinned", span = StaggeredGridItemSpan.FullLine) { GroupLabel("Pinned", Modifier.fullBleed(gridPad)) }
+                        itemsIndexed(sections.pinned, key = { _, note -> note.id }) { i, note ->
+                            Box(Modifier.animateItem()) { row(note, listWords, i, sections.pinned.size, cards) }
+                        }
                     }
                     days.forEach { day ->
                         // The first note's id makes the key unique even if a label comes up twice.
-                        item(key = "label-${day.label}-${day.notes.first().id}") { GroupLabel(day.label) }
-                        itemsIndexed(day.notes, key = { _, note -> note.id }) { i, note -> row(note, listWords, i, day.notes.size) }
+                        item(key = "label-${day.label}-${day.notes.first().id}", span = StaggeredGridItemSpan.FullLine) {
+                            GroupLabel(day.label, Modifier.fullBleed(gridPad))
+                        }
+                        itemsIndexed(day.notes, key = { _, note -> note.id }) { i, note ->
+                            Box(Modifier.animateItem()) { row(note, listWords, i, day.notes.size, cards) }
+                        }
                     }
                 } else if (notes != null) {
                     // key = id lets Compose track each row, so a new or restored note
@@ -691,8 +717,8 @@ fun NotesScreen(
                     // listWords: the words these results were found with, so the rows redo their highlights and
                     // snippets once, together with the new results, not a moment earlier as well (decision 323).
                     val shown = exact.filter { it.id !in folded }
-                    itemsIndexed(shown, key = { _, note -> note.id }) { i, note -> row(note, listWords, i, shown.size) }
-                    relatedResults(notes.filter { it.id in relatedIds }) { note, i, count -> row(note, listWords, i, count) }
+                    itemsIndexed(shown, key = { _, note -> note.id }) { i, note -> row(note, listWords, i, shown.size, cards) }
+                    relatedResults(notes.filter { it.id in relatedIds }) { note, i, count -> row(note, listWords, i, count, false) }
                 }
             }
 
@@ -732,6 +758,9 @@ fun NotesScreen(
     }
 }
 
+/** A card is at least this wide: two columns on a phone, more on a tablet or in landscape. */
+private val CARD_MIN_WIDTH = 168.dp
+
 /** Room the floating toolbar takes at the bottom: the list and snackbars stay above it. */
 private val FLOATING_ROOM = 88.dp
 
@@ -752,8 +781,8 @@ internal const val LIST_TOP_ROWS = 1
 
 /** A group's label in the list: "Pinned", "Today", "November"… */
 @Composable
-private fun GroupLabel(text: String) {
-    SectionLabel(text, Modifier.fillMaxWidth().padding(start = 28.dp, end = 16.dp, top = 20.dp, bottom = 8.dp))
+private fun GroupLabel(text: String, modifier: Modifier = Modifier) {
+    SectionLabel(text, modifier.fillMaxWidth().padding(start = 28.dp, end = 16.dp, top = 20.dp, bottom = 8.dp))
 }
 
 /**
@@ -789,14 +818,15 @@ private fun ListTop(
             OnThisDayCard(notes, now, row = row)
             if (today != null) {
                 val c = MaterialTheme.colorScheme
+                // A calm tonal card; the colour is in its badge only (decision 694).
                 HighlightCard(
                     text = today.text,
-                    container = c.tertiaryContainer,
-                    content = c.onTertiaryContainer,
+                    container = c.surfaceContainerHigh,
+                    content = c.onSurface,
                     open = showRelated,
                     onClick = { showRelated = !showRelated },
                 ) {
-                    ShapedIcon(R.drawable.ic_home_ask, AnswerPolygon, c.tertiary, c.onTertiary)
+                    ShapedIcon(R.drawable.ic_home_ask, AnswerPolygon, c.tertiaryContainer, c.onTertiaryContainer, size = 36.dp)
                 }
                 if (showRelated) {
                     Column(Modifier.padding(top = 4.dp)) {
@@ -858,11 +888,38 @@ private fun NotesTop(
     if (coloursOpen) ColoursDialog(onClose = { coloursOpen = false })
     Surface {
         Column(modifier = Modifier.fillMaxWidth()) {
-            LargeFlexibleTopAppBar(
+            // One row, Keep- and Samsung-Notes-style (decision 697): the name and today's date on the left, the
+            // icons on the right. The large bar put the icons in a row of their own above a 44 sp title, which
+            // left an empty band at the top and cost about one row of cards.
+            TopAppBar(
                 // "Trace", or "Trace dev" in development builds (from strings.xml).
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                subtitle = { Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = {
+                    Column {
+                        Text(title, style = MaterialTheme.typography.headlineMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            subtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                // 88 dp: 72 felt pressed against the status bar and the capture pill on the phone.
+                expandedHeight = 88.dp,
                 actions = {
+                    // Cards or rows (decision 690), Keep's place for it: next to Search.
+                    val look = LookSettings.get(LocalContext.current)
+                    val showingCards = look.noteLayout == NoteLayout.CARDS
+                    IconButton(
+                        onClick = { look.chooseNoteLayout(if (showingCards) NoteLayout.LIST else NoteLayout.CARDS) },
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
+                        Icon(
+                            painterResource(if (showingCards) R.drawable.ic_view_list else R.drawable.ic_view_grid),
+                            contentDescription = if (showingCards) "Show notes as a list" else "Show notes as cards",
+                        )
+                    }
                     IconButton(onClick = onSearch, shapes = IconButtonDefaults.shapes()) {
                         Icon(painterResource(R.drawable.ic_search), contentDescription = "Search notes")
                     }
@@ -1039,7 +1096,9 @@ private fun HomeToolbar(
         expanded = true,
         modifier = modifier,
         scrollBehavior = scrollBehavior,
-        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+        // One step above the cards (decision 695): in dark mode the default fill was the cards' own colour, so
+        // the toolbar vanished into the note under it.
+        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
     ) {
         if (selection != null) {
             val shown = shownNotes()
@@ -1129,98 +1188,6 @@ private fun CaptureMenu(open: Boolean, onOpenChange: (Boolean) -> Unit, actions:
             icon = { Icon(painterResource(R.drawable.ic_image), contentDescription = null) },
         )
     }
-}
-
-/**
- * One note in the list (decisions 273, 616): a row of its day's card, with the kind shape, a semibold
- * title, up to two lines of preview, and the meta line "Voice · 0:42 · 5 Dec · #idea". Screenshots keep a
- * small picture on the right. Search words are marked in the title and preview; the preview moves to the
- * first match if it's further down. A conversation Trace is working on says "Processing…", what it's
- * doing, and shows the loading shape and a wavy line ([working]). [below] goes under the text ("3 similar").
- */
-@Composable
-private fun NoteRow(
-    note: Note,
-    highlightWords: List<String>,
-    now: ZonedDateTime,
-    working: NoteWork?,
-    index: Int,
-    count: Int,
-    onClick: () -> Unit,
-    // Ticked while selecting (decision 336): a tick replaces the kind shape and the row is tinted.
-    selected: Boolean = false,
-    onLongClick: (() -> Unit)? = null,
-    below: (@Composable () -> Unit)? = null,
-) {
-    // remember(…): recomputed only when one of these changes, not at every redraw.
-    val text = remember(note) { rowText(note) }
-    val preview = remember(note, text, highlightWords) { searchPreview(note, text, highlightWords) }
-    val workLabel = working?.label
-    val meta = remember(note, now, workLabel) { rowMeta(note, now, working = workLabel) }
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    GroupedRow(
-        index = index,
-        count = count,
-        onClick = onClick,
-        onLongClick = onLongClick,
-        onLongClickLabel = if (onLongClick != null) "Select" else null,
-        colour = if (selected) MaterialTheme.colorScheme.secondaryContainer else rowColour(),
-        verticalAlignment = Alignment.Top,
-        modifier = Modifier.padding(horizontal = 16.dp),
-    ) {
-        when {
-            selected -> SelectedMark()
-            working != null -> TraceLoading(size = 40.dp)
-            else -> KindIcon(note.type)
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                // Checkbox lines show as ☐ / ☑, ticked ones struck through (decision 332).
-                text = if (working != null) AnnotatedString("Processing…") else checklistRowText(text.title, highlightWords, muted),
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = if (working != null || note.transcriptPending) muted else MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (working == null && preview.isNotEmpty()) {
-                Text(
-                    text = checklistRowText(preview, highlightWords, muted.copy(alpha = 0.6f)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = muted,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-            MetaLine(meta, modifier = Modifier.padding(top = 4.dp))
-            working?.progress?.let { p -> WavyProgress({ p }, Modifier.fillMaxWidth().padding(top = 8.dp)) }
-            below?.invoke()
-        }
-        note.imageFile?.let { ScreenshotThumbnail(it, Modifier.size(48.dp, 64.dp).clip(MaterialTheme.shapes.small)) }
-    }
-}
-
-/** The meta line, with the #tags in the accent colour. */
-@Composable
-private fun MetaLine(meta: RowMeta, modifier: Modifier = Modifier) {
-    val accent = MaterialTheme.colorScheme.primary
-    val line = remember(meta, accent) {
-        buildAnnotatedString {
-            append(meta.text)
-            if (meta.tags.isNotEmpty()) {
-                append(" · ")
-                withStyle(SpanStyle(color = accent)) { append(meta.tags.joinToString(" ")) }
-            }
-        }
-    }
-    Text(
-        line,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier,
-    )
 }
 
 /**

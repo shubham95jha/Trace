@@ -7075,3 +7075,86 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - A note "Tasks\n- one\n- two" → same. "Trip ideas\n- Goa\n- Manali" → no banner.
 - Not now → closes for good on that note (also after reopening Trace). A "Task found" note without a list still
   shows its reminder banner.
+
+## 690. Home shows notes as cards in a two-column grid by default, with a one-tap switch to a compact list (decided while you were away; review)
+- **The ask (22 Dec):** "i dont like how notes are shown in main page… how would google or apple or samsung design
+  this app". Review of the real Trace dev home on the Pixel (`docs/design/home-notes-redesign.md`): only 2 notes fit
+  on the first screen, each row was ~5 lines tall, every row carried the same big icon block, `#task` showed twice,
+  long first lines were cut mid-sentence and continued in the preview, and lists and checklists were squashed onto
+  one line with " · ".
+- **Chose:** a staggered grid of cards (Keep's layout: each card as tall as its note), two columns on the phone
+  (`StaggeredGridCells.Adaptive(168 dp)`, so more on a tablet or in landscape). A grid/list icon next to Search
+  switches to compact rows; the choice is kept (`LookSettings.noteLayout`). Search results are always rows.
+- **Over:** (a) only the compact list (Apple Notes): dense and calm, but text-only, and Trace's notes are lists,
+  checklists, screenshots and recordings that read better as what they are; (b) only the grid: long titles and
+  Hindi transcripts are harder to skim in a 190 dp column, and some days you want the list; (c) keeping the rows
+  and only trimming them: fixes the noise, not the "every note looks the same" problem.
+- **Why:** Google (Keep), Samsung (Notes) and Apple (Notes, gallery view) all offer both, with the toggle in the
+  same place. The grid shows 6–8 notes on the first screen instead of 2.
+- **Revisit if:** after a week you always switch to the list; then the list becomes the default.
+
+## 691. A card shows the note itself: its lines, its picture, its checklist (decided while you were away; review)
+- **Chose:** a card shows, top to bottom: the picture (screenshots and image notes, cropped from the top), a chip
+  with a recording's length, a bold title only when the first line is short (≤ 60 characters), then the note's own
+  lines with line breaks kept (6 lines without a title, 4 under one, 3 for a conversation, 2 under a
+  picture; 10 made walls of text on the phone; "- " bullets drawn as "•", boxes as ☐ / ☑, ticked ones struck
+  through), then the time and the #tags as small chips. `#tags` at the start of the title are taken off the title
+  and shown as chips instead.
+- **Over:** a title for every note (the old rows). A voice note is one long sentence; cutting it at 80 characters
+  with "…" and continuing below made it hard to read. Without a title it just reads as text, as in Keep.
+- **Conversations and screenshots** keep their one title everywhere (decision 304); the card shows the rest of the
+  summary under it.
+- **A title of your own** (decision 620) is always the card's title, and the whole text is the body. A note with
+  several pictures (decision 624) shows its first one.
+- **Rules** are plain functions (`cardText`, `stripLeadingTags` in `NoteLabels.kt`) with tests (`CardTextTest`).
+- **Revisit if:** short single-line notes read better as body text than as titles.
+
+## 692. The list look: a bold title and one line that starts with the time (decided while you were away; review)
+- **Chose:** Apple Notes' row: title on one line (tags taken off its start), then "9:37 pm  #task  start of the
+  text…" on one line; a 16 dp icon only for recordings and screenshots, a 44 dp picture at the end when the note
+  has one. While searching, title and line get two lines each and the matches are marked (as before).
+- **Over:** the 40 dp shape icon on every row (decision 613 on the list): 30 identical page icons in a column are
+  noise, and the kind is already clear from the small icon or the picture. The shapes stay on the note's own
+  screen, in Ask's sources and in Related.
+- **Why:** rows go from ~5 lines to 2; about 9 notes fit on the first screen. The kind word ("Note ·") and
+  "edited" left the line: the note's page still says both.
+- **Revisit if:** you miss seeing "edited" in the list.
+
+## 693. Selecting shows a ring on every note (decided while you were away; review)
+- **Chose:** once you long-press a note, every card or row shows an empty ring (a filled tick when ticked, plus a
+  2 dp outline on a ticked card), like Photos and Apple Notes.
+- **Over:** a tick only on the ticked notes (as before), which didn't show that a tap now ticks instead of opens.
+- **Revisit if:** the rings feel busy.
+
+## 694. The "On this day" and "Today" cards are quieter (decided while you were away; review)
+- **Chose:** a neutral tonal fill (`surfaceContainerHigh`) with the colour kept in the round badge, body-size text,
+  two lines at most, 56 dp tall.
+- **Over:** full secondary and tertiary fills with large text: on the phone, two bright slabs took a third of the
+  first screen before any note.
+- **Revisit if:** you start missing them; a brighter badge comes before a brighter card.
+
+## 695. The floating toolbar stands out from the notes in dark mode (decided while you were away; review)
+- **Chose:** the toolbar's fill is `surfaceContainerHighest`.
+- **Over:** the default `surfaceContainer`, which in dark mode is exactly the cards' colour: on the phone the
+  toolbar disappeared into the note under it and its icons floated over the note's words.
+
+## 696. Phone checks for 690–695, 697
+- **Done 22 Dec, 23:10–23:20 (Trace dev, dark, wallpaper colours):** cards and the toolbar as designed; first try
+  at 10 body lines made walls of text, now 6 / 4 / 3 / 2; a checklist's second box showed as "[x]" and the
+  strike-through ran into the next line, now drawn line by line. No crash in logcat.
+- **Still to try:** cards and list on Trace dev, light and dark, a screenshot card, a voice note, a conversation, a checklist, a long
+  press → rings, search → rows, the grid/list switch kept after closing Trace. Results in
+  `docs/design/home-notes-redesign.md`.
+
+## 697. The home title shares one row with its icons (decided while you were away; review)
+- **The ask (22 Dec, on the phone):** "It has some empty space above 'Trace Dev', should we move it up a bit?"
+- **Chose:** an 88 dp bar: "Trace dev" (headlineMediumEmphasized, 28 sp) with today's date under it on the left; the
+  cards/list switch, Search and ⋮ on the right. It stays put while you scroll.
+- **Over:** decision 618's large collapsing bar on Home: its icons sat in a row of their own above a 44 sp title,
+  which left an empty band at the top and pushed the notes down by about 90 dp (one row of cards). Making it
+  shorter isn't possible without cutting the big title.
+- **Why:** Keep and Samsung Notes do the same; on Home the notes are the content, not the app's name. The large
+  bar stays on a note's, a conversation's and a person's page, where the title is the thing you read.
+- **First try:** 72 dp with a 24 sp title. On the phone: "now its too tightly up there". 88 dp gives it room
+  above and below and still saves about 70 dp over the large bar.
+- **Revisit if:** you miss the big title; it can come back at a smaller size.

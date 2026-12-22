@@ -281,13 +281,21 @@ fun HighlightCard(
             .clip(MaterialTheme.shapes.extraLarge)
             .background(container)
             .clickable(onClickLabel = if (open) "Hide these notes" else "Show these notes", onClick = onClick)
-            .heightIn(min = 64.dp)
-            .padding(start = 12.dp, end = if (onHide != null) 4.dp else 16.dp, top = 12.dp, bottom = 12.dp),
+            .heightIn(min = 56.dp)
+            .padding(start = 12.dp, end = if (onHide != null) 4.dp else 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         leading()
-        Text(text, style = MaterialTheme.typography.bodyLarge, color = content, modifier = Modifier.weight(1f))
+        // Two lines at most (decision 694): a hint above the notes, not a headline.
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = content,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
         if (onHide != null) {
             IconButton(onClick = onHide, shapes = IconButtonDefaults.shapes()) {
                 Icon(painterResource(R.drawable.ic_close), contentDescription = hideLabel, tint = content)
