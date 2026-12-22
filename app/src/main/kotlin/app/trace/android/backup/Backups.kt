@@ -24,7 +24,8 @@ import kotlinx.coroutines.withContext
  * and the nightly job (NightlyBackupWorker) both go through this class.
  *
  * A backup holds every note (all columns), every conversation's segments,
- * every voice note's and conversation's recording, and every screenshot note's image.
+ * every voice note's and conversation's recording, every screenshot note's image and every image attached
+ * to a text note (several per note since database version 14, decision 627).
  *
  * Obtained with Backups.get(context); there is one per app process.
  */
@@ -52,7 +53,7 @@ class Backups private constructor(
     private val busy = Mutex()
 
     /** The tables a backup holds. Each new table that holds your data must be added here (and to restore). */
-    private val tables = listOf(NOTES, SEGMENTS, FIXES, CORRECTION_EVENTS, PEOPLE, SPEAKERS, BOOKMARKS)
+    private val tables = listOf(NOTES, SEGMENTS, FIXES, CORRECTION_EVENTS, PEOPLE, SPEAKERS, BOOKMARKS, NOTE_IMAGES)
 
     /** This phone's backup key, or null if no backup password has been set yet. */
     suspend fun currentKey(): BackupKeyBlock? = withContext(Dispatchers.IO) { keyStore.load() }
@@ -119,7 +120,8 @@ class Backups private constructor(
         val access = TableAccess(db)
         // In one transaction, so a note saved meanwhile can't half-appear.
         return database.runInTransaction<BackupContents> {
-            val data = tables.associateWith { access.readAll(it, orderBy = "rowid") }
+            // A table this database doesn't have can't be read (never happens: Room created them all).
+            val data = tables.filter { access.hasTable(it) }.associateWith { access.readAll(it, orderBy = "rowid") }
             BackupContents(
                 manifest = BackupManifest(
                     createdAt = System.currentTimeMillis(),
@@ -145,11 +147,12 @@ class Backups private constructor(
             .filter { BackupPayload.isSafePath("$VOICE/$it") && File(voiceDir, it).isFile }
             .map { name -> PayloadFile("$VOICE/$name") { File(voiceDir, name).inputStream() } }
 
-    /** Every screenshot note's image, as "images/<name>" (database version 5). Missing files are skipped. */
+    /**
+     * Every screenshot note's image (database version 5) and every attached image (version 14), as
+     * "images/<name>". Missing files are skipped.
+     */
     private fun imagesOf(contents: BackupContents): List<PayloadFile> =
-        contents.tables[NOTES].orEmpty()
-            .mapNotNull { it[IMAGE_FILE] as? String }
-            .distinct()
+        imageFileNames(contents.tables)
             .filter { BackupPayload.isSafePath("$IMAGES/$it") && File(imagesDir, it).isFile }
             .map { name -> PayloadFile("$IMAGES/$name") { File(imagesDir, name).inputStream() } }
 
@@ -336,19 +339,28 @@ class Backups private constructor(
                         moved += target to staged
                         target.setLastModified(System.currentTimeMillis()) // spared by the start-up clean-up
                     }
+                    // Images attached to the notes added now (version 14): the same rules, sharing the names given above.
+                    val attached = placeNoteImages(backup.contents.tables, plan, audio.rows, images.rows, backup.stagedImages)
+                    for (move in attached.moves) {
+                        val target = File(imagesDir, move.targetName)
+                        val staged = File(stagingImagesDir, move.stagedName)
+                        if (!staged.renameTo(target)) throw IOException("Couldn't move image ${move.stagedName}")
+                        moved += target to staged
+                        target.setLastModified(System.currentTimeMillis())
+                    }
                     // Notes get new ids; remember old -> new to re-link their segments.
                     val newIdOf = hashMapOf<Long, Long>()
                     images.rows.forEachIndexed { i, row ->
                         val newId = access.insert(NOTES, row)
                         plan.oldIds.getOrNull(i)?.let { old -> newIdOf[old] = newId }
                     }
-                    restoreChildren(access, backup.contents.tables, newIdOf)
+                    restoreChildren(access, backup.contents.tables + (NOTE_IMAGES to attached.rows), newIdOf)
                     RestoreResult(
                         images.rows.size,
                         plan.alreadyPresent,
                         audio.moves.size,
                         keyAdopted = false,
-                        imagesAdded = images.moves.size,
+                        imagesAdded = images.moves.size + attached.moves.size,
                     )
                 }
                 moved.clear() // committed: the recordings stay
@@ -364,6 +376,18 @@ class Backups private constructor(
             }
         }
     }
+
+    private fun placeNoteImages(
+        tables: Map<String, List<Row>>,
+        plan: RestorePlanner.Plan,
+        notesBefore: List<Row>,
+        notesAfter: List<Row>,
+        staged: Set<String>,
+    ): RestorePlanner.AudioPlan = placeNoteImageFiles(
+        tables, plan, notesBefore, notesAfter, staged,
+        nameTaken = { File(imagesDir, it).exists() },
+        sameFile = { sameContent(File(stagingImagesDir, it), File(imagesDir, it)) },
+    )
 
     private fun plan(access: TableAccess, backup: OpenedBackup): RestorePlanner.Plan =
         planNotes(access, backup.contents.tables[NOTES].orEmpty())
@@ -431,6 +455,44 @@ class Backups private constructor(
 
         /** ★ moments in conversations (version 12, decision 396); rows point to notes by noteId. */
         const val BOOKMARKS = "bookmarks"
+
+        /** Images attached to text notes (version 14, decision 624); rows point to notes by noteId. */
+        const val NOTE_IMAGES = "note_images"
+
+        /** The note_images column holding the image's file name in files/screenshots/. */
+        const val NOTE_IMAGE_FILE = "file"
+
+        /** The names of every image file the [tables] refer to: screenshots, first images and attached images. */
+        internal fun imageFileNames(tables: Map<String, List<Row>>): List<String> =
+            (tables[NOTES].orEmpty().mapNotNull { it[IMAGE_FILE] as? String } +
+                tables[NOTE_IMAGES].orEmpty().mapNotNull { it[NOTE_IMAGE_FILE] as? String }).distinct()
+
+        /**
+         * Where the attached images of the notes a restore adds go (decision 627): only those notes' rows, each
+         * file placed like a screenshot's (RestorePlanner.placeFiles), reusing the name it already got as a
+         * note's first image. Shared with OldBackupRestoreTest.
+         */
+        internal fun placeNoteImageFiles(
+            tables: Map<String, List<Row>>,
+            plan: RestorePlanner.Plan,
+            notesBefore: List<Row>,
+            notesAfter: List<Row>,
+            staged: Set<String>,
+            nameTaken: (String) -> Boolean,
+            sameFile: (String) -> Boolean,
+        ): RestorePlanner.AudioPlan {
+            val added = plan.oldIds.filterNotNull().toSet()
+            return RestorePlanner.placeChildFiles(
+                parentsBefore = notesBefore,
+                parentsAfter = notesAfter,
+                parentColumn = IMAGE_FILE,
+                children = tables[NOTE_IMAGES].orEmpty().filter { (it[SEGMENT_NOTE_ID] as? Long) in added },
+                childColumn = NOTE_IMAGE_FILE,
+                staged = staged,
+                nameTaken = nameTaken,
+                sameFile = sameFile,
+            )
+        }
 
         /** The notes column holding a voice note's recording file name (database version 3). */
         const val AUDIO_FILE = "audioFile"
@@ -515,7 +577,7 @@ class Backups private constructor(
             }
             // Speakers' names and voiceprints, and ★ moments: like the segments, only for notes added now.
             // A speaker whose person isn't in the backup comes back unnamed.
-            for (table in listOf(SPEAKERS, BOOKMARKS)) {
+            for (table in listOf(SPEAKERS, BOOKMARKS, NOTE_IMAGES)) {
                 val rows = tables[table].orEmpty()
                 if (rows.isEmpty() || !access.hasTable(table)) continue
                 val columns = access.columns(table)
@@ -530,6 +592,9 @@ class Backups private constructor(
                     insert(table, linked)
                 }
             }
+            // Notes from a backup made before version 14 carry their one image the old way (notes.imageFile and
+            // imageText): give them their note_images row now, as opening the database does (decision 625).
+            if (access.hasTable(NOTE_IMAGES)) access.exec(TraceDatabase.ADOPT_ATTACHED_IMAGES_SQL)
             // Your fix list (decision 163): entries this phone doesn't have yet are added; existing ones stay as they are.
             val fixRows = tables[FIXES].orEmpty()
             if (fixRows.isNotEmpty() && access.hasTable(FIXES)) {

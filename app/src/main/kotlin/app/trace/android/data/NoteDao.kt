@@ -77,6 +77,17 @@ interface NoteDao {
     @Query("UPDATE notes SET text = :text, editedAt = :editedAt, summary = CASE WHEN type = 'SCREENSHOT' THEN NULL ELSE summary END WHERE id = :id")
     suspend fun updateText(id: Long, text: String, editedAt: Long)
 
+    /** Sets the note's own title (decision 620); null = no title. Doesn't touch the text or a screenshot's details. */
+    @Query("UPDATE notes SET title = :title, editedAt = :editedAt WHERE id = :id")
+    suspend fun updateTitle(id: Long, title: String?, editedAt: Long)
+
+    /** An edit of the text, the title or both, in one transaction. [text] null = text unchanged. */
+    @Transaction
+    suspend fun saveEdit(id: Long, text: String?, title: String?, setTitle: Boolean, editedAt: Long) {
+        if (text != null) updateText(id, text, editedAt)
+        if (setTitle) updateTitle(id, title, editedAt)
+    }
+
     /** The newest screenshot with text and no AI title yet (decision 376), skipping [skip]. */
     @Query("SELECT * FROM notes WHERE type = 'SCREENSHOT' AND summary IS NULL AND text != '' AND id NOT IN (:skip) ORDER BY createdAt DESC, id DESC LIMIT 1")
     suspend fun newestUntitledScreenshot(skip: List<Long>): Note?
@@ -101,7 +112,7 @@ interface NoteDao {
      */
     @Transaction
     suspend fun snapshotAndDelete(ids: List<Long>): DeletedNotes {
-        val snapshot = DeletedNotes(notesByIds(ids), segmentsOf(ids), correctionEventsOf(ids), speakersOf(ids), bookmarksOf(ids))
+        val snapshot = DeletedNotes(notesByIds(ids), segmentsOf(ids), correctionEventsOf(ids), speakersOf(ids), bookmarksOf(ids), imagesOf(ids))
         deleteByIds(ids)
         return snapshot
     }
@@ -126,6 +137,7 @@ interface NoteDao {
         // A person deleted meanwhile can't be pointed at again: that speaker comes back unnamed.
         insertSpeakers(deleted.speakers.map { it.copy(id = 0, noteId = newIdOf.getValue(it.noteId), personId = it.personId?.takeIf { p -> personExists(p) }) })
         insertBookmarks(deleted.bookmarks.map { it.copy(id = 0, noteId = newIdOf.getValue(it.noteId)) })
+        insertImages(deleted.images.map { it.copy(id = 0, noteId = newIdOf.getValue(it.noteId)) })
         return deleted.notes.map { newIdOf.getValue(it.id) }
     }
 
@@ -199,16 +211,89 @@ interface NoteDao {
     @Query("SELECT EXISTS(SELECT 1 FROM notes WHERE imageHash = :hash AND type = 'SCREENSHOT')")
     suspend fun hasImageHash(hash: String): Boolean
 
-    /** Every image file name that a note refers to (for cleaning up unused files). */
-    /** Attaches an image to a text note (decision 370); replaces the one it had. */
-    @Query("UPDATE notes SET imageFile = :imageFile, imageHash = :imageHash, imageText = :imageText WHERE id = :id AND type != 'SCREENSHOT'")
-    suspend fun attachImage(id: Long, imageFile: String, imageHash: String, imageText: String?)
+    // ---- Images attached to text notes: several per note since version 14 (decisions 624-626) ----
+    //
+    // The rows live in note_images. notes.imageFile/imageHash keep the FIRST image and notes.imageText the
+    // text of ALL of them (NoteImages.combinedText): the list's thumbnail, search, Ask and the export read
+    // those, as they did when a note had one image. Every change below rewrites them in the same transaction.
 
-    /** Takes a text note's image off (decision 370). The file goes at the next start (ImageStore.cleanUnused). */
-    @Query("UPDATE notes SET imageFile = NULL, imageHash = NULL, imageText = NULL WHERE id = :id AND type != 'SCREENSHOT'")
-    suspend fun removeImage(id: Long)
+    /** A note's images in their order; emits again on every change. */
+    @Query("SELECT * FROM note_images WHERE noteId = :noteId ORDER BY position, id")
+    fun observeImages(noteId: Long): Flow<List<NoteImage>>
 
-    @Query("SELECT imageFile FROM notes WHERE imageFile IS NOT NULL")
+    @Query("SELECT * FROM note_images WHERE noteId = :noteId ORDER BY position, id")
+    suspend fun imagesOfNote(noteId: Long): List<NoteImage>
+
+    @Query("SELECT * FROM note_images WHERE noteId IN (:ids) ORDER BY noteId, position, id")
+    suspend fun imagesOf(ids: List<Long>): List<NoteImage>
+
+    /** Every note's images, for the Markdown export. */
+    @Query("SELECT * FROM note_images ORDER BY noteId, position, id")
+    suspend fun allImages(): List<NoteImage>
+
+    @Insert
+    suspend fun insertImage(image: NoteImage): Long
+
+    @Insert
+    suspend fun insertImages(images: List<NoteImage>)
+
+    @Query("DELETE FROM note_images WHERE id = :imageId AND noteId = :noteId")
+    suspend fun deleteImageRow(noteId: Long, imageId: Long)
+
+    @Query("UPDATE note_images SET position = :position WHERE id = :imageId")
+    suspend fun setImagePosition(imageId: Long, position: Int)
+
+    @Query("SELECT type FROM notes WHERE id = :id")
+    suspend fun typeOf(id: Long): NoteType?
+
+    @Query("UPDATE notes SET imageFile = :file, imageHash = :hash, imageText = :text WHERE id = :id AND type != 'SCREENSHOT'")
+    suspend fun setImageColumns(id: Long, file: String?, hash: String?, text: String?)
+
+    /** Rewrites the note's first-image and image-text columns from its rows in note_images. */
+    suspend fun refreshImageColumns(noteId: Long) {
+        val images = imagesOfNote(noteId)
+        val first = images.firstOrNull()
+        setImageColumns(noteId, first?.file, first?.hash, NoteImages.combinedText(images.map { it.text }))
+    }
+
+    /**
+     * Adds an image after the note's others (decision 624). Nothing happens when the note is gone (deleted
+     * while the image was being read) or is a screenshot. Returns the new row's id, or null.
+     */
+    @Transaction
+    suspend fun addImage(noteId: Long, file: String, hash: String, text: String?, addedAt: Long): Long? {
+        val type = typeOf(noteId) ?: return null
+        if (type == NoteType.SCREENSHOT) return null
+        val next = (imagesOfNote(noteId).maxOfOrNull { it.position } ?: -1) + 1
+        val id = insertImage(NoteImage(noteId = noteId, position = next, file = file, hash = hash, text = text, addedAt = addedAt))
+        refreshImageColumns(noteId)
+        return id
+    }
+
+    /** Takes one image off a note; the others close up. The file goes at the next start (ImageStore.cleanUnused). */
+    @Transaction
+    suspend fun removeImage(noteId: Long, imageId: Long) {
+        deleteImageRow(noteId, imageId)
+        NoteImages.renumbered(imagesOfNote(noteId)).forEach { setImagePosition(it.id, it.position) }
+        refreshImageColumns(noteId)
+    }
+
+    /** Moves one image [by] places in the note's order (decision 626). */
+    @Transaction
+    suspend fun moveImage(noteId: Long, imageId: Long, by: Int) {
+        NoteImages.moved(imagesOfNote(noteId), imageId, by).forEach { setImagePosition(it.id, it.position) }
+        refreshImageColumns(noteId)
+    }
+
+    /** Undo of a single delete: the note back with its own id, and its images with it. */
+    @Transaction
+    suspend fun insertWithImages(note: Note, images: List<NoteImage>) {
+        insert(note)
+        insertImages(images.map { it.copy(id = 0, noteId = note.id) })
+    }
+
+    /** Every image file name that a note refers to (for cleaning up unused files): screenshots and attached images. */
+    @Query("SELECT imageFile FROM notes WHERE imageFile IS NOT NULL UNION SELECT file FROM note_images")
     suspend fun allImageFiles(): List<String>
 
     /** Every audio file name that a note refers to (for cleaning up unused files). */

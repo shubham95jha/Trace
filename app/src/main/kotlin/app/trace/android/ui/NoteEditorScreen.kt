@@ -72,8 +72,16 @@ import app.trace.android.data.NoteType
 import app.trace.android.reminders.ReminderChip
 import app.trace.android.reminders.ReminderMenuButton
 import app.trace.android.reminders.TaskFoundBanner
+import app.trace.android.data.NoteTitle
 import app.trace.android.data.hasAttachedImage
-import app.trace.android.screenshots.AttachedImageControls
+import app.trace.android.data.ownTitle
+import app.trace.android.screenshots.AttachedImages
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import app.trace.android.screenshots.AttachingImageLine
 import app.trace.android.screenshots.ImageAttacher
 import app.trace.android.screenshots.ScreenshotImage
@@ -109,11 +117,12 @@ import java.io.File
 @Composable
 fun NoteEditorScreen(
     note: Note,
-    onClose: (String) -> Unit,
+    // Text, then the title to save (DetailText.titleToSave: null = no title of your own).
+    onClose: (String, String?) -> Unit,
     onDelete: () -> Unit,
     onAsk: ((String) -> Unit)? = null,
     // Trace left the screen (home, another app, an app shortcut): save the text, keep the note open (decision 320).
-    onLeaveScreen: (String) -> Unit = {},
+    onLeaveScreen: (String, String?) -> Unit = { _, _ -> },
 ) {
     // The text being edited, with the cursor (TextFieldValue = text + selection). Survives rotation and
     // Trace's lock screen; keyed on note.id so a different note never inherits another one's draft. Also
@@ -123,15 +132,29 @@ fun NoteEditorScreen(
     var draft by rememberSaveable(note.id, note.transcriptPending, stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(note.text))
     }
+    // The Title line (decision 620), like Google Keep's. A screenshot without a title of yours starts with
+    // Gemma's (decision 622), so you can change it; left as it is, nothing is saved.
+    var titleDraft by rememberSaveable(note.id) { mutableStateOf(DetailText.editableTitle(note)) }
+    var titleTouched by rememberSaveable(note.id) { mutableStateOf(false) }
     // Reading or editing. Every note opens for reading; kept through the lock screen like the draft.
     var editing by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf(false) }
+    // Where the cursor goes when editing starts: the title (tapped the title) or the text.
+    var focusTitle by rememberSaveable(note.id) { mutableStateOf(false) }
     // Nothing to edit while a voice note's transcript is still coming (typing would race with it).
     val canEdit = !note.transcriptPending
     val text = draft.text
+    val title = DetailText.titleToSave(note, titleDraft, titleTouched)
 
     fun startEditing(at: Int) {
         if (!canEdit) return
         draft = draft.copy(selection = TextRange(at.coerceIn(0, draft.text.length)))
+        focusTitle = false
+        editing = true
+    }
+
+    fun startEditingTitle() {
+        if (!canEdit) return
+        focusTitle = true
         editing = true
     }
 
@@ -145,19 +168,19 @@ fun NoteEditorScreen(
         // When it was ticked, for the timeline (decision 604): a note's text keeps only the "x".
         tickLog.boxTapped(note.id, draft.text, toggled, mark, System.currentTimeMillis())
         draft = draft.copy(text = toggled) // same length, so the cursor position stays valid
-        onLeaveScreen(toggled)
+        onLeaveScreen(toggled, title)
     }
 
     // While this screen is shown, the system back gesture saves and closes
     // (instead of leaving the app).
-    BackHandler { onClose(text) }
+    BackHandler { onClose(text, title) }
     // A tapped reminder for another note: save this one first, as back does (ui/OpenNoteRequests.kt).
-    SaveBeforeOpeningAnother(note.id) { onClose(text) }
+    SaveBeforeOpeningAnother(note.id) { onClose(text, title) }
     // The widget's Note or Voice button (or the tile) while this note is open: save it and go to the list (decision 418).
-    SaveBeforeNewCapture { onClose(text) }
+    SaveBeforeNewCapture { onClose(text, title) }
     // Leaving Trace with an edit not yet saved: an app shortcut (which restarts Trace's screens) or swiping
     // Trace away from Recents would otherwise lose it (decision 320). ON_STOP = no longer on screen.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onLeaveScreen(text) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onLeaveScreen(text, title) }
 
     val context = LocalContext.current
     // Voice notes: one player for both views. movableContentOf lets the same player (and what it's
@@ -172,13 +195,15 @@ fun NoteEditorScreen(
     }
     // Up to 3 notes close in meaning, found in the background (decision 283); empty = no section.
     val related = rememberRelatedNotes(note)
-    // Text notes can carry one image (decision 370): the picker, and "Reading the image…" meanwhile.
+    // Text notes can carry several images (decisions 370, 624): the picker, and "Reading the image…" meanwhile.
     val attacher = rememberImageAttacher(note.id)
 
     // What's on screen now, unsaved edits included (DECISIONS.md #116), after a short context (#212).
     val onShare = {
         val shared = ShareText.note(
             text = text,
+            // Your title, or a screenshot's Gemma title (decision 621); none = as before.
+            title = NoteTitle.clean(title) ?: DetailText.screenshotTitle(note.copy(title = title)),
             type = note.type,
             createdAt = formatDateTime(note.createdAt),
             editedAt = note.editedAt?.let(::formatDateTime),
@@ -188,8 +213,8 @@ fun NoteEditorScreen(
     }.takeIf { text.isNotBlank() }
     // Hidden while there's nothing to ask about (empty, or the transcript is still coming).
     val onAskNote = onAsk?.let { ask -> { ask(text) } }?.takeIf { text.isNotBlank() && !note.transcriptPending }
-    // Attach an image to a text note that has none yet (decision 370); "Remove image" sits under it.
-    val onAttachImage = attacher.pick.takeIf { note.type == NoteType.TEXT && note.imageFile == null && !attacher.busy }
+    // Add images to a text note, as many as you like (decisions 370, 624); "Remove image" sits under each.
+    val onAttachImage = attacher.pick.takeIf { note.type == NoteType.TEXT && !attacher.busy }
     // The top bar takes a tint once the page scrolls under it; the bottom toolbar slides away while you
     // scroll down to read and comes back when you scroll up (decision 618).
     val topBarScroll = TopAppBarDefaults.pinnedScrollBehavior()
@@ -200,7 +225,7 @@ fun NoteEditorScreen(
         topBar = {
             EditorTopBar(
                 editing = editing,
-                onBack = { onClose(text) },
+                onBack = { onClose(text, title) },
                 onDelete = onDelete,
                 onShare = onShare,
                 // While reading, Ask and the image button live in the bottom toolbar; while editing (keyboard up), here.
@@ -227,16 +252,20 @@ fun NoteEditorScreen(
     ) { innerPadding ->
         if (editing) {
             // continueChecklist: Enter on a box line starts the next box (decision 333).
-            EditView(note, draft, onChange = { draft = continueChecklist(draft, it) }, innerPadding, voicePlayer, attacher)
+            EditView(
+                note, draft, onChange = { draft = continueChecklist(draft, it) }, innerPadding, voicePlayer, attacher,
+                title = titleDraft, onTitleChange = { titleDraft = it; titleTouched = true }, focusTitle = focusTitle,
+            )
         } else {
             ReadView(
-                note, text, innerPadding, related, voicePlayer, attacher,
+                note.copy(title = title), text, innerPadding, related, voicePlayer, attacher,
                 onEditAt = ::startEditing,
+                onEditTitle = ::startEditingTitle,
                 onToggleBox = ::toggleBox,
                 onOpenRelated = { other ->
                     // Another text, voice or screenshot note replaces this one: save this one first, as back does.
                     // A conversation opens on top instead, and back returns here.
-                    if (other.type != NoteType.CONVERSATION) onClose(text)
+                    if (other.type != NoteType.CONVERSATION) onClose(text, title)
                     openRelatedNote(context, other, fromOutsideMain = false)
                 },
             )
@@ -257,12 +286,15 @@ private fun ReadView(
     voicePlayer: (@Composable (Modifier) -> Unit)?,
     attacher: ImageAttacher,
     onEditAt: (Int) -> Unit,
+    onEditTitle: () -> Unit,
     onToggleBox: (Int) -> Unit,
     onOpenRelated: (Note) -> Unit,
 ) {
+    // [note].title is the title being edited (unsaved too). With one, the whole text is the body (decision 620).
+    val ownTitle = note.ownTitle
     val split = remember(text) { DetailText.splitTitle(text) }
     // A text note that starts with a box ("[ ] milk") has no title line: every line is a list item.
-    val titleIsBox = note.type == NoteType.TEXT && Checklist.isBox(split.title)
+    val titleIsBox = ownTitle == null && note.type == NoteType.TEXT && Checklist.isBox(split.title)
     // The title follows the text as you edit it (the saved note's title would lag until you go back).
     val shown = note.copy(text = text)
     val tags = remember(text) { if (note.type == NoteType.CONVERSATION) emptyList() else hashtags(text, DetailText.MAX_TAGS) }
@@ -275,9 +307,18 @@ private fun ReadView(
             // bottom 112 dp: the last lines can scroll up above the floating toolbar.
             .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 112.dp),
     ) {
-        val textNoteTitle = note.type == NoteType.TEXT && !split.isPreview && split.title.isNotEmpty() && !titleIsBox
+        val textNoteTitle = ownTitle == null && note.type == NoteType.TEXT && !split.isPreview && split.title.isNotEmpty() && !titleIsBox
         val meta = DetailText.meta(note, ::formatDateTime)
-        if (titleIsBox) {
+        if (ownTitle != null && !note.transcriptPending) {
+            // Your own title (decision 620): tapping it edits it.
+            DetailKindLine(meta, note.type, Modifier.padding(bottom = 8.dp))
+            TappableText(
+                ownTitle,
+                detailTitleStyle().copy(color = MaterialTheme.colorScheme.onSurface),
+                onTapAt = { onEditTitle() },
+            )
+            DetailHeader(title = null, meta = meta, tags = tags, showMeta = false)
+        } else if (titleIsBox) {
             DetailHeader(title = null, meta = meta, tags = tags, type = note.type)
         } else if (textNoteTitle) {
             // A text note's title IS its first line: tapping it edits it, cursor where you tapped. So it stays
@@ -299,10 +340,10 @@ private fun ReadView(
 
         // Voice notes: the recording, playable, above its transcript.
         voicePlayer?.invoke(Modifier.padding(top = 8.dp))
-        // Screenshot notes: the image (tap to zoom) above the text read from it. A text note's attached image
-        // (decision 370) shows the same way, with its own text folded under it, apart from what you typed.
-        note.imageFile?.let { ScreenshotImage(it, Modifier.padding(top = 12.dp)) }
-        if (note.hasAttachedImage) AttachedImageControls(note)
+        // Screenshot notes: the image (tap to zoom) above the text read from it. A text note's attached images
+        // (decisions 370, 624) show the same way, each with its own text folded under it, apart from what you typed.
+        if (note.type == NoteType.SCREENSHOT) note.imageFile?.let { ScreenshotImage(it, Modifier.padding(top = 12.dp)) }
+        if (note.type == NoteType.TEXT) AttachedImages(note)
         if (attacher.busy) AttachingImageLine(Modifier.padding(top = 12.dp))
         // A screenshot's key details written by Gemma (decision 376), above the text they came from.
         val details = remember(note.type, note.summary) { DetailText.screenshotDetails(note) }
@@ -345,7 +386,7 @@ private fun ReadView(
                 }
                 // A text note: the lines under its title. A voice or screenshot note's title is only a
                 // preview, so its text is shown whole. [start]: where the shown part begins in the text.
-                val (start, body) = if (note.type == NoteType.TEXT && !titleIsBox) split.bodyStart to split.body(text) else 0 to text
+                val (start, body) = if (note.type == NoteType.TEXT && !titleIsBox && ownTitle == null) split.bodyStart to split.body(text) else 0 to text
                 // "[ ] " lines become tappable boxes; other text is as before (decision 332).
                 if (body.isNotEmpty()) {
                     ChecklistBody(body, bodyStyle, onTapAt = { onEditAt(start + it) }, onToggle = { onToggleBox(start + it) })
@@ -369,12 +410,16 @@ private fun EditView(
     innerPadding: PaddingValues,
     voicePlayer: (@Composable (Modifier) -> Unit)?,
     attacher: ImageAttacher,
+    title: String,
+    onTitleChange: (String) -> Unit,
+    focusTitle: Boolean,
 ) {
     val focus = remember { FocusRequester() }
+    val titleFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    // Straight into typing: you asked to edit by tapping the text or the pencil.
+    // Straight into typing: you asked to edit by tapping the text, the title or the pencil.
     LaunchedEffect(Unit) {
-        focus.requestFocus()
+        if (focusTitle && !note.transcriptPending) titleFocus.requestFocus() else focus.requestFocus()
         keyboard?.show()
     }
     Column(
@@ -395,10 +440,17 @@ private fun EditView(
         )
         // Voice notes: the recording, playable, above its transcript (the same player as while reading).
         voicePlayer?.invoke(Modifier.padding(bottom = 12.dp))
-        // Screenshot notes: the image (tap to zoom) above the text read from it.
-        note.imageFile?.let { ScreenshotImage(it, Modifier.padding(bottom = 12.dp)) }
-        if (note.hasAttachedImage) AttachedImageControls(note)
-        if (attacher.busy) AttachingImageLine(Modifier.padding(bottom = 12.dp))
+        // The Title line (decision 620): one line, above the text; Enter jumps to the text.
+        if (!note.transcriptPending) {
+            TitleField(title, onTitleChange, onNext = { focus.requestFocus() }, Modifier.focusRequester(titleFocus))
+        }
+        // The text field fills the rest; the images scroll with the page above it.
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            // Screenshot notes: the image (tap to zoom) above the text read from it; a text note's images.
+            if (note.type == NoteType.SCREENSHOT) note.imageFile?.let { ScreenshotImage(it, Modifier.padding(bottom = 12.dp)) }
+            if (note.type == NoteType.TEXT) AttachedImages(note, Modifier.padding(bottom = 12.dp))
+            if (attacher.busy) AttachingImageLine(Modifier.padding(bottom = 12.dp))
+        }
         // BasicTextField: a text field with no box or underline, so the
         // note reads like a page. It scrolls by itself when the text is long.
         BasicTextField(
@@ -414,6 +466,29 @@ private fun EditView(
             readOnly = note.transcriptPending,
         )
     }
+}
+
+/** The editor's Title line (decision 620): no box, a "Title" hint while empty, one line. */
+@Composable
+private fun TitleField(title: String, onChange: (String) -> Unit, onNext: () -> Unit, modifier: Modifier = Modifier) {
+    val style = MaterialTheme.typography.titleLarge
+    BasicTextField(
+        value = title,
+        // A pasted line break becomes a space: a title is one line.
+        onValueChange = { onChange(it.replace('\n', ' ').take(NoteTitle.MAX)) },
+        singleLine = true,
+        textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
+        keyboardActions = KeyboardActions(onNext = { onNext() }),
+        decorationBox = { inner ->
+            Box {
+                if (title.isEmpty()) Text("Title", style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                inner()
+            }
+        },
+        modifier = modifier.fillMaxWidth().padding(bottom = 12.dp).semantics { contentDescription = "Title" },
+    )
 }
 
 /**

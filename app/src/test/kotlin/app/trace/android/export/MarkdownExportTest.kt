@@ -1,6 +1,7 @@
 package app.trace.android.export
 
 import app.trace.android.data.Note
+import app.trace.android.data.NoteImage
 import app.trace.android.data.NoteType
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -93,5 +94,20 @@ class MarkdownExportTest {
     fun textNotesAreUnchanged() {
         val md = MarkdownExport.render(listOf(Note(id = 1, text = "milk\neggs", createdAt = at, type = NoteType.TEXT)), exportedAt)
         assertTrue(md, md.contains("## 2026-12-05 10:00\n\nmilk  \neggs\n"))
+    }
+
+    /** Decisions 621, 624: the title in bold above the text; each attached image with its own text, numbered. */
+    @Test
+    fun titleAndSeveralImages_areExportedApartFromTheText() {
+        val note = Note(id = 7, text = "Goa bills", createdAt = at, type = NoteType.TEXT, title = "Goa *trip*", imageFile = "a.webp")
+        val images = listOf(
+            NoteImage(id = 1, noteId = 7, position = 0, file = "a.webp", hash = null, text = "Hotel ₹4,200", addedAt = 1),
+            NoteImage(id = 2, noteId = 7, position = 1, file = "b.webp", hash = null, text = null, addedAt = 2),
+        )
+        val md = MarkdownExport.render(listOf(note), exportedAt, mapOf(7L to images))
+        assertTrue(md, md.contains("## 2026-12-05 10:00\n\n**Goa \\*trip\\***\n\nGoa bills\n"))
+        assertTrue(md, md.contains("_Attached image 1: a.webp (kept in Trace and its encrypted backup)._\n\n**Text in the image 1** (read on the phone):\n\nHotel ₹4,200"))
+        assertTrue(md, md.contains("_Attached image 2: b.webp"))
+        assertTrue(md, !md.contains("Text in the image 2"))
     }
 }

@@ -3,7 +3,9 @@ package app.trace.android.ui
 import android.content.Context
 import app.trace.android.TraceApplication
 import app.trace.android.data.Note
+import app.trace.android.data.NoteTitle
 import app.trace.android.data.NoteType
+import app.trace.android.ui.detail.DetailText
 import app.trace.android.data.textWithImage
 import app.trace.android.voice.formatDuration
 import app.trace.speech.ConversationLanguage
@@ -36,6 +38,7 @@ suspend fun selectionShareText(context: Context, notes: List<Note>): String {
         } else {
             ShareText.noteBody(
                 text = note.textWithImage, // an attached image's text too, so an image-only note isn't blank
+                title = NoteTitle.clean(note.title) ?: DetailText.screenshotTitle(note), // decision 621
                 type = note.type,
                 createdAt = formatDateTime(note.createdAt),
                 editedAt = note.editedAt?.let(::formatDateTime),

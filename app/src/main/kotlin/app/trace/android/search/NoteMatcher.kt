@@ -56,6 +56,6 @@ class NoteMatcher {
 
     companion object {
         /** The same text the SQL search looks in (KeywordSearch.SEARCHED): text, attached image's text, summary. */
-        fun searchedText(note: Note): String = note.text + " " + note.imageText.orEmpty() + " " + note.summary.orEmpty()
+        fun searchedText(note: Note): String = note.text + " " + note.title.orEmpty() + " " + note.imageText.orEmpty() + " " + note.summary.orEmpty()
     }
 }

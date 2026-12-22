@@ -130,4 +130,12 @@ class TimelineTest {
         assertEquals(listOf("hang clothes"), ticks.map { it.title })
         assertEquals("Ticked in “note 1”", ticks.single().detail)
     }
+
+    /** Decision 620: a note's own title leads its timeline row; blank counts as none. */
+    @Test
+    fun ownTitle_isTheRowTitle() {
+        assertEquals("Goa trip", TimelineText.noteTitle(NoteType.TEXT, "hotel bills", null, false, title = "Goa trip"))
+        assertEquals("hotel bills", TimelineText.noteTitle(NoteType.TEXT, "hotel bills", null, false, title = " "))
+        assertEquals("hotel bills", TimelineText.noteTitle(NoteType.TEXT, "hotel bills", null, false))
+    }
 }

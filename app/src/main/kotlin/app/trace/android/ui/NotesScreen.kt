@@ -276,8 +276,8 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     if (openNote != null) {
         NoteEditorScreen(
             note = openNote,
-            onClose = { text ->
-                viewModel.saveEdit(openNote, text)
+            onClose = { text, title ->
+                viewModel.saveEdit(openNote, text, title)
                 openNoteId = null
             },
             onDelete = {
@@ -290,7 +290,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
                 viewModel.saveEdit(openNote, text)
                 openAskAbout(context, openNote.id)
             },
-            onLeaveScreen = { text -> viewModel.saveDraft(openNote, text) },
+            onLeaveScreen = { text, title -> viewModel.saveDraft(openNote, text, title) },
         )
     } else listHolder.SaveableStateProvider("list") {
         NotesScreen(

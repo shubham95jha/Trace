@@ -185,8 +185,9 @@ object TimelineText {
         return if (s >= 3600) "%d:%02d:%02d".format(Locale.ENGLISH, s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(Locale.ENGLISH, s / 60, s % 60)
     }
 
-    /** The row title of a note, or what it is when it has no words yet. */
-    fun noteTitle(type: NoteType, textHead: String?, summaryHead: String?, pending: Boolean): String = when (type) {
+    /** The row title of a note: its own title (decision 620), else from its words, else what it is. */
+    fun noteTitle(type: NoteType, textHead: String?, summaryHead: String?, pending: Boolean, title: String? = null): String =
+        title?.trim()?.takeIf { it.isNotEmpty() } ?: when (type) {
         NoteType.CONVERSATION -> conversationTitle(summaryHead, textHead) ?: if (pending) "Conversation (transcribing…)" else "Conversation"
         NoteType.VOICE -> firstLine(textHead) ?: if (pending) "Voice note (transcribing…)" else "Voice note"
         NoteType.SCREENSHOT -> firstLine(textHead) ?: "Screenshot"

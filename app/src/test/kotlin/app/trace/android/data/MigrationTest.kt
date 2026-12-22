@@ -307,7 +307,8 @@ class MigrationTest {
      */
     @Test
     fun keywordSearchFindsWordsInTheSummary() {
-        createVersion(11)
+        createVersion(14)
+        exec("INSERT INTO notes (id, text, createdAt, type, title) VALUES (4, 'hotel and taxi', 4, 'TEXT', 'Goa trip')")
         exec("INSERT INTO notes (id, text, createdAt, type, imageFile, imageText) VALUES (3, 'parking slip', 3, 'TEXT', 'note-1.webp', 'Level B2 bay 41')")
         exec("INSERT INTO notes (id, text, createdAt, type, summary) VALUES (1, '[0:01] Me: shaadi ki taiyari', 1, 'CONVERSATION', 'They planned the wedding hall booking.')")
         exec("INSERT INTO notes (id, text, createdAt, type) VALUES (2, 'buy milk for the wedding', 2, 'TEXT')")
@@ -325,6 +326,8 @@ class MigrationTest {
         assertEquals(emptyList<Long>(), search("taiyariThey")) // no match across the seam
         assertEquals(listOf(3L), search("bay", "parking")) // the attached image's text and the typed text
         assertEquals(emptyList<Long>(), search("slipLevel")) // no match across that seam either
+        assertEquals(listOf(4L), search("goa", "taxi")) // a word of the title (decision 621) and one of the text
+        assertEquals(emptyList<Long>(), search("taxiGoa"))
     }
 
     /**
@@ -367,5 +370,49 @@ class MigrationTest {
                 assertNull(r.getString(3))
             }
         }
+    }
+
+    /**
+     * 13 -> 14 (decisions 620, 624, 625): notes get a title column (no note has one yet), and the new
+     * note_images table. The migration copies nothing; ADOPT_ATTACHED_IMAGES_SQL, run when the database
+     * opens, gives an old attached image its row, once, and leaves screenshots alone.
+     */
+    @Test
+    fun version13To14_addsTitleAndNoteImages_thenAdoptsTheOldImageOnce() {
+        createVersion(13)
+        exec("PRAGMA foreign_keys = ON")
+        exec("INSERT INTO notes (id, text, createdAt, type, transcriptPending, imageFile, imageHash, imageText) VALUES (7, 'Parking', 1, 'TEXT', 0, 'note-1.webp', 'ab', 'Bay 41')")
+        exec("INSERT INTO notes (id, text, createdAt, type, transcriptPending, imageFile, imageHash) VALUES (8, 'OTP 4821', 2, 'SCREENSHOT', 0, 'shot-1.webp', 'cd')")
+        exec("INSERT INTO notes (id, text, createdAt, type, transcriptPending) VALUES (9, 'milk', 3, 'TEXT', 0)")
+
+        db.autoCommit = false
+        TraceDatabase.MIGRATION_13_14_SQL.forEach(::exec)
+        db.commit()
+        db.autoCommit = true
+        for (table in listOf("notes", "note_images")) assertEquals(table, expected(14, table, "fields"), columns(table))
+        assertEquals(setOf("index_note_images_noteId"), indices("note_images"))
+        fun count(sql: String) = db.createStatement().use { s -> s.executeQuery(sql).use { r -> r.next(); r.getInt(1) } }
+        assertEquals(0, count("SELECT COUNT(*) FROM note_images"))
+        assertEquals(0, count("SELECT COUNT(*) FROM notes WHERE title IS NOT NULL"))
+
+        exec(TraceDatabase.ADOPT_ATTACHED_IMAGES_SQL)
+        exec(TraceDatabase.ADOPT_ATTACHED_IMAGES_SQL) // the next open: nothing more
+        db.createStatement().use { s ->
+            s.executeQuery("SELECT noteId, position, file, hash, text, addedAt FROM note_images").use { r ->
+                r.next()
+                assertEquals(7, r.getInt(1))
+                assertEquals(0, r.getInt(2))
+                assertEquals("note-1.webp", r.getString(3))
+                assertEquals("ab", r.getString(4))
+                assertEquals("Bay 41", r.getString(5))
+                assertEquals(1L, r.getLong(6))
+                assertEquals(false, r.next()) // one row: not the screenshot, not the note without an image
+            }
+        }
+        // The note keeps its columns (first image, image text), which the list and search read.
+        assertEquals(1, count("SELECT COUNT(*) FROM notes WHERE id = 7 AND imageFile = 'note-1.webp' AND imageText = 'Bay 41'"))
+        // CASCADE: deleting the note deletes its image row.
+        exec("DELETE FROM notes WHERE id = 7")
+        assertEquals(0, count("SELECT COUNT(*) FROM note_images"))
     }
 }

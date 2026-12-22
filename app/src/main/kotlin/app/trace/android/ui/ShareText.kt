@@ -105,11 +105,11 @@ object ShareText {
      * what kind of note, so the AI knows a voice note may have recognition
      * mistakes and a screenshot's text came from OCR), then [text].
      */
-    fun note(text: String, type: NoteType, createdAt: String, editedAt: String?, sourceApp: String?): String =
-        withAskLine(noteBody(text, type, createdAt, editedAt, sourceApp))
+    fun note(text: String, type: NoteType, createdAt: String, editedAt: String?, sourceApp: String?, title: String? = null): String =
+        withAskLine(noteBody(text, type, createdAt, editedAt, sourceApp, title))
 
     /** [note] without the "Ask:" line: one part of [many]. */
-    fun noteBody(text: String, type: NoteType, createdAt: String, editedAt: String?, sourceApp: String?): String {
+    fun noteBody(text: String, type: NoteType, createdAt: String, editedAt: String?, sourceApp: String?, title: String? = null): String {
         val context = buildString {
             append("Context: a note from my personal notes app (Trace), written $createdAt")
             if (editedAt != null) append(", edited $editedAt")
@@ -123,7 +123,9 @@ object ShareText {
                 else -> Unit
             }
         }
-        return "$context\n\n${text.trim()}"
+        // A title of its own goes on a line above the text (decision 621), as "Title: …" so it reads as one.
+        val heading = title?.trim()?.takeIf { it.isNotEmpty() }?.let { "Title: $it\n\n" }.orEmpty()
+        return "$context\n\n$heading${text.trim()}"
     }
 
     /** Line between two notes in [many]. */

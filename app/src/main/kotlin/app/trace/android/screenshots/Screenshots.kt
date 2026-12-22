@@ -116,11 +116,14 @@ class Screenshots(
     fun attachInBackground(noteId: Long, uri: Uri): kotlinx.coroutines.Deferred<Attached> =
         appScope.async { attachToNote(noteId, uri) }
 
+    /** Several picked images (decision 624), one after another in the order picked; each one's outcome. */
+    fun attachAllInBackground(noteId: Long, uris: List<Uri>): kotlinx.coroutines.Deferred<List<Attached>> =
+        appScope.async { uris.map { attachToNote(noteId, it) } }
+
     /**
      * An image picked in a text note's editor (decision 370): copied into `files/screenshots/` as a WebP,
      * its text read with the same OCR as screenshots, and both put on the note. The typed text is never
-     * touched. Waited for, so the editor can say how it went. Replaces an image the note already had (the
-     * old file goes at the next start, like a deleted note's).
+     * touched. Waited for, so the editor can say how it went. Goes after the note's other images (decision 624).
      */
     suspend fun attachToNote(noteId: Long, uri: Uri): Attached = withContext(Dispatchers.IO) {
         val copy = File.createTempFile("attach-", ".part", context.cacheDir)
@@ -154,8 +157,12 @@ class Screenshots(
                 }
                 val name = ScreenshotRules.attachedImageFileName(System.currentTimeMillis(), hash, ZoneId.systemDefault())
                 store.save(bitmap, name)
-                notes.attachImage(noteId, name, hash, text)
-                if (text.isBlank()) Attached.NO_TEXT else Attached.ATTACHED
+                when {
+                    // The note was deleted meanwhile: the file goes at the next start's clean-up.
+                    !notes.attachImage(noteId, name, hash, text) -> Attached.FAILED
+                    text.isBlank() -> Attached.NO_TEXT
+                    else -> Attached.ATTACHED
+                }
             } finally {
                 bitmap.recycle()
             }

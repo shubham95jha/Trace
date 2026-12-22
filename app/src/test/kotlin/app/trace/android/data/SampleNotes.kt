@@ -137,7 +137,28 @@ object SampleNotes {
             linkedMapOf("id" to 2L, "noteId" to 13L, "speaker" to 2L, "personId" to null, "voiceprint" to null, "voiceprintModel" to null, "suggestDismissed" to 1L),
         ),
         Fixture(12, "bookmarks", linkedMapOf("id" to 1L, "noteId" to 13L, "atMs" to 61_000L, "createdAt" to 1_733_480_100_000L)),
+        // Version 14: titles (decision 620) and several images per note (decision 624). Note 21's one image as
+        // opening the database adopts it (ADOPT_ATTACHED_IMAGES_SQL); note 22 with a title and two images, the
+        // note's own columns holding the first image and both texts; a screenshot whose Gemma title was cleared.
+        image(14, "id" to 1L, "noteId" to 21L, "position" to 0L, "file" to "note-20261210-221500-3f2a9c1e.webp",
+            "hash" to "3f2a9c1e" + "0".repeat(56), "text" to "Level B2 · Bay 41 · ₹60", "addedAt" to 1_733_470_000_000L),
+        note(
+            14, "id" to 22L, "text" to "Goa: hotel and taxi bills\n#trip", "createdAt" to 1_733_490_000_000L, "type" to "TEXT",
+            "title" to "Goa trip 🏖️ बिल", "imageFile" to "note-20261222-101500-aa11bb22.webp", "imageHash" to "aa11bb22" + "1".repeat(56),
+            "imageText" to "Image 1: Hotel Sea View ₹4,200\n\nImage 2: Taxi ₹650",
+        ),
+        image(14, "id" to 2L, "noteId" to 22L, "position" to 0L, "file" to "note-20261222-101500-aa11bb22.webp",
+            "hash" to "aa11bb22" + "1".repeat(56), "text" to "Hotel Sea View ₹4,200", "addedAt" to 1_733_490_010_000L),
+        image(14, "id" to 3L, "noteId" to 22L, "position" to 1L, "file" to "note-20261222-101600-cc33dd44.webp",
+            "hash" to null, "text" to "Taxi ₹650", "addedAt" to 1_733_490_020_000L),
+        note(
+            14, "id" to 23L, "text" to "UPI ₹450 paid", "createdAt" to 1_733_490_100_000L, "type" to "SCREENSHOT", "title" to "",
+            "imageFile" to "shot-20261222-102000-ee55ff66.webp", "imageHash" to "ee55ff66" + "2".repeat(56),
+            "summary" to "Payment\n- ₹450",
+        ),
     )
+
+    fun image(since: Int, vararg values: Pair<String, Any?>) = Fixture(since, "note_images", linkedMapOf(*values))
 
     /**
      * Puts the fixtures first written by apps of versions [since] into a

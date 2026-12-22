@@ -6844,3 +6844,110 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** redoing it after each split (a minute of Gemma for one line).
 - **Why:** same as ordinary corrections today. Speaker voiceprints of the speakers involved are refreshed in the
   background, so "Sounds like…?" and people pages follow.
+
+## 620. Notes get a real title field, like Google Keep (decided while you were away; review)
+- **Chose:** a new, optional `notes.title` column (database version 14). Opening a note and tapping ✎ (or the
+  title itself) shows a **Title** line above the text; Enter jumps to the text. A title is one line, trimmed, at
+  most 200 characters; empty = no title. Every kind of note can have one (text, voice, screenshot); conversations
+  keep their summary-based title, because their screen has no editor.
+- **Over:**
+  - keep "the first line is the title" only: it's what the user said isn't enough ("like Google Keep has");
+  - store the title as the first line of the text: then the title and the body could never be told apart, and
+    editing one would change the other.
+- **Why:** with its own column, a title never changes the text you wrote, and a note without one looks exactly as
+  before: the list, the timeline, search results and the note's own screen fall back to the first line.
+- **Revisit if:** you'd like new notes from "+" to open with the cursor in the Title line rather than the text.
+
+## 621. The title is everywhere the note is: list, timeline, search, Ask, Share, export, backup (decided while you were away; review)
+- **Chose:**
+  - the list row, the timeline row, "Related" rows and the note's screen show your title; the whole text becomes
+    the preview under it;
+  - keyword search looks in the title, and meaning search and Ask read it (as "Title: …" after the text, so
+    positions inside the text don't move);
+  - Share puts "Title: …" above the text, the Markdown export a bold line under the date;
+  - the backup carries it like every other column. Old backups restore with "no title".
+- **Over:** search-only titles (not in Ask): a title is often the best summary of what a note is about.
+- **Why:** a title that some screens ignore would be confusing.
+- **Revisit if:** Ask starts quoting titles where you'd rather it quoted the text.
+
+## 622. A screenshot's Gemma title becomes its editable title, without being copied (decided while you were away; review)
+- **Chose:** the Title line of a screenshot starts with Gemma's title (decision 376). Leave it as it is and nothing is
+  saved: it stays Gemma's, and Gemma writes a fresh one when you edit the text, as today. Change it and yours is
+  saved and wins from then on (Gemma's key details still show). Clear it and the screenshot has no title at all
+  (stored as an empty title, so Gemma's doesn't come back).
+- **Over:**
+  - copy every Gemma title into the new column: then Gemma could never update it after a text edit, and we
+    couldn't tell your titles from Gemma's;
+  - keep Gemma's title separate and not editable: you said you want to change titles.
+- **Why:** from your side, it simply is the title and you can change it; underneath, Gemma's and yours stay apart.
+- **Revisit if:** you'd prefer Gemma's title to be "frozen" once you've seen it.
+
+## 623. Titles only in the editor, not in quick capture (decided while you were away; review)
+- **Chose:** the Title line is in the note's editor. "Save to Trace", the widget and the capture popup stay
+  one box, as they are now.
+- **Over:** a title box in every capture screen.
+- **Why:** capture is about speed; Keep's quick capture also starts with the text. You can add a title later.
+- **Revisit if:** you find yourself opening every new note just to give it a title.
+
+## 624. Several images per note: a new note_images table, each image with its own text (decided while you were away; review)
+- **Chose:** a child table `note_images` (note id, position, file, hash, OCR text, time added), deleted with its
+  note. The image button now stays on a text note that already has images, and Android's picker lets you choose up
+  to 10 at once (more with another tap). Each image shows full width, in order, with **"Text in image 2"** folded
+  under it and a ⋮ menu (Move up, Move down, Remove image). Tap an image for full screen with pinch-zoom.
+  The text the phone reads in an image is **never** put in your note's text: it's stored per image and only shown
+  folded under that image.
+- **Over:**
+  - a list of file names in one column: no per-image text, no order, hard to search;
+  - images in a horizontal strip of small thumbnails (Keep's grid): each image's text needs room under it, and
+    bills and screenshots are tall; full width reads better.
+- **Why:** it's the standard way to store "many of something per row", and it keeps each picture's words apart.
+  `notes.imageFile` still holds the first image (the list thumbnail) and `notes.imageText` the words of all the
+  images ("Image 1: …, Image 3: …"), so search, meaning search, Ask and the people pages read every image with no
+  change; Trace rewrites those two columns in the same step as every add, move and remove.
+- **Revisit if:** you want images on voice notes or screenshots too (today: text notes only).
+
+## 625. Old single images move into the new table when the database opens, not in the migration (decided while you were away; review)
+- **Chose:** the v13 → v14 upgrade only adds (one column, one table, one index). Each time Trace opens its database,
+  one SQL line gives any image attached the old way its row in `note_images` as image 1; once done, it does nothing.
+  The same line runs after every restore.
+- **Over:**
+  - copying the images inside the migration: our upgrade test (decision 88) only allows upgrades that add, never
+    ones that copy or rewrite rows, because that's where data gets lost;
+  - reading both places for ever: every screen would need two code paths.
+- **Why:** the upgrade stays as safe as all the others, and one line covers both the upgrade and old backups.
+- **Revisit if:** opening the database ever gets slow (the line checks only notes that have an image).
+
+## 626. Reordering images is "Move up / Move down" in a menu (decided while you were away; review)
+- **Chose:** two menu items per image. Drag-and-drop is not built.
+- **Over:** dragging images around: much more code in Compose for a few images per note.
+- **Why:** the brief said "reorder if cheap"; this is the cheap version and works with TalkBack.
+- **Revisit if:** you often reorder notes with many images.
+
+## 627. Backups carry every image, and old backups still restore (decided while you were away; review)
+- **Chose:** `note_images` is a backed-up table, and every image it names goes into the backup with the screenshots.
+  On restore, images of the notes being added come back with them. If a file of the same name is already on the
+  phone with different content, the restored image gets a "-restored-1" name, and the note's first-image column
+  follows it. A backup from before version 14 restores with its one image as image 1.
+- **Over:** nothing reasonable: a backup without the images would lose them.
+- **Why:** the restore rules stay the ones you already have (decision 41): only add, never overwrite.
+- **Revisit if:** never; tested on the PC in `OldBackupRestoreTest` (round trip, v13 backup, name clash).
+
+## 628. Undo after deleting a note brings its images back (decided while you were away; review)
+- **Chose:** deleting a note keeps a copy of its image rows in memory for the "Note deleted · Undo" snackbar, the
+  same as for several notes (decision 336). The image files stay on disk until the next start anyway.
+- **Over:** Undo restoring only the first image from the note's own columns.
+- **Why:** Undo must give back exactly what was deleted.
+- **Revisit if:** never.
+
+## 629. Phone checks for 620–628 (decided while you were away; review)
+- **Chose:** on Trace dev only (call state 0, the screen free, logcat to a file):
+  1. **Upgrade:** install keeps every note. An old note with one image still shows it, and its text folded under it.
+  2. **Title:** open a text note, tap ✎, type a title, go back. The list, the timeline and search ("Goa") show it;
+     ⋮ → Share starts with "Title: …". Clear it: the first line is the title again.
+  3. **Screenshot:** its Title line shows Gemma's title. Change it, go back: yours stays after editing the text.
+  4. **Images:** pick 3 photos at once in a text note. All three show, each with "Text in image N". Move the last
+     one up, remove the middle one, search a word from one image's text, then ask Gemma about it.
+  5. **Backup:** back up, then restore on a copy (or check that the preview counts the images).
+- **Over:** —
+- **Why:** the PC tests can't run Compose, the photo picker or ML Kit.
+- **Revisit if:** —

@@ -45,6 +45,9 @@ internal class TableAccess(private val db: SupportSQLiteDatabase) {
     fun hasTable(table: String): Boolean =
         db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", arrayOf<Any?>(table)).use { it.moveToFirst() }
 
+    /** Runs one SQL statement of our own (never text from a backup), e.g. TraceDatabase.ADOPT_ATTACHED_IMAGES_SQL. */
+    fun exec(sql: String) = db.execSQL(sql)
+
     /** Inserts one row and returns its new id; throws if SQLite refuses it (e.g. a required column is missing). */
     fun insert(table: String, row: Row): Long {
         val values = ContentValues(row.size)

@@ -15,13 +15,13 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * The timeline's SQL on a real SQLite database built from schemas/13.json (decision 605): what each query returns,
+ * The timeline's SQL on a real SQLite database built from schemas/14.json (decision 605; 13 before titles, decision 620): what each query returns,
  * paging through every row, the filters, and that the notes page and the person filter use their indexes.
  */
 class TimelineQueryTest {
 
     private val zone = ZoneId.of("Asia/Kolkata")
-    private val db = TestDatabase().apply { createVersion(13) }
+    private val db = TestDatabase().apply { createVersion(14) }
     private fun at(day: Int, hour: Int) = LocalDate.of(2026, 12, day).atTime(hour, 0).atZone(zone).toInstant().toEpochMilli()
 
     @After fun close() = db.close()
@@ -41,7 +41,7 @@ class TimelineQueryTest {
 
     private fun noteRow(r: Map<String, Any?>) = TimelineNoteRow(
         r["id"] as Long, r["createdAt"] as Long, NoteType.valueOf(r["type"] as String), r["head"] as String?, r["summaryHead"] as String?,
-        r["audioDurationMs"] as Long?, (r["transcriptPending"] as Long) != 0L,
+        r["audioDurationMs"] as Long?, (r["transcriptPending"] as Long) != 0L, r["title"] as String?,
     )
 
     /** TimelineDao on the test database, through the same SQL Room compiles. */

@@ -1,10 +1,7 @@
 package app.trace.android.data
 
-import androidx.room.RoomRawQuery
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,57 +11,7 @@ import org.junit.Test
 /** NoteRepository's rules for screenshot notes, against an in-memory stand-in for the database. */
 class ScreenshotNoteRepositoryTest {
 
-    private class FakeDao : NoteDao {
-        val notes = linkedMapOf<Long, Note>()
-        private var nextId = 1L
-        override fun observeAll(): Flow<List<Note>> = flowOf(notes.values.toList())
-        override fun observeNewest(limit: Int): Flow<List<Note>> = flowOf(notes.values.toList().take(limit))
-        override fun search(query: RoomRawQuery): Flow<List<Note>> = flowOf(emptyList())
-        override suspend fun getAllOldestFirst() = notes.values.sortedBy { it.createdAt }
-        override suspend fun insert(note: Note): Long {
-            val id = if (note.id != 0L) note.id else nextId++
-            notes[id] = note.copy(id = id)
-            return id
-        }
-        override suspend fun updateText(id: Long, text: String, editedAt: Long) {
-            notes[id]?.let { notes[id] = it.copy(text = text, editedAt = editedAt) }
-        }
-        override suspend fun deleteById(id: Long) {
-            notes.remove(id)
-        }
-        override suspend fun oldestPendingTranscript(): Note? = null
-        override suspend fun setTranscript(id: Long, text: String) = Unit
-        override fun observePendingTranscripts(): Flow<Int> = flowOf(0)
-        override suspend fun hasImageHash(hash: String) = notes.values.any { it.imageHash == hash && it.type == NoteType.SCREENSHOT }
-        override suspend fun attachImage(id: Long, imageFile: String, imageHash: String, imageText: String?) {
-            notes[id]?.takeIf { it.type != NoteType.SCREENSHOT }?.let { notes[id] = it.copy(imageFile = imageFile, imageHash = imageHash, imageText = imageText) }
-        }
-        // AI screenshot titles (decision 376): not used by these tests.
-        override suspend fun newestUntitledScreenshot(skip: List<Long>): Note? = null
-        override suspend fun setScreenshotSummary(id: Long, summary: String, fromText: String) = Unit
-        override suspend fun removeImage(id: Long) {
-            notes[id]?.takeIf { it.type != NoteType.SCREENSHOT }?.let { notes[id] = it.copy(imageFile = null, imageHash = null, imageText = null) }
-        }
-        override suspend fun allImageFiles() = notes.values.mapNotNull { it.imageFile }
-        override suspend fun allAudioFiles() = notes.values.mapNotNull { it.audioFile }
-        // Bulk delete and pins (decisions 335-336): not used by these tests.
-        override suspend fun notesByIds(ids: List<Long>) = ids.mapNotNull { notes[it] }
-        override suspend fun segmentsOf(ids: List<Long>) = emptyList<ConversationSegment>()
-        override suspend fun correctionEventsOf(ids: List<Long>) = emptyList<CorrectionEvent>()
-        override suspend fun deleteByIds(ids: List<Long>) { ids.forEach { notes.remove(it) } }
-        override suspend fun insertOrIgnore(note: Note): Long = if (note.id in notes) -1 else insert(note)
-        override suspend fun insertSegments(segments: List<ConversationSegment>) = Unit
-        override suspend fun insertCorrectionEvents(events: List<CorrectionEvent>) = Unit
-        override suspend fun speakersOf(ids: List<Long>) = emptyList<ConversationSpeaker>()
-        override suspend fun bookmarksOf(ids: List<Long>) = emptyList<Bookmark>()
-        override suspend fun personExists(id: Long) = false
-        override suspend fun insertSpeakers(rows: List<ConversationSpeaker>) = Unit
-        override suspend fun insertBookmarks(rows: List<Bookmark>) = Unit
-        override suspend fun pin(ids: List<Long>, at: Long) { ids.forEach { id -> notes[id]?.let { if (it.pinnedAt == null) notes[id] = it.copy(pinnedAt = at) } } }
-        override suspend fun unpin(ids: List<Long>) { ids.forEach { id -> notes[id]?.let { notes[id] = it.copy(pinnedAt = null) } } }
-    }
-
-    private val dao = FakeDao()
+    private val dao = FakeNoteDao()
     private val repo = NoteRepository(dao, CoroutineScope(Dispatchers.Unconfined))
 
     @Test
@@ -84,7 +31,7 @@ class ScreenshotNoteRepositoryTest {
     @Test
     fun attachedImage_staysApartFromTheTypedText_andCanBeRemoved() = runBlocking {
         val id = dao.insert(Note(text = "Parking today", createdAt = 1, type = NoteType.TEXT))
-        repo.attachImage(id, "note-1.webp", "ab12", "  Level B2 bay 41 \n")
+        assertTrue(repo.attachImage(id, "note-1.webp", "ab12", "  Level B2 bay 41 \n"))
         val withImage = dao.notes.getValue(id)
         assertEquals("Parking today", withImage.text)
         assertEquals("Level B2 bay 41", withImage.imageText)
@@ -97,13 +44,71 @@ class ScreenshotNoteRepositoryTest {
         assertEquals(NoteRepository.EditResult.SAVED, repo.saveEdit(withImage, ""))
         assertEquals("note-1.webp", dao.notes.getValue(id).imageFile)
 
-        repo.removeImage(id)
+        repo.removeImage(id, dao.imagesOfNote(id).single().id)
         val removed = dao.notes.getValue(id)
         assertEquals(null, removed.imageFile)
         assertEquals(null, removed.imageHash)
         assertEquals(null, removed.imageText)
         assertFalse(removed.hasAttachedImage)
         assertEquals(emptySet<String>(), repo.allImageFiles()) // the file goes at the next start
+    }
+
+    /** Decision 624: several images per note, each with its own text, in order; the note's columns follow. */
+    @Test
+    fun severalImages_keepTheirOwnText_inOrder_andTheNoteShowsTheFirst() = runBlocking {
+        val id = dao.insert(Note(text = "Trip bills", createdAt = 1, type = NoteType.TEXT))
+        repo.attachImage(id, "note-a.webp", "aa", "Hotel ₹4,200")
+        repo.attachImage(id, "note-b.webp", "bb", "  ")
+        repo.attachImage(id, "note-c.webp", "cc", "Taxi ₹650")
+        val images = dao.imagesOfNote(id)
+        assertEquals(listOf("note-a.webp", "note-b.webp", "note-c.webp"), images.map { it.file })
+        assertEquals(listOf(0, 1, 2), images.map { it.position })
+        assertEquals(listOf("Hotel ₹4,200", null, "Taxi ₹650"), images.map { it.text })
+        val note = dao.notes.getValue(id)
+        assertEquals("Trip bills", note.text) // never touched
+        assertEquals("note-a.webp", note.imageFile)
+        assertEquals("Image 1: Hotel ₹4,200\n\nImage 3: Taxi ₹650", note.imageText)
+        assertTrue(note.searchableText.contains("Taxi ₹650"))
+        assertEquals(setOf("note-a.webp", "note-b.webp", "note-c.webp"), repo.allImageFiles())
+
+        // Taxi moves up twice: first now. Up at the top does nothing.
+        val taxi = images[2].id
+        repo.moveImage(id, taxi, -1)
+        repo.moveImage(id, taxi, -1)
+        repo.moveImage(id, taxi, -1)
+        assertEquals(listOf("note-c.webp", "note-a.webp", "note-b.webp"), dao.imagesOfNote(id).map { it.file })
+        assertEquals("note-c.webp", dao.notes.getValue(id).imageFile)
+        assertEquals("Image 1: Taxi ₹650\n\nImage 2: Hotel ₹4,200", dao.notes.getValue(id).imageText)
+
+        // Removing the middle one closes the gap.
+        repo.removeImage(id, images[0].id)
+        assertEquals(listOf("note-c.webp" to 0, "note-b.webp" to 1), dao.imagesOfNote(id).map { it.file to it.position })
+        assertEquals("Image 1: Taxi ₹650", dao.notes.getValue(id).imageText)
+    }
+
+    /** Undo after deleting a note with images brings every image back, single delete and bulk delete alike. */
+    @Test
+    fun undoOfADelete_bringsTheImagesBack() = runBlocking {
+        val id = dao.insert(Note(text = "Receipts", createdAt = 1, type = NoteType.TEXT))
+        repo.attachImage(id, "note-a.webp", "aa", "one")
+        repo.attachImage(id, "note-b.webp", "bb", "two")
+        val note = dao.notes.getValue(id)
+        repo.delete(note)
+        assertTrue(dao.images.isEmpty()) // CASCADE
+        repo.restore(note)
+        assertEquals(listOf("note-a.webp", "note-b.webp"), dao.imagesOfNote(id).map { it.file })
+
+        val deleted = repo.deleteMany(listOf(id))
+        assertTrue(dao.images.isEmpty())
+        repo.restoreMany(deleted)
+        assertEquals(listOf("one", "two"), dao.imagesOfNote(id).map { it.text })
+    }
+
+    /** An image picked for a note deleted meanwhile isn't attached (and its file is cleaned up later). */
+    @Test
+    fun attachingToADeletedNote_doesNothing() = runBlocking {
+        assertFalse(repo.attachImage(99, "note-x.webp", "xx", "text"))
+        assertTrue(dao.images.isEmpty())
     }
 
     @Test

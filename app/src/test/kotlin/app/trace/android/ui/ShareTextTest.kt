@@ -132,4 +132,12 @@ class ShareTextTest {
         // One ticked note is shared exactly as its own Share would.
         assertEquals(ShareText.note("buy milk", NoteType.TEXT, "1 Dec 2026, 10:00", null, null), ShareText.many(listOf(a)))
     }
+
+    /** Decision 621: a title of its own goes above the text. */
+    @Test
+    fun noteWithATitle_sharesIt() {
+        val shared = ShareText.note("milk\neggs", NoteType.TEXT, "1 Dec", editedAt = null, sourceApp = null, title = "Shopping")
+        assertTrue(shared, shared.contains("\n\nTitle: Shopping\n\nmilk\neggs"))
+        assertFalse(ShareText.note("milk", NoteType.TEXT, "1 Dec", editedAt = null, sourceApp = null, title = " ").contains("Title:"))
+    }
 }

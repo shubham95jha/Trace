@@ -13,6 +13,8 @@ data class TimelineNoteRow(
     val summaryHead: String?,
     val audioDurationMs: Long?,
     val transcriptPending: Boolean,
+    /** The note's own title (database version 14, decision 620), or null. */
+    val title: String? = null,
 )
 
 /** One corrected line: which conversation, when (decision 606). */
@@ -56,7 +58,7 @@ interface TimelineDao {
 
         const val NOTES_PAGE = """
         SELECT id, createdAt, type, substr(text, 1, $HEAD) AS head, substr(summary, 1, $HEAD) AS summaryHead,
-               audioDurationMs, transcriptPending
+               audioDurationMs, transcriptPending, title
         FROM notes
         WHERE createdAt >= :fromMs AND createdAt <= :upToMs
           AND NOT (createdAt = :beforeAt AND id >= :beforeId)
@@ -68,7 +70,7 @@ interface TimelineDao {
 
         const val NOTES_BY_IDS = """
         SELECT id, createdAt, type, substr(text, 1, $HEAD) AS head, substr(summary, 1, $HEAD) AS summaryHead,
-               audioDurationMs, transcriptPending
+               audioDurationMs, transcriptPending, title
         FROM notes WHERE id IN (:ids)
         """
 

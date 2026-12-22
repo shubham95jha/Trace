@@ -2,6 +2,8 @@ package app.trace.android.export
 
 import app.trace.android.checklist.Checklist
 import app.trace.android.data.Note
+import app.trace.android.data.NoteImage
+import app.trace.android.data.ownTitle
 import app.trace.android.data.NoteType
 import app.trace.android.data.hasAttachedImage
 import app.trace.android.ui.conversationName
@@ -43,7 +45,11 @@ object MarkdownExport {
     private val dateTime = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
     private val utcOffset = DateTimeFormatter.ofPattern("xxx") // "+05:30"
 
-    fun render(notes: List<Note>, exportedAt: ZonedDateTime): String = buildString {
+    /**
+     * [images]: each text note's attached images in order (database version 14, decision 624), by note id.
+     * A note missing there that still has an image the old way is written from its own columns.
+     */
+    fun render(notes: List<Note>, exportedAt: ZonedDateTime, images: Map<Long, List<NoteImage>> = emptyMap()): String = buildString {
         // buildString { } hands us a StringBuilder (as `this`) and returns its
         // text at the end, so appendLine(...) here means this.appendLine(...).
         val count = if (notes.size == 1) "1 note" else "${notes.size} notes"
@@ -73,6 +79,11 @@ object MarkdownExport {
             if (note.type == NoteType.SCREENSHOT) append(" · screenshot").append(note.sourceApp?.let { " from $it" } ?: "")
             appendLine()
             appendLine()
+            // A title of your own (decision 621), in bold above the text, as a title line.
+            note.ownTitle?.let {
+                appendLine("**${it.replace("*", "\\*")}**")
+                appendLine()
+            }
             // A conversation's English summary, above its transcript (DECISIONS.md #115).
             val summary = note.summary
             if (note.type == NoteType.CONVERSATION && !note.transcriptPending && !summary.isNullOrBlank()) {
@@ -85,7 +96,7 @@ object MarkdownExport {
             }
             // A screenshot's title and key details by Gemma (decision 376), above the text read in it.
             if (note.type == NoteType.SCREENSHOT && !summary.isNullOrBlank()) {
-                appendLine("**Gemma's title:** ${summary.lineSequence().first().trim()}")
+                if (note.title == null) appendLine("**Gemma's title:** ${summary.lineSequence().first().trim()}")
                 summary.lines().drop(1).map { it.trim() }.filter { it.startsWith("- ") }.forEach { appendLine(it) }
                 appendLine()
                 appendLine("**Text in the image:**")
@@ -99,15 +110,18 @@ object MarkdownExport {
                     else -> keepLineBreaks(Checklist.toMarkdown(note.text))
                 },
             )
-            // An image attached to a text note (decision 370): named, and the text read in it under its own
-            // label, apart from what was typed. The picture itself stays in Trace and its encrypted backup.
-            if (note.hasAttachedImage) {
+            // Images attached to a text note (decisions 370, 624): each named, and the text read in it under its
+            // own label, apart from what was typed. The pictures stay in Trace and its encrypted backup.
+            val attached = images[note.id].orEmpty().map { it.file to it.text }.ifEmpty {
+                if (note.hasAttachedImage) listOf(note.imageFile!! to note.imageText) else emptyList()
+            }
+            attached.forEachIndexed { i, (file, imageText) ->
+                val which = if (attached.size > 1) " ${i + 1}" else ""
                 appendLine()
-                appendLine("_Attached image: ${note.imageFile} (kept in Trace and its encrypted backup)._")
-                val imageText = note.imageText
+                appendLine("_Attached image$which: $file (kept in Trace and its encrypted backup)._")
                 if (!imageText.isNullOrBlank()) {
                     appendLine()
-                    appendLine("**Text in the image** (read on the phone):")
+                    appendLine("**Text in the image$which** (read on the phone):")
                     appendLine()
                     appendLine(keepLineBreaks(imageText))
                 }

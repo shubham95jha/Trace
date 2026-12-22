@@ -12,6 +12,8 @@ data class DeletedNotes(
     /** Speakers' names and voiceprints, and ★ moments (database version 12, decision 390). */
     val speakers: List<ConversationSpeaker> = emptyList(),
     val bookmarks: List<Bookmark> = emptyList(),
+    /** Images attached to text notes (database version 14, decision 624). */
+    val images: List<NoteImage> = emptyList(),
 ) {
     val count: Int get() = notes.size
 }
