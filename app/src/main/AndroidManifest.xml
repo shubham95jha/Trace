@@ -191,6 +191,12 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- The general chat with Gemma, no notes (decisions 570–575). Only opened from inside Trace. -->
+        <activity
+            android:name=".chat.ChatActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- App lock settings (lock on/off, timeout, screenshots). Only opened from inside Trace. -->
         <activity
             android:name=".lock.LockSettingsActivity"

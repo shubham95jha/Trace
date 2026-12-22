@@ -62,6 +62,13 @@ fun openAskAbout(context: Context, noteId: Long) {
 
 private const val EXTRA_NOTE_ID = "noteId"
 
+/** Opens "Ask your notes" and asks [question] at once (the chat's "Ask your notes instead", decision 573). */
+fun openAskWith(context: Context, question: String) {
+    context.startActivity(Intent(context, AskActivity::class.java).putExtra(EXTRA_QUESTION, question))
+}
+
+private const val EXTRA_QUESTION = "question"
+
 /**
  * "Ask your notes": its own Activity (like the Models screen) so the notes
  * screen stays almost untouched, and so Gemma's lifetime is simply this
@@ -82,6 +89,13 @@ class AskActivity : ComponentActivity() {
         intent.getLongExtra(EXTRA_NOTE_ID, -1L).takeIf { it >= 0 }?.let(viewModel::limitTo)
         // Opened from a search's "Ask about these" (decision 465): those notes, or one #tag.
         scopeFrom(intent)?.let(viewModel::limitToScope)
+        // From the chat's "Ask your notes instead" (decision 573): ask it once, not again after a rotation.
+        if (savedInstanceState == null) {
+            intent.getStringExtra(EXTRA_QUESTION)?.takeIf { it.isNotBlank() }?.let {
+                viewModel.setDraft(it)
+                viewModel.ask()
+            }
+        }
         setLockedContent {
             val ai = (application as TraceApplication).ai
             val state by viewModel.state.collectAsStateWithLifecycle()
