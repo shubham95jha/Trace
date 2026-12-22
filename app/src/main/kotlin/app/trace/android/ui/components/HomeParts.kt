@@ -18,7 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.trace.android.ui.theme.KindShapeIcon
 import app.trace.android.R
 import app.trace.android.data.NoteType
 
@@ -97,24 +99,11 @@ fun kindIcon(type: NoteType): Int = when (type) {
 }
 
 /**
- * The kind icon at the start of a list row: a 36 dp rounded square in a soft tint, the icon inside.
- * Decorative (contentDescription null): the meta line already says the kind in words, so TalkBack
- * doesn't read it twice.
+ * The kind icon at the start of a list row: the kind's own MaterialShape and colours (decision 613),
+ * the icon inside. Decorative (contentDescription null): the meta line already says the kind in words,
+ * so TalkBack doesn't read it twice.
  */
 @Composable
-fun KindIcon(type: NoteType, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .size(36.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.secondaryContainer),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painterResource(kindIcon(type)),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.size(20.dp),
-        )
-    }
+fun KindIcon(type: NoteType, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+    KindShapeIcon(type, modifier, size)
 }
