@@ -430,3 +430,11 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 617 | Loading: a morphing shape when there's no percentage, a wavy line when there is | review |
 | 618 | Top bars: a large collapsing title on Home, notes, conversations and people; small bars elsewhere | review |
 | 619 | Phase 2 rollout: theme first, one screen per commit, safety parts untouched | review |
+| 600 | A unified timeline screen, from ⋮ → Timeline | review |
+| 601 | One compact row per item, grouped by day | review |
+| 602 | Filters: type, person, date | review |
+| 603 | Reminders that rang are now remembered | review |
+| 604 | Ticks get a time from now on | review |
+| 605 | Fast with thousands of items: notes in pages, the rest read once | review |
+| 606 | Corrections: one row per conversation per day, read without an index | review |
+| 607 | Phone checks for 600–606 | review |
