@@ -494,4 +494,4 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 694 | The "On this day" and "Today" cards are quieter | review |
 | 695 | The floating toolbar stands out from the notes in dark mode | review |
 | 696 | Phone checks for 690–695, 697 | chosen |
-| 697 | The home title moves 16 dp up, keeping the large title | chosen |
+| 697 | The large home title sits in the icons' row | chosen |

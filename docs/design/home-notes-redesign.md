@@ -41,8 +41,9 @@ All three offer both a grid and a list, and put the switch next to Search.
 - **Selecting:** a ring on every note, filled when ticked; a ticked card gets an outline.
 - **Banners:** neutral fill, colour only in the badge, two lines at most.
 - **Toolbar:** `surfaceContainerHighest`, one step above the cards.
-- **Top bar:** the large collapsing title kept, at 136 dp instead of 152 (16 dp less empty space above the
-  title); the grid/list switch sits next to Search. A one-row 72 / 88 dp bar was tried and felt cramped.
+- **Top bar:** the large title kept as it was (36 sp, date under it), moved up into the icons' row so the empty
+  band above it is gone; it stays put while the notes scroll. Tried first and dropped: a one-row 72 / 88 dp bar
+  with a smaller title (cramped) and the large bar 16 dp shorter (still the band).
 
 ## Code
 

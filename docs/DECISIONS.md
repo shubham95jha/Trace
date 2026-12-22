@@ -7146,12 +7146,16 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   press → rings, search → rows, the grid/list switch kept after closing Trace. Results in
   `docs/design/home-notes-redesign.md`.
 
-## 697. The home title moves 16 dp up, keeping the large title
-- **The ask (22 Dec, on the phone):** "It has some empty space above 'Trace Dev', should we move it up a bit?"
-- **Chose:** the same large collapsing bar (decision 618) at 136 dp instead of its default 152 dp. The title sat
-  at the bottom of the bar with ~20 dp of empty space above it; now there are ~4 dp, and everything below moves up.
-- **Tried first:** one 72 dp row (title and icons side by side, as in Keep), then 88 dp. On the phone: "now its
-  too tightly up there", then "still looks a bit crammed up, it was fine the first time, cant we just move that
-  up a bit as is?"
-- **Why:** you liked the large title; only the empty band was the problem.
-- **Revisit if:** the title touches the icons at a larger font size (check at 200 %).
+## 697. The large home title sits in the icons' row
+- **The ask (22 Dec, on the phone):** "It has some empty space above 'Trace Dev', should we move it up a bit?",
+  then, after two smaller titles felt cramped, "place the 'trace dev' in the top (as is) without changing".
+- **Chose:** the same title as Material's large top bar (displaySmall, 36 sp, date under it in titleMedium), drawn
+  on the left of the grid/list, Search and ⋮ icons instead of in a band of its own under them. The date has the
+  full width under it. The top part stays put while the notes scroll.
+- **Tried first:** one 72 dp row with a 24 sp title, then 88 dp with 28 sp ("too tightly up there"), then the large
+  bar 16 dp shorter (the empty space was still there).
+- **Over:** keeping `LargeFlexibleTopAppBar`: it always puts its icons in a row above the title, which is the
+  empty band you saw.
+- **Lost:** the shrink-on-scroll; the large title no longer collapses into a small bar. It's ~70 dp shorter than the
+  old bar fully open, and ~20 dp taller than the old bar collapsed.
+- **Revisit if:** you miss the collapsing, or the title meets the icons at a large font size (check at 200 %).
