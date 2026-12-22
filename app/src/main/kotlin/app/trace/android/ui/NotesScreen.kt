@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -54,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
@@ -151,6 +153,7 @@ import app.trace.android.ui.theme.TraceLoading
 import app.trace.android.ui.theme.WavyProgress
 import app.trace.android.ui.theme.rowColour
 import java.time.Instant
+import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.time.LocalDate
@@ -194,6 +197,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     // that one file. No storage permission needed, and we can't see anything else.
     val appName = stringResource(R.string.app_name)
     val context = LocalContext.current
+    val shareScope = rememberCoroutineScope()
     // Conversations with your corrections, or as the model heard them (decision 175): asked before the picker.
     var exportCorrected by rememberSaveable { mutableStateOf(true) }
     var askExport by rememberSaveable { mutableStateOf(false) }
@@ -327,6 +331,16 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
                 onClear = viewModel::clearSelection,
                 onDelete = viewModel::deleteSelected,
                 onPin = viewModel::pinSelected,
+                // Combined share and Ask about the ticked notes only (decisions 642-643). Selecting stops,
+                // as after Pin and Delete: the action is done.
+                onShare = { picked ->
+                    viewModel.clearSelection()
+                    shareScope.launch { shareText(context, selectionShareText(context, picked), if (picked.size == 1) "Note" else "${picked.size} notes") }
+                },
+                onAsk = { picked ->
+                    viewModel.clearSelection()
+                    openAskNotes(context, picked.map { it.id })
+                },
             ),
             quickActions = QuickActions(
                 onConversation = { openConversationMode(context) },
@@ -376,6 +390,9 @@ class NoteSelection(
     val onClear: () -> Unit,
     val onDelete: () -> Unit,
     val onPin: (Boolean) -> Unit,
+    // The ticked notes, in the list's order (decision 642).
+    val onShare: (List<Note>) -> Unit = {},
+    val onAsk: (List<Note>) -> Unit = {},
 )
 
 /** Note [noteId] is being worked on; [label] says how far ("transcribing 45%"), [progress] 0..1 when known. */
@@ -479,11 +496,29 @@ fun NotesScreen(
     val shownIds = remember(notes, hiddenIds) { notes?.map { it.id }?.toSet().orEmpty() - hiddenIds }
     val selected = selection?.selected.orEmpty()
     val selecting = selection != null && selected.isNotEmpty()
+    // The notes in the order they're drawn: pinned then the rest, or exact matches then "Related". Share
+    // and "Ask about these" take the ticked notes in this order (decision 642).
+    val ordered = remember(notes, sections, relatedIds) {
+        when {
+            sections != null -> sections.pinned + sections.recent
+            notes == null -> emptyList()
+            else -> notes.filter { it.id !in relatedIds } + notes.filter { it.id in relatedIds }
+        }
+    }
     LaunchedEffect(shownIds, selected) {
         if (selection != null && notes != null && !shownIds.containsAll(selected)) selection.onSelectAll(selected intersect shownIds)
     }
-    // Back stops selecting instead of leaving the screen.
+    // Back stops selecting instead of leaving the screen (and, while searching, before it closes the search).
     BackHandler(enabled = selecting) { selection?.onClear() }
+    // Ticking a search result puts the keyboard away, so the selection bar shows above the list (decision 640).
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    LaunchedEffect(selecting) {
+        if (selecting) {
+            focus.clearFocus()
+            keyboard?.hide()
+        }
+    }
 
     // One row, the same everywhere in the list: a tap opens the note, or ticks it while selecting.
     // [index] and [count] = its place in its group, which gives its corners. [below] goes under its text.
@@ -532,8 +567,9 @@ fun NotesScreen(
     val searchOpen by remember { derivedStateOf { searchQuery() != null } }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = menuOpen) { menuOpen = false }
-    // The toolbar and "+" step aside while searching, and while the keyboard is up (typing a note).
-    val showFloating = !searchOpen && !WindowInsets.isImeVisible
+    // The toolbar and "+" step aside while searching, and while the keyboard is up (typing a note). While
+    // notes are ticked the toolbar holds their actions, so it shows on search results too (decision 640).
+    val showFloating = selecting || (!searchOpen && !WindowInsets.isImeVisible)
     // Today's date and how many notes you wrote today, under the big title.
     val subtitle = remember(notes, now) { homeSubtitle(notes, now) }
 
@@ -675,7 +711,7 @@ fun NotesScreen(
                 HomeToolbar(
                     selection = selection.takeIf { selecting },
                     selected = selected,
-                    shownNotes = { notes.orEmpty().filter { it.id in shownIds } },
+                    shownNotes = { ordered.filter { it.id in shownIds } },
                     onSelectAll = { selection?.onSelectAll(shownIds) },
                     onSearch = { onSearchQueryChange("") },
                     actions = quickActions,
@@ -1007,14 +1043,17 @@ private fun HomeToolbar(
     ) {
         if (selection != null) {
             val shown = shownNotes()
+            val picked = selectedInOrder(shown, selected)
             SelectionActions(
                 count = selected.size,
                 allSelected = selected.size >= shown.size,
-                allPinned = shown.filter { it.id in selected }.all { it.pinnedAt != null },
+                pins = pinsSelection(picked),
                 onClose = selection.onClear,
                 onSelectAll = onSelectAll,
                 onPin = selection.onPin,
                 onDelete = selection.onDelete,
+                onShare = { selection.onShare(selectedInOrder(shownNotes(), selected)) },
+                onAsk = { selection.onAsk(selectedInOrder(shownNotes(), selected)) },
             )
         } else {
             IconButton(onClick = onSearch, shapes = IconButtonDefaults.shapes()) {

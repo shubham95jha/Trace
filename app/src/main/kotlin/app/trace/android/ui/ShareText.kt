@@ -36,6 +36,18 @@ object ShareText {
         roman: Boolean,
         fallbackText: String,
         names: Map<Int, String> = emptyMap(),
+    ): String = withAskLine(conversationBody(segments, summary, language, recordedAt, length, roman, fallbackText, names))
+
+    /** [conversation] without the "Ask:" line: one part of [many]. */
+    fun conversationBody(
+        segments: List<ConversationSegment>,
+        summary: String?,
+        language: ConversationLanguage,
+        recordedAt: String,
+        length: String,
+        roman: Boolean,
+        fallbackText: String,
+        names: Map<Int, String> = emptyMap(),
     ): String {
         val english = language == ConversationLanguage.ENGLISH
         val speakers = segments.map { ConversationText.speakerOf(it) }.toSet()
@@ -85,7 +97,7 @@ object ShareText {
                 }
             }
         }.trimEnd()
-        return withAskLine(body)
+        return body
     }
 
     /**
@@ -93,7 +105,11 @@ object ShareText {
      * what kind of note, so the AI knows a voice note may have recognition
      * mistakes and a screenshot's text came from OCR), then [text].
      */
-    fun note(text: String, type: NoteType, createdAt: String, editedAt: String?, sourceApp: String?): String {
+    fun note(text: String, type: NoteType, createdAt: String, editedAt: String?, sourceApp: String?): String =
+        withAskLine(noteBody(text, type, createdAt, editedAt, sourceApp))
+
+    /** [note] without the "Ask:" line: one part of [many]. */
+    fun noteBody(text: String, type: NoteType, createdAt: String, editedAt: String?, sourceApp: String?): String {
         val context = buildString {
             append("Context: a note from my personal notes app (Trace), written $createdAt")
             if (editedAt != null) append(", edited $editedAt")
@@ -107,7 +123,24 @@ object ShareText {
                 else -> Unit
             }
         }
-        return withAskLine("$context\n\n${text.trim()}")
+        return "$context\n\n${text.trim()}"
+    }
+
+    /** Line between two notes in [many]. */
+    const val SEPARATOR = "\n\n-----\n\n"
+
+    /**
+     * Several ticked notes shared together (decision 642): one line saying how many there are, then each
+     * note's own share text ([noteBody], [conversationBody]: its own context lines, then its content),
+     * in the order given (the list's order), separated by a dashed line, then one empty "Ask:" line.
+     * One note alone is shared exactly as its own Share would.
+     * If the whole is too long for an Intent, the end is cut (the last notes), never the "Ask:" line.
+     */
+    fun many(parts: List<String>): String {
+        if (parts.size == 1) return withAskLine(parts.single())
+        val head = "Context: ${parts.size} notes from my personal notes app (Trace), shared together. " +
+            "Each starts with its own short context."
+        return withAskLine(head + SEPARATOR + parts.joinToString(SEPARATOR))
     }
 
     /** [body], cut to fit an Intent if needed, then the empty "Ask:" line (never cut off). */
