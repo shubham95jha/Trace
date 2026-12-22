@@ -1,0 +1,395 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
+package app.trace.android.tasks
+
+import android.app.DatePickerDialog
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.trace.android.R
+import app.trace.android.TraceApplication
+import app.trace.android.data.Task
+import app.trace.android.lock.setLockedContent
+import app.trace.android.reminders.ReminderChoicesDialog
+import app.trace.android.reminders.Reminders
+import app.trace.android.ui.components.SectionLabel
+import app.trace.android.ui.theme.GroupedRow
+import app.trace.android.ui.theme.TraceLargeTopBar
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+
+/** Opens the Tasks screen (decision 666); [add] puts the cursor in "Add a task" (the "+" menu's Task). */
+fun openTasks(context: Context, add: Boolean = false) {
+    context.startActivity(
+        Intent(context, TasksActivity::class.java).putExtra(EXTRA_ADD, add).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+    )
+}
+
+private const val EXTRA_ADD = "app.trace.android.extra.ADD_TASK"
+
+/**
+ * Tasks, apart from notes (decisions 660–667): Today (with overdue), Upcoming, No date, In your notes, Done.
+ * Behind the app lock and FLAG_SECURE like every Trace screen (setLockedContent).
+ */
+class TasksActivity : ComponentActivity() {
+    private var focusAdd by mutableStateOf(0)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_ADD, false)) focusAdd++
+        setLockedContent { TasksScreen(onBack = ::finish, focusAdd = focusAdd) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_ADD, false)) focusAdd++
+    }
+}
+
+/** Which day a new task is for. */
+private enum class AddDay(val label: String) { TODAY("Today"), TOMORROW("Tomorrow"), NONE("No date") }
+
+@Composable
+fun TasksScreen(onBack: () -> Unit, focusAdd: Int) {
+    val context = LocalContext.current
+    val app = context.applicationContext as TraceApplication
+    val tasks = app.tasks
+    val scope = rememberCoroutineScope()
+    val zone = remember { ZoneId.systemDefault() }
+    val today = LocalDate.now(zone)
+    val since = remember { System.currentTimeMillis() - DONE_DAYS * DAY_MS }
+    val notesSince = remember { System.currentTimeMillis() - TaskRules.NOTE_LINES_DAYS * DAY_MS }
+    val open by remember { tasks.observeOpen() }.collectAsState(initial = null)
+    val done by remember { tasks.observeDoneSince(since) }.collectAsState(initial = emptyList())
+    val all by remember { tasks.observeAll() }.collectAsState(initial = emptyList())
+    val recentNotes by remember { tasks.observeRecentTextNotes(notesSince) }.collectAsState(initial = emptyList())
+    val noteLines = remember(recentNotes, all) {
+        TaskRules.openNoteLines(recentNotes.map { Triple(it.id, it.text, it.createdAt) }, all, zone)
+    }
+    val sections = remember(open, today) { TaskRules.sections(open.orEmpty(), today) }
+    val snackbar = remember { SnackbarHostState() }
+    var editing by remember { mutableStateOf<Task?>(null) }
+    var showDone by rememberSaveable { mutableStateOf(false) }
+
+    fun delete(task: Task) {
+        scope.launch {
+            tasks.delete(task)
+            val result = snackbar.showSnackbar("Task deleted", actionLabel = "Undo", withDismissAction = true)
+            if (result == SnackbarResult.ActionPerformed) tasks.restore(task)
+        }
+    }
+
+    val topBarScroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Scaffold(
+        modifier = Modifier.nestedScroll(topBarScroll.nestedScrollConnection),
+        topBar = { TraceLargeTopBar("Tasks", onBack = onBack, scrollBehavior = topBarScroll) },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = 24.dp),
+        ) {
+            item(key = "add") { AddTask(focusAdd) { title, day -> scope.launch { tasks.add(title, day) } } }
+            val onTick = { task: Task, value: Boolean -> scope.launch { tasks.setDone(task, value) }; Unit }
+            section("Today", sections.today, today, zone, onTick) { editing = it }
+            section("Upcoming", sections.upcoming, today, zone, onTick) { editing = it }
+            section("No date", sections.noDate, today, zone, onTick) { editing = it }
+            if (noteLines.isNotEmpty()) {
+                item(key = "notes-label") {
+                    SectionLabel("In your notes", Modifier.padding(start = 12.dp, top = 20.dp, bottom = 8.dp), hint = "open boxes from the last 2 weeks")
+                }
+                itemsIndexed(noteLines, key = { _, l -> "line:${l.noteId}:${l.line}" }) { i, line ->
+                    GroupedRow(i, noteLines.size, onClick = { context.startActivity(Reminders.openIntent(context, line.noteId)) }) {
+                        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                            Text(line.line, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(line.noteTitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                        TextButton(onClick = {
+                            scope.launch {
+                                val note = recentNotes.firstOrNull { it.id == line.noteId } ?: return@launch
+                                tasks.makeFromLine(note.id, note.text, note.createdAt, line.line)
+                            }
+                        }) { Text("Make task") }
+                    }
+                }
+            }
+            if (done.isNotEmpty()) {
+                item(key = "done-label") {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { showDone = !showDone }.padding(start = 12.dp, top = 20.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SectionLabel("Done (${done.size})", Modifier.weight(1f))
+                        Text(if (showDone) "Hide" else "Show", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                if (showDone) {
+                    itemsIndexed(done, key = { _, t -> "done:${t.id}" }) { i, task ->
+                        TaskRow(task, i, done.size, today, zone, onTick = { onTick(task, it) }, onOpen = { editing = task })
+                    }
+                }
+            }
+            item(key = "end") {
+                Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
+                if (open?.isEmpty() == true && done.isEmpty() && noteLines.isEmpty()) {
+                    Text(
+                        "No tasks yet. Add one above, or open a note and use ⋮ → Make tasks.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            }
+        }
+    }
+    editing?.let { task ->
+        TaskDialog(
+            task,
+            onClose = { editing = null },
+            onSave = { scope.launch { tasks.update(it) }; editing = null },
+            onDelete = { editing = null; delete(task) },
+            onOpenNote = { id -> editing = null; context.startActivity(Reminders.openIntent(context, id)) },
+        )
+    }
+}
+
+private fun LazyListScope.section(
+    label: String,
+    list: List<Task>,
+    today: LocalDate,
+    zone: ZoneId,
+    onTick: (Task, Boolean) -> Unit,
+    onOpen: (Task) -> Unit,
+) {
+    if (list.isEmpty()) return
+    item(key = "label:$label") { SectionLabel(label, Modifier.padding(start = 12.dp, top = 20.dp, bottom = 8.dp)) }
+    itemsIndexed(list, key = { _, t -> "task:${t.id}" }) { i, task ->
+        TaskRow(task, i, list.size, today, zone, onTick = { onTick(task, it) }, onOpen = { onOpen(task) })
+    }
+}
+
+@Composable
+private fun AddTask(focus: Int, onAdd: (String, LocalDate?) -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    var day by rememberSaveable { mutableStateOf(AddDay.TODAY) }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(focus) { if (focus > 0) focusRequester.requestFocus() }
+    fun add() {
+        if (text.isBlank()) return
+        val today = LocalDate.now()
+        onAdd(text, when (day) { AddDay.TODAY -> today; AddDay.TOMORROW -> today.plusDays(1); AddDay.NONE -> null })
+        text = ""
+    }
+    Column(Modifier.padding(top = 8.dp)) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            placeholder = { Text("Add a task") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { add() }),
+            trailingIcon = {
+                IconButton(onClick = ::add, enabled = text.isNotBlank()) {
+                    Icon(painterResource(R.drawable.ic_add), contentDescription = "Add task")
+                }
+            },
+            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (choice in AddDay.entries) {
+                FilterChip(selected = day == choice, onClick = { day = choice }, label = { Text(choice.label) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskRow(task: Task, index: Int, count: Int, today: LocalDate, zone: ZoneId, onTick: (Boolean) -> Unit, onOpen: () -> Unit) {
+    GroupedRow(index, count, onClick = onOpen, onClickLabel = "Edit task") {
+        Checkbox(checked = task.done, onCheckedChange = onTick)
+        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+            Text(
+                task.title,
+                style = MaterialTheme.typography.bodyLarge,
+                textDecoration = if (task.done) TextDecoration.LineThrough else null,
+                color = if (task.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val meta = TaskText.meta(task, today, zone)
+            if (meta.isNotEmpty()) {
+                Text(
+                    meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (TaskRules.isOverdue(task, today)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** Tap a task: its title, day, reminder, its note, Delete. */
+@Composable
+private fun TaskDialog(task: Task, onClose: () -> Unit, onSave: (Task) -> Unit, onDelete: () -> Unit, onOpenNote: (Long) -> Unit) {
+    val context = LocalContext.current
+    val app = context.applicationContext as TraceApplication
+    var title by rememberSaveable(task.id) { mutableStateOf(task.title) }
+    var day by rememberSaveable(task.id) { mutableStateOf(task.dueDay) }
+    var remindAt by rememberSaveable(task.id) { mutableStateOf(task.remindAt) }
+    var choosingReminder by remember { mutableStateOf(false) }
+    val zone = remember { ZoneId.systemDefault() }
+    val today = LocalDate.now(zone)
+    val noteExists by remember(task.noteId) {
+        task.noteId?.let { id -> kotlinx.coroutines.flow.flow { emit(app.database.taskDao().note(id)?.takeIf { task.noteCreatedAt == null || it.createdAt == task.noteCreatedAt } != null) } }
+            ?: flowOf(false)
+    }.collectAsState(initial = false)
+
+    ReminderChoicesDialog(open = choosingReminder, title = "Remind me", onClose = { choosingReminder = false }) { time ->
+        remindAt = time.atZone(zone).toInstant().toEpochMilli()
+        if (day == null) day = time.toLocalDate().toString()
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(if (task.done) "Done task" else "Task") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Task") }, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = day == today.toString(), onClick = { day = today.toString() }, label = { Text("Today") })
+                    FilterChip(selected = day == today.plusDays(1).toString(), onClick = { day = today.plusDays(1).toString() }, label = { Text("Tomorrow") })
+                    FilterChip(
+                        selected = day != null && day != today.toString() && day != today.plusDays(1).toString(),
+                        onClick = {
+                            val start = day?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: today
+                            DatePickerDialog(context, { _, y, m, d -> day = LocalDate.of(y, m + 1, d).toString() }, start.year, start.monthValue - 1, start.dayOfMonth).show()
+                        },
+                        label = { Text(day?.let { TaskText.day(LocalDate.parse(it), today) }?.takeIf { day != today.toString() && day != today.plusDays(1).toString() } ?: "Pick day") },
+                    )
+                }
+                if (day != null) TextButton(onClick = { day = null; remindAt = null }) { Text("No date") }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        remindAt?.let { "⏰ " + TaskText.time(it, today, zone) } ?: "No reminder",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (remindAt != null) TextButton(onClick = { remindAt = null }) { Text("Remove") }
+                    TextButton(onClick = { choosingReminder = true }) { Text(if (remindAt == null) "Remind me" else "Change") }
+                }
+                when {
+                    task.noteId != null && noteExists -> TextButton(onClick = { onOpenNote(task.noteId) }) { Text("Open its note") }
+                    task.noteCreatedAt != null -> Text("From a deleted note", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = title.isNotBlank(),
+                onClick = { onSave(task.copy(title = title.trim(), dueDay = day, remindAt = remindAt)) },
+            ) { Text("Save") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onClose) { Text("Cancel") }
+            }
+        },
+    )
+}
+
+/** How a task's day and reminder read (pure Kotlin: TaskTextTest). */
+object TaskText {
+    private val SHORT = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+    private val CLOCK = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
+
+    fun day(date: LocalDate, today: LocalDate): String = when (date) {
+        today -> "Today"
+        today.plusDays(1) -> "Tomorrow"
+        today.minusDays(1) -> "Yesterday"
+        else -> date.format(SHORT)
+    }
+
+    fun time(at: Long, today: LocalDate, zone: ZoneId): String {
+        val t = Instant.ofEpochMilli(at).atZone(zone)
+        return day(t.toLocalDate(), today) + " " + t.format(CLOCK).lowercase(Locale.ENGLISH)
+    }
+
+    /** "Overdue · Mon 21 Dec · ⏰ Today 6:00 pm · from a note", or "Done Today" for a done task. */
+    fun meta(task: Task, today: LocalDate, zone: ZoneId): String = buildList {
+        if (task.done) {
+            task.doneAt?.let { add("Done " + day(Instant.ofEpochMilli(it).atZone(zone).toLocalDate(), today)) }
+        } else {
+            val due = TaskRules.dueDate(task)
+            if (due != null && due < today) add("Overdue · " + day(due, today))
+            else if (due != null && due > today.plusDays(1)) add(day(due, today))
+            else if (due == today.plusDays(1)) add("Tomorrow")
+            task.remindAt?.let { add("⏰ " + time(it, today, zone)) }
+        }
+        if (task.noteCreatedAt != null) add("from a note")
+    }.joinToString(" · ")
+}
+
+private const val DAY_MS = 24L * 60 * 60 * 1000
+private const val DONE_DAYS = 30L

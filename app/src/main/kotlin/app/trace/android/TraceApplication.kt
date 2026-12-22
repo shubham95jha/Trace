@@ -58,6 +58,23 @@ class TraceApplication : Application() {
         NoteRepository(database.noteDao(), appScope, onDeleted = { reminders.noteDeleted(it) }, onRestored = { reminders.noteRestored(it) })
     }
 
+    /**
+     * Tasks, apart from notes (tasks/, decisions 660–667). A task ticked from Tasks ticks its note line, and that
+     * tick gets its time in the timeline like a tap in the note does (decision 604).
+     */
+    val tasks: app.trace.android.tasks.Tasks by lazy {
+        app.trace.android.tasks.Tasks(
+            database.taskDao(),
+            appScope,
+            onChanged = { id, task -> taskChanged(id, task) },
+            onNoteLineTicked = { noteId, before, after, mark -> tickLog.boxTapped(noteId, before, after, mark, System.currentTimeMillis()) },
+        )
+    }
+
+    /** After every task change: its reminder is booked or cancelled, the tasks widget redrawn. */
+    private fun taskChanged(id: Long, task: app.trace.android.data.Task?) {
+    }
+
     /** "Remind me" on notes and conversations (reminders/). */
     val reminders: Reminders by lazy { Reminders(this) }
 

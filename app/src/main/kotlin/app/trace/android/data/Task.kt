@@ -84,4 +84,21 @@ interface TaskDao {
 
     @Query("SELECT COALESCE(MAX(position), 0) FROM tasks")
     suspend fun maxPosition(): Long
+
+    // ---- the notes side of a link (decision 663); here so NoteDao and its test fake stay as they are ----
+
+    /** A linked note's text and creation time; null when the note is gone. */
+    @Query("SELECT id, text, createdAt FROM notes WHERE id = :id")
+    suspend fun note(id: Long): TaskNoteRow?
+
+    /** Ticking a task ticks its note line: the note's new text, as an edit (decision 663). */
+    @Query("UPDATE notes SET text = :text, editedAt = :editedAt WHERE id = :id")
+    suspend fun setNoteText(id: Long, text: String, editedAt: Long)
+
+    /** Typed notes written since [sinceMs], for "In your notes" (decision 667). */
+    @Query("SELECT id, text, createdAt FROM notes WHERE type = 'TEXT' AND createdAt >= :sinceMs ORDER BY createdAt DESC")
+    fun observeTextNotesSince(sinceMs: Long): Flow<List<TaskNoteRow>>
 }
+
+/** The few columns of a note that a task link needs. */
+data class TaskNoteRow(val id: Long, val text: String, val createdAt: Long)

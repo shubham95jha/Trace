@@ -202,6 +202,12 @@
             android:name=".timeline.TimelineActivity"
             android:exported="false" />
 
+        <!-- Tasks (decisions 660-667). Only opened from inside Trace (toolbar, "+" menu, widget, reminders). -->
+        <activity
+            android:name=".tasks.TasksActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- App lock settings (lock on/off, timeout, screenshots). Only opened from inside Trace. -->
         <activity
             android:name=".lock.LockSettingsActivity"
