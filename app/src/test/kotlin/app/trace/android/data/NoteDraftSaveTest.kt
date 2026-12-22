@@ -1,10 +1,7 @@
 package app.trace.android.data
 
-import androidx.room.RoomRawQuery
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -16,57 +13,7 @@ import org.junit.Test
  */
 class NoteDraftSaveTest {
 
-    private class FakeDao : NoteDao {
-        val notes = linkedMapOf<Long, Note>()
-        private var nextId = 1L
-        override fun observeAll(): Flow<List<Note>> = flowOf(notes.values.toList())
-        override fun observeNewest(limit: Int): Flow<List<Note>> = flowOf(notes.values.toList().take(limit))
-        override fun search(query: RoomRawQuery): Flow<List<Note>> = flowOf(emptyList())
-        override suspend fun getAllOldestFirst() = notes.values.sortedBy { it.createdAt }
-        override suspend fun insert(note: Note): Long {
-            val id = if (note.id != 0L) note.id else nextId++
-            notes[id] = note.copy(id = id)
-            return id
-        }
-        override suspend fun updateText(id: Long, text: String, editedAt: Long) {
-            notes[id]?.let { notes[id] = it.copy(text = text, editedAt = editedAt) }
-        }
-        override suspend fun deleteById(id: Long) {
-            notes.remove(id)
-        }
-        override suspend fun oldestPendingTranscript(): Note? = null
-        override suspend fun setTranscript(id: Long, text: String) = Unit
-        override fun observePendingTranscripts(): Flow<Int> = flowOf(0)
-        override suspend fun hasImageHash(hash: String) = notes.values.any { it.imageHash == hash && it.type == NoteType.SCREENSHOT }
-        override suspend fun attachImage(id: Long, imageFile: String, imageHash: String, imageText: String?) {
-            notes[id]?.takeIf { it.type != NoteType.SCREENSHOT }?.let { notes[id] = it.copy(imageFile = imageFile, imageHash = imageHash, imageText = imageText) }
-        }
-        // AI screenshot titles (decision 376): not used by these tests.
-        override suspend fun newestUntitledScreenshot(skip: List<Long>): Note? = null
-        override suspend fun setScreenshotSummary(id: Long, summary: String, fromText: String) = Unit
-        override suspend fun removeImage(id: Long) {
-            notes[id]?.takeIf { it.type != NoteType.SCREENSHOT }?.let { notes[id] = it.copy(imageFile = null, imageHash = null, imageText = null) }
-        }
-        override suspend fun allImageFiles() = notes.values.mapNotNull { it.imageFile }
-        override suspend fun allAudioFiles() = notes.values.mapNotNull { it.audioFile }
-        // Bulk delete and pins (decisions 335-336): not used by these tests.
-        override suspend fun notesByIds(ids: List<Long>) = ids.mapNotNull { notes[it] }
-        override suspend fun segmentsOf(ids: List<Long>) = emptyList<ConversationSegment>()
-        override suspend fun correctionEventsOf(ids: List<Long>) = emptyList<CorrectionEvent>()
-        override suspend fun deleteByIds(ids: List<Long>) { ids.forEach { notes.remove(it) } }
-        override suspend fun insertOrIgnore(note: Note): Long = if (note.id in notes) -1 else insert(note)
-        override suspend fun insertSegments(segments: List<ConversationSegment>) = Unit
-        override suspend fun insertCorrectionEvents(events: List<CorrectionEvent>) = Unit
-        override suspend fun speakersOf(ids: List<Long>) = emptyList<ConversationSpeaker>()
-        override suspend fun bookmarksOf(ids: List<Long>) = emptyList<Bookmark>()
-        override suspend fun personExists(id: Long) = false
-        override suspend fun insertSpeakers(rows: List<ConversationSpeaker>) = Unit
-        override suspend fun insertBookmarks(rows: List<Bookmark>) = Unit
-        override suspend fun pin(ids: List<Long>, at: Long) { ids.forEach { id -> notes[id]?.let { if (it.pinnedAt == null) notes[id] = it.copy(pinnedAt = at) } } }
-        override suspend fun unpin(ids: List<Long>) { ids.forEach { id -> notes[id]?.let { notes[id] = it.copy(pinnedAt = null) } } }
-    }
-
-    private val dao = FakeDao()
+    private val dao = FakeNoteDao()
     private val deleted = mutableListOf<Long>()
     private val repo = NoteRepository(dao, CoroutineScope(Dispatchers.Unconfined), onDeleted = { deleted += it })
 
@@ -97,5 +44,61 @@ class NoteDraftSaveTest {
         val note = repo.addText("Buy milk")!!
         assertEquals(NoteRepository.EditResult.DELETED, repo.saveEdit(note, ""))
         assertEquals(listOf(note.id), deleted)
+    }
+
+    // ---- Titles (decision 620) ----
+
+    @Test
+    fun title_isSavedApartFromTheText_cleanedToOneLine() = runBlocking {
+        val note = repo.addText("milk\neggs")!!
+        assertEquals(NoteRepository.EditResult.SAVED, repo.saveEdit(note, "milk\neggs", "  Shopping\n list  "))
+        val saved = dao.notes.getValue(note.id)
+        assertEquals("Shopping list", saved.title)
+        assertEquals("milk\neggs", saved.text)
+        assertTrue(saved.editedAt != null)
+        // The same title again: nothing to save. Blank: the title goes.
+        assertEquals(NoteRepository.EditResult.UNCHANGED, repo.saveEdit(saved, "milk\neggs", "Shopping list"))
+        assertEquals(NoteRepository.EditResult.SAVED, repo.saveEdit(saved, "milk\neggs", "   "))
+        assertEquals(null, dao.notes.getValue(note.id).title)
+    }
+
+    @Test
+    fun aNoteWithOnlyATitle_isKept_whenItsTextIsEmptied() = runBlocking {
+        val note = repo.addText("draft")!!
+        assertEquals(NoteRepository.EditResult.SAVED, repo.saveEdit(note, "", "Ideas for Diwali"))
+        assertEquals("Ideas for Diwali", dao.notes.getValue(note.id).title)
+        assertEquals("", dao.notes.getValue(note.id).text)
+        // Without the title as well, it goes (with Undo), as an emptied note always did.
+        assertEquals(NoteRepository.EditResult.DELETED, repo.saveEdit(dao.notes.getValue(note.id), "", ""))
+    }
+
+    @Test
+    fun saveDraft_ofATitleOnly_keepsIt() = runBlocking {
+        val note = repo.addText("x")!!
+        assertEquals(NoteRepository.EditResult.SAVED, repo.saveDraft(note, "", "Only a title"))
+        assertEquals("Only a title", dao.notes.getValue(note.id).title)
+    }
+
+    @Test
+    fun saveEdit_withoutATitle_keepsTheOneTheNoteHas() = runBlocking {
+        val note = repo.addText("x")!!
+        repo.saveEdit(note, "x", "Kept")
+        val titled = dao.notes.getValue(note.id)
+        // Callers that only change the text (digests, quick capture) pass no title.
+        assertEquals(NoteRepository.EditResult.SAVED, repo.saveEdit(titled, "y"))
+        assertEquals("Kept", dao.notes.getValue(note.id).title)
+    }
+
+    @Test
+    fun aScreenshotsNewTitle_keepsGemmasDetails_butANewTextClearsThem() = runBlocking {
+        val shot = repo.addScreenshot("shot.webp", "ab", "Paid 450", createdAt = 1, sourceApp = null)
+        dao.notes[shot.id] = dao.notes.getValue(shot.id).copy(summary = "Payment\n- 450")
+        repo.saveEdit(dao.notes.getValue(shot.id), "Paid 450", "Chai stall")
+        assertEquals("Payment\n- 450", dao.notes.getValue(shot.id).summary)
+        // A cleared Gemma title is stored as "" (decision 622) and stays "".
+        repo.saveEdit(dao.notes.getValue(shot.id), "Paid 450", "")
+        assertEquals("", dao.notes.getValue(shot.id).title)
+        repo.saveEdit(dao.notes.getValue(shot.id), "Paid 450 cash")
+        assertEquals(null, dao.notes.getValue(shot.id).summary)
     }
 }

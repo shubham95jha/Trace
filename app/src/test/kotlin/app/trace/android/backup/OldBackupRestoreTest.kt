@@ -119,17 +119,27 @@ class OldBackupRestoreTest {
                 assertTrue(File(stagingImagesDir, move.stagedName).renameTo(target))
                 moved += target to File(stagingImagesDir, move.stagedName)
             }
+            val attached = Backups.placeNoteImageFiles(
+                backup.contents.tables, plan, audio.rows, images.rows, backup.stagedImages,
+                nameTaken = { File(imagesDir, it).exists() },
+                sameFile = { sameContent(File(stagingImagesDir, it), File(imagesDir, it)) },
+            )
+            for (move in attached.moves) {
+                val target = File(imagesDir, move.targetName)
+                assertTrue(File(stagingImagesDir, move.stagedName).renameTo(target))
+                moved += target to File(stagingImagesDir, move.stagedName)
+            }
             val newIdOf = hashMapOf<Long, Long>()
             images.rows.forEachIndexed { i, row ->
                 val newId = insert(db, Backups.NOTES, row)
                 plan.oldIds.getOrNull(i)?.let { old -> newIdOf[old] = newId }
             }
-            Backups.restoreChildren(access, backup.contents.tables, newIdOf) { table, row -> insert(db, table, row) }
+            Backups.restoreChildren(access, backup.contents.tables + (Backups.NOTE_IMAGES to attached.rows), newIdOf) { table, row -> insert(db, table, row) }
             db.jdbc.commit()
             moved.clear()
             stagingDir.deleteRecursively()
             stagingImagesDir.deleteRecursively()
-            return Restored(images.rows.size, plan.alreadyPresent, audio.moves.size, images.moves.size)
+            return Restored(images.rows.size, plan.alreadyPresent, audio.moves.size, images.moves.size + attached.moves.size)
         } catch (e: Throwable) {
             db.jdbc.rollback()
             moved.forEach { (target, staged) -> if (!target.renameTo(staged)) target.delete() }
@@ -155,7 +165,7 @@ class OldBackupRestoreTest {
         val notes = data.getValue(Backups.NOTES)
         val recordings = notes.mapNotNull { it[Backups.AUDIO_FILE] as? String }.distinct().filter { File(voiceDir, it).isFile }
             .map { name -> PayloadFile("voice/$name") { File(voiceDir, name).inputStream() } }
-        val images = notes.mapNotNull { it[Backups.IMAGE_FILE] as? String }.distinct().filter { File(imagesDir, it).isFile }
+        val images = Backups.imageFileNames(data).filter { File(imagesDir, it).isFile }
             .map { name -> PayloadFile("images/$name") { File(imagesDir, name).inputStream() } }
         val manifest = BackupManifest(
             createdAt = 1_765_000_000_000,
@@ -320,6 +330,64 @@ class OldBackupRestoreTest {
         }
     }
 
+    /**
+     * Decision 627: a backup from before version 14 (one image per note, in the note's own columns) restores
+     * into today's Trace with that image as the note's image 1, its text kept apart from the typed text.
+     */
+    @Test
+    fun v13Backup_oneImagePerNote_becomesImageOne() {
+        val source = TestDatabase().apply { createVersion(13); SampleNotes.fill(this, 13) }
+        imagesDir.mkdirs()
+        for (row in source.rows("notes")) (row["imageFile"] as String?)?.let { File(imagesDir, it).writeText("image $it") }
+        val file = source.use { backUp(it, BACKED_UP_TABLES, fastKey("v13 password")) }
+        imagesDir.deleteRecursively()
+        newestDatabase().use { db ->
+            val backup = open(file, "v13 password")
+            assertFalse(Backups.NOTE_IMAGES in backup.contents.tables)
+            restore(db, backup)
+            val parking = db.rows(Backups.NOTES).single { it["createdAt"] == 1_733_470_000_000L }
+            assertEquals("Parking today", parking["text"])
+            assertEquals(null, parking["title"])
+            val image = db.rows(Backups.NOTE_IMAGES).single()
+            assertEquals(parking["id"], image["noteId"])
+            assertEquals(0L, image["position"])
+            assertEquals("note-20261210-221500-3f2a9c1e.webp", image["file"])
+            assertEquals("Level B2 · Bay 41 · ₹60", image["text"])
+            assertEquals("image note-20261210-221500-3f2a9c1e.webp", File(imagesDir, image["file"] as String).readText())
+            // Restoring it again adds no note and no second image row.
+            restore(db, open(file, "v13 password"))
+            assertEquals(1, db.count(Backups.NOTE_IMAGES))
+        }
+    }
+
+    /**
+     * A different picture already has an attached image's name: it is kept, the restored image gets a new name,
+     * and the note's first-image column follows the same new name (decision 627).
+     */
+    @Test
+    fun attachedImageNameTaken_isRenamed_forTheRowAndTheNote() {
+        val source = newestDatabase()
+        SampleNotes.fill(source, Schemas.latest)
+        imagesDir.mkdirs()
+        for (row in source.rows(Backups.NOTE_IMAGES)) File(imagesDir, row["file"] as String).writeText("image ${row["file"]}")
+        val file = source.use { backUp(it, BACKED_UP_TABLES, fastKey("rename password")) }
+        imagesDir.deleteRecursively()
+        imagesDir.mkdirs()
+        val first = "note-20261222-101500-aa11bb22.webp"
+        File(imagesDir, first).writeText("someone else's picture")
+        newestDatabase().use { db ->
+            restore(db, open(file, "rename password"))
+            assertEquals("someone else's picture", File(imagesDir, first).readText())
+            val renamed = "note-20261222-101500-aa11bb22-restored-1.webp"
+            val note = db.rows(Backups.NOTES).single { it["createdAt"] == 1_733_490_000_000L }
+            assertEquals(renamed, note["imageFile"])
+            assertEquals("Goa trip 🏖️ बिल", note["title"])
+            val rows = db.rows(Backups.NOTE_IMAGES).filter { it["noteId"] == note["id"] }
+            assertEquals(listOf(renamed, "note-20261222-101600-cc33dd44.webp"), rows.map { it["file"] })
+            assertEquals("image $first", File(imagesDir, renamed).readText())
+        }
+    }
+
     /** Pins go into a backup and come back out with their time (decision 335). */
     @Test
     fun pinnedNote_keepsItsPinThroughABackup() {
@@ -373,6 +441,7 @@ class OldBackupRestoreTest {
             (row["audioFile"] as String?)?.let { File(voiceDir, it).writeText("audio of $it") }
             (row["imageFile"] as String?)?.let { File(imagesDir, it).writeText("image $it") }
         }
+        for (row in source.rows(Backups.NOTE_IMAGES)) File(imagesDir, row["file"] as String).writeText("image ${row["file"]}")
         val before = source.tables().associateWith { source.rows(it) }
         val file = source.use { backUp(it, BACKED_UP_TABLES, fastKey("today's password")) }
 
@@ -404,6 +473,14 @@ class OldBackupRestoreTest {
             for (row in notes) {
                 (row["audioFile"] as String?)?.let { assertEquals("audio of $it", File(voiceDir, it).readText()) }
                 (row["imageFile"] as String?)?.let { assertEquals("image $it", File(imagesDir, it).readText()) }
+            }
+            // Attached images (decision 627): every row, in order, pointing at the restored note, with its file.
+            val attached = db.rows(Backups.NOTE_IMAGES)
+            assertEquals(before.getValue(Backups.NOTE_IMAGES).size, attached.size)
+            before.getValue(Backups.NOTE_IMAGES).zip(attached).forEach { (b, r) ->
+                assertRestoredAs(b, r, Backups.NOTE_IMAGES, except = setOf("id", "noteId"))
+                assertEquals(newIdOfTime[oldTimeOfId[b["noteId"]]], r["noteId"])
+                assertEquals("image ${r["file"]}", File(imagesDir, r["file"] as String).readText())
             }
             assertFalse(stagingDir.exists())
         }
@@ -467,6 +544,9 @@ class OldBackupRestoreTest {
 
     companion object {
         /** Must equal Backups.tables (private there). */
-        val BACKED_UP_TABLES = listOf(Backups.NOTES, Backups.SEGMENTS, Backups.FIXES, Backups.CORRECTION_EVENTS, Backups.PEOPLE, Backups.SPEAKERS, Backups.BOOKMARKS)
+        val BACKED_UP_TABLES = listOf(
+            Backups.NOTES, Backups.SEGMENTS, Backups.FIXES, Backups.CORRECTION_EVENTS, Backups.PEOPLE, Backups.SPEAKERS, Backups.BOOKMARKS,
+            Backups.NOTE_IMAGES,
+        )
     }
 }

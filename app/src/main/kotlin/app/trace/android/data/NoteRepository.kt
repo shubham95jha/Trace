@@ -108,39 +108,63 @@ class NoteRepository(
     suspend fun hasImageHash(hash: String): Boolean = dao.hasImageHash(hash)
 
     /**
-     * Attaches the image already stored as `files/screenshots/[imageFile]` to the text note [id] (decision 370).
-     * [imageText] is what OCR read in it, kept apart from the typed text; blank becomes null.
+     * Adds the image already stored as `files/screenshots/[imageFile]` to the text note [id], after its other
+     * images (decisions 370, 624). [imageText] is what OCR read in it, kept apart from the typed text; blank
+     * becomes null. False when the note is gone or is a screenshot.
      */
-    suspend fun attachImage(id: Long, imageFile: String, imageHash: String, imageText: String) {
-        write { dao.attachImage(id, imageFile, imageHash, imageText.trim().ifEmpty { null }) }
+    suspend fun attachImage(id: Long, imageFile: String, imageHash: String, imageText: String): Boolean =
+        write { dao.addImage(id, imageFile, imageHash, imageText.trim().ifEmpty { null }, System.currentTimeMillis()) } != null
+
+    /** Takes one image off the text note [noteId]; the typed text and the other images stay. */
+    suspend fun removeImage(noteId: Long, imageId: Long) {
+        write { dao.removeImage(noteId, imageId) }
     }
 
-    /** Takes the image off the text note [id] (decision 370); the typed text stays. */
-    suspend fun removeImage(id: Long) {
-        write { dao.removeImage(id) }
+    /** Moves one image of [noteId] one place earlier (by = -1) or later (by = +1), decision 626. */
+    suspend fun moveImage(noteId: Long, imageId: Long, by: Int) {
+        write { dao.moveImage(noteId, imageId, by) }
     }
+
+    /** A note's attached images in order; emits again after every change. */
+    fun observeImages(noteId: Long): Flow<List<NoteImage>> = dao.observeImages(noteId)
+
+    /** Every note's attached images, grouped by note id, each list in order (for the Markdown export). */
+    suspend fun allImagesByNote(): Map<Long, List<NoteImage>> = dao.allImages().groupBy { it.noteId }
 
     suspend fun allImageFiles(): Set<String> = dao.allImageFiles().toSet()
 
     /**
-     * Saves an edit of [note]. Emptying a note's text deletes the note
-     * (the caller offers Undo, which puts the original back).
+     * Saves an edit of [note]: its text and, when given, its title ([newTitle], cleaned by NoteTitle.clean;
+     * the default keeps the title it has). Emptying a note's text deletes the note, unless it still has a
+     * title or an image (the caller offers Undo, which puts the original back).
      */
-    suspend fun saveEdit(note: Note, newText: String): EditResult {
+    suspend fun saveEdit(note: Note, newText: String, newTitle: String? = note.title): EditResult {
         val trimmed = newText.trim()
+        // "" stays "" (a screenshot whose Gemma title you cleared, decision 622); anything else is cleaned.
+        val title = if (newTitle == "") "" else NoteTitle.clean(newTitle)
+        val textChanged = trimmed != note.text
+        val titleChanged = title != note.title
         // `when` without a subject = an if / else-if chain that returns a value.
         return when {
             // A voice note without its transcript yet can't be edited (the editor
             // is read-only then); this is a second safety net.
             note.transcriptPending -> EditResult.UNCHANGED
-            trimmed == note.text -> EditResult.UNCHANGED
-            // Emptying a screenshot's text keeps the note: the image is its content.
-            trimmed.isEmpty() && note.imageFile == null -> {
+            !textChanged && !titleChanged -> EditResult.UNCHANGED
+            // Emptying a screenshot's text keeps the note: the image is its content. So does a title.
+            trimmed.isEmpty() && note.imageFile == null && title.isNullOrBlank() -> {
                 delete(note)
                 EditResult.DELETED
             }
             else -> {
-                write { dao.updateText(note.id, trimmed, editedAt = System.currentTimeMillis()) }
+                write {
+                    dao.saveEdit(
+                        note.id,
+                        text = trimmed.takeIf { textChanged },
+                        title = title,
+                        setTitle = titleChanged,
+                        editedAt = System.currentTimeMillis(),
+                    )
+                }
                 EditResult.SAVED
             }
         }
@@ -150,17 +174,28 @@ class NoteRepository(
      * Saves what's typed in a note that stays open: Trace left the screen (decision 320). Like [saveEdit],
      * except an emptied note is left as it was instead of deleted; only going back decides that.
      */
-    suspend fun saveDraft(note: Note, newText: String): EditResult =
-        if (newText.isBlank() && note.imageFile == null) EditResult.UNCHANGED else saveEdit(note, newText)
+    suspend fun saveDraft(note: Note, newText: String, newTitle: String? = note.title): EditResult =
+        if (newText.isBlank() && note.imageFile == null && newTitle.isNullOrBlank()) EditResult.UNCHANGED
+        else saveEdit(note, newText, newTitle)
+
+    /**
+     * A deleted note's images, kept for its Undo (decision 624): deleting the note deletes their rows
+     * (CASCADE), and [restore] gets only the Note back. In memory only, like the snackbar's Undo itself.
+     */
+    private val deletedImages = java.util.concurrent.ConcurrentHashMap<Long, List<NoteImage>>()
 
     suspend fun delete(note: Note) {
-        write { dao.deleteById(note.id) }
+        write {
+            val images = dao.imagesOfNote(note.id)
+            if (images.isNotEmpty()) deletedImages[note.id] = images
+            dao.deleteById(note.id)
+        }
         onDeleted(note.id)
     }
 
     /** Undo for delete: puts the note back with its original id and dates. */
     suspend fun restore(note: Note) {
-        write { dao.insert(note) }
+        write { dao.insertWithImages(note, deletedImages.remove(note.id).orEmpty()) }
         onRestored(note.id)
     }
 

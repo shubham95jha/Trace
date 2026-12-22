@@ -172,6 +172,34 @@ object RestorePlanner {
         return AudioPlan(out, moves)
     }
 
+    /**
+     * [placeFiles] for a child table whose files share a folder with a column of its parents (note_images and
+     * notes.imageFile, both in files/screenshots/, decision 624). A file already placed for the parents
+     * ([parentsBefore] → [parentsAfter], same order) keeps the name it got there and isn't moved again; the
+     * children's other files are placed by the usual rules.
+     */
+    fun placeChildFiles(
+        parentsBefore: List<Row>,
+        parentsAfter: List<Row>,
+        parentColumn: String,
+        children: List<Row>,
+        childColumn: String,
+        staged: Set<String>,
+        nameTaken: (String) -> Boolean,
+        sameFile: (String) -> Boolean,
+    ): AudioPlan {
+        val already = hashMapOf<String, String>() // staged name → name it got for a parent
+        parentsBefore.zip(parentsAfter).forEach { (before, after) ->
+            val name = before[parentColumn] as? String ?: return@forEach
+            if (name in staged) already[name] = after[parentColumn] as? String ?: name
+        }
+        val remapped = children.map { row ->
+            val name = row[childColumn] as? String
+            if (name != null && name in already) row + (childColumn to already.getValue(name)) else row
+        }
+        return placeFiles(remapped, childColumn, staged - already.keys, nameTaken, sameFile)
+    }
+
     /** "voice-1.wav", 2 → "voice-1-restored-2.wav". */
     private fun renamed(name: String, n: Int): String {
         val dot = name.lastIndexOf('.')

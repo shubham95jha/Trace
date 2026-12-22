@@ -42,6 +42,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  *       Hand-written (MIGRATION_11_12): only CREATEs, no existing table is touched. Decision 390.
  *  13 = + conversation_segments.wordScores (nullable TEXT): how sure the Hindi model was of each word,
  *       for "unsure words". Hand-written (MIGRATION_12_13), one ADD COLUMN. Decisions 540-549.
+ *  14 = + notes.title (nullable TEXT): a title you type, like Google Keep's (decision 620), and a new table
+ *       note_images (several images per note, CASCADE with the note, decision 624). Hand-written
+ *       (MIGRATION_13_14): one ADD COLUMN and two CREATEs. Old single images are moved into note_images when
+ *       the database opens (ADOPT_ATTACHED_IMAGES_SQL), not by the migration: see there. Decision 625.
  *
  * We will never use fallbackToDestructiveMigration(), which "fixes" a
  * version mismatch by deleting every note. Every version bump comes with a
@@ -54,8 +58,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * the result matches the expected schema exactly.
  */
 @Database(
-    entities = [Note::class, ConversationSegment::class, Fix::class, CorrectionEvent::class, Person::class, ConversationSpeaker::class, Bookmark::class],
-    version = 13,
+    entities = [Note::class, ConversationSegment::class, Fix::class, CorrectionEvent::class, Person::class, ConversationSpeaker::class, Bookmark::class, NoteImage::class],
+    version = 14,
     // A phone on version 1 runs 1->2->3->4; Room chains them by itself.
     // 3->4 (Conversation mode) only CREATEs the conversation_segments table and
     // its index; the notes table is untouched (DECISIONS.md #58, checked by
@@ -91,8 +95,19 @@ abstract class TraceDatabase : RoomDatabase() {
             // File: /data/data/<applicationId>/databases/trace.db
             // (app-private; other apps cannot read it)
             Room.databaseBuilder(context, TraceDatabase::class.java, "trace.db")
-                .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+                .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
+                .addCallback(AdoptAttachedImages)
                 .build()
+
+        /**
+         * Runs every time the database opens (after any upgrade): an image attached the old way, one per note
+         * in notes.imageFile/imageText, gets its row in note_images (decision 625). Does nothing once done.
+         */
+        private object AdoptAttachedImages : RoomDatabase.Callback() {
+            override fun onOpen(db: SupportSQLiteDatabase) {
+                db.execSQL(ADOPT_ATTACHED_IMAGES_SQL)
+            }
+        }
 
         /**
          * Version 4 -> 5 (screenshot notes), written by hand: three new nullable
@@ -236,5 +251,39 @@ abstract class TraceDatabase : RoomDatabase() {
                 MIGRATION_12_13_SQL.forEach(db::execSQL)
             }
         }
+
+        /**
+         * 13 -> 14: note titles (decision 620) and several images per note (decision 624). One nullable column
+         * (every note reads "no title", so the list looks as before) and one new, empty table with its index.
+         * No existing row is copied or rewritten and `notes` isn't rebuilt, so nothing can CASCADE. The CREATE
+         * statements are Room's own, from schemas/14.json. Tested in MigrationTest and MigrationChainTest.
+         */
+        val MIGRATION_13_14_SQL = listOf(
+            "ALTER TABLE `notes` ADD COLUMN `title` TEXT",
+            "CREATE TABLE IF NOT EXISTS `note_images` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `noteId` INTEGER NOT NULL, `position` INTEGER NOT NULL, `file` TEXT NOT NULL, `hash` TEXT, `text` TEXT, `addedAt` INTEGER NOT NULL, FOREIGN KEY(`noteId`) REFERENCES `notes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            "CREATE INDEX IF NOT EXISTS `index_note_images_noteId` ON `note_images` (`noteId`)",
+        )
+
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_13_14_SQL.forEach(db::execSQL)
+            }
+        }
+
+        /**
+         * Gives every image attached the pre-14 way (one per text note, in notes.imageFile and imageText) its
+         * row in note_images, as image 1 (decision 625). The note keeps those columns: since version 14 they
+         * hold the first image's file and the text of all its images, which the list, search and Ask read.
+         *
+         * Idempotent (NOT EXISTS): a note that already has rows here is skipped, so it is safe to run at every
+         * open and after every restore. Run at open rather than inside MIGRATION_13_14 so the migration stays
+         * "additions only" (MigrationChainTest), and so the same line also fixes up notes restored later from
+         * an old backup. Screenshot notes are never touched: their image is the note itself.
+         */
+        const val ADOPT_ATTACHED_IMAGES_SQL =
+            "INSERT INTO `note_images` (`noteId`, `position`, `file`, `hash`, `text`, `addedAt`) " +
+                "SELECT `id`, 0, `imageFile`, `imageHash`, `imageText`, `createdAt` FROM `notes` " +
+                "WHERE `type` != 'SCREENSHOT' AND `imageFile` IS NOT NULL " +
+                "AND NOT EXISTS (SELECT 1 FROM `note_images` WHERE `note_images`.`noteId` = `notes`.`id`)"
     }
 }

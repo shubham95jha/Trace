@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,40 +29,46 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.trace.android.TraceApplication
+import app.trace.android.R
 import app.trace.android.data.Note
+import app.trace.android.data.NoteImage
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.launch
 
 /**
- * An image attached to a text note (decision 370): picking it, "Reading the image…" while its text is
- * read, and the text read from it, shown apart from what you typed.
+ * Images attached to a text note (decisions 370, 624): picking them (several at once), "Reading the image…"
+ * while their text is read, and each image with the text read from it, shown apart from what you typed.
  */
 class ImageAttacher(
-    /** Opens Android's photo picker; the picked image is attached to the note. */
+    /** Opens Android's photo picker; the picked images are added to the note, after its others. */
     val pick: () -> Unit,
-    /** True while the picked image is being copied and read. */
+    /** True while picked images are being copied and read. */
     val busy: Boolean,
 )
+
+/** At most this many images per pick; more can be added with another pick. */
+private const val MAX_PICK = 10
 
 @Composable
 fun rememberImageAttacher(noteId: Long): ImageAttacher {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember(noteId) { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK)) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
         busy = true
         // Runs in the app's scope: closing the note doesn't stop it. This screen only waits for the outcome.
-        val work = (context.applicationContext as TraceApplication).screenshots.attachInBackground(noteId, uri)
+        val work = (context.applicationContext as TraceApplication).screenshots.attachAllInBackground(noteId, uris)
         scope.launch {
-            val result = work.await()
+            val results = work.await()
             busy = false
-            val message = when (result) {
-                Screenshots.Attached.ATTACHED -> null // the image and its text appear on the note
-                Screenshots.Attached.NO_TEXT -> "Image attached. No text was found in it."
-                Screenshots.Attached.TOO_LARGE -> "That image is too large to attach (over 64 MB)."
-                Screenshots.Attached.FAILED -> "Couldn't attach that image."
-            }
-            message?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+            attachMessage(results)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
         }
     }
     return ImageAttacher(
@@ -72,7 +77,28 @@ fun rememberImageAttacher(noteId: Long): ImageAttacher {
     )
 }
 
-/** "Reading the image…" with a small spinner, while an image is being attached. */
+/** What to say after attaching (null = nothing: the images and their text simply appear). */
+internal fun attachMessage(results: List<Screenshots.Attached>): String? {
+    val failed = results.count { it == Screenshots.Attached.FAILED }
+    val tooLarge = results.count { it == Screenshots.Attached.TOO_LARGE }
+    val noText = results.count { it == Screenshots.Attached.NO_TEXT }
+    if (results.size == 1) {
+        return when (results.single()) {
+            Screenshots.Attached.ATTACHED -> null
+            Screenshots.Attached.NO_TEXT -> "Image attached. No text was found in it."
+            Screenshots.Attached.TOO_LARGE -> "That image is too large to attach (over 64 MB)."
+            Screenshots.Attached.FAILED -> "Couldn't attach that image."
+        }
+    }
+    val added = results.size - failed - tooLarge
+    return when {
+        failed + tooLarge == 0 && noText == 0 -> null
+        failed + tooLarge == 0 -> "$added images attached. ${if (noText == 1) "One has" else "$noText have"} no text."
+        else -> "$added of ${results.size} images attached." + (if (tooLarge > 0) " $tooLarge too large (over 64 MB)." else "")
+    }
+}
+
+/** "Reading the image…" with a small spinner, while images are being attached. */
 @Composable
 fun AttachingImageLine(modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -83,27 +109,70 @@ fun AttachingImageLine(modifier: Modifier = Modifier) {
 }
 
 /**
- * Under an attached image: "Text in the image" (folded; tap to show what the phone read in it, selectable)
- * and "Remove image" (asks first; the typed text stays).
+ * Every image attached to [note], in order (decision 624). Each one: the picture (tap: full screen, pinch
+ * to zoom), "Text in the image" folded under it (what the phone read, selectable, never mixed into your
+ * text), and ⋮ with Move up / Move down (decision 626) and Remove image (asks first; your text stays).
  */
 @Composable
-fun AttachedImageControls(note: Note, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var showText by rememberSaveable(note.id) { mutableStateOf(false) }
-    var confirmRemove by remember { mutableStateOf(false) }
-    val imageText = note.imageText
+fun AttachedImages(note: Note, modifier: Modifier = Modifier) {
+    val repository = (LocalContext.current.applicationContext as TraceApplication).notes
+    val images by remember(note.id) { repository.observeImages(note.id) }.collectAsState(initial = emptyList())
     Column(modifier.fillMaxWidth()) {
+        images.forEachIndexed { index, image ->
+            AttachedImage(note.id, image, number = index + 1, count = images.size)
+        }
+    }
+}
+
+@Composable
+private fun AttachedImage(noteId: Long, image: NoteImage, number: Int, count: Int) {
+    val repository = (LocalContext.current.applicationContext as TraceApplication).notes
+    val scope = rememberCoroutineScope()
+    var showText by rememberSaveable(image.id) { mutableStateOf(false) }
+    var confirmRemove by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    val imageText = image.text
+    // "image 2" only when there's more than one, so a single image reads as before.
+    val which = if (count > 1) " $number" else ""
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        ScreenshotImage(image.file)
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!imageText.isNullOrBlank()) {
                 TextButton(onClick = { showText = !showText }) {
-                    Text(if (showText) "Hide text in the image" else "Text in the image")
+                    Text(if (showText) "Hide text in image$which" else "Text in image$which")
                 }
             } else {
-                Text("No text in the image", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "No text in image$which",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
             }
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = { confirmRemove = true }) { Text("Remove image") }
+            Box {
+                IconButton(onClick = { menu = true }) {
+                    Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "Image$which options")
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (number > 1) {
+                        DropdownMenuItem(text = { Text("Move up") }, onClick = {
+                            menu = false
+                            scope.launch { repository.moveImage(noteId, image.id, -1) }
+                        })
+                    }
+                    if (number < count) {
+                        DropdownMenuItem(text = { Text("Move down") }, onClick = {
+                            menu = false
+                            scope.launch { repository.moveImage(noteId, image.id, +1) }
+                        })
+                    }
+                    DropdownMenuItem(text = { Text("Remove image") }, onClick = {
+                        menu = false
+                        confirmRemove = true
+                    })
+                }
+            }
         }
         if (showText && !imageText.isNullOrBlank()) {
             SelectionContainer {
@@ -119,12 +188,12 @@ fun AttachedImageControls(note: Note, modifier: Modifier = Modifier) {
     if (confirmRemove) {
         AlertDialog(
             onDismissRequest = { confirmRemove = false },
-            title = { Text("Remove the image?") },
+            title = { Text("Remove image$which?") },
             text = { Text("The image and the text read from it are taken off this note. What you typed stays.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmRemove = false
-                    scope.launch { (context.applicationContext as TraceApplication).notes.removeImage(note.id) }
+                    scope.launch { repository.removeImage(noteId, image.id) }
                 }) { Text("Remove") }
             },
             dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },

@@ -1,7 +1,9 @@
 package app.trace.android.ui.detail
 
 import app.trace.android.data.Note
+import app.trace.android.data.NoteTitle
 import app.trace.android.data.NoteType
+import app.trace.android.data.ownTitle
 import app.trace.android.ui.conversationName
 import app.trace.android.ui.conversationTitle
 import app.trace.android.ui.kindName
@@ -61,13 +63,14 @@ object DetailText {
 
     /**
      * The big title at the top of the screen and in "Related" rows.
+     * - Any note with a title of your own (decision 620): that title.
      * - Text note: its first line (or a preview of a long first line).
      * - Voice note: the start of the transcript; "Voice note" while the transcript isn't there.
      * - Screenshot: "Screenshot from Chrome" (the first line of text read from an image is usually the
      *   status bar's clock, so it makes a poor title).
      * - Conversation: the same title as its row in the notes list (decision 304).
      */
-    fun title(note: Note): String = when (note.type) {
+    fun title(note: Note): String = note.ownTitle ?: when (note.type) {
         NoteType.CONVERSATION -> conversationTitle(note)
         // Gemma's title when there is one (decision 376); the app it came from shows in the meta line anyway.
         NoteType.SCREENSHOT -> screenshotTitle(note) ?: note.sourceApp?.let { "Screenshot from $it" } ?: "Screenshot"
@@ -120,9 +123,37 @@ object DetailText {
     /** The most #tag chips shown under a note's title; more would push the note itself down the screen. */
     const val MAX_TAGS = 8
 
-    /** A screenshot's AI title (decision 376): the first line of its summary; null when there's none. */
+    /**
+     * A screenshot's AI title (decision 376): the first line of its summary; null when there's none, or when
+     * the note has a title field of its own (decision 622: yours wins; "" = you cleared Gemma's).
+     */
     fun screenshotTitle(note: Note): String? =
-        note.summary?.lineSequence()?.firstOrNull()?.trim()?.takeIf { note.type == NoteType.SCREENSHOT && it.isNotEmpty() }
+        note.summary?.lineSequence()?.firstOrNull()?.trim()
+            ?.takeIf { note.type == NoteType.SCREENSHOT && note.title == null && it.isNotEmpty() }
+
+    /**
+     * What the editor's Title line starts with (decision 622): your title, or on a screenshot Gemma's, so
+     * you can change it; else empty (the "Title" hint shows).
+     */
+    fun editableTitle(note: Note): String = note.ownTitle ?: screenshotTitle(note).orEmpty()
+
+    /**
+     * The title to save from the editor's Title line [field] (decisions 620, 622). [touched] = you typed in
+     * it; if not, the note keeps the title it has (Gemma may write one while the note is open).
+     * - Left as Gemma's title: null, so Gemma's stays Gemma's (a new one after you edit the text).
+     * - Gemma's title cleared: "" = no title, and Gemma's isn't shown either.
+     * - Anything else: the typed title, one line, trimmed; empty = no title.
+     */
+    fun titleToSave(note: Note, field: String, touched: Boolean = true): String? {
+        if (!touched) return note.title
+        val typed = NoteTitle.clean(field)
+        val gemma = screenshotTitle(note)
+        return when {
+            typed == null -> if (gemma != null || note.title == "") "" else null
+            note.title == null && typed == gemma -> null
+            else -> typed
+        }
+    }
 
     /** A screenshot's AI key details (decision 376): the summary's "- " lines, without the dash. */
     fun screenshotDetails(note: Note): List<String> =

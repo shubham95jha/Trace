@@ -3,6 +3,7 @@ package app.trace.android.ui
 import app.trace.android.conversation.ConversationWork
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
+import app.trace.android.data.ownTitle
 import app.trace.android.search.KeywordSearch
 import app.trace.android.search.LooseRoman
 import app.trace.android.voice.formatDuration
@@ -34,10 +35,13 @@ data class RowText(val title: String, val preview: String)
  *   first, then bullets), the rest of the summary as preview. Without a summary yet: the transcript,
  *   without its [00:12] times.
  * - Not transcribed yet: "Transcript pending…", as the list said before.
+ * - A title of your own (decision 620) replaces all of these; the note's lines are then the preview.
  */
 fun rowText(note: Note): RowText {
-    if (note.transcriptPending) return RowText("Transcript pending…", "")
+    if (note.transcriptPending) return RowText(note.ownTitle ?: "Transcript pending…", "")
     val lines = displayLines(note)
+    // A title of your own (decision 620) leads; every line of the note is then the preview.
+    note.ownTitle?.let { own -> return RowText(own, lines.joinToString(" · ")) }
     if (lines.isEmpty()) return RowText(emptyTitle(note), "")
     val (title, rest) = splitTitle(lines.first())
     return RowText(title, (listOf(rest) + lines.drop(1)).filter { it.isNotBlank() }.joinToString(" · "))
@@ -94,7 +98,9 @@ private fun displayLines(note: Note): List<String> {
     }
     // A screenshot's AI title and details (decision 376) lead its row the same way: title, then the details.
     val hasSummary = note.type == NoteType.CONVERSATION || note.type == NoteType.SCREENSHOT
-    val summaryLines = if (hasSummary) note.summary.orEmpty().lines().map { it.removePrefix("- ") } else emptyList()
+    // A screenshot with a title field of its own (decision 622) drops Gemma's title line, keeps its details.
+    val ownScreenshotTitle = note.type == NoteType.SCREENSHOT && note.title != null
+    val summaryLines = if (hasSummary) note.summary.orEmpty().lines().drop(if (ownScreenshotTitle) 1 else 0).map { it.removePrefix("- ") } else emptyList()
     return (summaryLines + textLines).map { it.trim() }.filter { it.isNotEmpty() }
 }
 

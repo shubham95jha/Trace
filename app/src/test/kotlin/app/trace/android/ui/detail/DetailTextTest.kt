@@ -111,4 +111,37 @@ class DetailTextTest {
         assertEquals("Conversation", DetailText.title(note(NoteType.CONVERSATION, "", "pending" to true)))
         assertEquals("English meeting", DetailText.title(note(NoteType.CONVERSATION, "", "pending" to true, "language" to "en")))
     }
+
+    // ---- Titles (decisions 620, 622) ----
+
+    @Test
+    fun ownTitle_isTheScreensTitle_forEveryKind() {
+        assertEquals("Shopping", DetailText.title(Note(text = "milk", createdAt = 1, type = NoteType.TEXT, title = "Shopping")))
+        assertEquals("Call", DetailText.title(Note(text = "kal call karna", createdAt = 1, type = NoteType.VOICE, title = "Call")))
+        assertEquals("milk", DetailText.title(Note(text = "milk", createdAt = 1, type = NoteType.TEXT, title = "  ")))
+    }
+
+    @Test
+    fun gemmasTitle_isWhatTheTitleLineStartsWith_andIsntSavedUntilChanged() {
+        val shot = Note(text = "UPI 450", createdAt = 1, type = NoteType.SCREENSHOT, summary = "Payment\n- ₹450")
+        assertEquals("Payment", DetailText.editableTitle(shot))
+        assertEquals(null, DetailText.titleToSave(shot, "Payment")) // left as Gemma's
+        assertEquals(null, DetailText.titleToSave(shot, "Payment ", touched = false))
+        assertEquals("Chai stall", DetailText.titleToSave(shot, " Chai stall "))
+        assertEquals("", DetailText.titleToSave(shot, "  ")) // cleared: no title, and no Gemma title either
+        assertEquals(null, DetailText.screenshotTitle(shot.copy(title = "")))
+        assertEquals("Screenshot", DetailText.title(shot.copy(title = "")))
+    }
+
+    @Test
+    fun titleToSave_onATextNote() {
+        val note = Note(text = "milk", createdAt = 1, type = NoteType.TEXT)
+        assertEquals("", DetailText.editableTitle(note))
+        assertEquals(null, DetailText.titleToSave(note, ""))
+        assertEquals("Shopping list", DetailText.titleToSave(note, "Shopping\nlist"))
+        val titled = note.copy(title = "Shopping")
+        assertEquals("Shopping", DetailText.editableTitle(titled))
+        assertEquals("Shopping", DetailText.titleToSave(titled, "anything", touched = false))
+        assertEquals(null, DetailText.titleToSave(titled, ""))
+    }
 }

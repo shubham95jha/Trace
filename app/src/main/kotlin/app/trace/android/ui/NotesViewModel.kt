@@ -212,10 +212,13 @@ class NotesViewModel(
         viewModelScope.launch { repository.addText(text) }
     }
 
-    /** Called when the editor closes. An emptied note is deleted, with Undo. */
-    fun saveEdit(note: Note, newText: String) {
+    /**
+     * Called when the editor closes. An emptied note is deleted, with Undo. [newTitle]: the editor's Title line
+     * (decision 620); the default keeps the note's title.
+     */
+    fun saveEdit(note: Note, newText: String, newTitle: String? = note.title) {
         viewModelScope.launch {
-            if (repository.saveEdit(note, newText) == NoteRepository.EditResult.DELETED) {
+            if (repository.saveEdit(note, newText, newTitle) == NoteRepository.EditResult.DELETED) {
                 _message.value = UserMessage.Deleted(note)
             }
         }
@@ -226,8 +229,8 @@ class NotesViewModel(
      * An app shortcut restarts Trace's screens, and swiping Trace away from Recents ends them: both used to
      * throw away an edit that was only saved on back.
      */
-    fun saveDraft(note: Note, text: String) {
-        viewModelScope.launch { repository.saveDraft(note, text) }
+    fun saveDraft(note: Note, text: String, title: String? = note.title) {
+        viewModelScope.launch { repository.saveDraft(note, text, title) }
     }
 
     fun delete(note: Note) {
@@ -311,7 +314,7 @@ class NotesViewModel(
                     if (corrected || original == null) all
                     else all.map { n -> if (n.type == NoteType.CONVERSATION) original(n.id)?.let { n.copy(text = it) } ?: n else n }
                 }
-                val markdown = MarkdownExport.render(notes, ZonedDateTime.now())
+                val markdown = MarkdownExport.render(notes, ZonedDateTime.now(), repository.allImagesByNote())
                 // File writing blocks its thread, so move it off the UI thread.
                 withContext(Dispatchers.IO) {
                     // "wt" = write + truncate: if the user picked an existing file,

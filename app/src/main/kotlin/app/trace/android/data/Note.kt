@@ -102,25 +102,44 @@ data class Note(
     // [text], which stays exactly what you typed; search and Ask read both. null = no image,
     // or no words in it. Always null for screenshot notes, whose [text] IS the image's text.
     val imageText: String? = null,
+    // ---- Added in database version 14 (Decision 620) ----
+    // The note's own title, typed by you (like Google Keep's title line), or null = no title: the list then
+    // shows the first line as before. "" only on a screenshot whose Gemma title you cleared (decision 622):
+    // "no title, and don't show Gemma's either". Kept apart from [text], so the body is never changed by it.
+    val title: String? = null,
 )
 
+/** The title you gave the note, or null when it has none (decision 620). */
+val Note.ownTitle: String?
+    get() = title?.trim()?.takeIf { it.isNotEmpty() }
+
+/** Rules for a typed title (decision 620): one line, trimmed, at most [MAX] characters; blank = no title. */
+object NoteTitle {
+    const val MAX = 200
+
+    fun clean(typed: String?): String? =
+        typed?.replace(Regex("\\s+"), " ")?.trim()?.take(MAX)?.trim()?.takeIf { it.isNotEmpty() }
+}
+
 /**
- * True for a text note with an image attached (decision 370). A screenshot note's image is the note
- * itself; an attached image is an extra on a note you typed.
+ * True for a text note with at least one image attached (decision 370). A screenshot note's image is the
+ * note itself; an attached image is an extra on a note you typed. Since version 14 a note can hold several
+ * (the `note_images` table, decision 624); [Note.imageFile] is then the first one, kept up to date by NoteDao.
  */
 val Note.hasAttachedImage: Boolean
     get() = type != NoteType.SCREENSHOT && imageFile != null
 
 /**
- * The note's text, then the text read in its attached image, if any (decision 370). Ask reads this.
- * The image's text goes AFTER the text, so positions inside the text stay the same as in [Note.text].
+ * The note's text, then its title, then the text read in its attached images, if any (decisions 370, 621).
+ * Ask reads this. Title and image text go AFTER the text, so positions inside the text stay the same as in
+ * [Note.text]. [Note.imageText] holds every image's text (NoteImages.combinedText), each image's apart.
  */
 val Note.textWithImage: String
-    get() = when {
-        imageText.isNullOrBlank() -> text
-        text.isBlank() -> "Text in the attached image: $imageText"
-        else -> "$text\n\nText in the attached image: $imageText"
-    }
+    get() = listOfNotNull(
+        text.takeIf { it.isNotBlank() },
+        ownTitle?.let { "Title: $it" },
+        imageText?.takeIf { it.isNotBlank() }?.let { "Text in the attached image: $it" },
+    ).joinToString("\n\n")
 
 /**
  * The text that search reads: the note's text, the text in its attached image, then its summary if it

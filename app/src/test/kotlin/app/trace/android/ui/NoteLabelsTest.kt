@@ -193,4 +193,23 @@ class NoteLabelsTest {
         assertEquals("1 Jan", formatShortDate(at(2026, 1, 1, 0, 0), now, Locale.UK))
         assertEquals("31 Dec 2025", formatShortDate(at(2025, 12, 31, 23, 0), now, Locale.UK))
     }
+
+    // ---- Titles of your own (decision 620) ----
+
+    @Test
+    fun ownTitle_leadsTheRow_andEveryLineIsThePreview() {
+        val note = Note(text = "milk\neggs", createdAt = 1, type = NoteType.TEXT, title = "Shopping")
+        assertEquals(RowText("Shopping", "milk · eggs"), rowText(note))
+        // No title: the first line, as before.
+        assertEquals(RowText("milk", "eggs"), rowText(note.copy(title = null)))
+    }
+
+    @Test
+    fun aScreenshotWithItsOwnTitle_keepsGemmasDetailsButNotGemmasTitle() {
+        val shot = Note(text = "UPI 450", createdAt = 1, type = NoteType.SCREENSHOT, summary = "Payment\n- ₹450 to chai stall", title = "Chai")
+        assertEquals(RowText("Chai", "₹450 to chai stall · UPI 450"), rowText(shot))
+        // Gemma's title cleared (""): its details and text lead, as with no title at all minus Gemma's line.
+        assertEquals("₹450 to chai stall", rowText(shot.copy(title = "")).title)
+        assertEquals("Payment", rowText(shot.copy(title = null)).title)
+    }
 }

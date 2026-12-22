@@ -118,4 +118,12 @@ class ShareTextTest {
         // Share.kt cuts again as a safety net; it must not cut this.
         assertEquals(text, ConversationSummaryText.cutForSharing(text))
     }
+
+    /** Decision 621: a title of its own goes above the text. */
+    @Test
+    fun noteWithATitle_sharesIt() {
+        val shared = ShareText.note("milk\neggs", NoteType.TEXT, "1 Dec", editedAt = null, sourceApp = null, title = "Shopping")
+        assertTrue(shared, shared.contains("\n\nTitle: Shopping\n\nmilk\neggs"))
+        assertFalse(ShareText.note("milk", NoteType.TEXT, "1 Dec", editedAt = null, sourceApp = null, title = " ").contains("Title:"))
+    }
 }

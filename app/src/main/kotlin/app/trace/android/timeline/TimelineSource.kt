@@ -76,12 +76,12 @@ object TimelineRows {
             kind = TimelineKind.of(row.type),
             noteId = row.id,
             noteType = row.type,
-            title = TimelineText.noteTitle(row.type, row.head, row.summaryHead, row.transcriptPending),
+            title = TimelineText.noteTitle(row.type, row.head, row.summaryHead, row.transcriptPending, row.title),
             detail = detail,
         )
     }
 
-    private fun titleOf(n: TimelineNoteRow) = TimelineText.noteTitle(n.type, n.head, n.summaryHead, n.transcriptPending)
+    private fun titleOf(n: TimelineNoteRow) = TimelineText.noteTitle(n.type, n.head, n.summaryHead, n.transcriptPending, n.title)
 
     /** A reminder still set shows at its time ("Reminder for 18:00", or "due" once passed); one that rang, when it rang. */
     fun reminders(pending: Collection<Reminder>, rung: List<Reminder>, notes: Map<Long, TimelineNoteRow>, now: Long): List<TimelineItem> {

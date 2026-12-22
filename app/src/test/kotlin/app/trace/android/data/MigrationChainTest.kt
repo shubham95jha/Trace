@@ -190,6 +190,7 @@ class MigrationChainTest {
             10 to listOf(TraceDatabase.MIGRATION_10_11_SQL),
             11 to TraceDatabase.MIGRATION_11_12_SQL,
             12 to TraceDatabase.MIGRATION_12_13_SQL,
+            13 to TraceDatabase.MIGRATION_13_14_SQL,
         )
         for (step in steps.filter { it.startVersion in expected }) {
             TestDatabase().use { db ->
@@ -248,11 +249,33 @@ class MigrationChainTest {
             assertEquals(longText, notes.getValue(3L)["text"])
             assertEquals(fixtures[3].values["text"], notes.getValue(4L)["text"]) // emoji with joiners and flags, byte for byte
             for (note in notes.values) {
-                for (column in listOf("imageFile", "imageHash", "sourceApp", "summary", "language", "pinnedAt", "imageText")) {
+                for (column in listOf("imageFile", "imageHash", "sourceApp", "summary", "language", "pinnedAt", "imageText", "title")) {
                     assertNull("note ${note["id"]} $column", note[column])
                 }
             }
             assertEquals(0, db.count("conversation_segments"))
+        }
+    }
+
+    /**
+     * Decision 625: after the upgrade, opening the database (TraceDatabase's callback) gives every image attached
+     * the pre-14 way its row in note_images, from every old version that could have one, and only once.
+     */
+    @Test
+    fun upgradedImages_areAdoptedIntoNoteImages_once() {
+        for (from in 11 until latest) {
+            TestDatabase().use { db ->
+                db.createVersion(from)
+                fill(db, from)
+                upgrade(db, from)
+                db.exec(TraceDatabase.ADOPT_ATTACHED_IMAGES_SQL)
+                db.exec(TraceDatabase.ADOPT_ATTACHED_IMAGES_SQL)
+                val images = db.rows("note_images")
+                val expected = fixtures.single { it.table == "note_images" && it.values["noteId"] == 21L }.values
+                assertEquals("from $from", 1, images.size)
+                for (column in expected.keys - "id") assertSame("from $from: $column", expected[column], images.single()[column])
+                assertMatchesSchema(db)
+            }
         }
     }
 
