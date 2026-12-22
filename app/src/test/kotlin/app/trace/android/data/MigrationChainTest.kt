@@ -191,6 +191,7 @@ class MigrationChainTest {
             11 to TraceDatabase.MIGRATION_11_12_SQL,
             12 to TraceDatabase.MIGRATION_12_13_SQL,
             13 to TraceDatabase.MIGRATION_13_14_SQL,
+            14 to TraceDatabase.MIGRATION_14_15_SQL,
         )
         for (step in steps.filter { it.startVersion in expected }) {
             TestDatabase().use { db ->
@@ -263,7 +264,7 @@ class MigrationChainTest {
      */
     @Test
     fun upgradedImages_areAdoptedIntoNoteImages_once() {
-        for (from in 11 until latest) {
+        for (from in 11..13) { // the versions with one image per note, before note_images
             TestDatabase().use { db ->
                 db.createVersion(from)
                 fill(db, from)

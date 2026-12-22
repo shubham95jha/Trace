@@ -482,7 +482,40 @@ class OldBackupRestoreTest {
                 assertEquals(newIdOfTime[oldTimeOfId[b["noteId"]]], r["noteId"])
                 assertEquals("image ${r["file"]}", File(imagesDir, r["file"] as String).readText())
             }
+            // Tasks (decision 672): every one, its note link pointing at the restored note.
+            val tasks = db.rows(Backups.TASKS)
+            assertEquals(before.getValue(Backups.TASKS).size, tasks.size)
+            before.getValue(Backups.TASKS).zip(tasks).forEach { (b, r) ->
+                assertRestoredAs(b, r, Backups.TASKS, except = setOf("id", "noteId"))
+                assertEquals(b["noteId"]?.let { newIdOfTime[oldTimeOfId[it]] }, r["noteId"])
+            }
             assertFalse(stagingDir.exists())
+        }
+    }
+
+    /**
+     * Tasks restored twice add nothing the second time; a task whose note is already on the phone (not added by
+     * the restore) links to that note; a task whose note is gone keeps noteCreatedAt with no link (decision 672).
+     */
+    @Test
+    fun tasks_restoreOnce_andLinkToTheNoteOnThisPhone() {
+        val source = newestDatabase()
+        SampleNotes.fill(source, Schemas.latest)
+        source.exec("INSERT INTO tasks (title, done, noteId, noteCreatedAt, createdAt, updatedAt, position) VALUES ('Orphan', 0, 999, 42, 7, 7, 9)")
+        val file = source.use { backUp(it, BACKED_UP_TABLES, fastKey("tasks password")) }
+        newestDatabase().use { db ->
+            SampleNotes.fill(db, Schemas.latest) // the same notes and tasks are already here, ids as in the backup
+            db.exec("DELETE FROM tasks WHERE id = 1")
+            db.exec("UPDATE notes SET id = 122 WHERE id = 22") // this phone's copy of note 22 has another id
+            restore(db, open(file, "tasks password"))
+            val tasks = db.rows(Backups.TASKS)
+            assertEquals(4, tasks.size) // 2 and 3 were here; 1 and the orphan added
+            assertEquals(122L, tasks.single { it["title"] == "Pay taxi bill" }["noteId"])
+            val orphan = tasks.single { it["title"] == "Orphan" }
+            assertEquals(null, orphan["noteId"])
+            assertEquals(42L, orphan["noteCreatedAt"])
+            restore(db, open(file, "tasks password"))
+            assertEquals(4, db.count(Backups.TASKS))
         }
     }
 
@@ -546,7 +579,7 @@ class OldBackupRestoreTest {
         /** Must equal Backups.tables (private there). */
         val BACKED_UP_TABLES = listOf(
             Backups.NOTES, Backups.SEGMENTS, Backups.FIXES, Backups.CORRECTION_EVENTS, Backups.PEOPLE, Backups.SPEAKERS, Backups.BOOKMARKS,
-            Backups.NOTE_IMAGES,
+            Backups.NOTE_IMAGES, Backups.TASKS,
         )
     }
 }

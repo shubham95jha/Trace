@@ -46,6 +46,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  *       note_images (several images per note, CASCADE with the note, decision 624). Hand-written
  *       (MIGRATION_13_14): one ADD COLUMN and two CREATEs. Old single images are moved into note_images when
  *       the database opens (ADOPT_ATTACHED_IMAGES_SQL), not by the migration: see there. Decision 625.
+ *  15 = + a new table tasks (decision 660) and its two indexes. Hand-written (MIGRATION_14_15): only CREATEs,
+ *       no existing row is touched. Checklist lines in notes stay as they are (decision 662). Decision 674.
  *
  * We will never use fallbackToDestructiveMigration(), which "fixes" a
  * version mismatch by deleting every note. Every version bump comes with a
@@ -58,8 +60,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * the result matches the expected schema exactly.
  */
 @Database(
-    entities = [Note::class, ConversationSegment::class, Fix::class, CorrectionEvent::class, Person::class, ConversationSpeaker::class, Bookmark::class, NoteImage::class],
-    version = 14,
+    entities = [Note::class, ConversationSegment::class, Fix::class, CorrectionEvent::class, Person::class, ConversationSpeaker::class, Bookmark::class, NoteImage::class, Task::class],
+    version = 15,
     // A phone on version 1 runs 1->2->3->4; Room chains them by itself.
     // 3->4 (Conversation mode) only CREATEs the conversation_segments table and
     // its index; the notes table is untouched (DECISIONS.md #58, checked by
@@ -83,6 +85,8 @@ abstract class TraceDatabase : RoomDatabase() {
 
     abstract fun peopleDao(): PeopleDao
 
+    abstract fun taskDao(): TaskDao
+
     /** The timeline's read-only queries (decision 605); no table of its own. */
     abstract fun timelineDao(): app.trace.android.timeline.TimelineDao
 
@@ -95,7 +99,7 @@ abstract class TraceDatabase : RoomDatabase() {
             // File: /data/data/<applicationId>/databases/trace.db
             // (app-private; other apps cannot read it)
             Room.databaseBuilder(context, TraceDatabase::class.java, "trace.db")
-                .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
+                .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
                 .addCallback(AdoptAttachedImages)
                 .build()
 
@@ -267,6 +271,23 @@ abstract class TraceDatabase : RoomDatabase() {
         val MIGRATION_13_14 = object : Migration(13, 14) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 MIGRATION_13_14_SQL.forEach(db::execSQL)
+            }
+        }
+
+        /**
+         * 14 -> 15: tasks (decisions 660, 674). One new, empty table and two indexes; nothing else changes, so
+         * nothing can be lost or CASCADE. The CREATE statements are Room's own, from schemas/15.json. Tested in
+         * MigrationTest and MigrationChainTest.
+         */
+        val MIGRATION_14_15_SQL = listOf(
+            "CREATE TABLE IF NOT EXISTS `tasks` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `done` INTEGER NOT NULL, `doneAt` INTEGER, `dueDay` TEXT, `remindAt` INTEGER, `noteId` INTEGER, `noteCreatedAt` INTEGER, `lineText` TEXT, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `position` INTEGER NOT NULL)",
+            "CREATE INDEX IF NOT EXISTS `index_tasks_done_dueDay` ON `tasks` (`done`, `dueDay`)",
+            "CREATE INDEX IF NOT EXISTS `index_tasks_noteId` ON `tasks` (`noteId`)",
+        )
+
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_14_15_SQL.forEach(db::execSQL)
             }
         }
 

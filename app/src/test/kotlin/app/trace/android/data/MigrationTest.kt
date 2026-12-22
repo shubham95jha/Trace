@@ -415,4 +415,23 @@ class MigrationTest {
         exec("DELETE FROM notes WHERE id = 7")
         assertEquals(0, count("SELECT COUNT(*) FROM note_images"))
     }
+
+    /** 14 -> 15 (decisions 660, 674): the new, empty tasks table and its indexes; every note stays as it was. */
+    @Test
+    fun version14To15_addsTasks_keepsEveryNote() {
+        createVersion(14)
+        exec("INSERT INTO notes (id, text, createdAt, type, transcriptPending, title) VALUES (5, 'Task for tomorrow\n[ ] get drive', 1, 'TEXT', 0, 'Kal')")
+        TraceDatabase.MIGRATION_14_15_SQL.forEach(::exec)
+        assertEquals(expected(15, "tasks", "fields"), columns("tasks"))
+        assertEquals(setOf("index_tasks_done_dueDay", "index_tasks_noteId"), indices("tasks"))
+        assertEquals(expected(15, "notes", "fields"), columns("notes"))
+        db.createStatement().use { s ->
+            s.executeQuery("SELECT text, title FROM notes WHERE id = 5").use { r ->
+                r.next()
+                assertEquals("Task for tomorrow\n[ ] get drive", r.getString(1))
+                assertEquals("Kal", r.getString(2))
+            }
+            s.executeQuery("SELECT COUNT(*) FROM tasks").use { r -> r.next(); assertEquals(0, r.getInt(1)) }
+        }
+    }
 }

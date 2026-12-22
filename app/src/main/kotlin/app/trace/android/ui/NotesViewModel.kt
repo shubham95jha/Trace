@@ -90,6 +90,8 @@ class NotesViewModel(
     private val modelText: (suspend (Long) -> String?)? = null,
     // Trace's AI pieces, for the "Today" banner (decision 275); null in tests and without them.
     private val ai: AiServices? = null,
+    // Every task, for the Markdown export's "Tasks" section (decision 673); none in tests.
+    private val allTasks: suspend () -> List<app.trace.android.data.Task> = { emptyList() },
 ) : ViewModel() {
 
     /**
@@ -314,7 +316,7 @@ class NotesViewModel(
                     if (corrected || original == null) all
                     else all.map { n -> if (n.type == NoteType.CONVERSATION) original(n.id)?.let { n.copy(text = it) } ?: n else n }
                 }
-                val markdown = MarkdownExport.render(notes, ZonedDateTime.now(), repository.allImagesByNote())
+                val markdown = MarkdownExport.render(notes, ZonedDateTime.now(), repository.allImagesByNote(), allTasks())
                 // File writing blocks its thread, so move it off the UI thread.
                 withContext(Dispatchers.IO) {
                     // "wt" = write + truncate: if the user picked an existing file,
@@ -401,6 +403,7 @@ class NotesViewModel(
                     HybridSearch(app.ai),
                     modelText = { app.conversations.modelNoteText(it) },
                     ai = app.ai,
+                    allTasks = { app.database.taskDao().all() },
                 )
             }
         }

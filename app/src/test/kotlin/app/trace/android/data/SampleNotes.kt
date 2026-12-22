@@ -156,7 +156,20 @@ object SampleNotes {
             "imageFile" to "shot-20261222-102000-ee55ff66.webp", "imageHash" to "ee55ff66" + "2".repeat(56),
             "summary" to "Payment\n- ₹450",
         ),
+        // Version 15: tasks (decision 660). One made from note 22's line, with a day and a reminder; one standalone,
+        // done, in Devanagari; one standalone without a date.
+        task(15, "id" to 1L, "title" to "Pay taxi bill", "done" to 0L, "doneAt" to null, "dueDay" to "2026-12-23",
+            "remindAt" to 1_766_493_000_000L, "noteId" to 22L, "noteCreatedAt" to 1_733_490_000_000L, "lineText" to "Pay taxi bill",
+            "createdAt" to 1_733_490_200_000L, "updatedAt" to 1_733_490_200_000L, "position" to 1L),
+        task(15, "id" to 2L, "title" to "दूध लाना", "done" to 1L, "doneAt" to 1_733_490_400_000L, "dueDay" to null,
+            "remindAt" to null, "noteId" to null, "noteCreatedAt" to null, "lineText" to null,
+            "createdAt" to 1_733_490_300_000L, "updatedAt" to 1_733_490_400_000L, "position" to 2L),
+        task(15, "id" to 3L, "title" to "Get external drive", "done" to 0L, "doneAt" to null, "dueDay" to null,
+            "remindAt" to null, "noteId" to null, "noteCreatedAt" to null, "lineText" to null,
+            "createdAt" to 1_733_490_500_000L, "updatedAt" to 1_733_490_500_000L, "position" to 3L),
     )
+
+    fun task(since: Int, vararg values: Pair<String, Any?>) = Fixture(since, "tasks", linkedMapOf(*values))
 
     fun image(since: Int, vararg values: Pair<String, Any?>) = Fixture(since, "note_images", linkedMapOf(*values))
 
