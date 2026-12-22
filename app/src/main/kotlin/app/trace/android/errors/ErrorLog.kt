@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.util.Log
+import app.trace.ai.NativeModels
 import app.trace.android.TraceApplication
 import app.trace.android.conversation.ConversationRecording
 import app.trace.android.conversation.ConversationWork
@@ -347,7 +348,8 @@ object ErrorLog {
                 app.conversations.work,
                 app.transcription.status,
                 combine(app.ai.answering, app.ai.summarizing, app.ai.progress) { a, s, p -> Triple(a, s, p.running) },
-            ) { recording, work, voice, (answering, summarizing, indexing) ->
+                NativeModels.steps,
+            ) { recording, work, voice, (answering, summarizing, indexing), native ->
                 WorkText.describe(
                     recording = recording is ConversationRecording.Active,
                     conversationPhase = work.phase.takeIf { it != ConversationWork.Phase.IDLE }?.name,
@@ -355,6 +357,7 @@ object ErrorLog {
                     answering = answering,
                     summarizing = summarizing,
                     indexing = indexing,
+                    native = native.keys.map { it.phrase },
                 )
             }.distinctUntilChanged().collect { text ->
                 doing = text
@@ -421,16 +424,25 @@ object WorkText {
         answering: Boolean,
         summarizing: Boolean,
         indexing: Boolean,
+        /** Native model steps running now (NativeModels.Step phrases, decision 554): most telling, so first. */
+        native: Collection<String> = emptyList(),
     ): String? {
         val parts = LinkedHashSet<String>()
+        native.filter { it in NATIVE }.forEach { parts += it }
         if (recording) parts += "recording a conversation"
         conversationPhase?.let { PHASES[it] }?.let { parts += it }
         if (voiceNote) parts += "transcribing a voice note"
         if (answering) parts += "Gemma answering in Ask"
         if (summarizing && "summarizing a conversation" !in parts) parts += "Gemma summarizing"
         if (indexing) parts += "indexing notes for search"
-        return parts.joinToString(", ").ifEmpty { null }
+        // Android keeps 128 bytes: whole phrases only, since a phrase cut in half fails [clean] and loses all.
+        val kept = ArrayList<String>()
+        for (part in parts) if ((kept + part).joinToString(", ").length <= MAX_BYTES) kept += part
+        return kept.joinToString(", ").ifEmpty { null }
     }
+
+    private const val MAX_BYTES = 128
+    private val NATIVE = NativeModels.Step.entries.map { it.phrase }.toSet()
 
     /** Text read back from Android: kept only if it is made of the phrases above. */
     fun clean(text: String): String? {
@@ -439,7 +451,7 @@ object WorkText {
         return if (parts.all { it in ALL }) parts.joinToString(", ") else null
     }
 
-    private val ALL = PHASES.values.toSet() + setOf(
+    private val ALL = PHASES.values.toSet() + NATIVE + setOf(
         "recording a conversation", "transcribing a voice note", "Gemma answering in Ask", "Gemma summarizing", "indexing notes for search",
     )
 }

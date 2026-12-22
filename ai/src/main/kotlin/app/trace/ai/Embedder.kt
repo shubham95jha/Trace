@@ -35,6 +35,18 @@ interface Embedder {
 }
 
 /**
+ * [inner], but each call waits while Gemma loads or generates ([NativeModels.heavy], decision 552). For the
+ * background indexer: it may wait. Searches and Ask's question embed without it, so a search stays quick
+ * while a summary is being written.
+ */
+class ExclusiveEmbedder(private val inner: Embedder) : Embedder {
+    override val modelTag: String get() = inner.modelTag
+
+    override suspend fun embed(text: String, kind: EmbedKind): FloatArray =
+        NativeModels.heavy.withLock { inner.embed(text, kind) }
+}
+
+/**
  * EmbeddingGemma 2 through LiteRT-LM's EmbeddingEngine.
  *
  * - Loaded on first use (a fraction of a second, measured in semantic-search.md),
@@ -87,7 +99,7 @@ class LiteRtEmbedder(
         val backend = if (useGpu) Backend.GPU() else Backend.CPU()
         val config = EmbeddingEngineConfig(modelPath = modelFile.absolutePath, backend = backend, cacheDir = cacheDir?.absolutePath)
         val e = EmbeddingEngine(config)
-        e.initialize()
+        NativeModels.during(NativeModels.Step.EMBEDDER_LOADING) { e.initialize() }
         lastLoadMs = SystemClock.elapsedRealtime() - started
         Log.i(TAG, "Embedding model loaded in $lastLoadMs ms (${if (useGpu) "GPU" else "CPU"})")
         return e

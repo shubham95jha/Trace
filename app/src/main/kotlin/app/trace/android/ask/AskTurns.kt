@@ -107,6 +107,17 @@ object AskTurns {
      * The attached image chip's two lines (decision 430): what's happening, then what it means for the
      * answer. Gemma can't see pictures yet, so an image without text is said plainly to add nothing.
      */
+    /**
+     * Why a question can't be sent yet with the image above the box, or null when it can (decision 555):
+     * the image is still being read, or Gemma can't use it (no text, or it couldn't be opened). The
+     * question stays in the box; removing the image asks the notes instead.
+     */
+    fun imageNotReady(attached: Boolean, reading: Boolean, usable: Boolean): String? = when {
+        !attached || usable -> null
+        reading -> "Still reading the image. Send again in a moment."
+        else -> "Gemma can only use the text in an image, and Trace found none in this one. Remove the image (×) to ask your notes."
+    }
+
     fun imageChipLines(reading: Boolean, error: String?, text: String, expanded: Boolean): Pair<String, String> = when {
         reading -> "Reading the text in the image…" to "On this phone, like screenshot notes."
         error != null -> "Couldn't use this image" to error

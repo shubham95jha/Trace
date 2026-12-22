@@ -17,6 +17,7 @@ import app.trace.ai.ChunkHit
 import app.trace.ai.LlmBackend
 import app.trace.ai.SearchTuning
 import app.trace.ai.Vectors
+import app.trace.ai.ask.AnswerStream
 import app.trace.ai.ask.AnswerStyle
 import app.trace.ai.ask.AskFilter
 import app.trace.ai.ask.AskImage
@@ -224,6 +225,13 @@ class AskViewModel(
     /** Asks what's in the box; the box empties as the question moves into the chat. */
     fun ask() {
         val question = _state.value.draft.trim()
+        // An attached image that isn't ready or has no text used to be left out without a word, so the
+        // question went to the notes and came back "couldn't find anything" (decision 555).
+        val image = _state.value.image
+        AskTurns.imageNotReady(attached = image != null, reading = image?.reading == true, usable = image?.usable == true)?.let { note ->
+            if (question.isNotEmpty()) _state.update { it.copy(inputNote = note) }
+            return
+        }
         if (startTurn(question)) _state.update { it.copy(draft = "") }
     }
 
@@ -410,30 +418,35 @@ class AskViewModel(
                 ai.acquireGemma()
             }
             ai.answering.value = true
-            val answer = StringBuilder()
             // An answer written in Devanagari anyway is shown romanized (decision 141). In "Ask this note",
             // "couldn't find that in your notes" is shown as "…in this note" (only one note was read).
             fun shown(raw: String): String = AnswerStyle.displayText(raw, Romanizer::romanize)
                 .let { if (noteOnly != null) AskPrompt.inOneNote(it) else it }
-            try {
-                ai.llm.generate(system, user, maxOutputTokens = style.maxAnswerTokens).collect { piece ->
-                    answer.append(piece)
-                    val text = shown(answer.toString())
-                    updateTurn(id) { it.copy(answer = text) }
+            // Off the main thread, the screen updated ~8 times a second, a runaway answer stopped (decisions
+            // 550-551): per-token updates of the whole answer on the main thread froze Ask on 20 Dec (ANR).
+            val streamed = try {
+                withContext(Dispatchers.Default) {
+                    AnswerStream.collect(ai.llm.generate(system, user, maxOutputTokens = style.maxAnswerTokens), SystemClock::elapsedRealtime) { raw ->
+                        val text = shown(raw)
+                        updateTurn(id) { it.copy(answer = text) }
+                    }
                 }
             } finally {
                 ai.answering.value = false
             }
+            if (streamed.stop != AnswerStream.Stop.NONE) Log.w(TAG, "Answer stopped: ${streamed.stop}, ${streamed.text.length} chars kept")
             // Numbers are locked to the notes each sentence cites (decisions 159, 180): "111" for note [1]'s
             // "11" is repaired, any other number not in those notes gets a warning.
             val shownBySource = sources.zip(forModel).associate { (s, m) -> s.number to listOf(s.text, m.text, s.date) }
             // A number from the attached image's text is fine in any sentence ("Total Rs 490 (image)").
             val common = listOfNotNull(today, question, image?.text, imageForModel)
-            val numbers = NumberCheck.check(shown(answer.toString()), shownBySource, common)
+            val (numbers, checked) = withContext(Dispatchers.Default) {
+                val numbers = NumberCheck.check(shown(streamed.text), shownBySource, common)
+                numbers to Citations.check(numbers.text, sources.size)
+            }
             if (numbers.repaired.isNotEmpty() || numbers.unverified.isNotEmpty()) {
                 Log.w(TAG, "Answer numbers: repaired ${numbers.repaired}, not in the notes ${numbers.unverified}")
             }
-            val checked = Citations.check(numbers.text, sources.size)
             val seconds = (System.currentTimeMillis() - started) / 1000.0
             updateTurn(id) {
                 it.copy(
@@ -441,7 +454,9 @@ class AskViewModel(
                     checked = checked,
                     unverifiedNumbers = numbers.unverified,
                     // An amount Trace read from a "7…" in a screenshot is never used silently (decision 523).
-                    notice = MoneyLines.sevenNotice(checked.text, forModel),
+                    // ...and an answer Trace cut short says so (decision 551).
+                    notice = listOfNotNull(MoneyLines.sevenNotice(checked.text, forModel), AnswerStream.notice(streamed.stop))
+                        .joinToString("\n").ifEmpty { null },
                     timing = "${"%.1f".format(Locale.ENGLISH, seconds)} s on ${ai.llm.backend.value ?: "?"}",
                 )
             }

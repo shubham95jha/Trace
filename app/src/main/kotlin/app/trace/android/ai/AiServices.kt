@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import app.trace.ai.AiModelFiles
 import app.trace.ai.AiModels
+import app.trace.ai.ExclusiveEmbedder
 import app.trace.ai.IndexProgress
 import app.trace.ai.IndexableNote
 import app.trace.ai.LiteRtEmbedder
@@ -145,7 +146,8 @@ class AiServices(
                             indexer.sync(
                                 // searchableText: a conversation's summary is found by meaning too (decision 115).
                                 notes = list.filter { !it.transcriptPending }.map { IndexableNote(it.id, it.searchableText, it.createdAt) },
-                                embedder = e,
+                                // Never at the same time as Gemma's native work (decision 552).
+                                embedder = ExclusiveEmbedder(e),
                                 beforeEachNote = { combine(answering, summarizing) { a, s -> a || s }.first { !it } },
                             )
                         } finally {

@@ -5948,3 +5948,118 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 2. Ask "What are Preeti Bhabhi's tasks?": her calls (Pandit ji's list, Anvesh's mummy, Radha, sweets, the halwais),
    not another person's tasks.
 - **Revisit if:** either answer gives someone else's row; tell me which question.
+
+## 550. Ask's answer streams off the main thread and updates the screen about 8 times a second (decided while you were away; review)
+- **What happened:** 20 Dec 19:30, Android closed Trace dev ("not responding") while Gemma was answering in Ask.
+  Its main thread was busy drawing text (Compose text layout and draw), with about 83 s of main-thread CPU used.
+- **Cause (from the code; one stack can't prove it):** every token, a few letters, ran on the main thread. Each
+  token rebuilt the whole answer so far: Hindi romanized and the leading label stripped. It also replaced the
+  screen's whole state, so Compose re-measured and redrew the growing answer and every visible card. That is 20–30
+  times a second, and the work grows with the answer. A long or repeating answer (decision 516's bench saw one
+  run into the 4,096 limit) makes every step heavier until input waits more than 5 s.
+- **Chose:** a new `AnswerStream` collector (in `:ai`):
+  - It runs on a background thread (`Dispatchers.Default`).
+  - It shows the answer at most every 120 ms, plus once at the end.
+  - The final number check and citation check also run off the main thread.
+- **Over:**
+  - (a) Throttling in Compose only: the per-token string work would still run on the main thread.
+  - (b) Showing the streaming text in a lighter view: it doesn't fix the per-token work, and the finished answer
+    keeps its tappable [n] marks anyway.
+- **Why:** this bounds the main thread's work to ~8 updates a second, however fast or long Gemma writes. 120 ms
+  still reads as live streaming.
+- **Revisit if:** streaming looks jumpy on the phone (lower to 80 ms), or an ANR still names Ask.
+
+## 551. A runaway answer is stopped: 6,000 letters, or the same text over and over (decided while you were away; review)
+- **Chose:** `AnswerStream` stops Gemma, which cancels the flow, so LiteRT-LM's `cancelProcess()` runs:
+  - when the answer passes 6,000 letters, cut back to the last sentence end;
+  - or when it ends in the same 12–400-letter unit 3 times in a row. One copy is kept, finished at its sentence
+    end.
+  - or when the same line (digits and punctuation aside, 12+ letters) appears 4 times. The text is cut where its
+    second copy starts.
+  The answer then says "Gemma started repeating itself, so Trace stopped the answer here." (or "…got very long…"),
+  and the reason is logged.
+- **Over:**
+  - Relying on `maxOutputToken` alone: 700 tokens still allows a full screen of a repeated line.
+  - LiteRT-LM's repetition penalty: the sampler config has none in 0.20.1.
+  - A lower letter cap: the detailed answers' 700 tokens are about 2,800 letters, so 6,000 is only ever hit by
+    a runaway.
+- **Why:** a loop wastes the user's time and battery, and it was the heavy case behind decision 550.
+- **Revisit if:** a real answer is cut as "repeating" (tell me the question). Short units such as "haan haan haan"
+  and alike-looking list rows are not counted; the tests check this.
+
+## 552. Gemma and the search model never run native code at the same time in the background (decided while you were away; review)
+- **What happened:** 16 Dec 18:54, Android killed Trace dev with signal 6 (a native abort), on screen, while it was
+  summarizing a conversation and indexing notes. rss was 328 MB, so it wasn't low memory. No tombstone was
+  recorded (the exit reason is "signaled", not "native crash"), so the cause can't be proven.
+- **Found:**
+  - Gemma (LiteRT-LM) and EmbeddingGemma (also LiteRT-LM) are separate engines in one process.
+  - The indexer paused only between notes while Gemma answered or summarized. A long note's chunks could still be
+    embedded while Gemma loaded on the GPU or generated.
+  - Decision 102 meant them never to compete, but nothing enforced it.
+- **Chose:** one process-wide lock, `NativeModels.heavy`. It is held:
+  - while Gemma loads;
+  - while Gemma generates;
+  - while Gemma is closed;
+  - while the indexer embeds a chunk (`ExclusiveEmbedder`).
+
+  Searches and Ask's own question embedding don't take the lock. That keeps a search quick while a summary is
+  being written, and those are short calls.
+- **Over:** locking every embed. A search during a background summary would then wait up to a whole summary part
+  (30–60 s).
+- **Why:** it is the safest guard that costs nothing visible. The indexer already waited for Gemma; now it also
+  can't overlap a load or a generation that starts mid-note.
+- **Revisit if:** another signal 6 happens. Decision 554's log then names the native step. If it names a search
+  during a summary, lock searches too.
+
+## 553. Closing Gemma waits for a running answer to finish stopping (decided while you were away; review)
+- **Found (a real race):** `LiteRtLlm.close()` told a running generation to stop and then closed the engine at
+  once. The generation's own clean-up (closing its conversation) could run after that, on a freed engine. That is
+  a classic native abort. It is reachable by leaving Ask mid-answer, because the screen releases Gemma and nothing
+  else holds it.
+- **Chose:** `close()` now:
+  - asks the generation to stop;
+  - takes the generation lock, so it waits until the conversation is closed;
+  - then closes the engine. It can't be cancelled half-way.
+- **Lock order:** generation lock, then `NativeModels.heavy`, then the engine's own mutex. Every path takes them in
+  this order, so they can't deadlock.
+- **Revisit if:** leaving Ask mid-answer takes noticeably long to free memory. Then measure how long
+  `cancelProcess()` takes to end the decode.
+
+## 554. The error log names the native step that was running (decided while you were away; review)
+- **Chose:** the few words Trace gives Android about what it's doing (decision 456) now start with the native
+  model step running at the time:
+  - "loading Gemma on the GPU" or "loading Gemma on the CPU";
+  - "Gemma generating";
+  - "closing Gemma";
+  - "loading the search model".
+
+  Android allows 128 bytes. Phrases that don't fit are now left out whole. Before, a phrase cut in half failed the
+  read-back check and the whole text was lost.
+- **Why:** the 16 Dec abort said only "summarizing, indexing". Next time the log will say whether the abort was
+  during a GPU load, a generation or a close.
+- **Revisit if:** more steps are needed (sherpa is already covered by "transcribing…").
+
+## 555. Ask holds a question while the attached image is still being read or has no text (decided while you were away; review)
+- **Found (a bug):** sending with an image that was still being read, or that had no text in it, sent the
+  question without the image and without a word. It then went to the notes and came back "I couldn't find
+  anything about that in your notes", which is what you saw.
+- **Chose:** Send keeps the question in the box and says why:
+  - while the image is being read: "Still reading the image. Send again in a moment."
+  - when the image has no text, or couldn't be read: "Gemma can only use the text in an image, and Trace found
+    none in this one. Remove the image (×) to ask your notes."
+- **Over:**
+  - Waiting automatically for the image to be read: more code, and an image with no text would still need a
+    message.
+  - Sending to the notes with a note under the answer: the answer would still be about the wrong thing.
+- **Not changed:** if an image with text still gets "couldn't find" from Gemma itself, that is Gemma reading the
+  prompt, not this bug. Tell me the question.
+- **Revisit if:** Gemma can see pictures (not just their text) in a later model.
+
+## 556. Phone checks for decisions 550–555 (decided while you were away; review)
+1. Ask a detailed question ("Tell me everything about the wedding plan") and scroll while it streams. Scrolling
+   stays smooth, the text appears in small bursts, and Android never says "Trace isn't responding".
+2. Attach a photo and press Send at once while it says "Reading the text in the image…". The question stays in
+   the box with "Still reading the image". A photo with no text says to remove it.
+3. Leave Ask with Back while Gemma is mid-answer, then open a conversation and press Summarize. No crash. The
+   error log shows no new "killed by Android (signal 6)".
+- **Revisit if:** any of the three fails; tell me which.

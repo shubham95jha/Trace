@@ -229,4 +229,13 @@ class AskTurnsTest {
         assertEquals(chosen, again.last().filter)
         assertTrue(again.last().filterChosen)
     }
+
+    @Test
+    fun `an image that isn't ready holds the question instead of asking the notes`() {
+        // Decision 555: before, the question went without the image and came back "couldn't find anything".
+        assertNull(AskTurns.imageNotReady(attached = false, reading = false, usable = false))
+        assertNull(AskTurns.imageNotReady(attached = true, reading = false, usable = true))
+        assertTrue(AskTurns.imageNotReady(attached = true, reading = true, usable = false)!!.startsWith("Still reading"))
+        assertTrue(AskTurns.imageNotReady(attached = true, reading = false, usable = false)!!.contains("Remove the image"))
+    }
 }
