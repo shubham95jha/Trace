@@ -342,7 +342,13 @@ class ConversationTranscriber private constructor(
             val voiceprints = Voiceprints.load(models.speakerEmbedding, vadModel = null, threads = 2)
             val own = if (ownDecoder && language == ConversationLanguage.HINDI) {
                 try {
-                    OwnIndicConformer(models.indicConformer.model, models.indicConformer.tokens, threads)
+                    OwnIndicConformer(models.indicConformer.model, models.indicConformer.tokens, threads).let { o ->
+                        if (o.selfCheck()) o else {
+                            Log.w("Trace", "Own IndicConformer decoder failed its self-check; sherpa-onnx writes the words")
+                            o.close()
+                            null
+                        }
+                    }
                 } catch (e: Throwable) {
                     Log.w("Trace", "Own IndicConformer decoder didn't load; sherpa-onnx writes the words (no scores)", e)
                     null

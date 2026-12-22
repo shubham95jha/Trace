@@ -40,6 +40,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  *  12 = + three new tables: people, conversation_speakers (a speaker's name and voiceprint per
  *       conversation, CASCADE with the note) and bookmarks (★ moments, CASCADE with the note).
  *       Hand-written (MIGRATION_11_12): only CREATEs, no existing table is touched. Decision 390.
+ *  13 = + conversation_segments.wordScores (nullable TEXT): how sure the Hindi model was of each word,
+ *       for "unsure words". Hand-written (MIGRATION_12_13), one ADD COLUMN. Decisions 540-549.
  *
  * We will never use fallbackToDestructiveMigration(), which "fixes" a
  * version mismatch by deleting every note. Every version bump comes with a
@@ -53,7 +55,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  */
 @Database(
     entities = [Note::class, ConversationSegment::class, Fix::class, CorrectionEvent::class, Person::class, ConversationSpeaker::class, Bookmark::class],
-    version = 12,
+    version = 13,
     // A phone on version 1 runs 1->2->3->4; Room chains them by itself.
     // 3->4 (Conversation mode) only CREATEs the conversation_segments table and
     // its index; the notes table is untouched (DECISIONS.md #58, checked by
@@ -63,7 +65,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
-        // 4->5 ... 7->8 are hand-written MIGRATION_x_y objects, added in create() below.
+        // 4->5 ... 7->8 are hand-written MIGRATION_x_y objects, added in create() below.,
+
     ],
 )
 abstract class TraceDatabase : RoomDatabase() {
@@ -85,7 +88,7 @@ abstract class TraceDatabase : RoomDatabase() {
             // File: /data/data/<applicationId>/databases/trace.db
             // (app-private; other apps cannot read it)
             Room.databaseBuilder(context, TraceDatabase::class.java, "trace.db")
-                .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+                .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
                 .build()
 
         /**
@@ -215,6 +218,19 @@ abstract class TraceDatabase : RoomDatabase() {
         val MIGRATION_11_12 = object : Migration(11, 12) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 MIGRATION_11_12_SQL.forEach(db::execSQL)
+            }
+        }
+
+        /**
+         * 12 -> 13: "unsure words" (decisions 540-549). One nullable column on conversation_segments; every
+         * existing line keeps everything and simply has no scores (no underlines). Tested in MigrationTest and
+         * MigrationChainTest.
+         */
+        val MIGRATION_12_13_SQL = listOf("ALTER TABLE `conversation_segments` ADD COLUMN `wordScores` TEXT")
+
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_12_13_SQL.forEach(db::execSQL)
             }
         }
     }

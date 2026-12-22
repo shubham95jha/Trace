@@ -46,10 +46,38 @@ class OwnIndicConformer(model: File, tokens: File, threads: Int) : Closeable {
         }
     }
 
+    /**
+     * Load-time check: a public-domain sentence (Common Voice Hindi, CC0, bundled as selfcheck-hi.pcm) must come
+     * out as sherpa-onnx writes it, at most one word off. If not, something in this path is wrong on this phone and
+     * the transcriber keeps sherpa-onnx. About 0.3 s.
+     */
+    fun selfCheck(): Boolean {
+        val bytes = OwnIndicConformer::class.java.getResourceAsStream("selfcheck-hi.pcm")?.use { it.readBytes() } ?: return false
+        return selfCheckPasses(recognize(pcmToFloats(bytes)).map { it.text })
+    }
+
     override fun close() = session.close()
 
-    private companion object {
+    companion object {
         /** The model's 4x subsampling needs at least this many feature frames. */
-        const val MIN_FRAMES = 9
+        private const val MIN_FRAMES = 9
+
+        /** What sherpa-onnx (and this decoder, on the PC) writes for the self-check clip. */
+        const val SELF_CHECK_TEXT = "क्या इसका स्वाद अच्छा है"
+
+        fun selfCheckPasses(words: List<String>): Boolean {
+            val want = SELF_CHECK_TEXT.split(" ")
+            // Longest run of the expected words found in order (one may be wrong or missing).
+            val lcs = Array(want.size + 1) { IntArray(words.size + 1) }
+            for (i in want.indices) for (j in words.indices) {
+                lcs[i + 1][j + 1] = if (want[i] == words[j]) lcs[i][j] + 1 else maxOf(lcs[i][j + 1], lcs[i + 1][j])
+            }
+            return lcs[want.size][words.size] >= want.size - 1 && words.size <= want.size + 1
+        }
+
+        /** 16-bit little-endian mono samples to -1..1. */
+        fun pcmToFloats(bytes: ByteArray) = FloatArray(bytes.size / 2) { i ->
+            ((bytes[2 * i].toInt() and 0xff) or (bytes[2 * i + 1].toInt() shl 8)).toShort() / 32768f
+        }
     }
 }

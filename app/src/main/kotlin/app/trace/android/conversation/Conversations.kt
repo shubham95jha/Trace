@@ -305,7 +305,7 @@ class Conversations(
                     engine = null
                     _work.value = ConversationWork(ConversationWork.Phase.LOADING_MODELS)
                     engine = try {
-                        ConversationTranscriber.load(models, language)
+                        ConversationTranscriber.load(models, language, ownDecoder = UnsureWords.ENABLED)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
