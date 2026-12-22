@@ -7146,7 +7146,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   press → rings, search → rows, the grid/list switch kept after closing Trace. Results in
   `docs/design/home-notes-redesign.md`.
 
-## 697. The home title shares one row with its icons (decided while you were away; review)
+## 697. The home title moves 16 dp up, keeping the large title
 - **The ask (22 Dec, on the phone):** "It has some empty space above 'Trace Dev', should we move it up a bit?"
 - **Chose:** an 88 dp bar: "Trace dev" (headlineMediumEmphasized, 28 sp) with today's date under it on the left; the
   cards/list switch, Search and ⋮ on the right. It stays put while you scroll.
@@ -7193,3 +7193,11 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   speakers, overlap, Hinglish. Nemotron scored 8.6 % on FLEURS and lost here too.
 - **Revisit if:** an official 1.7B sherpa-onnx export appears and a FLEURS-like gain is shown on conversational
   Hindi; or Qwen3-ASR gets a way to force Hindi as the language.
+
+- **Chose:** the same large collapsing bar (decision 618) at 136 dp instead of its default 152 dp. The title sat
+  at the bottom of the bar with ~20 dp of empty space above it; now there are ~4 dp, and everything below moves up.
+- **Tried first:** one 72 dp row (title and icons side by side, as in Keep), then 88 dp. On the phone: "now its
+  too tightly up there", then "still looks a bit crammed up, it was fine the first time, cant we just move that
+  up a bit as is?"
+- **Why:** you liked the large title; only the empty band was the problem.
+- **Revisit if:** the title touches the icons at a larger font size (check at 200 %).
