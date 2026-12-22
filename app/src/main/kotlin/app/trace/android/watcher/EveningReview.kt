@@ -106,7 +106,8 @@ class EveningReviewWorker(context: Context, params: WorkerParameters) : Coroutin
             val watcher = Watcher.get(applicationContext)
             if (!watcher.settings.enabled) return Result.success() // turned off: nothing booked after this
             watcher.cleanUp()
-            val count = watcher.pendingCount()
+            watcher.filter.fixedChecks() // "Ritu, can you…" in a group doesn't count as yours (decision 683)
+            val count = watcher.forYouCount()
             if (count > 0) EveningReview.notify(applicationContext, count)
             // While it's awake anyway: automatic backups on but none for 3 days? (decision 318)
             AutoBackup(applicationContext).warnIfStale()

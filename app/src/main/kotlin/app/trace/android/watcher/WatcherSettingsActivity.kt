@@ -32,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -52,6 +53,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.trace.android.R
 import app.trace.android.lock.setLockedContent
 import java.time.LocalTime
@@ -84,6 +86,10 @@ private fun WatcherSettingsScreen(watcher: Watcher, onBack: () -> Unit) {
     var keepDays by remember { mutableStateOf(s.keepDays) }
     var groups by remember { mutableStateOf(s.includeGroups) }
     var allowed by remember { mutableStateOf(s.allowedApps) }
+    var aiFilter by remember { mutableStateOf(s.aiFilter) }
+    var ownerName by remember { mutableStateOf(s.ownerName) }
+    var confirmFilter by remember { mutableStateOf(false) }
+    val examples by watcher.observeExampleCount().collectAsStateWithLifecycle(initialValue = 0)
     var explaining by remember { mutableStateOf(false) }
     var confirmOff by remember { mutableStateOf(false) }
 
@@ -218,6 +224,42 @@ private fun WatcherSettingsScreen(watcher: Watcher, onBack: () -> Unit) {
             )
 
             HorizontalDivider()
+            // The AI filter (decisions 680-689).
+            SwitchRow(
+                title = "AI filter (Gemma)",
+                detail = "Gemma sorts messages into \"For you\" and \"Just conversation\" while the phone charges. " +
+                    "Keeps every message from the apps below for up to 2 days, not only requests." +
+                    if (!watcher.filter.gemmaInstalled()) " Needs Gemma: import it in ⋮ → Models." else "",
+                checked = aiFilter,
+                onCheckedChange = { on ->
+                    if (on) confirmFilter = true else {
+                        aiFilter = false
+                        scope.launch { watcher.setAiFilter(false) }
+                    }
+                },
+            )
+            OutlinedTextField(
+                value = ownerName,
+                onValueChange = { ownerName = it.take(60); s.setOwnerName(ownerName) },
+                label = { Text("Your name in chats (optional)") },
+                supportingText = { Text("e.g. \"Aman, Amu\". Helps tell \"Aman, bring sweets\" from \"Rohit, bring the ball\" in groups.") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (examples > 0) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "$examples of your corrections are kept as test examples, to measure the filter later. " +
+                            "Only the message and the label; deleted when the watcher is turned off.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { scope.launch { watcher.deleteExamples() } }) { Text("Delete") }
+                }
+            }
+
+            HorizontalDivider()
             Text("Apps", style = MaterialTheme.typography.titleSmall)
             // The usual messaging apps, plus any other app seen posting messages since you turned this on.
             // Usual apps that aren't installed are left out; seen apps exist by definition (and Android's
@@ -267,11 +309,22 @@ private fun WatcherSettingsScreen(watcher: Watcher, onBack: () -> Unit) {
         )
     }
 
+    if (confirmFilter) {
+        AiFilterDialog(
+            onConfirm = {
+                confirmFilter = false
+                aiFilter = true
+                scope.launch { watcher.setAiFilter(true) }
+            },
+            onDismiss = { confirmFilter = false },
+        )
+    }
+
     if (confirmOff) {
         AlertDialog(
             onDismissRequest = { confirmOff = false },
             title = { Text("Turn off?") },
-            text = { Text("Trace stops catching requests and deletes the ones waiting for review. Saved notes stay.") },
+            text = { Text("Trace stops catching requests and deletes the ones waiting for review, and any corrections kept as test examples. Saved notes stay.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmOff = false

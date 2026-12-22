@@ -40,6 +40,18 @@ class WatchRulesTest {
     }
 
     @Test
+    fun withTheAiFilterOrdinaryMessagesAreKeptForItButNotAdvertsOrOtps() {
+        val filter = config.copy(keepAllForFilter = true)
+        assertTrue(decide(ask.copy(text = "ok thanks"), filter) is Verdict.KeepForFilter)
+        assertTrue(decide(ask, filter) is Verdict.Keep) // a request is still a request
+        assertEquals(Verdict.Skip("not a person's message"), decide(ask.copy(text = "Your OTP is 123456. Do not share it."), filter))
+        assertEquals(Verdict.Skip("not a person's message"), decide(ask.copy(text = "ok"), filter))
+        // The other rules still come first.
+        assertEquals(Verdict.Skip("app not allowed"), decide(ask.copy(packageName = "com.instagram.android", text = "ok thanks"), filter))
+        assertEquals(Verdict.Skip("group"), decide(ask.copy(text = "ok thanks", isGroup = true), filter))
+    }
+
+    @Test
     fun groupChatsOnlyWhenSwitchedOn() {
         val inGroup = ask.copy(conversation = "Family", isGroup = true)
         assertEquals(Verdict.Skip("group"), decide(inGroup))

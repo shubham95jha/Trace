@@ -35,7 +35,14 @@ object RequestDetector {
      * Returns the request found in [text], or null when it isn't one.
      * Case, curly quotes and extra spaces don't matter.
      */
-    fun detect(text: String): Match? {
+    fun detect(text: String): Match? = score(text)?.takeIf { it.score >= THRESHOLD }
+
+    /**
+     * The points [text] scores, whatever they are (below [THRESHOLD] too), or null for an OTP, advert or
+     * a message too short to judge. The AI filter's measurement uses it to try a looser first pass
+     * (decision 681).
+     */
+    fun score(text: String): Match? {
         val t = normalize(text)
         if (t.length < 3) return null
         if (REJECT.any { it.containsMatchIn(t) }) return null
@@ -64,7 +71,6 @@ object RequestDetector {
         if (ALREADY_DONE.containsMatchIn(t)) score -= 2
         if (THANKS.containsMatchIn(t)) score -= 1
 
-        if (score < THRESHOLD) return null
         // No strong phrase: name it by its verbs; a plain question to you ("are you coming
         // tomorrow?") wants a reply.
         val byVerbs = kindFromVerbs(t)

@@ -86,6 +86,7 @@ object ErrorLog {
         REMINDER("Reminder failed"),
         EVENING_REVIEW("Evening review job failed"),
         WATCHER("Reading a notification for requests failed"),
+        WATCHER_AI("Sorting requests with Gemma failed"),
         RECORDING("Voice note recording failed"),
         PLAYBACK("Playing a recording failed"),
         CONVERSATION_RECORDING("Conversation recording failed"),

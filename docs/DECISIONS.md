@@ -7220,3 +7220,117 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Lost:** the shrink-on-scroll; the large title no longer collapses into a small bar. It's ~70 dp shorter than the
   old bar fully open, and ~20 dp taller than the old bar collapsed.
 - **Revisit if:** you miss the collapsing, or the title meets the icons at a large font size (check at 200 %).
+
+## 680. The AI filter for the watcher is built, because Gemma finds 9 more real requests on the test set (decided while you were away; review)
+- **Your ask (17 Dec):** send the caught notifications to the AI several at a time, so it filters what's for you from
+  normal conversation.
+- **Measured first** (`docs/design/watcher-ai-filter.md`, `tools/summary-bench` "triage" mode): 165 synthetic
+  Hinglish/Hindi/English messages (invented, none from the phone; 57 for you), Gemma 4 E2B on the PC with the app's
+  own code. "For you" precision / recall:
+  - the rules alone 88 % / 81 %; the rules + the addressee check (683) **98 % / 81 %**;
+  - Gemma reading every message 80 % / 96 %; Gemma + the addressee check **90 % / 96 %**;
+  - Gemma reading only what the rules caught (today's inbox) 90 % / 65 %; Gemma on a looser first pass 86 % / 75 %.
+  - without your name in Gemma's instructions: Gemma + the addressee check 78 % / 98 % (it calls more chat "yours").
+  Time: ~1.5 s per message estimated on the Pixel (from the tokens read and written at the phone's measured
+  speeds; ~2.0 s without your name, as Gemma writes more), 1.7 s on this PC. Same answers on a second run.
+- **Chose:** build it, as "rules first, then Gemma on every message, while charging". Against the best no-model
+  version it finds 55 of 57 requests instead of 46 (+15 points of recall, just at the bar) and costs 5 more false
+  alarms (6 instead of 1; −8 points of precision). It also writes a to-do for each request, which the rules can't.
+- **Over:** not building it (the rules + addressee check are already very precise); Gemma checking only the rules'
+  catch (loses a third of the real requests: it is worse than no Gemma).
+- **Why:** on an evening list a missed request costs more than a false alarm you dismiss with one tap (#121). But
+  honestly, it is a modest win: the test set is small, written by me, and my phrasing may suit the rules. Your
+  corrections (686) are how we'll know for real.
+- **Revisit if:** your corrections show more than ~1 in 5 "for you" items are wrong, or it misses things the rules
+  caught.
+
+## 681. With the filter on, every message from the allowed apps is kept for up to 2 days (decided while you were away; review)
+- **Chose:** the filter is **off by default**. On (Requests → the "New: AI filter" card, or Settings → "AI filter
+  (Gemma)"), and only when Gemma is imported, the watcher keeps every message from allowed apps in inbox.db, not
+  only the requests (adverts, OTPs and one-letter replies are still never kept). Unsorted and "just conversation"
+  messages are deleted after 2 days; requests and what you mark "for me" keep the 3/7/14-day setting. Turning the
+  filter off deletes what it kept and forgets its labels.
+- **Over:** keeping only the rules' catch (Gemma could then only remove false alarms, and lost real ones: 680).
+- **Why:** Gemma's whole gain is in messages the rules miss, so it has to see them. This changes #123 ("messages
+  that aren't requests are never written anywhere"), so it is your choice to turn on, with the explanation first.
+  Still only on the phone, only in inbox.db, never backed up, deleted when the watcher goes off.
+- **Revisit if:** inbox.db grows large on a busy day, or you'd rather Gemma never saw ordinary chat.
+
+## 682. The review list: "For you" first, the rest collapsed; plain answer format (decided while you were away; review)
+- **Chose:** each item's pile is your correction, else Gemma's label, else the rules' (caught = for you). The list
+  shows **For you** (each with Gemma's to-do and one-line reason, and "Not for me"), then **Not sorted yet (N)** and
+  **Just conversation (N)**, both collapsed; tap to open, "For me" puts one back. Without the filter it looks as
+  before. "Save as note" starts the note with "To do: …" when Gemma wrote one. The evening reminder counts only "for
+  you" items. Gemma answers one line per message: `3 | YOU | reason | to-do` or `4 | CHAT | reason`.
+- **Over:** hiding "just conversation" completely; asking Gemma to echo each message's first words so mix-ups can be
+  caught (measured: precision 90 → 75 %, 12 left undecided, 25 % slower: switched off, the parser still reads it).
+- **Why:** you see what needs you first, and nothing Gemma rejects is out of reach.
+- **Revisit if:** you never open "Just conversation" (then it could go), or "Not for me" feels like busywork.
+
+## 683. A fixed "asked of someone else" check runs before Gemma, with or without it (decided while you were away; review)
+- **Chose:** in a group, a message that starts with the name of someone else who wrote in that group ("Ritu can you
+  update the tracker", "Rohit tu ball le aana") goes to "Just conversation" with "Asked of Ritu, not you". With your
+  name set (Settings → "Your name in chats", optional), any "Name, …" start counts too. Messages that name you
+  anywhere stay yours; "Rohit ne bola…" (about someone) stays.
+- **Over:** trusting Gemma for it: it was told to and still got 8 of its 14 false alarms this way.
+- **Why:** precision 88 → 98 % for the rules and 80 → 90 % for Gemma, for free, and it also works without Gemma
+  (it runs when the list opens and before the evening reminder).
+- **Your name matters:** with it Gemma reaches 90 % precision, without it 78 %, so the list shows a tip until it's set.
+- **Revisit if:** a real ask to you gets filtered because someone's name starts the message.
+
+## 684. inbox.db version 2: a hand-written, additions-only migration (decided while you were away; review)
+- **Chose:** new columns on `requests` (isGroup, ruleCaught, aiLabel, aiReason, aiTodo, userLabel) and a new table
+  `triage_examples`. Old items count as caught by the rules; "group" is guessed as before (chat name ≠ sender).
+  `InboxMigrationTest` builds a v1 inbox from the committed schema, upgrades it and runs Room's own schema check.
+  trace.db is not touched. Handled items also lose Gemma's reason and to-do with their text (#200).
+- **Over:** Room's AutoMigration (fine too; hand-written SQL is what the PC test can run directly).
+- **Revisit if:** the inbox ever needs a real backup story.
+
+## 685. Emoji are turned into words or dropped before Gemma reads a message (decided while you were away; review)
+- **Found:** one emoji such as 😂 or 🙏 in a prompt makes LiteRT-LM 0.20.1 abort the whole process with a native
+  exception on the PC (measured 22 Dec: "Good night beta" works, "Good night beta 😂" kills it). WhatsApp messages
+  are full of them.
+- **Chose:** `TriagePrompt.withoutEmoji`: 13 common ones become words ("(laughing)", "(folded hands)", "(thumbs
+  up)"), other 4-byte characters are dropped; ❤ and ☺ (basic plane) stay.
+- **Not checked:** whether the Android build of LiteRT-LM has the same bug. Ask, summaries, digests and screenshot
+  titles send note text with emoji to Gemma today. **Follow-up:** a phone test with an emoji in a note asked
+  about in Ask, and if it crashes, the same guard in `LiteRtLlm`.
+- **Revisit if:** a LiteRT-LM update fixes it.
+
+## 686. Your corrections are kept as test examples, inside inbox.db (decided while you were away; review)
+- **Chose:** "Not for me" / "For me" sets your label (it wins over Gemma's) and, when it changes the pile, keeps the
+  message's text, group or not, your label, Gemma's label and whether the rules caught it. No sender, chat or app.
+  The newest 300 are kept; Settings shows how many, with "Delete"; turning the watcher off deletes them.
+- **Over:** not keeping them; copying them to the PC automatically.
+- **Why:** they are the honest test set for 680, from your real chats. Copying them to the PC for measuring is a
+  later, separate step you'd agree to (they are other people's words).
+- **Revisit if:** you want them used as examples inside Gemma's prompt (more tokens per call; measure first).
+
+## 687. When Gemma sorts: on the charger, never alongside other model work (decided while you were away; review)
+- **Chose:** (a) a WorkManager job every 2 hours at most that needs **charging and idle** (like the nightly digest,
+  #386), only while the watcher and the filter are on; (b) when Requests opens **on the charger**; (c) "Sort now" on
+  the list when you aren't charging (you chose to spend the battery). It never starts while Trace records,
+  transcribes, summarises or answers in Ask, and between batches it stops if that starts or the charger comes off.
+  Gemma is held through `GemmaSummarizer.holding`, so it loads once per run, takes the one-heavy-model lock
+  (`NativeModels.heavy`) and makes the indexer wait. 12 messages per call; results are saved after each call.
+- **Over:** sorting each message as it arrives (#122: Gemma for a WhatsApp ping costs battery and memory).
+- **Why:** you asked for low battery cost. ~1.5 s per message means a busy day of 200 messages is ~5 minutes on
+  the charger.
+- **Revisit if:** the night job rarely gets to run (the phone is seldom idle on the charger).
+
+## 688. Measuring tool and test set (decided while you were away; review)
+- **Chose:** `tools/summary-bench` "triage" mode and `tools/summary-bench/triage-cases/messages.tsv` (165 invented
+  messages, owner "Aman"). The prompt, batching and parser live in `:ai` (`app.trace.ai.triage`), so the bench runs
+  exactly the app's code. Unit tests: `MessageTriageTest`, `AddresseeTest` (`:ai`), `FilterRulesTest`,
+  `InboxMigrationTest`, `WatchRulesTest` (`:app`).
+- **Revisit if:** your corrections give a real test set (686).
+
+## 689. Phone checks for the AI filter (decided while you were away; review)
+- Requests → "New: AI filter" → Turn on → the explanation → Turn on. Settings shows "AI filter (Gemma)" on; type
+  your name.
+- Over a day, the list shows "Not sorted yet (N)". On the charger, open Requests: "Gemma is sorting… n of N", then
+  For you (with "To do:" lines) and "Just conversation (N)". Off the charger: "Sort now".
+- "Not for me" moves an item; Settings shows "1 of your corrections…". "For me" in Just conversation brings one
+  back. Save as note starts with "To do: …".
+- Logcat `TraceWatcher`: "AI filter sorted n of N". While a conversation transcribes, sorting doesn't start.
+- Turn the filter off: "Not sorted yet" and "Just conversation" disappear; rule-caught requests stay.
