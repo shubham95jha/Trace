@@ -388,3 +388,10 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 531 | Next for Ask: speaker names on a real export, then list rows with their headings | review |
 | 532 | Ask shows a typed plan's matching rows with their headings | review |
 | 533 | Two phone checks for list rows | review |
+| 550 | Ask's answer streams off the main thread and updates the screen about 8 times a second | review |
+| 551 | A runaway answer is stopped: 6,000 letters, or the same text over and over | review |
+| 552 | Gemma and the search model never run native code at the same time in the background | review |
+| 553 | Closing Gemma waits for a running answer to finish stopping | review |
+| 554 | The error log names the native step that was running | review |
+| 555 | Ask holds a question while the attached image is still being read or has no text | review |
+| 556 | Phone checks for decisions 550–555 | review |
