@@ -496,3 +496,13 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 696 | Phone checks for 690–695, 697 | chosen |
 | 650 | Qwen3-ASR 0.6B tested on the transcript eval: far worse than IndicConformer; the 1.7B not fetched | review |
 | 697 | The large home title sits in the icons' row | chosen |
+| 680 | The AI filter for the watcher is built, because Gemma finds 9 more real requests on the test set | review |
+| 681 | With the filter on, every message from the allowed apps is kept for up to 2 days | review |
+| 682 | The review list: "For you" first, the rest collapsed; plain answer format | review |
+| 683 | A fixed "asked of someone else" check runs before Gemma, with or without it | review |
+| 684 | inbox.db version 2: a hand-written, additions-only migration | review |
+| 685 | Emoji are turned into words or dropped before Gemma reads a message | review |
+| 686 | Your corrections are kept as test examples, inside inbox.db | review |
+| 687 | When Gemma sorts: on the charger, never alongside other model work | review |
+| 688 | Measuring tool and test set | review |
+| 689 | Phone checks for the AI filter | review |
