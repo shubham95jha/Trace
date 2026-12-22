@@ -5,3 +5,6 @@
 # result objects. R8 can't see those uses, so without this rule it would rename
 # or delete them and the app would crash the moment a model loads.
 -keep class com.k2fsa.sherpa.onnx.** { *; }
+
+# ONNX Runtime's Java API is called from its native library by name (decisions 540-549).
+-keep class ai.onnxruntime.** { *; }

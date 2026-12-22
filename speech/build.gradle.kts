@@ -30,6 +30,10 @@ dependencies {
     // allow only one transcription at a time (Mutex).
     implementation(libs.kotlinx.coroutines.core)
 
+    // ONNX Runtime (Microsoft, MIT): IndicConformer run by Trace itself, so words come with confidence scores for
+    // "unsure words" (decisions 540-549). The app keeps only its arm64 library (abiFilters in app/build.gradle.kts).
+    implementation(libs.onnxruntime.android)
+
     // Unit tests that run on the PC's JVM, without a phone.
     testImplementation(libs.junit)
 }

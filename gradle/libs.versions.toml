@@ -12,6 +12,7 @@ activityCompose = "1.13.0"
 lifecycle = "2.11.1"
 navigationEvent = "1.2.0"   # back-gesture library under activity/Compose; 1.1.0 crashed on back-swipe with a menu open (decision 90)
 room = "2.8.5"
+onnxruntime = "1.32.0" # ONNX Runtime for Android: Trace runs IndicConformer itself for word scores (decisions 540-549)
 kotlinxCoroutines = "1.9.0" # the version the androidx libraries above already pull in; used directly by :speech
 junit = "4.13.2"           # unit tests that run on the PC (no phone needed)
 androidxTestRunner = "1.7.0"   # runs tests ON the phone (instrumented tests)
@@ -35,6 +36,7 @@ androidx-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "l
 androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntime" }
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
