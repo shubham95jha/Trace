@@ -1,5 +1,18 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package app.trace.android.chat
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.TextField
+import app.trace.android.ask.pillFieldColors
+import app.trace.android.ui.theme.AnswerByline
+import app.trace.android.ui.theme.RunsOnThisPhone
+import app.trace.android.ui.theme.TraceContainedLoading
+import app.trace.android.ui.theme.TraceTopBar
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -123,11 +136,21 @@ fun ChatScreen(state: ChatState, actions: ChatActions) {
     // A Surface, so text has the right colours in dark mode (decision 321).
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = actions.onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
-                Text("Chat", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                TextButton(onClick = actions.onNewChat, enabled = state.turns.isNotEmpty()) { Text("New chat") }
-            }
+            // The new look's small top bar (decision 618); this Column already pads for the status bar.
+            TraceTopBar(
+                title = "Chat",
+                onBack = actions.onBack,
+                subtitle = { RunsOnThisPhone() },
+                actions = {
+                    FilledTonalButton(
+                        onClick = actions.onNewChat,
+                        enabled = state.turns.isNotEmpty(),
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.padding(end = 8.dp),
+                    ) { Text("New chat") }
+                },
+                windowInsets = WindowInsets(0, 0, 0, 0),
+            )
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
                 state = listState,
@@ -151,7 +174,6 @@ fun ChatScreen(state: ChatState, actions: ChatActions) {
                 }
                 items(state.turns, key = { it.id }) { turn -> TurnBlock(turn, gemmaLoading = state.loadingSince != null, actions) }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             ChatInput(state, actions)
         }
     }
@@ -165,18 +187,23 @@ private fun TurnBlock(turn: ChatUiTurn, gemmaLoading: Boolean, actions: ChatActi
         if (turn.notesHint) {
             TextButton(onClick = { actions.onAskNotes(turn.question) }) { Text("Looks like it's about your notes: Ask your notes instead") }
         }
-        // Every answer is labelled (decision 572).
-        Text(GeneralChat.LABEL, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Every answer is labelled (decision 572), next to Trace's burst shape (new look).
+        AnswerByline(GeneralChat.LABEL)
         if (turn.answer.isNotEmpty()) {
             SelectionContainer {
                 Text(turn.answer, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
             }
         } else if (turn.phase == ChatPhase.ANSWERING) {
-            Text(
-                if (gemmaLoading) "Loading Gemma…" else "Thinking…",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            // Waiting for the first words: the morphing shape in its circle (decision 617).
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TraceContainedLoading(size = 48.dp)
+                Text(
+                    if (gemmaLoading) "Loading Gemma…" else "Thinking…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 12.dp),
+                )
+            }
         }
         turn.notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         if (turn.phase == ChatPhase.STOPPED) {
@@ -196,28 +223,37 @@ private fun ChatInput(state: ChatState, actions: ChatActions) {
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
+            // A filled pill, like Ask's (new look).
+            TextField(
                 value = state.draft,
                 onValueChange = actions.onDraftChange,
                 modifier = Modifier.weight(1f),
                 enabled = state.llmInstalled,
                 placeholder = { Text(if (state.llmInstalled) "Ask Gemma anything" else "Import Gemma to chat") },
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(28.dp),
+                colors = pillFieldColors(),
                 maxLines = 4,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { send() }),
             )
             Spacer(Modifier.width(8.dp))
             if (state.busy) {
-                FilledTonalIconButton(onClick = actions.onStop) { Icon(painterResource(R.drawable.ic_stop), contentDescription = "Stop") }
+                FilledTonalIconButton(onClick = actions.onStop, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(56.dp)) {
+                    Icon(painterResource(R.drawable.ic_stop), contentDescription = "Stop")
+                }
             } else {
-                FilledIconButton(onClick = { send() }, enabled = state.llmInstalled && state.draft.isNotBlank()) {
+                FilledIconButton(
+                    onClick = { send() },
+                    enabled = state.llmInstalled && state.draft.isNotBlank(),
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(56.dp),
+                ) {
                     Icon(painterResource(R.drawable.ic_ask_send), contentDescription = "Send")
                 }
             }
         }
         Text(
-            "Runs on this phone. No internet: Gemma can be wrong or out of date.",
+            "No internet: Gemma can be wrong or out of date.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 12.dp, top = 4.dp),

@@ -27,6 +27,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import app.trace.android.ui.theme.RunsOnThisPhone
+import app.trace.android.ui.theme.TraceTopBar
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -214,15 +216,13 @@ private fun AskScreen(state: AskState, indexingLine: String?, actions: AskAction
                 // Status bar, navigation bar, camera cut-out and keyboard: the input rides above the keyboard.
                 .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = actions.onBack) {
-                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
-                }
-                Text(if (state.noteOnly != null) "Ask this note" else "Ask your notes", style = MaterialTheme.typography.titleLarge)
-            }
+            // The new look's small top bar (decision 618); this Column already pads for the status bar.
+            TraceTopBar(
+                title = if (state.noteOnly != null) "Ask this note" else "Ask your notes",
+                onBack = actions.onBack,
+                subtitle = { RunsOnThisPhone() },
+                windowInsets = WindowInsets(0, 0, 0, 0),
+            )
 
             LazyColumn(
                 state = listState,
@@ -255,7 +255,6 @@ private fun AskScreen(state: AskState, indexingLine: String?, actions: AskAction
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             InputArea(state, actions)
         }
     }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -215,6 +216,34 @@ fun rowColour(): Color {
 // Top bars (decision 618)
 // ---------------------------------------------------------------------------------------------
 
+/** "🔒 Runs on this phone" under the Ask and Chat titles: the reassurance, now where you look first. */
+@Composable
+fun RunsOnThisPhone() {
+    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            painterResource(R.drawable.ic_lock),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(12.dp),
+        )
+        Text(
+            "Runs on this phone",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp),
+        )
+    }
+}
+
+/** Trace's name with its burst shape, above each answer in Ask and Chat. */
+@Composable
+fun AnswerByline(label: String = "Trace") {
+    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+        ShapedIcon(R.drawable.ic_home_ask, AnswerPolygon, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, size = 28.dp)
+        Text(label, style = MaterialTheme.typography.labelLargeEmphasized, modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
 /** Back arrow with the expressive press shape. */
 @Composable
 fun BackButton(onBack: () -> Unit) {
@@ -235,6 +264,8 @@ fun TraceTopBar(
     subtitle: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     scrollBehavior: TopAppBarScrollBehavior? = null,
+    // A screen that already pads for the status bar itself passes WindowInsets(0) here.
+    windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
 ) {
     TopAppBar(
         title = {
@@ -251,6 +282,7 @@ fun TraceTopBar(
             scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
         scrollBehavior = scrollBehavior,
+        windowInsets = windowInsets,
     )
 }
 

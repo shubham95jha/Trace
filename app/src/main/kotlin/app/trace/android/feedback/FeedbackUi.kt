@@ -7,6 +7,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ToggleButton
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -46,14 +54,15 @@ fun RatingRow(rating: Rating, rightAnswer: String?, onRate: (Rating, String?) ->
     var asking by rememberSaveable { mutableStateOf(false) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Thumb("👍", "Good answer", rating == Rating.UP) { onRate(if (rating == Rating.UP) Rating.NONE else Rating.UP, null) }
-            Thumb("👎", "Wrong answer", rating == Rating.DOWN) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+            Thumb("👍", "Good answer", rating == Rating.UP, first = true) { onRate(if (rating == Rating.UP) Rating.NONE else Rating.UP, null) }
+            Thumb("👎", "Wrong answer", rating == Rating.DOWN, first = false) {
                 if (rating == Rating.DOWN) onRate(Rating.NONE, null) else {
                     onRate(Rating.DOWN, rightAnswer)
                     asking = true
                 }
             }
+            Spacer(Modifier.width(8.dp))
             when (rating) {
                 Rating.UP -> Text("Saved: thanks", style = MaterialTheme.typography.labelSmall, color = muted)
                 Rating.DOWN -> TextButton(onClick = { asking = true }) {
@@ -81,17 +90,21 @@ fun RatingRow(rating: Rating, rightAnswer: String?, onRate: (Rating, String?) ->
     }
 }
 
+/**
+ * One half of the connected 👍 | 👎 pair (new look): the chosen one fills with the main colour and turns
+ * into a pill. TalkBack hears "Good answer, checked" / "Wrong answer, not checked".
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Thumb(emoji: String, label: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-        modifier = Modifier.size(36.dp).semantics { contentDescription = label; this.selected = selected },
+private fun Thumb(emoji: String, label: String, selected: Boolean, first: Boolean, onClick: () -> Unit) {
+    ToggleButton(
+        checked = selected,
+        onCheckedChange = { onClick() },
+        shapes = if (first) ButtonGroupDefaults.connectedLeadingButtonShapes() else ButtonGroupDefaults.connectedTrailingButtonShapes(),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        modifier = Modifier.heightIn(min = 40.dp).semantics { contentDescription = label },
     ) {
-        Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Text(emoji, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (selected) 1f else 0.6f))
-        }
+        Text(emoji, fontSize = 16.sp, modifier = Modifier.clearAndSetSemantics { })
     }
 }
 
