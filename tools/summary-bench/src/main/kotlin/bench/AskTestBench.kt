@@ -240,6 +240,9 @@ fun askTestBench(args: List<String>) {
                     val id = q["id"].asString
                     if (only != null && id !in only) continue
                     val question = q["question"].asString
+                    // A question from a rating (decision 585) keeps the time it was asked: "aaj" means that day.
+                    val now = q["now"]?.asString?.let { ZonedDateTime.parse(it).withZoneSameInstant(zone) } ?: now
+                    val today = now.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH))
                     val expected = q.getAsJsonArray("expected_notes").map { it.asLong }.toSet()
                     if (scoped && expected.isEmpty()) continue
                     val style = AnswerStyle.of(question)

@@ -34,6 +34,9 @@ import app.trace.ai.ask.PromptTokens
 import app.trace.ai.ask.QuestionFilters
 import app.trace.ai.ask.RetrievalNote
 import app.trace.android.TraceApplication
+import app.trace.android.feedback.AnswerFeedback
+import app.trace.android.feedback.FeedbackLog
+import app.trace.android.feedback.Rating
 import app.trace.android.ai.AiServices
 import app.trace.android.errors.ErrorLog
 import app.trace.android.data.Note
@@ -113,6 +116,10 @@ class AskViewModel(
     private val images: AskImageReader,
     /** The People list (decision 390), for names in a question (decision 521). */
     private val people: suspend () -> List<PersonName> = { emptyList() },
+    /** Where 👍 / 👎 go (decision 581); null in tests. */
+    private val feedback: FeedbackLog? = null,
+    /** "0.1.0-dev (1)", saved with each rating. */
+    private val appVersion: String = "",
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -298,6 +305,26 @@ class AskViewModel(
         _state.update { it.copy(image = null) }
     }
 
+    /**
+     * 👍 / 👎 under an answer (decisions 580–582): shown at once, written to the private feedback file off the main
+     * thread. NONE takes a rating back; the same answer keeps one id, so the newest rating is the one that counts.
+     */
+    fun rate(turnId: Int, rating: Rating, rightAnswer: String?) {
+        val turn = _state.value.turns.firstOrNull { it.id == turnId } ?: return
+        val id = turn.feedbackId ?: "ask-${System.currentTimeMillis()}-$turnId"
+        val rated = turn.copy(rating = rating, rightAnswer = if (rating == Rating.DOWN) rightAnswer else null, feedbackId = id)
+        updateTurn(turnId) { rated }
+        val log = feedback ?: return
+        val entry = AskTurns.feedback(rated, id, System.currentTimeMillis(), appVersion) ?: return
+        appScope.launch(Dispatchers.IO) {
+            try {
+                log.record(entry)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Saving a rating failed", t)
+            }
+        }
+    }
+
     /** "Save to Trace" on the chip: a screenshot note, as "Import images" makes (decision 434). */
     fun saveImage() {
         val image = _state.value.image ?: return
@@ -349,7 +376,7 @@ class AskViewModel(
                 val askable = ai.allNotes.value.orEmpty().filter { !it.transcriptPending }
                 val allowed = scope?.allowed(askable.filter { it.textWithImage.isNotBlank() })
                 if (allowed != null && allowed.isEmpty()) {
-                    updateTurn(id) { it.copy(phase = TurnPhase.DONE, message = scope.emptyMessage) }
+                    updateTurn(id) { it.copy(phase = TurnPhase.DONE, message = scope.emptyMessage, path = AnswerFeedback.Path.MESSAGE) }
                     return
                 }
                 // What the question says about which notes (decisions 520–521): a date, kinds, people.
@@ -375,6 +402,7 @@ class AskViewModel(
                             sources = code.sources,
                             sourceNotes = code.sources.mapNotNull { s -> notesById[s.noteId]?.let { n -> s.noteId to n } }.toMap(),
                             byCode = true,
+                            path = code.kind.name.lowercase(),
                             timing = "${"%.1f".format(Locale.ENGLISH, seconds)} s",
                         )
                     }
@@ -397,13 +425,13 @@ class AskViewModel(
             if (sources.isEmpty() && noteOnly != null) {
                 // No gate for one note (you chose it): this only happens when it has no text (yet).
                 val message = if (byId.isEmpty()) "This note was deleted." else "This note has no text to ask about yet."
-                updateTurn(id) { it.copy(phase = TurnPhase.DONE, message = message) }
+                updateTurn(id) { it.copy(phase = TurnPhase.DONE, message = message, path = AnswerFeedback.Path.MESSAGE) }
                 return
             }
             if (sources.isEmpty() && imageForModel == null) {
                 // The gate (ask.md §3): no model call when nothing relevant was found. With an image's text
                 // there is always something to read, so Gemma answers (decision 432).
-                updateTurn(id) { it.copy(phase = TurnPhase.DONE, message = scope?.notFoundMessage ?: "I couldn't find anything about that in your notes.") }
+                updateTurn(id) { it.copy(phase = TurnPhase.DONE, message = scope?.notFoundMessage ?: "I couldn't find anything about that in your notes.", path = AnswerFeedback.Path.NOT_FOUND) }
                 return
             }
             updateTurn(id) { it.copy(phase = TurnPhase.ANSWERING, sources = sources, sourceNotes = byId) }
@@ -453,6 +481,7 @@ class AskViewModel(
                     phase = TurnPhase.DONE,
                     checked = checked,
                     unverifiedNumbers = numbers.unverified,
+                    path = if (noteOnly != null) AnswerFeedback.Path.ONE_NOTE else AnswerFeedback.Path.GEMMA,
                     // An amount Trace read from a "7…" in a screenshot is never used silently (decision 523).
                     // ...and an answer Trace cut short says so (decision 551).
                     notice = listOfNotNull(MoneyLines.sevenNotice(checked.text, forModel), AnswerStream.notice(streamed.stop))
@@ -629,6 +658,8 @@ class AskViewModel(
                     QuestionListener(app.speechModels, File(app.cacheDir, "ask"), app.appScope),
                     AskImageReader(app, app.screenshots),
                     people = { app.database.peopleDao().people().map { PersonName(it.id, it.name) } },
+                    feedback = app.feedback,
+                    appVersion = app.versionText,
                 )
             }
         }

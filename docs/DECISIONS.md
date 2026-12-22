@@ -6239,3 +6239,79 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 3. Ask "What did I write about the tent?": the "Ask your notes instead" button shows. Tap it: Ask opens and
    answers that question from your notes.
 - **Revisit if:** any check fails; tell me which.
+
+## 580. 👍 / 👎 on every Ask and General chat answer (decided while you were away; review)
+- **Chose:** two small thumbs under every finished answer. In Ask that includes "I couldn't find anything" and
+  answers worked out by code; in General chat, every answer. Roadmap step 3.1.
+- **Each rating saves:**
+  - the time and the screen (Ask or Chat);
+  - the question and what the screen showed;
+  - the notes the answer cited and every note Ask read;
+  - which part answered: `gemma`, `gemma_one_note`, `not_found`, `tasks`, `sum`, `count`, `chat` or `message`;
+  - the rating, any right answer you typed, and the app version.
+- Stopped and failed answers get no thumbs: there is nothing finished to judge.
+- **Why:** a 👎 with the right answer is exactly a bench question with its expected answer. Daily use grows the
+  bench from 45 toward about 100, and a 👎 on `not_found` versus `gemma` says whether finding or reading failed.
+- **Revisit if:** the thumbs clutter the screen. They could appear only on long-press instead.
+
+## 581. Ratings go in their own small file, not in trace.db (decided while you were away; review)
+- **Chose:** append-only JSON Lines, `no_backup/feedback/feedback.jsonl`, like the error log.
+  - Changing a rating adds a line with the same id, and the newest line counts. Taking a rating back writes NONE.
+  - Past 1 MB the file is rewritten with only the newest line per answer.
+  - Code: `feedback/AnswerFeedback.kt`, tested by `FeedbackLogTest`.
+- **Over:**
+  - A table in trace.db: transcript-lab owns the v13 schema change.
+  - A separate Room database: a schema, DAO and migrations for one append-only list. JSON Lines are read on the
+    PC as they are.
+- **Private:** the file holds your questions and answers. It sits in the "no backup" folder, is never shared, and
+  `review-sync.py` copies it only to `local-audio/` (gitignored). The console prints counts only.
+- **Revisit if:** ratings need to be searched or joined with notes in the app.
+
+## 582. How rating feels (decided while you were away; review)
+- **👍:** fills in at once, with a quiet "Saved: thanks" beside it. No toast, no sound.
+- **👎:** fills in at once and asks "What was the right answer?" (optional). Skip keeps the 👎 without an answer.
+  Afterwards a small "Add the right answer" / "Edit your answer" link reopens the box, and the answer shows in one
+  grey line.
+- **Changing:** tapping the same thumb again takes the rating back; tapping the other thumb switches it. Saving
+  runs off the main thread, so a tap never waits for the file.
+- **Over:** a snackbar after every tap. It's louder and covers the input box.
+- **Revisit if:** you'd rather type the right answer inline without a dialog.
+
+## 583. Ratings are not in the encrypted backup (decided while you were away; review)
+- **Chose:** leave them out for now.
+- **Why it's not cheap:**
+  - A restore gives notes new ids, so each rating's note ids would need re-mapping.
+  - The backup checks its file count on read-back.
+  - Ratings are bench data that the PC already copies at every pull; losing them on a phone reset loses no note.
+- **Revisit if:** you rate a lot between pulls, or want ratings to move with your notes to a new phone. Then add
+  them as `feedback.jsonl` in the backup, with ids mapped on restore.
+
+## 584. ⋮ → "Answer ratings": counts and "Clear feedback" (decided while you were away; review)
+- **Chose:** Trace has no Settings screen; its settings are items in the home ⋮ menu (Error log, Lock, Backup). A
+  new item, "Answer ratings", shows "N 👍 and M 👎 saved on this phone only", what they're for, and "Clear
+  feedback". Clearing asks once more ("This can't be undone").
+- **Revisit if:** a real Settings screen is made; move it there.
+
+## 585. Ratings become bench questions on the PC (decided while you were away; review)
+- **Pull:** `review-sync.py pull` now also copies the ratings to `local-audio/feedback/<date>/feedback.jsonl`. It
+  merges with earlier pulls that day, so a Clear in the app loses nothing pulled. `review-sync.py feedback` copies
+  only them.
+- **Convert:** `scripts/ask-lab/feedback_to_testset.py <out.json> <feedback.jsonl>…` adds each Ask 👎 with a right
+  answer as a question in the test-set format (`f001`, `f002`…).
+  - Each question keeps the moment it was asked as its own `now`. `asktest` now reads a per-question `now`, so
+    "aaj kya karna hai" means that day.
+  - A question already in the file is skipped, so it can run after every pull.
+  - `--with-up` also adds 👍 answers as keep-it-right questions.
+- **Not automatic:** expected notes start as the notes Ask read, which is only a guess, and key facts start empty.
+  Each new question is marked `needs_review` until I check it against the notes. Chat ratings are kept but not
+  turned into Ask questions: they aren't about your notes.
+- **Revisit if:** reviewing each question is the slow part. Gemma could suggest key facts from your right answer.
+
+## 586. Phone checks for 580–585 (decided while you were away; review)
+1. In Ask, ask "aaj kya karna hai" and tap 👍. It should fill in with "Saved: thanks". Tap it again: it clears.
+2. Ask something it gets wrong, tap 👎 and type the right answer, then Save. "Right answer: …" shows under it. Ask
+   a General chat question and tap 👍 there too.
+3. Go to ⋮ → Answer ratings. It should say "1 👍 and 1 👎" (plus the chat one). Clear feedback → Delete all, then
+   reopen: "No ratings yet". On the PC, `python scripts/review-sync.py feedback` before clearing should print the
+   same counts.
+- **Revisit if:** any check fails; tell me which.

@@ -76,6 +76,8 @@ import androidx.compose.ui.unit.dp
 import app.trace.ai.ask.AskSource
 import app.trace.ai.ask.CheckedAnswer
 import app.trace.ai.ask.FilterPart
+import app.trace.android.feedback.Rating
+import app.trace.android.feedback.RatingRow
 import app.trace.android.R
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
@@ -199,6 +201,7 @@ internal fun AnswerBlock(
     onAskAgain: () -> Unit,
     canAskAgain: Boolean,
     onRemoveFilter: (FilterPart) -> Unit = {},
+    onRate: (Rating, String?) -> Unit = { _, _ -> },
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val error = MaterialTheme.colorScheme.error
@@ -251,6 +254,8 @@ internal fun AnswerBlock(
             }
             else -> Unit
         }
+        // 👍 / 👎 under every finished answer, "couldn't find" included (decision 582).
+        if (turn.rateable) RatingRow(turn.rating, turn.rightAnswer, onRate)
     }
 }
 

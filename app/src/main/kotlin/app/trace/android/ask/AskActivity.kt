@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.trace.ai.ask.FilterPart
+import app.trace.android.feedback.Rating
 import app.trace.android.R
 import app.trace.android.TraceApplication
 import app.trace.android.conversation.openConversation
@@ -143,6 +144,7 @@ class AskActivity : ComponentActivity() {
                     onAttach = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     onRemoveImage = viewModel::removeImage,
                     onSaveImage = viewModel::saveImage,
+                    onRate = viewModel::rate,
                 ),
             )
         }
@@ -179,6 +181,8 @@ class AskActions(
     val onAttach: () -> Unit,
     val onRemoveImage: () -> Unit,
     val onSaveImage: () -> Unit,
+    /** 👍 / 👎 under an answer (decision 582). */
+    val onRate: (turnId: Int, rating: Rating, rightAnswer: String?) -> Unit = { _, _, _ -> },
 )
 
 @Composable
@@ -240,6 +244,7 @@ private fun AskScreen(state: AskState, indexingLine: String?, actions: AskAction
                             onAskAgain = { actions.onAskAgain(row.turn.id) },
                             canAskAgain = !state.busy && state.llmInstalled,
                             onRemoveFilter = { part -> actions.onRemoveFilter(row.turn.id, part) },
+                            onRate = { rating, right -> actions.onRate(row.turn.id, rating, right) },
                         )
                         is AskRow.Sources -> SourceList(
                             turn = row.turn,
