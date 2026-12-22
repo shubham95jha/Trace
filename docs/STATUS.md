@@ -3,10 +3,10 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-16 10:05, main at 19e258f+index (DB v12). **Installed on Trace dev: cb9e67f (15 Dec 21:44).
-Not yet installed (install at the next plug-in, after a DB backup):** widget fix (418–419), context-only fixes
-(pass→purse, 510–514), smarter Ask (520–529, 532–533). Notes waiting in `local-audio/review-outbox/`: 2026-12-15-widgetfix,
-2026-12-16-fixes, 2026-12-16-ask. **Focus (the user, 16 Dec): only Ask and transcription.**
+Last updated: 2026-12-22 15:55, main at 7617546 (DB v12). **Installed on Trace dev 22 Dec 15:52** (backup
+`trace-dev-db-backup-2026-12-22`, 65 notes): widget fix, context-only fixes, smarter Ask (31/45), Ask freeze + native
+abort fixes (550–556), task lists in Ask + Always-fix dialog (560–566). **Focus: only Ask and transcription.** In
+progress: "unsure words" (transcript-lab, WIP `claude/unsure-words` 64b6a23, own ORT path behind an OFF switch; v13 owner).
 
 ## On main
 - **Notes:** text notes, edit, delete with Undo, "Save to Trace" in the text-selection menu and share sheet.
