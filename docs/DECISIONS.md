@@ -6375,3 +6375,133 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   - **Colouring the words:** too loud for something that's only a hint.
 - **Revisit if:** after a week of use the marks feel too many or too few. The threshold is one constant,
   `IndicCtc.UNSURE_BELOW`.
+
+## 610. The new look is Material 3 Expressive, built on the Compose already in Trace (decided while you were away; review)
+- **Chose:** Google's 2025 design language, Material 3 Expressive, through `MaterialExpressiveTheme`. Its signatures:
+  - bold shapes;
+  - big emphasized titles;
+  - springy motion;
+  - a floating toolbar and a "+" menu.
+
+  Everything comes from `material3:1.5.0`, which BOM 2026.12.00 already pins. I checked the AAR in the Gradle cache,
+  so nothing gets downloaded. Design: `docs/design/new-look.md`. Mockup: `docs/design/mockups/new-look.html`.
+- **Over:**
+  - a custom design system of our own: more work, and it wouldn't look "like an app Google designed";
+  - only recolouring the 8 Dec look: still calm, and still "boring" in the user's words.
+- **Why:** it's exactly what Pixel's own apps use since Android 16, and every piece is already a dependency.
+- **Revisit if:** the user finds it too busy after a week. The calm rule (decision 615) is the first knob to turn.
+
+## 611. Colour: wallpaper stays the default; "Trace ink" is a choice; speaker colours follow the scheme (decided while you were away; review)
+- **Chose:**
+  - **Default:** dynamic colour from the wallpaper, as today.
+  - **New setting,** Settings → Look → Colours: "From your wallpaper" or "Trace ink". Trace ink has an indigo
+    primary, a warm coral tertiary for highlights, and slightly warm "paper" neutrals (`#FBF8F4`); its dark
+    version is near-black `#141316`. Every text/background pair in it measures at least 6:1.
+  - **Fewer outlines:** tonal fills replace thin outlines.
+  - **Speaker colours** come from the scheme instead of the five hard-coded colours:
+    - Me = `primaryContainer`;
+    - speakers 1–2 = tertiary and secondary containers;
+    - speakers 3–5 = light and dark tone pairs of three extra hues.
+- **Over:** a fallback scheme used only below Android 12. minSdk is 33, so it would never show.
+- **Revisit if:** nobody picks Trace ink. Then drop the setting and keep the wallpaper only.
+
+## 612. Shapes: the expressive corner scale, shapes that change when pressed, grouped rows (decided while you were away; review)
+- **Chose:**
+  - **Corner scale** in `TraceShapes`: 8 / 12 / 16 / 20 / 28 / 32 / 48 dp.
+  - **Press morph:** buttons become squarer when pressed (`ButtonDefaults.shapes()`), and a selected toggle becomes
+    a pill. Rows round a little when pressed.
+  - **Grouped lists:** list rows join into day groups with 24 dp outer and 6 dp inner corners, Android 16 style.
+    These replace the dividers.
+- **Over:** today's even 12–16 dp corners and dividers, which is exactly what made it look plain.
+- **Revisit if:** the grouped rows show fewer notes per screen than today. They are measured in phase 2.
+
+## 613. Each note kind gets its own MaterialShape and colour (decided while you were away; review)
+- **Chose:**
+
+  | Kind | Shape | Colour |
+  |---|---|---|
+  | Note | soft Square | secondaryContainer |
+  | Voice note | Circle | tertiaryContainer |
+  | Conversation | Clover4Leaf | primaryContainer |
+  | Screenshot | Cookie4Sided | surfaceContainerHighest |
+  | Trace's answers | SoftBurst | |
+  | People | Cookie9Sided | |
+
+  `MaterialShapes` is still marked experimental, so its calls stay in `ui/theme/Expressive.kt`.
+- **Over:** one rounded-square tile for every kind (today): you have to read the icon.
+- **Revisit if:** a Compose update renames `MaterialShapes`. Fix that one file.
+
+## 614. Type: emphasized titles, bigger reading text, the phone's own Google font (decided while you were away; review)
+- **Chose:**
+  - **Titles:**
+    - "Trace" on home is `displaySmallEmphasized`;
+    - note and conversation titles are `headlineMediumEmphasized`;
+    - section labels are `labelLargeEmphasized` in primary.
+  - **Reading text:** notes and transcripts use `bodyLarge` with 1.5× line height.
+  - **Font:** asked for by name from the phone (`DeviceFontFamilyName("google-sans-flex")`, then `"google-sans"`),
+    with Roboto as the fallback. No font file is bundled.
+- **Over:** bundling Roboto Flex. It's a download of about 1.7 MB, for little gain over the phone's own fonts.
+- **Revisit if:** the phase 2 phone check shows the Pixel doesn't share Google Sans with apps. Then it's Roboto,
+  which is fine.
+
+## 615. Motion: expressive springs, but only things you touch bounce (decided while you were away; review)
+- **Chose:**
+  - **Springs:** `MotionScheme.expressive()` for spatial motion: the FAB menu, toolbar show/hide, sheets and shape
+    changes.
+  - **Fades:** streamed answers, list updates and banners only fade; the answer gets a soft blinking caret.
+  - **Accessibility:** "Remove animations" is respected.
+- **Over:**
+  - bouncing everything: tiring in an app you read in;
+  - `MotionScheme.standard()`: calmer, but it loses the "Google 2025" feel.
+- **Revisit if:** the motion feels slow or showy. Switching to `standard()` is one line.
+
+## 616. Capture moves to a "+" FAB menu; a floating toolbar holds Search, Ask, Chat and People (decided while you were away; review)
+- **Chose:**
+  - **Capture box stays** on home, restyled as a pill with a mic inside it.
+  - **Quick buttons go:** the four 48 dp quick buttons become a `FloatingActionButtonMenu` behind "+": Text note,
+    Voice note, Record conversation, Screenshot, Import audio.
+  - **Floating toolbar:** a `HorizontalFloatingToolbar` beside the FAB holds Search, Ask (a labelled pill), Chat
+    and People. It hides while you scroll down.
+  - **⋮ menu** loses those three entries.
+- **Over:**
+  - **A bottom navigation bar:** Trace has no top-level tabs; its screens are separate activities.
+  - **Keeping the quick-button row:** it costs a whole row of list space.
+- **Why:** it's the Expressive way to do capture, and Ask becomes one tap from home. Today Ask sits in the quick
+  buttons and the ⋮ menu.
+- **Revisit if:** the extra tap for Voice note, Conversation or Screenshot (two taps instead of one) annoys the
+  user. The buttons can come back as a connected button group under the capture box.
+
+## 617. Loading: a morphing shape when there's no percentage, a wavy line when there is (decided while you were away; review)
+- **Chose:**
+  - `LoadingIndicator` / `ContainedLoadingIndicator` replace all 7 `CircularProgressIndicator`s and the text-only
+    "Thinking…" and "Looking…".
+  - `LinearWavyProgressIndicator` replaces all 9 `LinearProgressIndicator`s and the player's Slider. It waves while
+    playing and is flat when paused.
+  - Waits under about 300 ms show nothing.
+- **Over:** the plain circular and linear indicators: correct, but they're the "boring" part.
+- **Revisit if:** the wavy line is hard to drag as a seek bar. In that case the player keeps a Slider with the
+  expressive track.
+
+## 618. Top bars: a large collapsing title on Home, notes, conversations and people; small bars elsewhere (decided while you were away; review)
+- **Chose:**
+  - **Large bars:** `LargeFlexibleTopAppBar` (big emphasized title, subtitle, collapses on scroll) on Home, a
+    note, a conversation and a person's page.
+  - **Small bars:** a standard small bar on Ask, Chat and the settings screens.
+  - **Fewer icons on the note bar:** back, pin, share and ⋮. The rest move to a bottom floating toolbar with an
+    Edit FAB.
+- **Over:** today's hand-made `Row` bars. They're all custom, and the note bar carries seven icons.
+- **Revisit if:** the large bar wastes space on short notes. It can start collapsed there.
+
+## 619. Phase 2 rollout: theme first, one screen per commit, safety parts untouched (decided while you were away; review)
+- **Chose:**
+  - **Order, one commit each:** theme and shared parts → Home → note → conversation and recording → Ask and Chat →
+    People, lock screen and settings → checks.
+  - **Checks:** dark mode, 200 % font, reduced motion, TalkBack labels, and uiautomator dumps on Trace dev.
+  - **Untouched:**
+    - App lock logic, FLAG_SECURE and `NoKeyboardLearning`;
+    - no Room schema change and no `:speech` or engine change;
+    - the RemoteViews widget waits.
+- **Over:**
+  - a big-bang rewrite in one commit: hard to review and hard to undo;
+  - an "old look / new look" switch: double the UI code to keep alive.
+- **Revisit if:** a screen breaks on the phone. Revert that one commit.
