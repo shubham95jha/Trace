@@ -441,3 +441,19 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 590 | Memory cards: measured, not built; Ask keeps today's pipeline | review |
 | 591 | What the cards bench found, in numbers | review |
 | 592 | The new copy of your notes changed the Ask baseline: 31 → 29 | review |
+| 640 | Ticked search results get the same selection bar as home | review |
+| 641 | Selection bar: Pin and Delete as icons, the rest in ⋮ | review |
+| 642 | Share of several notes: each note as its own Share writes it, joined, one "Ask:" line | review |
+| 643 | "Ask about these" on ticked notes asks only those notes | review |
+| 644 | Bulk delete keeps Undo, not a confirm dialog | review |
+| 645 | Timeline: no selection for now | review |
+| 646 | Phone checks for 640–645 | review |
+| 630 | A corrected line with "name:-" is split into one line per speaker | review |
+| 631 | What counts as a marker: "name:-", or "name:" only after a known name at the start of a sentence | review |
+| 632 | A name nobody has yet becomes a new speaker at once, no question | review |
+| 633 | Undo: a banner right after the split, and the history keeps the whole marked line | review |
+| 634 | "Transcribe again" cuts a new line again where you split it | review |
+| 635 | Named speakers keep their lines after "Transcribe again" even if the new run numbers them differently | review |
+| 636 | Old marked lines: a one-time "Split" banner with a confirm, not an automatic split | review |
+| 637 | Where each split line starts: the model's words lined up with yours, time shared by letters | review |
+| 638 | The summary isn't redone by itself after a split | review |
