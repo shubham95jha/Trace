@@ -79,10 +79,21 @@ Today the weakest link is "hear":
 4. **The login and licence click** for the trainable model, when fine-tuning is ready (1.3).
 5. **The go-ahead for the real-Trace upgrade** (5).
 
+## Added 22 Dec from the user's feature list (user: "go ahead")
+- **Unified timeline (build now):** one date-ordered view of notes, conversations, screenshots, reminders, ticked
+  tasks and corrections, with filters (person, date, type). No AI, so nothing in it can be wrong.
+- **Memory profile, approve-first:** Trace proposes a memory (fact, preference, goal, person detail) only from typed
+  notes and corrected lines; the user approves or dismisses; each memory links to its source and is never merged
+  into the note. Kept separate from notes; newer facts flag older ones instead of rewriting them. Ask reads approved
+  memories first. Waits for the memory-cards measurement (590s), which tells whether the proposals are good enough.
+- **"Waiting for" commitments:** after the memory profile, as one of its kinds (who, what, by when, source line).
+- **Later / no:** people intelligence (needs named speakers plus commitments), chapters (feasible), decisions and
+  "what changed" from raw Hinglish (too unreliable today), knowledge graph (no, Decision 480).
+
 ## Order for the next two to three weeks
 1. Finish unsure words and General chat (running).
 2. 👍 / 👎 feedback, and a bench of about 100 questions.
-3. Memory cards: measure, then build.
+3. Unified timeline (started 22 Dec). Memory cards measured → approve-first memory profile → "Waiting for".
 4. Capture test.
 5. Tasks → checklists; morning card.
 6. Notification triage.
