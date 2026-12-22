@@ -132,4 +132,25 @@ class TaskListsTest {
         }
         assertNull("no task list at all: Gemma", ask("pending tasks", day, listOf(remark, chat)))
     }
+
+    /** Decision 670: tasks from Tasks first (today's and overdue), then the list's lines no task was made from. */
+    @Test fun `tasks from Tasks come first and their note lines aren't listed twice`() {
+        val day = LocalDate.of(2026, 12, 21)
+        val planned = listOf(
+            PlannedTask("Pay rent", LocalDate.of(2026, 12, 19), done = false),
+            PlannedTask("hang the clothes", day, done = false, noteId = 2, lineText = "[ ] hang the clothes"),
+            PlannedTask("Call bank", day.plusDays(1), done = false),
+            PlannedTask("Done one", day, done = true),
+        )
+        val q = "what are my tasks for today"
+        val a = CodeAnswers.answer(q, QuestionFilters.parse(q, day), notes, zone, date, AnswerStyle.of(q).language, today = day, planned = planned)!!
+        assertTrue(a.text, a.text.startsWith("From Tasks:\n• Pay rent (overdue, Sat 19 Dec)\n• hang the clothes\n\n"))
+        assertFalse(a.text, a.text.contains("Call bank") || a.text.contains("Done one"))
+        assertEquals("the list's line isn't listed again", 1, Regex("hang the clothes").findAll(a.text).count())
+        assertTrue(a.text, a.text.contains("• draft a message"))
+        // Only tasks, no list for that question: still answered.
+        val k = "kal kya karna hai"
+        val t = CodeAnswers.answer(k, QuestionFilters.parse(k, day), emptyList(), zone, date, AnswerStyle.of(k).language, today = day, planned = planned)!!
+        assertEquals("Tasks se:\n• Call bank", t.text)
+    }
 }

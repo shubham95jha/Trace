@@ -1,5 +1,6 @@
 package app.trace.android.ask
 
+import app.trace.ai.ask.PlannedTask
 import android.Manifest
 import android.graphics.ImageDecoder
 import android.net.Uri
@@ -120,6 +121,8 @@ class AskViewModel(
     private val feedback: FeedbackLog? = null,
     /** "0.1.0-dev (1)", saved with each rating. */
     private val appVersion: String = "",
+    /** Every task (decision 670), for "tasks for today" answers; none in tests. */
+    private val tasks: suspend () -> List<PlannedTask> = { emptyList() },
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -387,8 +390,9 @@ class AskViewModel(
                 // Counting notes and adding up amounts are done by code, not Gemma (decisions 522–523). Not with an
                 // attached image: then the question is about the image.
                 val code = if (image == null) {
+                    val planned = if (noteOnly == null && scope == null) tasks() else emptyList()
                     withContext(Dispatchers.Default) {
-                        CodeAnswers.answer(question, filter, candidates, zone, ::formatDate, style.language, Romanizer::romanize)
+                        CodeAnswers.answer(question, filter, candidates, zone, ::formatDate, style.language, Romanizer::romanize, planned = planned)
                     }
                 } else null
                 if (code != null) {
@@ -660,6 +664,13 @@ class AskViewModel(
                     people = { app.database.peopleDao().people().map { PersonName(it.id, it.name) } },
                     feedback = app.feedback,
                     appVersion = app.versionText,
+                    tasks = {
+                        app.tasks.all().map { t ->
+                            PlannedTask(
+                                t.title, t.dueDay?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }, t.done, t.noteId, t.lineText,
+                            )
+                        }
+                    },
                 )
             }
         }

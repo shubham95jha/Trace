@@ -41,12 +41,14 @@ object CodeAnswers {
         today: LocalDate = LocalDate.now(zone),
         /** False only in the PC bench's "before" runs (ASK_TASKS=0). */
         tasks: Boolean = true,
+        /** The app's Tasks (decision 670), answered with the task lists. */
+        planned: List<PlannedTask> = emptyList(),
     ): CodeAnswer? {
         val skip = QuestionFilters.filterWords(question, filter) + filter.people.flatMap { AskRetrieval.keywords(it.name) }
         val groups = AskRetrieval.keywordGroups(question, romanize).filter { it.first() !in skip }
         return count(question, filter, notes, zone, formatDate, language, groups) ?: sum(question, filter, notes, zone, formatDate, language, groups)
             // "My tasks for today", "aaj kya karna hai": the newest task list's open items (decisions 560–563).
-            ?: if (!tasks) null else TaskLists.answer(question, filter, notes, zone, today, formatDate, language, groups)
+            ?: if (!tasks) null else TaskLists.answer(question, filter, notes, zone, today, formatDate, language, groups, planned)
     }
 
     // ---- counting notes ----

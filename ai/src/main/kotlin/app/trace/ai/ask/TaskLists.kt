@@ -10,6 +10,12 @@ import java.util.Locale
 data class TaskItem(val text: String, val done: Boolean, val range: IntRange)
 
 /**
+ * A task from the app's Tasks (decision 670): its title, day, whether it's done, and the note line it was made from
+ * (so that line isn't listed a second time).
+ */
+data class PlannedTask(val title: String, val day: LocalDate?, val done: Boolean, val noteId: Long? = null, val lineText: String? = null)
+
+/**
  * A text note that is a task list (decision 560): a checklist ("[ ] hang clothes", "[x] cut nails"), or a note
  * whose first line says it holds tasks ("task for tomorrow", "todo list", "aaj ke kaam") with bullet or plain
  * lines under it. [day] is the day the tasks are for (decision 561).
@@ -209,12 +215,66 @@ object TaskLists {
         formatDate: (Long) -> String,
         language: QuestionLanguage,
         keywordGroups: List<List<String>>,
+        planned: List<PlannedTask> = emptyList(),
     ): CodeAnswer? {
         val ask = ask(question, filter, keywordGroups, today) ?: return null
+        val en = language == QuestionLanguage.ENGLISH
+        // Decision 670: tasks from Tasks first, then the lists' lines that no task was made from.
+        val block = plannedBlock(ask, planned, today, en)
+        val fromLists = listAnswer(ask, notes, zone, today, formatDate, en, linkedLines(planned))
+        if (block.isEmpty()) return fromLists
+        val text = if (fromLists == null) block.joinToString("\n") else block.joinToString("\n") + "\n\n" + fromLists.text
+        return CodeAnswer(text, fromLists?.sources.orEmpty(), CodeAnswer.Kind.TASKS)
+    }
+
+    private fun norm(text: String) = text.trim().trimStart('[', ' ', 'x', 'X', ']', '-', '*', '•').trim().lowercase()
+
+    private fun linkedLines(planned: List<PlannedTask>): Set<Pair<Long, String>> =
+        planned.mapNotNull { t -> t.noteId?.let { id -> t.lineText?.let { id to norm(it) } } }.toSet()
+
+    private val DAY_NAME = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+
+    /** "From Tasks:" and its open tasks for what [ask] asks; nothing when none match. */
+    private fun plannedBlock(ask: Ask, planned: List<PlannedTask>, today: LocalDate, en: Boolean): List<String> {
+        val open = planned.filter { !it.done }
+        val tomorrow = today.plusDays(1)
+        val matching = when (ask) {
+            Ask.Today -> open.filter { it.day != null && !it.day.isAfter(today) }
+            Ask.Tomorrow -> open.filter { it.day == tomorrow }
+            Ask.Newest, Ask.All -> open
+            is Ask.Days -> open.filter { it.day != null && it.day in ask.days }
+        }.sortedWith(compareBy<PlannedTask> { it.day == null }.thenBy { it.day })
+        if (matching.isEmpty()) return emptyList()
+        return buildList {
+            add(if (en) "From Tasks:" else "Tasks se:")
+            matching.take(MAX_ITEMS).forEach { t ->
+                val day = when {
+                    t.day == null || t.day == today && ask == Ask.Today || t.day == tomorrow && ask == Ask.Tomorrow -> ""
+                    t.day.isBefore(today) -> if (en) " (overdue, ${t.day.format(DAY_NAME)})" else " (${t.day.format(DAY_NAME)} se baaki)"
+                    else -> " (${t.day.format(DAY_NAME)})"
+                }
+                add("• ${t.title}$day")
+            }
+            val more = matching.size - MAX_ITEMS
+            if (more > 0) add(if (en) "…and $more more in Tasks." else "…aur $more Tasks mein.")
+        }
+    }
+
+    /** The answer from task-list notes (decisions 560–563), without the lines tasks were made from. */
+    private fun listAnswer(
+        ask: Ask,
+        notes: List<RetrievalNote>,
+        zone: ZoneId,
+        today: LocalDate,
+        formatDate: (Long) -> String,
+        en: Boolean,
+        linked: Set<Pair<Long, String>>,
+    ): CodeAnswer? {
         val lists = notes.mapNotNull { parse(it, zone) }
+            .map { l -> if (linked.isEmpty()) l else l.copy(items = l.items.filterNot { (l.note.id to norm(it.text)) in linked }) }
+            .filter { it.items.isNotEmpty() }
             .sortedWith(compareByDescending<TaskList> { it.day }.thenByDescending { it.note.createdAt })
         if (lists.isEmpty()) return null
-        val en = language == QuestionLanguage.ENGLISH
 
         fun newestUpTo(day: LocalDate): List<TaskList> {
             val newest = lists.firstOrNull { !it.day.isAfter(day) }?.day ?: return emptyList()

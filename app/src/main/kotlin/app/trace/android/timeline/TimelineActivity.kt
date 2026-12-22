@@ -116,7 +116,9 @@ class TimelineActivity : ComponentActivity() {
     }
 
     private fun open(context: Context, item: TimelineItem) {
-        if (item.noteType == NoteType.CONVERSATION) {
+        if (item.kind == TimelineKind.TASK) {
+            app.trace.android.tasks.openTasks(context) // decision 671
+        } else if (item.noteType == NoteType.CONVERSATION) {
             openConversation(context, item.noteId)
         } else {
             // The notes screen opens it, the same way a tapped reminder does (ui/OpenNoteRequests.kt).
@@ -207,11 +209,11 @@ private fun LoadMoreNearEnd(listState: LazyListState, count: Int, onLoadMore: ()
 private fun Row(item: TimelineItem, zone: ZoneId, index: Int, count: Int, onOpen: (TimelineItem) -> Unit) {
     GroupedRow(index = index, count = count, onClick = { onOpen(item) }) {
         when (item.kind) {
-            TimelineKind.REMINDER, TimelineKind.TICK, TimelineKind.CORRECTIONS -> {
+            TimelineKind.REMINDER, TimelineKind.TASK, TimelineKind.TICK, TimelineKind.CORRECTIONS -> {
                 val c = MaterialTheme.colorScheme
                 val (polygon, container, content) = when (item.kind) {
                     TimelineKind.REMINDER -> Triple(MaterialShapes.Sunny, c.tertiaryContainer, c.onTertiaryContainer)
-                    TimelineKind.TICK -> Triple(MaterialShapes.Cookie6Sided, c.secondaryContainer, c.onSecondaryContainer)
+                    TimelineKind.TICK, TimelineKind.TASK -> Triple(MaterialShapes.Cookie6Sided, c.secondaryContainer, c.onSecondaryContainer)
                     else -> Triple(MaterialShapes.Pentagon, c.surfaceContainerHighest, c.onSurfaceVariant)
                 }
                 ShapedIcon(iconOf(item), polygon, container, content, size = 36.dp)
@@ -234,7 +236,7 @@ private fun Row(item: TimelineItem, zone: ZoneId, index: Int, count: Int, onOpen
 
 private fun iconOf(item: TimelineItem): Int = when (item.kind) {
     TimelineKind.REMINDER -> R.drawable.ic_alarm
-    TimelineKind.TICK -> R.drawable.ic_check_circle
+    TimelineKind.TICK, TimelineKind.TASK -> R.drawable.ic_check_circle
     TimelineKind.CORRECTIONS -> R.drawable.ic_detail_edit
     else -> kindIcon(item.noteType)
 }
