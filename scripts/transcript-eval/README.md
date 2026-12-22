@@ -68,6 +68,19 @@ Read the numbers this way:
 - **Whisper on the "yours" set is unfair to Whisper:** it gives no word times, so its words are spread evenly over
   a piece and some fall outside your lines. Use the checked set for it.
 
+## Real WER and English words (`realwer.py`)
+
+    python -I scripts/transcript-eval/realwer.py local-audio/transcript-eval/<name> phone base <variant> …
+
+WER on the checked set with "same word, other script or format" counted as right (an English word in Devanagari
+where you wrote it in Roman letters, a number as a word against digits; decision 245). The hand-judged pairs come
+from `local-audio/breakdown-2026-12-08/same.tsv` plus `<eval dir>/same-extra.tsv` if present; every run is scored
+with the same list. With `<eval dir>/english-words.txt` (your English words in the checked stretch, picked by hand),
+it also prints how many of them each run got right: the Hinglish measure. Decision 650.
+
+Other engines in `replay.py`: `nemotron` (decision 509) and `qwen3-0.6b` (Qwen3-ASR, decision 650; set
+`TRACE_QWEN3` for another folder). Both write their own punctuation, which is dropped.
+
 ## 4. Clean speech (`regress.py`)
 
     python -I scripts/transcript-eval/regress.py null-1 null-2 <variant> …

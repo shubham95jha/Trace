@@ -7158,3 +7158,38 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **First try:** 72 dp with a 24 sp title. On the phone: "now its too tightly up there". 88 dp gives it room
   above and below and still saves about 70 dp over the large bar.
 - **Revisit if:** you miss the big title; it can come back at a smaller size.
+
+## 650. Qwen3-ASR 0.6B tested on the transcript eval: far worse than IndicConformer; the 1.7B not fetched (decided while you were away; review)
+- **Tested:** sherpa-onnx's own int8 export of Qwen3-ASR 0.6B (Alibaba, Apache-2.0; 879 MB download, SHA-256
+  checked; you approved the download on 22 Dec). PC only, same cuts as the phone. It decides the language itself and
+  has no word times. Measured on the car conversation, 00:00–07:00 (1,165 of your words), 4 threads:
+
+  | Engine | WER | Real WER | Your English words right | Speed (recording 42:38) | Peak memory |
+  |---|---|---|---|---|---|
+  | Phone's transcript | 33.3 % | 28.4 % | 53 of 76 | | |
+  | IndicConformer (base) | 34.6 % | 30.0 % | 51 of 76 | 99 s (RTF 0.04) | 1.0 GB |
+  | Nemotron 3.5 (decision 509) | 41.8 % | 38.8 % | 42 of 76 | | |
+  | **Qwen3-ASR 0.6B** | **59.6 %** | **57.5 %** | **36 of 76** | **1,817 s (RTF 0.71)** | **3.2 GB** |
+
+  - **Real WER:** WER with "same word, other script or format" counted as right, as in decision 245, using the same
+    hand-judged list for every engine (`realwer.py`). On today's eval set IndicConformer's real WER is 30.0 %;
+    decision 245's 26.6 % was measured against an older copy of your corrections.
+  - **Why it loses:**
+    - It dropped 285 of your words, against 137.
+    - It wrote 314 wrong words, against 173.
+    - 48 of its 263 pieces came out mostly not in Devanagari: Latin letters, Urdu script, even Chinese (it picks the
+      language itself).
+    - Even if every non-Devanagari word it wrote were counted as right, its real WER would still be 52.3 %.
+  - **English words:** worse, not better. It got 36 of your 76 English words right, against IndicConformer's 51.
+  - **Speed:** 18 times slower. Pieces up to 20 s sometimes need more than 256 output tokens (2 of 265 pieces were
+    cut short).
+- **Chose:** keep IndicConformer. Don't fetch or convert the 1.7B. With the coordinator's agreement: no official
+  sherpa-onnx export exists, and the unofficial Hugging Face uploads aren't trusted. FLEURS has it at 7.8 %
+  against 12.7 % for the 0.6B. Even if that gain carried over in full, 57.5 % would only fall to about 35 %, still
+  worse than 30 %.
+- **Over:** converting the 1.7B with sherpa-onnx's export script: 4.7 GB of Qwen weights, plus about 0.3 GB of pip
+  packages and 8–10 GB of RAM.
+- **Why FLEURS misled:** FLEURS is read, clean, single-speaker Hindi. Your recordings are family talk in a car: many
+  speakers, overlap, Hinglish. Nemotron scored 8.6 % on FLEURS and lost here too.
+- **Revisit if:** an official 1.7B sherpa-onnx export appears and a FLEURS-like gain is shown on conversational
+  Hindi; or Qwen3-ASR gets a way to force Hindi as the language.
