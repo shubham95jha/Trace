@@ -416,3 +416,17 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 584 | ⋮ → "Answer ratings": counts and "Clear feedback" | review |
 | 585 | Ratings become bench questions on the PC | review |
 | 586 | Phone checks for 580–585 | review |
+| 540 | "Unsure words": Trace decodes IndicConformer itself, through ONNX Runtime, so each word gets a score | review |
+| 541 | The switch is off; a self-check guards it once it's on | review |
+| 542 | Scores are stored per line: database version 13 | review |
+| 543 | A faint underline on words scored under 0.3, until the line is corrected; tap one to correct | review |
+| 610 | The new look is Material 3 Expressive, built on the Compose already in Trace | review |
+| 611 | Colour: wallpaper stays the default; "Trace ink" is a choice; speaker colours follow the scheme | review |
+| 612 | Shapes: the expressive corner scale, shapes that change when pressed, grouped rows | review |
+| 613 | Each note kind gets its own MaterialShape and colour | review |
+| 614 | Type: emphasized titles, bigger reading text, the phone's own Google font | review |
+| 615 | Motion: expressive springs, but only things you touch bounce | review |
+| 616 | Capture moves to a "+" FAB menu; a floating toolbar holds Search, Ask, Chat and People | review |
+| 617 | Loading: a morphing shape when there's no percentage, a wavy line when there is | review |
+| 618 | Top bars: a large collapsing title on Home, notes, conversations and people; small bars elsewhere | review |
+| 619 | Phase 2 rollout: theme first, one screen per commit, safety parts untouched | review |
