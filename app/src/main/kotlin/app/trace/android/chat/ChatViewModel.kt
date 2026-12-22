@@ -1,0 +1,200 @@
+package app.trace.android.chat
+
+import android.os.SystemClock
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import app.trace.ai.ask.AnswerStream
+import app.trace.ai.ask.AnswerStyle
+import app.trace.ai.chat.ChatTurn
+import app.trace.ai.chat.GeneralChat
+import app.trace.ai.chat.NotesHint
+import app.trace.android.TraceApplication
+import app.trace.android.ai.AiServices
+import app.trace.android.ask.plainError
+import app.trace.android.errors.ErrorLog
+import app.trace.speech.Romanizer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+
+enum class ChatPhase { ANSWERING, DONE, STOPPED, FAILED }
+
+/** One question and answer on the chat screen. [notesHint]: show "Ask your notes instead" (decision 573). */
+data class ChatUiTurn(
+    val id: Int,
+    val question: String,
+    val answer: String = "",
+    val phase: ChatPhase = ChatPhase.ANSWERING,
+    val notice: String? = null,
+    val error: String? = null,
+    val notesHint: Boolean = false,
+)
+
+data class ChatState(
+    val llmInstalled: Boolean = false,
+    val loadingSince: Long? = null,
+    val loadError: String? = null,
+    val draft: String = "",
+    val turns: List<ChatUiTurn> = emptyList(),
+) {
+    val busy: Boolean get() = turns.any { it.phase == ChatPhase.ANSWERING }
+}
+
+/**
+ * The general chat (decisions 570–575): Gemma's own knowledge, beside Ask. The chat lives in memory only and is
+ * gone after "New chat" or when the screen closes. Gemma is held and loaded like Ask does; LiteRtLlm takes the
+ * one-heavy-model lock itself, and AnswerStream streams off the main thread and stops runaway answers (550–556).
+ */
+class ChatViewModel(
+    private val ai: AiServices,
+    private val appScope: CoroutineScope,
+    private val people: suspend () -> List<String> = { emptyList() },
+) : ViewModel() {
+    private val _state = MutableStateFlow(ChatState(llmInstalled = ai.llmInstalled.value))
+    val state: StateFlow<ChatState> = _state.asStateFlow()
+
+    private var holdingGemma = false
+    private var screenOn = false
+    private var loadJob: Job? = null
+    private var answerJob: Job? = null
+    private var nextId = 1
+    private var peopleNames: List<String>? = null
+
+    init {
+        viewModelScope.launch {
+            ai.llmInstalled.collect { installed ->
+                _state.update { it.copy(llmInstalled = installed) }
+                if (installed && screenOn) preload()
+            }
+        }
+    }
+
+    fun setDraft(text: String) = _state.update { it.copy(draft = text.take(GeneralChat.MAX_QUESTION_CHARS)) }
+
+    /** Screen visible: hold Gemma and load it, so the first answer doesn't wait for the load. */
+    fun preload() {
+        screenOn = true
+        if (!ai.llmInstalled.value) return
+        if (!holdingGemma) {
+            holdingGemma = true
+            ai.acquireGemma()
+        }
+        if (ai.llm.isLoaded || loadJob?.isActive == true) return
+        _state.update { it.copy(loadingSince = SystemClock.elapsedRealtime(), loadError = null) }
+        loadJob = appScope.launch {
+            try {
+                ai.llm.load()
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                ErrorLog.caught(ErrorLog.Feature.GEMMA_LOAD, t)
+                _state.update { it.copy(loadError = plainError(t, whileLoading = true)) }
+            } finally {
+                _state.update { it.copy(loadingSince = null) }
+            }
+        }
+    }
+
+    /** Screen gone: stop any answer and let Gemma go (it closes when no screen holds it). */
+    fun release() {
+        screenOn = false
+        answerJob?.cancel()
+        if (holdingGemma) {
+            holdingGemma = false
+            appScope.launch { ai.releaseGemma() }
+        }
+    }
+
+    override fun onCleared() = release()
+
+    fun send() {
+        val s = _state.value
+        val question = s.draft.trim()
+        if (question.isEmpty() || s.busy || !s.llmInstalled) return
+        // Follow-ups (decision 571): the finished turns, oldest first; GeneralChat drops the oldest that don't fit.
+        val history = s.turns.filter { it.phase == ChatPhase.DONE && it.answer.isNotBlank() }.map { ChatTurn(it.question, it.answer) }
+        val id = nextId++
+        _state.update { it.copy(draft = "", turns = it.turns + ChatUiTurn(id, question)) }
+        answerJob = viewModelScope.launch { answer(id, question, history) }
+    }
+
+    fun stop() {
+        answerJob?.cancel()
+    }
+
+    fun newChat() {
+        answerJob?.cancel()
+        _state.update { it.copy(turns = emptyList(), draft = "") }
+    }
+
+    private suspend fun answer(id: Int, question: String, history: List<ChatTurn>) {
+        try {
+            if (NotesHint.looksLikeNotes(question, peopleNames())) updateTurn(id) { it.copy(notesHint = true) }
+            if (!holdingGemma) {
+                holdingGemma = true
+                ai.acquireGemma()
+            }
+            val prompt = withContext(Dispatchers.Default) { GeneralChat.prompt(question, history, LocalDate.now()) }
+            ai.answering.value = true
+            val streamed = try {
+                withContext(Dispatchers.Default) {
+                    AnswerStream.collect(
+                        ai.llm.generate(prompt.system, prompt.user, maxOutputTokens = prompt.maxAnswerTokens),
+                        SystemClock::elapsedRealtime,
+                    ) { raw -> updateTurn(id) { it.copy(answer = shown(raw)) } }
+                }
+            } finally {
+                ai.answering.value = false
+            }
+            if (streamed.stop != AnswerStream.Stop.NONE) Log.w(TAG, "Chat answer stopped: ${streamed.stop}")
+            val text = shown(streamed.text)
+            updateTurn(id) {
+                if (text.isBlank()) it.copy(phase = ChatPhase.FAILED, error = "Gemma gave no answer. Try asking in other words.")
+                else it.copy(answer = text, phase = ChatPhase.DONE, notice = AnswerStream.notice(streamed.stop))
+            }
+        } catch (c: CancellationException) {
+            updateTurn(id) { it.copy(phase = ChatPhase.STOPPED) }
+            throw c
+        } catch (t: Throwable) {
+            ErrorLog.caught(ErrorLog.Feature.ASK, t)
+            updateTurn(id) { it.copy(phase = ChatPhase.FAILED, error = plainError(t, whileLoading = false)) }
+        }
+    }
+
+    private suspend fun peopleNames(): List<String> = peopleNames ?: try {
+        people()
+    } catch (c: CancellationException) {
+        throw c
+    } catch (t: Throwable) {
+        emptyList()
+    }.also { peopleNames = it }
+
+    private fun shown(raw: String): String = AnswerStyle.displayText(raw, Romanizer::romanize)
+
+    private fun updateTurn(id: Int, change: (ChatUiTurn) -> ChatUiTurn) =
+        _state.update { s -> s.copy(turns = s.turns.map { if (it.id == id) change(it) else it }) }
+
+    companion object {
+        private const val TAG = "TraceChat"
+
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val app = this[APPLICATION_KEY] as TraceApplication
+                ChatViewModel(app.ai, app.appScope, people = { app.database.peopleDao().people().map { it.name } })
+            }
+        }
+    }
+}

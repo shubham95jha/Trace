@@ -6162,3 +6162,80 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   3. Correct a word in a conversation, then tap "Always fix this" on the Learned card. The dialog opens at once
      with "Finding the lines…". The lines then show the old word struck through and the new one highlighted.
 - **Revisit if:** any check fails; tell me which.
+
+## 570. The general chat: its own screen beside Ask, kept in memory only (decided while you were away; review)
+- **Chose:** a "Chat" screen for questions about anything (your wish: an offline AI mode for when there's no
+  internet). It answers from Gemma 4 E2B's own knowledge, with follow-ups, streamed answers and a "New chat"
+  button.
+  - The chat lives only in memory: it is gone after "New chat" or when the screen closes. No database change
+    (another session owns schema v13).
+  - It uses the same Gemma as Ask, held and loaded the same way. Streaming and the runaway stop are Ask's
+    (decisions 550–556). The one-heavy-model lock is taken inside Gemma's code, so the screen doesn't take it
+    again (that would deadlock).
+  - Code: `GeneralChat` and `NotesHint` in `:ai` (pure Kotlin, tested); `ChatActivity` and `ChatViewModel` in
+    `:app`.
+- **Over:** general answers inside Ask (the design keeps Ask notes-only, with numbers you can check); saving chats
+  (needs a database change; later).
+- **Why:** you asked for it after seeing the limits (14 of 18 general facts right, 2 confidently wrong; E4B no
+  better). A separate screen means a notes answer and a general answer are never mixed.
+- **Revisit if:** you want chats kept, or one box that decides by itself between notes and general (design §4).
+
+## 571. Follow-ups: earlier turns go into the message, and the oldest are dropped to fit 4,096 tokens (decided while you were away; review)
+- **Chose:** each answer is one Gemma call (Trace's Gemma code is single-turn). The message carries the chat's
+  finished turns, oldest first ("Earlier in this chat: User: … You: …"), then the new question and the language
+  line. Before sending, the prompt is counted with the real-token estimate (decision 525), and the oldest turns
+  are dropped until prompt plus answer room fits 4,096. An earlier answer is remembered up to 1,500 characters.
+  Stopped or failed turns are left out.
+- **Over:**
+  - LiteRT-LM's own conversation memory: it needs engine changes and can't be counted before sending.
+  - The design's "one line per earlier turn" (§9): too little for "explain that more" or "aur batao".
+- **Why:** a 4,096-token window still holds several short turns whole, and follow-ups need the previous answer.
+- **Cost:** a long chat makes each answer read more, so later answers start slower (5 short turns ≈ 1,500
+  more tokens to read).
+- **Revisit if:** later answers get slow on the phone; then remember less (the design's one line per turn).
+
+## 572. Every chat answer is labelled; Gemma is told it has no internet (decided while you were away; review)
+- **Chose:**
+  - Above every answer: "From Gemma's general knowledge: no internet, may be wrong or out of date."
+  - Under the box: "Runs on this phone. No internet: Gemma can be wrong or out of date."
+  - Gemma's instructions: no internet; short answers; say when unsure; never make up facts, numbers, names or
+    dates; no news, prices or weather; it can't see your notes or set reminders; today's date.
+- **Over:** one label per chat. A copied answer or a screenshot should still carry the warning.
+- **Revisit if:** the label feels noisy after a week of use.
+
+## 573. A question that looks like it's about your notes gets "Ask your notes instead" (decided while you were away; review)
+- **Chose:** a one-tap hint above the answer. It shows when the question has:
+  - your own things: "my", "mine", "mera", "meri", "mere", "maine", "humne", "hamara" (also in Hindi script);
+  - "did I", "have I", or "I wrote / noted / said / saved / paid / …";
+  - "in my notes", "notes mein", "recording mein";
+  - a name from your People list.
+
+  The chat still answers. The tap opens Ask and asks the same question there, which needed a new "open Ask with
+  this question" link.
+- **Over:** sending such questions to Ask by itself (the design's router, 22 of 24 right): more to get wrong in
+  v1. A wrong hint only shows a button. Known case: "What is my BMI…" shows it.
+- **Revisit if:** the hint shows too often, or misses questions you meant for your notes.
+
+## 574. Chat opens from the home ⋮ menu, right under "Ask your notes" (decided while you were away; review)
+- **Chose:** a menu item "Chat with Gemma (no notes)".
+- **Over:** a fifth quick button next to Ask. The row has four; five would shrink each to about 70 dp and cut off
+  the one-line "Conversation" caption.
+- **Revisit if:** you use Chat often. Then it can swap places with a quick button, or long-pressing Ask can open
+  it.
+
+## 575. Chat answers follow the question's language, in a-z letters, like Ask (decided while you were away; review)
+- **Chose:** the same rule as Ask. English questions get English answers. Hinglish or Hindi questions get
+  Hinglish in a-z letters: the language line is the last line of the message, and any Hindi script in the answer
+  is shown romanized. Its example sentence has no [n], since the chat has no sources. Length is Ask's: up to 350
+  tokens, or 700 when you ask for detail.
+- **Revisit if:** Hinglish answers come out in English or in Hindi script on the phone.
+
+## 576. Three phone checks for the chat (decided while you were away; review)
+1. ⋮ → "Chat with Gemma (no notes)". Ask "What is the capital of Australia?": a streamed answer with the label
+   above it. Then ask "And its population?": an answer about Canberra, so the follow-up works. "New chat" clears
+   the screen.
+2. Ask "Photosynthesis kya hai?": an answer in Hinglish, in a-z letters, labelled. Tap Stop during a long answer:
+   it stops and says "Stopped."
+3. Ask "What did I write about the tent?": the "Ask your notes instead" button shows. Tap it: Ask opens and
+   answers that question from your notes.
+- **Revisit if:** any check fails; tell me which.

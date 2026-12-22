@@ -77,6 +77,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.trace.android.R
 import app.trace.android.TraceApplication
 import app.trace.android.ask.openAsk
+import app.trace.android.chat.openChat
 import app.trace.android.ask.openAskAbout
 import app.trace.android.backup.ui.BackupHost
 import app.trace.android.digest.DigestDialog
@@ -713,6 +714,13 @@ private fun NotesTop(
                             onClick = {
                                 menuOpen = false
                                 openAsk(context)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Chat with Gemma (no notes)") },
+                            onClick = {
+                                menuOpen = false
+                                openChat(context)
                             },
                         )
                         DropdownMenuItem(

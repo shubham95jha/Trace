@@ -504,3 +504,19 @@ Then: the router and general answers in the Assistant chat, follow-ups.
 With your focus on Ask and transcription (16 Dec), steps 1–3 are Ask work and come now; the Assistant waits until
 Ask answers well on this set. Better transcripts (the transcript lab) help Ask too: 2–3 misses come straight from
 wrong words, and raw transcript is where both models misread.
+
+## 14. Built: the general chat, v1 (22 Dec, decisions 570–576)
+
+What was built, and where it moved from the plan above:
+- **A separate "Chat" screen**, not one box that routes (§3–§4). It is opened from the home ⋮ menu, under "Ask
+  your notes". It answers from Gemma's general knowledge only, with streamed answers, follow-ups and "New chat".
+  The chat lives in memory only (no database change).
+- **The label** sits above every answer: "From Gemma's general knowledge: no internet, may be wrong or out of
+  date." (§8).
+- **Follow-ups (§9 changed):** whole earlier turns go into the message, oldest dropped first, counted with
+  PromptTokens to fit 4,096. An earlier answer is kept up to 1,500 characters. This replaces the plan's one line
+  per turn.
+- **No router yet:** a question that looks like it's about your notes (my/mera/maine, "I wrote", "notes mein", a
+  People name) gets a one-tap "Ask your notes instead", which opens Ask with the question. The chat still answers.
+- **Not in v1:** actions (reminders, lists: they wait, because Gemma gets dates wrong), live-data replies (§4, code first), and
+  saved chats.
