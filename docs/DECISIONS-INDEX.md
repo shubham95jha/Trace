@@ -409,3 +409,10 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 574 | Chat opens from the home ⋮ menu, right under "Ask your notes" | review |
 | 575 | Chat answers follow the question's language, in a-z letters, like Ask | review |
 | 576 | Three phone checks for the chat | review |
+| 580 | 👍 / 👎 on every Ask and General chat answer | review |
+| 581 | Ratings go in their own small file, not in trace.db | review |
+| 582 | How rating feels | review |
+| 583 | Ratings are not in the encrypted backup | review |
+| 584 | ⋮ → "Answer ratings": counts and "Clear feedback" | review |
+| 585 | Ratings become bench questions on the PC | review |
+| 586 | Phone checks for 580–585 | review |
