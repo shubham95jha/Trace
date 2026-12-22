@@ -153,6 +153,25 @@ interface CorrectionDao {
         setNoteText(noteId, noteText(segments(noteId)))
     }
 
+    @Insert
+    suspend fun insertLines(lines: List<ConversationSegment>): List<Long>
+
+    @Query("DELETE FROM conversation_segments WHERE id IN (:ids)")
+    suspend fun deleteLines(ids: List<Long>)
+
+    /**
+     * Lines split at "name:-" (decision 630), or put back by Undo: the lines [remove] go, [add] come in (with their
+     * own ids when they have one: Undo puts a line back under its old id), and the note's searchable text is
+     * rewritten, in one transaction. Returns the ids of [add].
+     */
+    @Transaction
+    suspend fun replaceLines(noteId: Long, remove: List<Long>, add: List<ConversationSegment>, noteText: (List<ConversationSegment>) -> String): List<Long> {
+        if (remove.isNotEmpty()) deleteLines(remove)
+        val ids = if (add.isEmpty()) emptyList() else insertLines(add.map { it.copy(noteId = noteId) })
+        setNoteText(noteId, noteText(segments(noteId)))
+        return ids
+    }
+
     suspend fun updateLines(noteId: Long, changes: List<Triple<Long, String?, Int?>>, noteText: (List<ConversationSegment>) -> String) {
         for ((id, text, by) in changes) setCorrected(id, text, by)
         setNoteText(noteId, noteText(segments(noteId)))

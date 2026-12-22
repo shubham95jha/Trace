@@ -201,6 +201,13 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     // The speaker whose Rename / Merge box is open (decision 391), and what Undo puts back after an edit.
     var speakerBox by rememberSaveable { mutableStateOf<Int?>(null) }
     var speakerUndo by remember { mutableStateOf<Conversations.SpeakerUndo?>(null) }
+    // Lines split at "name:-" (decision 630): what Undo puts back; and lines corrected with markers before
+    // splitting existed, offered as "Split N lines you marked" (decision 636).
+    var splitUndo by remember { mutableStateOf<Conversations.SplitUndo?>(null) }
+    var markedCount by remember { mutableStateOf(0) }
+    LaunchedEffect(noteId, segments, names) { markedCount = conversations.markedLines(noteId).size }
+    var hideMarked by rememberSaveable { mutableStateOf(false) }
+    var confirmSplit by remember { mutableStateOf(false) }
     // "Sounds like Papa?" (decision 395): worked out again whenever the names here change.
     var suggestions by remember { mutableStateOf<List<Conversations.NameSuggestion>>(emptyList()) }
     val transcribed = note?.transcriptPending == false
@@ -345,7 +352,9 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                     Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val banners = (unplaced.isNotEmpty() && !current.transcriptPending) || speakerUndo != null || learned.isNotEmpty()
+                    val offerSplit = markedCount > 0 && !hideMarked && !current.transcriptPending
+                    val banners = (unplaced.isNotEmpty() && !current.transcriptPending) || speakerUndo != null || learned.isNotEmpty() ||
+                        splitUndo != null || offerSplit
                     if (banners) Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.extraLarge) {
                     Column(Modifier.padding(vertical = 4.dp)) {
                         if (unplaced.isNotEmpty() && !current.transcriptPending) {
@@ -356,6 +365,24 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                                     modifier = Modifier.weight(1f),
                                 )
                                 TextButton(onClick = { showUnplaced = true }) { Text("See") }
+                            }
+                        }
+                        if (offerSplit && splitUndo == null) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "$markedCount line${if (markedCount == 1) " is" else "s are"} marked with name:-",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { confirmSplit = true }) { Text("Split") }
+                                TextButton(onClick = { hideMarked = true }) { Text("Not now") }
+                            }
+                        }
+                        splitUndo?.let { u ->
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(u.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { splitUndo = null; scope.launch { conversations.undoSplit(u) } }) { Text("Undo") }
+                                TextButton(onClick = { splitUndo = null }) { Text("OK") }
                             }
                         }
                         speakerUndo?.let { u ->
@@ -522,7 +549,16 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                 drafts.clearCorrection(s.id)
                 editingId = null
                 editingStart = null
-                scope.launch { learned = conversations.correctLine(s, text, speaker) }
+                scope.launch {
+                    // "me:- kya ye sab? preeti bhabhi:- haa…" splits the line by speaker (decision 630).
+                    val split = conversations.splitIfMarked(s, text, speaker)
+                    if (split != null) {
+                        splitUndo = split.undo
+                        learned = split.learned
+                    } else {
+                        learned = conversations.correctLine(s, text, speaker)
+                    }
+                }
             },
         )
     }
@@ -537,6 +573,27 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                 scope.launch { conversations.setFixMode(p.fixId, p.mode, noteId) }
             },
             onDismiss = { alwaysAsk = null },
+        )
+    }
+
+    if (confirmSplit) {
+        AlertDialog(
+            onDismissRequest = { confirmSplit = false },
+            title = { Text("Split $markedCount marked line${if (markedCount == 1) "" else "s"}?") },
+            text = {
+                Text(
+                    "You wrote speaker names like \"preeti bhabhi:-\" inside ${if (markedCount == 1) "a corrected line" else "corrected lines"}. " +
+                        "Trace will cut each into one line per speaker. Text before the first name stays with the line's speaker. " +
+                        "A name that isn't a speaker here yet becomes a new speaker. You can undo this.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmSplit = false
+                    scope.launch { conversations.splitMarked(noteId)?.let { splitUndo = it } }
+                }) { Text("Split") }
+            },
+            dismissButton = { TextButton(onClick = { confirmSplit = false }) { Text("Cancel") } },
         )
     }
 
@@ -832,7 +889,9 @@ private fun CorrectDialog(
                     OutlinedTextField(value = piece, onValueChange = { pieces[index] = it }, modifier = Modifier.fillMaxWidth())
                 }
                 Text(
-                    "Write what was said, in Roman letters. English words in English; [unclear] where you can't tell." +
+                    "Write what was said, in Roman letters. English words in English; [unclear] where you can't tell. " +
+                        "Someone else said part of it? Put their name and :- before their words (preeti bhabhi:- haa…) " +
+                        "and Trace splits the line." +
                         if (pieces.size > 1) " A part's ▶ is a guess at where it is: it plays a little extra on each side." else "",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

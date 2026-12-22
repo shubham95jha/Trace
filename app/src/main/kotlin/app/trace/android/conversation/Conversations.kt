@@ -326,7 +326,12 @@ class Conversations(
                     // A second run ("Transcribe again", new speaker labels) keeps your corrections (decision 168).
                     // A line cut differently this time gets its correction shared out or joined (decision 247).
                     val old = dao.segments(note.id)
-                    val (rows, notPlaced) = LineCorrection.carryOver(old, withFixes(ConversationText.toRows(result.segments)), ConversationText::romanLine)
+                    // Named speakers' new numbers, so a line you gave to someone ("Who said this?", a "name:-" split)
+                    // stays theirs when the new run numbers them differently (decision 635).
+                    val fresh = withFixes(ConversationText.toRows(result.segments))
+                    val named = people?.speakers(note.id).orEmpty().filter { it.personId != null }.map { it.speaker }.toSet()
+                    val speakerMap = if (named.isEmpty()) emptyMap() else SpeakerNames.carryOver(old, fresh, named)
+                    val (rows, notPlaced) = LineCorrection.carryOver(old, fresh, ConversationText::romanLine, speakerMap)
                     if (notPlaced > 0) Log.i(TAG, "Conversation ${note.id}: $notPlaced corrections didn't match a new line (shown as not placed)")
                     Log.i(TAG, "Conversation ${note.id}: ${result.audioSeconds.toInt()} s in ${result.processingMillis} ms, ${result.speakers} speakers")
                     // Names you gave follow their voices to the new speaker numbers (decision 392).
@@ -574,6 +579,13 @@ class Conversations(
         dao.insertEvent(CorrectionEvent(noteId = segment.noteId, startMs = segment.startMs, endMs = segment.endMs, modelText = segment.text, beforeText = before, afterText = after, createdAt = now))
         val change = if (after == modelRoman(segment)) Triple(segment.id, null, null) else Triple(segment.id, after, ConversationSegment.BY_YOU)
         dao.updateLines(segment.noteId, listOf(change), textOf(segment.noteId))
+        return learnFrom(segment, before, after)
+    }
+
+    /** What a correction of [segment] from [before] to [after] teaches the fix list (decisions 162-173, 513). */
+    private suspend fun learnFrom(segment: ConversationSegment, before: String, after: String): List<Learned> {
+        val dao = corrections ?: return emptyList()
+        val now = System.currentTimeMillis()
         val fixesNow = dao.fixes()
         // Putting back a word the fix list changed ("purse" back to "paas") is an undo, not a new mishearing: it
         // doesn't teach "purse → paas". Your line now keeps the word, which is what stops that fix from changing it
@@ -656,6 +668,157 @@ class Conversations(
         dao.updateLines(segment.noteId, listOf(Triple(segment.id, null, null)), textOf(segment.noteId))
         applyFixes(segment.noteId)
     }
+
+    // ---- Splitting a line at "name:-" (decisions 630-639) ----
+
+    /** What Undo puts back after lines were split at "name:-" (decision 633): the old lines, and every speaker's person. */
+    data class SplitUndo(
+        val noteId: Long,
+        val message: String,
+        val originals: List<ConversationSegment>,
+        val pieceIds: List<Long>,
+        val speakers: Map<Int, Long?>,
+        /** The marked text of each line split from the Correct box, by old line id: the history records the undo. */
+        val marked: Map<Long, String>,
+    )
+
+    /** A split done from the Correct box: what Undo puts back, and what the correction taught the fix list. */
+    data class SplitDone(val undo: SplitUndo, val learned: List<Learned>)
+
+    /** Who a name in a marker can mean here: a speaker of this conversation, or a person (people pages). */
+    private data class Who(val speaker: Int?, val personId: Long?)
+
+    /** Every name a marker can use in [noteId]: "Me", this conversation's names and "Speaker N" labels, then people. */
+    private suspend fun markerNames(noteId: Long, segments: List<ConversationSegment>): List<Pair<String, Who>> {
+        val out = ArrayList<Pair<String, Who>>()
+        out += SpeakerLabels.name(SpeakerLabels.ME) to Who(SpeakerLabels.ME, null)
+        val named = people?.names(noteId).orEmpty()
+        named.forEach { out += it.name to Who(it.speaker, it.personId) }
+        val numbers = segments.flatMap { listOfNotNull(it.speaker, it.correctedSpeaker) }.filter { it > SpeakerLabels.ME }.toSet()
+        numbers.forEach { out += SpeakerLabels.name(it) to Who(it, null) }
+        people?.people().orEmpty().forEach { p -> if (named.none { it.personId == p.id }) out += p.name to Who(null, p.id) }
+        return out
+    }
+
+    /**
+     * How a corrected [text] would be split into pieces, or null when it has no speaker marker.
+     */
+    private fun planSplit(text: String, candidates: List<Pair<String, Who>>): List<SpeakerSplit.Piece>? {
+        val pieces = SpeakerSplit.parse(text, candidates.map { it.first })
+        return pieces.takeIf { p -> p.any { it.name != null } }
+    }
+
+    /**
+     * The speaker number for each piece (as shown). A name that is a speaker here gets that speaker; "Me" gets you;
+     * a person from the people pages, or a name nobody has yet, becomes a new speaker of this conversation named so
+     * (decision 632: made at once, the way Rename makes a person; Undo takes it back). Several pieces with the same
+     * name get the same speaker.
+     */
+    private suspend fun speakersFor(noteId: Long, segments: List<ConversationSegment>, pieces: List<SpeakerSplit.Piece>, firstSpeaker: Int, candidates: List<Pair<String, Who>>): List<Int> {
+        val made = HashMap<String, Int>()
+        // Above every number in use, including the Correct box's "+ New speaker" for the first piece.
+        var next = (segments.flatMap { listOfNotNull(it.speaker, it.correctedSpeaker) } + people?.speakers(noteId).orEmpty().map { it.speaker } + firstSpeaker)
+            .max().coerceAtLeast(0) + 1
+        return pieces.map { p ->
+            val name = p.name ?: return@map firstSpeaker
+            val who = SpeakerSplit.resolve(name, candidates)
+            if (who?.speaker != null) return@map who.speaker
+            val key = SpeakerSplit.nameKey(name)
+            made[key]?.let { return@map it }
+            val dao = people ?: return@map firstSpeaker
+            val person = who?.personId?.let { dao.person(it) } ?: dao.personNamed(titleCase(name).take(Person.MAX_NAME), System.currentTimeMillis())
+            // The person may be named here already under another spelling's key.
+            dao.names(noteId).firstOrNull { it.personId == person.id }?.let { made[key] = it.speaker; return@map it.speaker }
+            val speaker = next++
+            dao.setPerson(noteId, speaker, person.id)
+            made[key] = speaker
+            speaker
+        }
+    }
+
+    /**
+     * Saving a corrected line that has speaker markers ("me:- kya ye sab? preeti bhabhi:- haa…", decision 630):
+     * the line becomes one line per speaker, each counted as corrected by you, with its share of the model's words
+     * and time (SpeakerSplit). The history keeps the whole marked text against the old line's stretch, so the
+     * original stays recoverable. Null when [newText] has no marker: an ordinary correction ([correctLine]).
+     */
+    suspend fun splitIfMarked(segment: ConversationSegment, newText: String, newSpeaker: Int? = null): SplitDone? = write {
+        val dao = corrections ?: return@write null
+        val after = newText.trim().replace(WHITESPACE, " ")
+        val segments = dao.segments(segment.noteId)
+        val candidates = markerNames(segment.noteId, segments)
+        val pieces = planSplit(after, candidates) ?: return@write null
+        val before = ConversationText.romanLine(segment)
+        val snapshot = people?.speakers(segment.noteId).orEmpty().associate { it.speaker to it.personId }
+        val speakers = speakersFor(segment.noteId, segments, pieces, newSpeaker ?: ConversationText.speakerOf(segment), candidates)
+        dao.insertEvent(CorrectionEvent(noteId = segment.noteId, startMs = segment.startMs, endMs = segment.endMs, modelText = segment.text, beforeText = before, afterText = after, createdAt = System.currentTimeMillis()))
+        val rows = SpeakerSplit.split(segment, pieces.map { it.text }, speakers, UnsureWords.decode(segment.wordScores))
+        val ids = dao.replaceLines(segment.noteId, listOf(segment.id), rows, textOf(segment.noteId))
+        later { refreshPrints(segment.noteId, speakers.toSet()) }
+        val learned = learnFrom(segment, before, SpeakerSplit.withoutMarkers(pieces))
+        val names = namesOf(segment.noteId)
+        val message = if (rows.size == 1) "Now said by ${ConversationText.speakerName(speakers[0], names)}"
+        else "Split into ${rows.size} lines: " + speakers.distinct().joinToString(", ") { ConversationText.speakerName(it, names) }
+        SplitDone(SplitUndo(segment.noteId, message, listOf(segment), ids, snapshot, mapOf(segment.id to after)), learned)
+    }
+
+    /**
+     * Lines of [noteId] you already corrected with "name:-" markers in them (from before splitting existed), for
+     * "Split N lines you marked" (decision 636).
+     */
+    suspend fun markedLines(noteId: Long): List<ConversationSegment> {
+        val dao = corrections ?: return emptyList()
+        val segments = dao.segments(noteId)
+        val yours = segments.filter { it.correctedBy == ConversationSegment.BY_YOU && it.correctedText?.contains(':') == true }
+        if (yours.isEmpty()) return emptyList()
+        val candidates = markerNames(noteId, segments)
+        return yours.filter { s -> planSplit(s.correctedText!!, candidates) != null }
+    }
+
+    /** Splits every line [markedLines] finds, after you confirmed (decision 636). Null if there were none. */
+    suspend fun splitMarked(noteId: Long): SplitUndo? = write {
+        val dao = corrections ?: return@write null
+        val lines = markedLines(noteId)
+        if (lines.isEmpty()) return@write null
+        val snapshot = people?.speakers(noteId).orEmpty().associate { it.speaker to it.personId }
+        val allIds = ArrayList<Long>()
+        val touched = HashSet<Int>()
+        for (line in lines) {
+            val segments = dao.segments(noteId)
+            val candidates = markerNames(noteId, segments)
+            val pieces = planSplit(line.correctedText!!, candidates) ?: continue
+            val speakers = speakersFor(noteId, segments, pieces, ConversationText.speakerOf(line), candidates)
+            val rows = SpeakerSplit.split(line, pieces.map { it.text }, speakers, UnsureWords.decode(line.wordScores))
+            allIds += dao.replaceLines(noteId, listOf(line.id), rows, textOf(noteId))
+            touched += speakers
+        }
+        later { refreshPrints(noteId, touched) }
+        SplitUndo(noteId, "${lines.size} marked line${if (lines.size == 1) "" else "s"} split into ${allIds.size}", lines, allIds, snapshot, emptyMap())
+    }
+
+    /**
+     * Undo after a split: the new lines go, the old ones come back under their own ids, speakers made for new names
+     * are unnamed again. A split from the Correct box is recorded in the history as taken back, so it isn't shown
+     * as "not placed".
+     */
+    suspend fun undoSplit(undo: SplitUndo) = write {
+        val dao = corrections ?: return@write
+        val now = System.currentTimeMillis()
+        for (o in undo.originals) {
+            val marked = undo.marked[o.id] ?: continue
+            val shown = o.correctedText?.takeIf { o.correctedBy == ConversationSegment.BY_YOU } ?: modelRoman(o)
+            dao.insertEvent(CorrectionEvent(noteId = o.noteId, startMs = o.startMs, endMs = o.endMs, modelText = o.text, beforeText = marked, afterText = shown, createdAt = now))
+        }
+        people?.let { p ->
+            for (row in p.speakers(undo.noteId)) if (row.speaker !in undo.speakers && row.personId != null) p.updatePerson(undo.noteId, row.speaker, null)
+            for ((speaker, person) in undo.speakers) p.setPerson(undo.noteId, speaker, person)
+        }
+        dao.replaceLines(undo.noteId, undo.pieceIds, undo.originals, textOf(undo.noteId))
+        applyFixes(undo.noteId)
+    }
+
+    private fun titleCase(name: String): String =
+        name.trim().split(WHITESPACE).joinToString(" ") { w -> w.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() } }
 
     /**
      * "Always fix this" ([Fix.ALWAYS]) and the like. Every conversation follows
