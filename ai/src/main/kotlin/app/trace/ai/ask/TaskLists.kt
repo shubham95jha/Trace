@@ -1,0 +1,276 @@
+package app.trace.ai.ask
+
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** One line of a task list: its text, whether it is ticked, and where it is in the note (inclusive). */
+data class TaskItem(val text: String, val done: Boolean, val range: IntRange)
+
+/**
+ * A text note that is a task list (decision 560): a checklist ("[ ] hang clothes", "[x] cut nails"), or a note
+ * whose first line says it holds tasks ("task for tomorrow", "todo list", "aaj ke kaam") with bullet or plain
+ * lines under it. [day] is the day the tasks are for (decision 561).
+ */
+data class TaskList(
+    val note: RetrievalNote,
+    val title: String,
+    val day: LocalDate,
+    val items: List<TaskItem>,
+    /** Some line has a tick box, so an unticked line really is still open. */
+    val checklist: Boolean,
+) {
+    val open: List<TaskItem> get() = items.filter { !it.done }
+    val doneCount: Int get() = items.count { it.done }
+}
+
+/**
+ * "What are my tasks for today", "aaj kya karna hai", "pending tasks", "what's left": answered by code from the
+ * newest task list(s), not by Gemma (decisions 560–563). On 15 Dec Gemma answered "aaj kya kya task banaye"
+ * with tasks talked about in a 6 Dec conversation: it can't tell which list is the newest, nor what a tick means.
+ * Pure Kotlin: TaskListsTest.
+ */
+object TaskLists {
+
+    private const val B0 = "(?<![\\p{L}\\p{M}\\p{N}])"
+    private const val B1 = "(?![\\p{L}\\p{M}\\p{N}])"
+    /** At most this many open items are listed per list; the rest is "…and N more". */
+    const val MAX_ITEMS = 12
+    /** At most this many lists in an "all pending" or "this week" answer. */
+    const val MAX_LISTS = 5
+
+    // ---- which notes are task lists ----
+
+    /** "[ ] x", "- [x] x", "☐ x", "✅ x". Group 1: the mark ("" or space = open), group 2: the task. */
+    private val CHECK = Regex("^\\s*(?:[-*•]\\s*)?(?:\\[([ xX✓✔]?)]|([☐☑✅✔✓]️?))\\s*(.*)$")
+    private val BULLET = Regex("^\\s*(?:[-*•‣◦]|\\d{1,2}[.)])\\s+(.+)$")
+    /** A title that says the note holds tasks. "#task …" notes are one task each, written by Claude: not lists (562). */
+    private val TASK_TITLE = Regex(
+        "$B0(?:tasks?|to-?dos?|todo\\s*list|to\\s+do(?:\\s+list)?|checklist|kaam|karna\\s+hai|karne\\s+(?:hain|hai)|" +
+            "काम|करना\\s+है|करने\\s+हैं|टास्क)$B1",
+        RegexOption.IGNORE_CASE,
+    )
+    private val TOMORROW_TITLE = Regex("$B0(?:tomorrow|tmrw|tmr|kal|कल)$B1", RegexOption.IGNORE_CASE)
+    /** Lines that are not tasks even under a task title: a remark to Claude, a heading. */
+    private val NOT_A_TASK = Regex("^\\s*(?:notes?\\s+for\\s+claude|note\\s*:|#)", RegexOption.IGNORE_CASE)
+    /** A list written this soon after midnight is "the night before" (decision 561). */
+    private const val NIGHT_ENDS_HOUR = 5
+
+    /** The task list in [note], or null when it isn't one. Only typed text notes are read. */
+    fun parse(note: RetrievalNote, zone: ZoneId): TaskList? {
+        if (note.kind != NoteKind.TEXT.kind) return null
+        data class Line(val text: String, val start: Int)
+        val lines = buildList {
+            var start = 0
+            for (l in note.text.split('\n')) { add(Line(l, start)); start += l.length + 1 }
+        }
+        val first = lines.indexOfFirst { it.text.isNotBlank() }.takeIf { it >= 0 } ?: return null
+        val rawTitle = lines[first].text.trim()
+        if (rawTitle.startsWith("#task", ignoreCase = true)) return null
+        val title = rawTitle.replace(Regex("^[#*>\\-\\s]+"), "").replace(Regex("[*:\\-\\s]+$"), "").ifBlank { rawTitle }
+
+        fun item(line: Line, text: String, done: Boolean): TaskItem? {
+            val t = text.trim().replace(Regex("^\\*\\*|\\*\\*$"), "").trim()
+            if (t.isEmpty() || NOT_A_TASK.containsMatchIn(t)) return null
+            val at = line.start + line.text.indexOf(text.trim().first())
+            return TaskItem(t, done, at..at + text.trim().length - 1)
+        }
+
+        val checks = lines.mapNotNull { l ->
+            CHECK.find(l.text)?.let { m ->
+                val boxMark = m.groups[1]?.value
+                val glyph = m.groups[2]?.value
+                val done = if (glyph != null) glyph.first() != '☐' else boxMark!!.isNotBlank()
+                item(l, m.groupValues[3], done)
+            }
+        }
+        val titled = TASK_TITLE.containsMatchIn(title)
+        val items: List<TaskItem> = when {
+            checks.isNotEmpty() -> checks
+            !titled -> return null
+            else -> {
+                val below = lines.drop(first + 1)
+                val bullets = below.mapNotNull { l -> BULLET.find(l.text)?.let { m -> item(l, m.groupValues[1], false) } }
+                bullets.ifEmpty {
+                    // Plain lines under the title, up to the first blank line after them.
+                    below.dropWhile { it.text.isBlank() }.takeWhile { it.text.isNotBlank() }
+                        .filterNot { it.text.trim().endsWith(":") }
+                        .mapNotNull { l -> item(l, l.text, false) }
+                }
+            }
+        }
+        if (items.isEmpty()) return null
+        return TaskList(note, title, dayOf(note, title, zone), items, checklist = checks.isNotEmpty())
+    }
+
+    /**
+     * The day a list is for (decision 561): a day named in its title ("11 December – Plan"); for a "tomorrow" list
+     * the day after it was written, unless written after midnight (then it was "the night before" and means the
+     * day that just started); otherwise the day it was written.
+     */
+    internal fun dayOf(note: RetrievalNote, title: String, zone: ZoneId): LocalDate {
+        val written = Instant.ofEpochMilli(note.createdAt).atZone(zone)
+        AskDates.find(title, written.toLocalDate())?.takeIf { it.specificDay }?.let { return it.days.from }
+        if (TOMORROW_TITLE.containsMatchIn(title)) {
+            return if (written.hour < NIGHT_ENDS_HOUR) written.toLocalDate() else written.toLocalDate().plusDays(1)
+        }
+        return written.toLocalDate()
+    }
+
+    // ---- which questions ask for tasks ----
+
+    /** What a task question asks for. */
+    sealed interface Ask {
+        /** "My tasks for today", "aaj kya karna hai": today's lists, else the newest before today. */
+        data object Today : Ask
+        /** "Kal kya karna hai", "tasks for tomorrow". */
+        data object Tomorrow : Ask
+        /** "Pending tasks", "what's left", "my to-do list": the newest list(s). */
+        data object Newest : Ask
+        /** "All pending tasks", "sab pending kaam": every list, newest first. */
+        data object All : Ask
+        /** "Tasks this week", "11 Dec ke tasks": the lists for those days. */
+        data class Days(val days: DayRange) : Ask
+    }
+
+    private val TASK_WORDS = Regex(
+        "$B0(?:tasks?|to-?dos?|todo\\s*list|to\\s+do\\s+list|checklist|pending|kaam|काम|टास्क|पेंडिंग)$B1",
+    )
+    private val TO_DO_PHRASES = Regex(
+        "$B0(?:what(?:'s|’s|\\s+is)?\\s+(?:still\\s+)?(?:left|remaining|pending|open)|" +
+            "what\\s+(?:do|should|must)\\s+i\\s+(?:still\\s+)?(?:have\\s+to\\s+|need\\s+to\\s+)?do|" +
+            "what\\s+(?:have|do)\\s+i\\s+(?:got\\s+)?to\\s+do|" +
+            "(?:kya|kya\\s+kya)\\s+(?:karna|karni|karne)\\s+(?:hai|hain|he)|" +
+            "(?:kya|kya\\s+kya)\\s+(?:baaki|baki|bacha|bache)\\s+(?:hai|hain|he)|" +
+            "क्या\\s+(?:क्या\\s+)?(?:करना|करने)\\s+(?:है|हैं)|क्या\\s+(?:बाकी|बचा)\\s+है)$B1",
+    )
+    private val ALL = Regex("$B0(?:all|every|saare|sare|sab|saari|sari|सारे|सब)$B1")
+    private val TOMORROW = Regex("$B0(?:tomorrow|tmrw|kal|कल)$B1")
+    private val PAST = Regex("$B0(?:tha|thi|the|kiya|kiye|hua|hui|did|was|were|had|था|थी|थे|किया)$B1")
+
+    /** Words a task question is made of; any other word ("Preeti", "wedding") makes it a question for Gemma. */
+    private val QUESTION_WORDS = setOf(
+        "task", "tasks", "todo", "todos", "do", "list", "lists", "checklist", "pending", "left", "remaining", "open",
+        "still", "need", "needs", "have", "got", "must", "should", "today", "today's", "tomorrow", "tmrw", "week",
+        "this", "for", "all", "every", "aaj", "aaj's", "kal", "karna", "karni", "karne", "kaam", "kya", "baaki", "baki",
+        "bacha", "bache", "banaye", "banayi", "banaya", "mene", "maine", "mujhe", "hai", "hain", "saare", "sare", "sab",
+        "saari", "sari", "hafte", "hafta", "kaun", "kon", "unfinished", "undone", "things", "what's", "whats", "mere",
+        "abhi", "bhi", "din", "day", "the", "and", "are", "what", "left", "ke", "ki", "liye", "wale", "wali", "tick",
+        "ticked", "not", "yet", "done", "finished", "complete", "completed", "aaj", "आज", "कल", "क्या", "करना", "करने",
+        "काम", "बाकी", "बचा", "टास्क", "पेंडिंग", "सारे", "सब", "मेरे", "मुझे", "है", "हैं", "हफ्ते", "इस",
+    )
+
+    /**
+     * What [question] asks for, or null when it isn't a question about the user's own task lists. A question
+     * that names anything else ("Preeti Bhabhi's tasks", "Shubham ko 8 se 11 kya karna hai", "tasks for the
+     * wedding") is left to Gemma: it's about what a note says, not about the newest list.
+     */
+    fun ask(question: String, filter: AskFilter, keywordGroups: List<List<String>>, today: LocalDate): Ask? {
+        val q = AskDates.normalize(question).replace('’', '\'')
+        if (!TASK_WORDS.containsMatchIn(q) && !TO_DO_PHRASES.containsMatchIn(q)) return null
+        if (filter.people.isNotEmpty() || filter.kinds.isNotEmpty()) return null
+        val other = keywordGroups.filter { g -> g.none { it in QUESTION_WORDS || it.trimEnd('\'', 's') in QUESTION_WORDS } }
+        if (other.isNotEmpty()) return null
+        val date = filter.date
+        val all = ALL.containsMatchIn(q)
+        return when {
+            date != null && !(date.days.single && date.days.from == today) -> Ask.Days(date.days)
+            date != null -> Ask.Today
+            TOMORROW.containsMatchIn(q) && !PAST.containsMatchIn(q) -> Ask.Tomorrow
+            all -> Ask.All
+            Regex("$B0(?:today|aaj|आज)$B1").containsMatchIn(q) -> Ask.Today
+            else -> Ask.Newest
+        }
+    }
+
+    // ---- the answer ----
+
+    private val SHORT = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+    private val WRITTEN = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH)
+
+    /**
+     * The code answer, or null when [question] isn't a task question or no task list was found (then Gemma
+     * answers as before). [today]: the phone's date.
+     */
+    fun answer(
+        question: String,
+        filter: AskFilter,
+        notes: List<RetrievalNote>,
+        zone: ZoneId,
+        today: LocalDate,
+        formatDate: (Long) -> String,
+        language: QuestionLanguage,
+        keywordGroups: List<List<String>>,
+    ): CodeAnswer? {
+        val ask = ask(question, filter, keywordGroups, today) ?: return null
+        val lists = notes.mapNotNull { parse(it, zone) }
+            .sortedWith(compareByDescending<TaskList> { it.day }.thenByDescending { it.note.createdAt })
+        if (lists.isEmpty()) return null
+        val en = language == QuestionLanguage.ENGLISH
+
+        fun newestUpTo(day: LocalDate): List<TaskList> {
+            val newest = lists.firstOrNull { !it.day.isAfter(day) }?.day ?: return emptyList()
+            return lists.filter { it.day == newest }
+        }
+        val tomorrow = today.plusDays(1)
+        val (head, shown) = when (ask) {
+            Ask.Today, Ask.Tomorrow -> {
+                val day = if (ask == Ask.Today) today else tomorrow
+                val forDay = lists.filter { it.day == day }
+                val dayWord = if (ask == Ask.Today) (if (en) "today" else "aaj") else (if (en) "tomorrow" else "kal")
+                if (forDay.isNotEmpty()) {
+                    (if (en) "Your task list for $dayWord" else "${dayWord.replaceFirstChar { it.uppercase() }} ki task list") to forDay
+                } else {
+                    val older = newestUpTo(day)
+                    if (older.isEmpty()) return null
+                    (if (en) "No task list for $dayWord (${day.format(SHORT)}) yet. Your newest one" else
+                        "${dayWord.replaceFirstChar { it.uppercase() }} (${day.format(SHORT)}) ki koi task list nahi hai. Sabse nayi list") to older
+                }
+            }
+            Ask.Newest -> {
+                val newest = lists.first().day
+                (if (en) "Your newest task list" else "Aapki sabse nayi task list") to lists.filter { it.day == newest }
+            }
+            Ask.All -> (if (en) "All your task lists, newest first" else "Aapki saari task lists, nayi pehle") to lists
+            is Ask.Days -> {
+                val inRange = lists.filter { it.day in ask.days }
+                if (inRange.isEmpty()) return null
+                (if (en) "Your task lists for ${CodeAnswers.rangeText(ask.days)}" else "${CodeAnswers.rangeText(ask.days)} ki task lists") to inRange
+            }
+        }
+        // In "all" and "days" answers a list with nothing open is left out (it's done), unless all are done.
+        val many = ask == Ask.All || ask is Ask.Days
+        val withOpen = if (many) shown.filter { it.open.isNotEmpty() }.ifEmpty { shown } else shown
+        val listed = withOpen.take(MAX_LISTS)
+        val sources = listed.mapIndexed { i, l ->
+            val ranges = l.open.ifEmpty { l.items }.take(MAX_ITEMS).map { it.range }
+            AskSource(i + 1, l.note.id, formatDate(l.note.createdAt), l.note.kind, ranges.joinToString(" … ") { l.note.text.substring(it.first, it.last + 1) }, ranges)
+        }
+        val lines = buildList {
+            if (listed.size > 1) add("$head:")
+            listed.forEachIndexed { i, l ->
+                val written = Instant.ofEpochMilli(l.note.createdAt).atZone(zone)
+                val whenText = if (written.toLocalDate() == l.day) l.day.format(SHORT) else if (en) {
+                    "for ${l.day.format(SHORT)}, written ${written.format(WRITTEN)}"
+                } else {
+                    "${l.day.format(SHORT)} ke liye, likhi ${written.format(WRITTEN)}"
+                }
+                val name = "“${l.title}” ($whenText) [${i + 1}]:"
+                add(if (listed.size == 1) "$head, $name" else name)
+                if (l.open.isEmpty()) {
+                    add(if (en) "All ${l.items.size} ticked off as done." else "Saare ${l.items.size} ho gaye (tick lage hain).")
+                } else {
+                    l.open.take(MAX_ITEMS).forEach { add("• ${it.text}") }
+                    val more = l.open.size - MAX_ITEMS
+                    if (more > 0) add(if (en) "…and $more more." else "…aur $more.")
+                    if (l.doneCount > 0) add(if (en) "(${l.doneCount} ticked off as done.)" else "(${l.doneCount} ho gaye, tick lage hain.)")
+                }
+            }
+            val more = withOpen.size - listed.size
+            if (more > 0) add(if (en) "…and $more older lists." else "…aur $more purani lists.")
+        }
+        return CodeAnswer(lines.joinToString("\n"), sources, CodeAnswer.Kind.TASKS)
+    }
+}

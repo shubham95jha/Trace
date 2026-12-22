@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import app.trace.ai.summary.ConversationSummaryWriter
 import app.trace.android.correction.FixContext
 import app.trace.android.correction.LineCorrection
+import app.trace.android.correction.LineDiff
 import app.trace.android.data.ConversationDao
 import app.trace.android.data.CorrectionDao
 import app.trace.android.data.CorrectionEvent
@@ -489,7 +490,8 @@ class Conversations(
         val fixId: Long,
         val fromText: String,
         val toText: String,
-        val samples: List<String>,
+        /** Lines as they would read, word by word: the changed words marked old and new (decision 565). */
+        val samples: List<List<LineDiff.Piece>>,
         val lines: Int,
         val conversations: Int,
         val everyday: Boolean = false,
@@ -499,9 +501,14 @@ class Conversations(
         val kept: Int = 0,
     )
 
-    suspend fun previewAlways(fixId: Long): FixPreview? {
-        val dao = corrections ?: return null
-        val fix = dao.fix(fixId) ?: return null
+    /**
+     * Works out [FixPreview] for [fixId], or null when the fix is gone. All of it runs off the main thread: it reads
+     * every line of every conversation, which took a few seconds on the phone. The dialog opens before this
+     * finishes and shows "Finding the lines…" meanwhile (decision 564).
+     */
+    suspend fun previewAlways(fixId: Long): FixPreview? = withContext(Dispatchers.Default) {
+        val dao = corrections ?: return@withContext null
+        val fix = dao.fix(fixId) ?: return@withContext null
         val others = dao.fixes().filter { it.id != fixId }
         val all = dao.conversationIds().associateWith { dao.segments(it) }
         // An everyday word (common, or written by the model in several lines) shows EVERY line it would change, not a
@@ -511,25 +518,24 @@ class Conversations(
         // Confirming a word you kept in your own lines fixes it everywhere anyway, so it needs its own mode (decision 512).
         val kept = context.keptByYou(fix)
         val target = if (kept >= FixContext.KEPT_AGAINST_ALWAYS) Fix.EVERYWHERE else Fix.ALWAYS
-        return withContext(Dispatchers.Default) {
-            val samples = ArrayList<String>()
-            var lines = 0
-            val conversations = HashSet<Long>()
-            for ((id, segments) in all) for (s in segments) {
-                if (s.correctedBy == ConversationSegment.BY_YOU) continue
-                val model = modelRoman(s)
-                val without = LineCorrection.applyFixes(model, others, context, s.id) ?: model
-                val with = LineCorrection.applyFixes(model, others + fix.copy(mode = target), context, s.id) ?: model
-                if (with != without) {
-                    lines++
-                    conversations += id
-                    samples += with
-                }
+        val samples = ArrayList<Pair<String, String>>()
+        var lines = 0
+        val conversations = HashSet<Long>()
+        for ((id, segments) in all) for (s in segments) {
+            if (s.correctedBy == ConversationSegment.BY_YOU) continue
+            val model = modelRoman(s)
+            val without = LineCorrection.applyFixes(model, others, context, s.id) ?: model
+            val with = LineCorrection.applyFixes(model, others + fix.copy(mode = target), context, s.id) ?: model
+            if (with != without) {
+                lines++
+                conversations += id
+                samples += without to with
             }
-            // A word you kept yourself is a real word too: every line is listed (decision 512).
-            val everyday = commonWords || lines >= REAL_WORD_LINES || kept > 0
-            FixPreview(fixId, fix.fromText, fix.toText, if (everyday) samples else samples.take(PREVIEW_SAMPLES), lines, conversations.size, everyday, target, kept)
         }
+        // A word you kept yourself is a real word too: every line is listed (decision 512).
+        val everyday = commonWords || lines >= REAL_WORD_LINES || kept > 0
+        val shown = if (everyday) samples else samples.take(PREVIEW_SAMPLES)
+        FixPreview(fixId, fix.fromText, fix.toText, shown.map { (before, after) -> LineDiff.pieces(before, after) }, lines, conversations.size, everyday, target, kept)
     }
 
     /**

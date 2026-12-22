@@ -2,6 +2,7 @@ package app.trace.ai.ask
 
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -13,7 +14,7 @@ import java.util.Locale
  * Gemma's answers, so every number can be checked with a tap.
  */
 data class CodeAnswer(val text: String, val sources: List<AskSource>, val kind: Kind) {
-    enum class Kind { COUNT, SUM }
+    enum class Kind { COUNT, SUM, TASKS }
 }
 
 /** Pure Kotlin: CodeAnswersTest. */
@@ -37,10 +38,15 @@ object CodeAnswers {
         formatDate: (Long) -> String,
         language: QuestionLanguage,
         romanize: ((String) -> String)? = null,
+        today: LocalDate = LocalDate.now(zone),
+        /** False only in the PC bench's "before" runs (ASK_TASKS=0). */
+        tasks: Boolean = true,
     ): CodeAnswer? {
         val skip = QuestionFilters.filterWords(question, filter) + filter.people.flatMap { AskRetrieval.keywords(it.name) }
         val groups = AskRetrieval.keywordGroups(question, romanize).filter { it.first() !in skip }
         return count(question, filter, notes, zone, formatDate, language, groups) ?: sum(question, filter, notes, zone, formatDate, language, groups)
+            // "My tasks for today", "aaj kya karna hai": the newest task list's open items (decisions 560–563).
+            ?: if (!tasks) null else TaskLists.answer(question, filter, notes, zone, today, formatDate, language, groups)
     }
 
     // ---- counting notes ----

@@ -6063,3 +6063,102 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 3. Leave Ask with Back while Gemma is mid-answer, then open a conversation and press Summarize. No crash. The
    error log shows no new "killed by Android (signal 6)".
 - **Revisit if:** any of the three fails; tell me which.
+
+## 560. "What are my tasks for today" is answered by code from your task lists (decided while you were away; review)
+- **Found:** on 15 Dec "Mene aaj kya kya task banaye?" got tasks talked about in a 6 Dec conversation. Gemma sees
+  6 notes picked by meaning. It can't tell which list is the newest, and it doesn't know that [x] means done.
+- **Chose:** task questions are answered by code, like counts and sums (decisions 522–523). Code finds your task
+  lists, picks the right one, and lists its unticked lines, each list cited [1]. The footer says "Worked out by
+  Trace, not Gemma". Code: `TaskLists` in `:ai`, called from `CodeAnswers.answer`, so the app and the PC bench run
+  the same thing.
+  - Questions it takes: "my tasks for today", "aaj kya karna hai", "आज क्या करना है", "pending tasks", "what's
+    left", "my to-do list", "kal kya karna hai", "all pending tasks", "tasks this week".
+  - A question that names anything else stays with Gemma, as before: a person ("Preeti Bhabhi's tasks"), a time
+    ("Shubham ko 8 se 11 kya karna hai") or a topic ("tasks for the wedding").
+- **Over:**
+  - Giving Gemma the newest list: it would still mix in other notes, it gets ticks wrong, and it's 5–20 s instead
+    of instant.
+  - Gemma only rewording code's list: the list is already plain, and rewording can drop or invent items.
+- **Why:** on 9 task questions from your real notes, today's Ask got 2 right, 1 half right and 6 wrong. The new
+  code gets 9 of 9 right (decision 566).
+- **Revisit if:** you ask about tasks in words it misses, or it answers a question that wasn't about your lists.
+
+## 561. Which day a task list is for (decided while you were away; review)
+- **Chose:**
+  - A day named in the title: that day ("11 December – Final Master Task Plan" is for 11 Dec).
+  - A title with "tomorrow" or "kal": the next day. If it was written between midnight and 5 am, it's the day that
+    just started. Your "task for tomorrow" written at 00:21 on 16 Dec is for 16 Dec.
+  - Otherwise: the day it was written. Your "todo list" written 21 Dec is for 21 Dec.
+- **Over:** the day it was written for every list. That makes "task for tomorrow" yesterday's list.
+- **Revisit if:** you write "tomorrow" lists after 5 am for the same day, or "kal" in a title meaning yesterday.
+
+## 562. What counts as a task list (decided while you were away; review)
+- **Chose:** a typed text note with either:
+  - tick boxes: `[ ]`, `[x]`, `- [x]`, ☐, ✅; or
+  - a first line with task, todo, to do, checklist, kaam or "karna hai", and bullet, numbered or plain lines
+    under it.
+- **Items:** with tick boxes, only the boxed lines count, and [x] / ✅ is done. Otherwise the bullet lines count, or
+  the plain lines up to the first blank line. Empty boxes and lines like "note for claude:- …" are skipped.
+- **Left out:**
+  - Voice notes and conversations: their tasks are sentences, not lists.
+  - "#task …" notes: Claude writes these for you, one task each. They aren't your lists, and they would hide your
+    own newest list.
+- **Revisit if:** you want "#task" notes or voice-note tasks in the answer.
+
+## 563. Which lists answer which question (decided while you were away; review)
+- **Today ("my tasks for today", "aaj kya karna hai"):** the lists for today. If there is none: "No task list for
+  today (22 Dec) yet. Your newest one, “todo list” (21 Dec) [1]:" and its open items. Unfinished items carry over.
+- **Tomorrow ("kal kya karna hai"):** the lists for tomorrow, else the newest one the same way.
+- **"Pending tasks", "what's left", "my to-do list":** the newest list(s).
+- **Older lists only when asked:**
+  - "all pending tasks": every list with something open, newest first, at most 5;
+  - "this week", "11 Dec ke tasks": the lists for those days.
+- **Display:**
+  - Ticked items are left out. "(3 ticked off as done.)" says how many.
+  - A list with no tick boxes shows all its lines, since nothing says which are done.
+  - At most 12 items per list, then "…and N more".
+- **Over:** merging all open items from every list into one answer. You said older lists only if asked.
+- **Known:** with no list for 15 Dec, a "today" question on 15 Dec shows the 11 Dec master plan as the newest one,
+  labelled with its date.
+- **Revisit if:** old dated plans showing up as "your newest one" bother you. An age limit (e.g. 3 days) is easy.
+
+## 564. "Always fix this" opens its confirm screen at once (decided while you were away; review)
+- **Found:** the confirm screen appeared only after Trace had read every line of every conversation and worked out
+  the fixes' context. That took a few seconds, and the button seemed to do nothing ("it makes it seem unresponsive
+  for a while").
+- **Chose:** the dialog opens on the tap, with the title "Always fix "x" → "y"?" and "Finding the lines it would
+  change…" with a spinner. The confirm button stays greyed until the lines are found. All the work now runs off
+  the main thread (`previewAlways` runs entirely on `Dispatchers.Default`).
+  - If the fix was deleted meanwhile, or reading fails, the dialog closes and nothing changes.
+  - The same in My fixes (Always fix / Confirm / Fix everywhere).
+- **Over:** making the search itself faster (caching the fix context). It's still worth doing when there are many
+  thousands of lines (fix-context follow-up), but the screen must answer the tap at once either way.
+- **Revisit if:** "Finding the lines…" itself takes more than about 3 seconds. Then add the cache.
+
+## 565. The confirm screen marks the changed word in each line (decided while you were away; review)
+- **Chose:** each listed line reads as it will be, with the old word struck through in red and the new word in
+  bold on a highlight right after it: "jab ye ~~setaap~~ **setup** poora…". A legend line above the list says
+  which is which. The words come from an exact word-by-word comparison of the line without and with the fix
+  (`LineDiff`, tested in `LineDiffTest`).
+- **Over:**
+  - Only the new word in bold: you couldn't see what it replaces.
+  - Two lines, before and after: twice as long to scroll through.
+- **Revisit if:** the struck-through word makes long lines hard to read. Then show only the highlight.
+
+## 566. Task bench results and phone checks for 560–565 (decided while you were away; review)
+- **Bench:** 9 task questions on a COPY of the 22 Dec backup, Gemma 4 E2B on the PC. Files are private in
+  `local-audio/tasks-2026-12-22/`.
+  - 4 questions are asked as of 16 Dec 09:00 (notes up to then only), 5 as of 22 Dec 10:00.
+  - Before: 2 right, 1 half right ("your tasks for tomorrow" when asked for today), 6 wrong. The wrong ones gave
+    old grocery and Diwali items, "couldn't find", and an 18-line mix for "all pending tasks".
+  - After: 9 of 9 right, by code, instantly.
+- **The 45-question Ask set is unchanged:** none of its questions takes the new path. The retrieval run is
+  byte-identical with the change on and off (`ASK_TASKS=0`), and the bench is deterministic, so no right answer
+  changed.
+- **Phone checks (Trace dev):**
+  1. Ask "aaj kya karna hai". You should get your newest list's unticked lines, with "(N ticked off as done.)".
+     Tick one more in the note, ask again, and it's gone from the answer.
+  2. Ask "What are Preeti Bhabhi's tasks?". It's still a Gemma answer ("Can be wrong"), not a task-list answer.
+  3. Correct a word in a conversation, then tap "Always fix this" on the Learned card. The dialog opens at once
+     with "Finding the lines…". The lines then show the old word struck through and the new one highlighted.
+- **Revisit if:** any check fails; tell me which.

@@ -156,7 +156,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     }
     val editing = editingId?.let { id -> segments.find { it.id == id } }
     var learned by remember { mutableStateOf<List<Conversations.Learned>>(emptyList()) }
-    var alwaysPreview by remember { mutableStateOf<Conversations.FixPreview?>(null) }
+    var alwaysAsk by remember { mutableStateOf<AlwaysFixAsk?>(null) }
     var confirmRetranscribe by remember { mutableStateOf<ConversationLanguage?>(null) }
     var retranscribeAsSame by remember { mutableStateOf(false) }
     val correctedByYou = segments.count { it.correctedBy == ConversationSegment.BY_YOU }
@@ -313,9 +313,8 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                         if (learned.isNotEmpty()) {
                             LearnedCard(
                                 learned,
-                                onAlways = { l ->
-                                    scope.launch { alwaysPreview = conversations.previewAlways(l.fixId) }
-                                },
+                                // The dialog opens at once; it finds the lines itself (decision 564).
+                                onAlways = { l -> alwaysAsk = AlwaysFixAsk(l.fixId, l.fromText, l.toText) },
                                 onOnlyHere = { l ->
                                     scope.launch { conversations.deleteFix(l.fixId, noteId) }
                                     learned = learned - l
@@ -462,15 +461,16 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
         )
     }
 
-    alwaysPreview?.let { p ->
+    alwaysAsk?.let { a ->
         AlwaysFixDialog(
-            p,
-            onConfirm = {
-                alwaysPreview = null
+            a,
+            conversations::previewAlways,
+            onConfirm = { p ->
+                alwaysAsk = null
                 learned = learned.filterNot { it.fixId == p.fixId }
                 scope.launch { conversations.setFixMode(p.fixId, p.mode, noteId) }
             },
-            onDismiss = { alwaysPreview = null },
+            onDismiss = { alwaysAsk = null },
         )
     }
 

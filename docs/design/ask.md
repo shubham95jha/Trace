@@ -357,3 +357,15 @@ also gets 29 (decision 528), so E2B stays.
 the test copy alone to E2B and read the prefill count. Digits are one token each and romanized Hindi words often
 two, so Chunker's characters/4 was 1.4× low on a typical note and 2.6× on the worst. `PromptTokens` is fitted on
 those counts. Chunker's estimate is unchanged, because it also cuts the search chunks.
+
+## Task lists by code (decisions 560–566)
+"My tasks for today", "aaj kya karna hai", "pending tasks", "what's left", "kal kya karna hai", "all pending tasks"
+are answered by `TaskLists` (in `:ai`, after counts and sums in `CodeAnswers.answer`), not by Gemma.
+- A task list is a typed note with tick boxes, or with a task title ("task for tomorrow", "todo list", "aaj ke
+  kaam") and bullet or plain lines under it. "#task" notes, which Claude writes, are not lists.
+- A list is for the day named in its title. A "tomorrow" list is for the next day, or for the same day if written
+  between midnight and 5 am. Any other list is for the day it was written.
+- Today: today's lists; if there are none, the newest earlier one, saying so. "Pending" / "what's left": the
+  newest. "All" / "this week": the older lists too. Ticked lines are left out and counted.
+- A question that names a person, a time or a topic stays with Gemma.
+- Bench: `local-audio/tasks-2026-12-22/` (private); `ASK_TASKS=0` gives the old behaviour.
