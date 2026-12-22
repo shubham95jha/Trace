@@ -67,6 +67,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.trace.android.R
 import app.trace.android.checklist.Checklist
+import app.trace.android.checklist.MakeChecklistBanner
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
 import app.trace.android.reminders.ReminderChip
@@ -146,6 +147,13 @@ fun NoteEditorScreen(
         tickLog.boxTapped(note.id, draft.text, toggled, mark, System.currentTimeMillis())
         draft = draft.copy(text = toggled) // same length, so the cursor position stays valid
         onLeaveScreen(toggled)
+    }
+
+    // "Make checklist" and its Undo (decision 665): the whole text changes while reading, saved at once like a tick.
+    fun replaceText(new: String) {
+        if (!canEdit || new == draft.text) return
+        draft = TextFieldValue(new, TextRange(new.length))
+        onLeaveScreen(new)
     }
 
     // While this screen is shown, the system back gesture saves and closes
@@ -233,6 +241,7 @@ fun NoteEditorScreen(
                 note, text, innerPadding, related, voicePlayer, attacher,
                 onEditAt = ::startEditing,
                 onToggleBox = ::toggleBox,
+                onReplaceText = ::replaceText,
                 onOpenRelated = { other ->
                     // Another text, voice or screenshot note replaces this one: save this one first, as back does.
                     // A conversation opens on top instead, and back returns here.
@@ -258,6 +267,7 @@ private fun ReadView(
     attacher: ImageAttacher,
     onEditAt: (Int) -> Unit,
     onToggleBox: (Int) -> Unit,
+    onReplaceText: (String) -> Unit,
     onOpenRelated: (Note) -> Unit,
 ) {
     val split = remember(text) { DetailText.splitTitle(text) }
@@ -295,7 +305,9 @@ private fun ReadView(
         }
         // "⏰ Tomorrow 9:00 am ×" and "Task found … Add reminder?" (reminders/ReminderUi.kt); nothing when not needed.
         ReminderChip(note.id, Modifier.padding(top = 8.dp))
-        TaskFoundBanner(note, text, Modifier.padding(top = 8.dp))
+        // A typed task list without boxes: "Make checklist" (decision 665). One banner at a time, so "Task found" waits.
+        val listBanner = MakeChecklistBanner(note, text, onReplaceText, Modifier.padding(top = 8.dp))
+        TaskFoundBanner(note, text, Modifier.padding(top = 8.dp), hidden = listBanner)
 
         // Voice notes: the recording, playable, above its transcript.
         voicePlayer?.invoke(Modifier.padding(top = 8.dp))
