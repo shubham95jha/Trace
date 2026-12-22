@@ -3,6 +3,17 @@ package app.trace.android.conversation
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
+import app.trace.android.correction.LineDiff
+import kotlinx.coroutines.CancellationException
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Column
@@ -73,9 +84,9 @@ class FixListActivity : ComponentActivity() {
 private fun FixListScreen(conversations: Conversations, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val fixes by remember { conversations.observeFixes() }.collectAsStateWithLifecycle(initialValue = emptyList())
-    var preview by remember { mutableStateOf<Conversations.FixPreview?>(null) }
-    preview?.let { p ->
-        AlwaysFixDialog(p, onConfirm = { preview = null; scope.launch { conversations.setFixMode(p.fixId, p.mode) } }, onDismiss = { preview = null })
+    var always by remember { mutableStateOf<AlwaysFixAsk?>(null) }
+    always?.let { a ->
+        AlwaysFixDialog(a, conversations::previewAlways, onConfirm = { p -> always = null; scope.launch { conversations.setFixMode(p.fixId, p.mode) } }, onDismiss = { always = null })
     }
     // Which fixes wait for the words they were learned with (decision 510), worked out again when the list changes.
     val context by produceState(FixContext.NONE, fixes) { value = conversations.fixContext() }
@@ -122,13 +133,13 @@ private fun FixListScreen(conversations: Conversations, onBack: () -> Unit) {
                     )
                     Row {
                         when {
-                            paused -> TextButton(onClick = { scope.launch { preview = conversations.previewAlways(f.id) } }) { Text("Confirm (always fix)") }
+                            paused -> TextButton(onClick = { always = AlwaysFixAsk(f.id, f.fromText, f.toText) }) { Text("Confirm (always fix)") }
                             onlyNear -> {
-                                TextButton(onClick = { scope.launch { preview = conversations.previewAlways(f.id) } }) { Text("Fix everywhere") }
+                                TextButton(onClick = { always = AlwaysFixAsk(f.id, f.fromText, f.toText) }) { Text("Fix everywhere") }
                                 TextButton(onClick = { scope.launch { conversations.setFixMode(f.id, Fix.SUGGEST) } }) { Text("Only suggest") }
                             }
                             f.applies -> TextButton(onClick = { scope.launch { conversations.setFixMode(f.id, Fix.SUGGEST) } }) { Text("Only suggest") }
-                            else -> TextButton(onClick = { scope.launch { preview = conversations.previewAlways(f.id) } }) { Text("Always fix this") }
+                            else -> TextButton(onClick = { always = AlwaysFixAsk(f.id, f.fromText, f.toText) }) { Text("Always fix this") }
                         }
                         TextButton(onClick = { scope.launch { conversations.deleteFix(f.id) } }) { Text("Delete") }
                     }
@@ -138,38 +149,96 @@ private fun FixListScreen(conversations: Conversations, onBack: () -> Unit) {
     }
 }
 
+/** "Always fix this" was tapped for this fix: the dialog opens at once with what is already known (decision 564). */
+internal data class AlwaysFixAsk(val fixId: Long, val fromText: String, val toText: String)
+
 /**
  * Before "Always fix this" changes anything (decision 173): how many lines in
  * how many conversations it would change, and some of them as they'd read.
  * "subah → Subhash" shows "Subhash Subhash" here, before it happens.
+ *
+ * It opens as soon as the button is tapped (decision 564): finding the lines reads every conversation and took a
+ * few seconds, during which the button seemed to do nothing. Meanwhile it says it's looking, and the confirm
+ * button waits. In each line the old word is struck through and the new one highlighted (decision 565).
  */
 @Composable
-internal fun AlwaysFixDialog(preview: Conversations.FixPreview, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun AlwaysFixDialog(
+    ask: AlwaysFixAsk,
+    load: suspend (Long) -> Conversations.FixPreview?,
+    onConfirm: (Conversations.FixPreview) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var preview by remember(ask.fixId) { mutableStateOf<Conversations.FixPreview?>(null) }
+    val dismiss by rememberUpdatedState(onDismiss)
+    LaunchedEffect(ask.fixId) {
+        // Null: the fix was deleted meanwhile. A failure closes the dialog too; nothing was changed.
+        val p = try { load(ask.fixId) } catch (e: CancellationException) { throw e } catch (t: Throwable) {
+            Log.w("Trace", "Always-fix preview failed", t); null
+        }
+        if (p == null) dismiss() else preview = p
+    }
+    val oldStyle = SpanStyle(textDecoration = TextDecoration.LineThrough, color = MaterialTheme.colorScheme.error)
+    val newStyle = SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, background = MaterialTheme.colorScheme.primaryContainer)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Always fix \"${preview.fromText}\" → \"${preview.toText}\"?") },
+        title = { Text("Always fix \"${ask.fromText}\" → \"${ask.toText}\"?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                val p = preview
+                if (p == null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Text("Finding the lines it would change…", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 12.dp))
+                    }
+                    return@Column
+                }
                 Text(
-                    if (preview.lines == 0) "It changes no other lines now; it will fix new transcripts."
-                    else "This changes ${preview.lines} line${if (preview.lines == 1) "" else "s"} in " +
-                        "${preview.conversations} conversation${if (preview.conversations == 1) "" else "s"}. Check they read right:",
+                    if (p.lines == 0) "It changes no other lines now; it will fix new transcripts."
+                    else "This changes ${p.lines} line${if (p.lines == 1) "" else "s"} in " +
+                        "${p.conversations} conversation${if (p.conversations == 1) "" else "s"}. Check they read right:",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                if (preview.everyday && preview.lines > 0) {
+                if (p.everyday && p.lines > 0) {
                     Text(
-                        (if (preview.kept > 0) "You kept \"${preview.fromText}\" as it is in ${preview.kept} of your lines, so it's also a real word"
-                        else "\"${preview.fromText}\" is an everyday word") + ", so every line is listed. If any of them means something else, cancel.",
+                        (if (p.kept > 0) "You kept \"${p.fromText}\" as it is in ${p.kept} of your lines, so it's also a real word"
+                        else "\"${p.fromText}\" is an everyday word") + ", so every line is listed. If any of them means something else, cancel.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 6.dp),
                     )
                 }
-                preview.samples.forEach { line ->
-                    Text("• $line", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+                if (p.samples.isNotEmpty()) {
+                    Text(
+                        buildAnnotatedString {
+                            withStyle(oldStyle) { append(p.fromText) }
+                            append(" is the word now, ")
+                            withStyle(newStyle) { append(p.toText) }
+                            append(" what it becomes.")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
                 }
-                if (preview.lines > preview.samples.size) {
-                    Text("…and ${preview.lines - preview.samples.size} more.", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
+                p.samples.forEach { pieces ->
+                    Text(
+                        buildAnnotatedString {
+                            append("• ")
+                            pieces.forEachIndexed { i, piece ->
+                                if (i > 0) append(" ")
+                                when (piece.kind) {
+                                    LineDiff.Kind.SAME -> append(piece.text)
+                                    LineDiff.Kind.OLD -> withStyle(oldStyle) { append(piece.text) }
+                                    LineDiff.Kind.NEW -> withStyle(newStyle) { append(piece.text) }
+                                }
+                            }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+                if (p.lines > p.samples.size) {
+                    Text("…and ${p.lines - p.samples.size} more.", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
                 }
                 Text(
                     "Lines you corrected yourself are never changed. You can undo this in My fixes.",
@@ -179,7 +248,12 @@ internal fun AlwaysFixDialog(preview: Conversations.FixPreview, onConfirm: () ->
                 )
             }
         },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(if (preview.lines == 0) "Always fix" else "Fix ${preview.lines} lines") } },
+        confirmButton = {
+            val p = preview
+            TextButton(onClick = { p?.let(onConfirm) }, enabled = p != null) {
+                Text(if (p == null || p.lines == 0) "Always fix" else "Fix ${p.lines} lines")
+            }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

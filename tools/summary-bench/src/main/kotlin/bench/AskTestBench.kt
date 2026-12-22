@@ -258,7 +258,7 @@ fun askTestBench(args: List<String>) {
                     val candidates = export.notes.filter { !it.transcriptPending }.map { RetrievalNote(it.id, it.textWithImage, it.createdAt, it.kind, it.summaryForAsk) }
                     val filter = QuestionFilters.parse(question, now.toLocalDate(), emptyList(), Romanizer::romanize)
                     if (filter.active) record.add("filter", gson.toJsonTree(filter.chips().map { it.second }))
-                    val code = if (scoped) null else CodeAnswers.answer(question, filter, candidates, zone, retrieval::formatDate, style.language, Romanizer::romanize)
+                    val code = if (scoped) null else CodeAnswers.answer(question, filter, candidates, zone, retrieval::formatDate, style.language, Romanizer::romanize, now.toLocalDate(), tasks = System.getenv("ASK_TASKS") != "0")
                     if (code != null) {
                         val checked = Citations.check(code.text, code.sources.size)
                         record.addProperty("code", code.kind.name)
