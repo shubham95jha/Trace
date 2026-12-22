@@ -109,6 +109,8 @@ class Reminders(private val context: Context) {
         val note = (context.applicationContext as TraceApplication).database.conversationDao().observeNote(noteId).first()
             ?: return // deleted
         if (note.createdAt != reminder.noteCreatedAt) return // a different note under the same id (restored backup)
+        // Kept for the timeline (decision 603): when it rang, which note. The time it was due is when it rang.
+        store.recordRung(reminder)
         notify(note)
     }
 

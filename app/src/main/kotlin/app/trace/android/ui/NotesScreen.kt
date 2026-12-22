@@ -298,6 +298,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
             today = today,
             extraMenuItems = { closeMenu ->
                 ConversationMenuItem(closeMenu)
+                app.trace.android.timeline.TimelineMenuItem(closeMenu) // decision 607
                 ScreenshotMenuItems(screenshots, closeMenu)
                 BackupMenuItems(backup, closeMenu)
                 LockMenuItem(closeMenu)

@@ -197,6 +197,11 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- The unified timeline (decisions 600–607). Only opened from inside Trace. -->
+        <activity
+            android:name=".timeline.TimelineActivity"
+            android:exported="false" />
+
         <!-- App lock settings (lock on/off, timeout, screenshots). Only opened from inside Trace. -->
         <activity
             android:name=".lock.LockSettingsActivity"

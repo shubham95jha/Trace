@@ -94,7 +94,7 @@ fun SearchFilterChips(filter: SearchFilter, onChange: (SearchFilter) -> Unit, as
 
 /** A filter chip that opens a menu; [items] gets a function that closes it. */
 @Composable
-private fun MenuChip(label: String, selected: Boolean, items: @Composable (close: () -> Unit) -> Unit) {
+internal fun MenuChip(label: String, selected: Boolean, items: @Composable (close: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         FilterChip(selected = selected, onClick = { open = true }, label = { Text(label) })
@@ -103,7 +103,7 @@ private fun MenuChip(label: String, selected: Boolean, items: @Composable (close
 }
 
 /** Android's date dialog twice: the first day, then the last (as Remind me's "Pick a time" uses it). */
-private fun pickRange(context: Context, onPicked: (LocalDate, LocalDate) -> Unit) {
+internal fun pickRange(context: Context, onPicked: (LocalDate, LocalDate) -> Unit) {
     val today = LocalDate.now()
     fun dialog(title: String, start: LocalDate, then: (LocalDate) -> Unit) =
         DatePickerDialog(context, { _, y, m, d -> then(LocalDate.of(y, m + 1, d)) }, start.year, start.monthValue - 1, start.dayOfMonth).apply {

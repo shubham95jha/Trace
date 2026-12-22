@@ -6375,3 +6375,89 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   - **Colouring the words:** too loud for something that's only a hint.
 - **Revisit if:** after a week of use the marks feel too many or too few. The threshold is one constant,
   `IndicCtc.UNSURE_BELOW`.
+
+## 600. A unified timeline screen, from ⋮ → Timeline (decided while you were away; review)
+- **Chose:** one screen with everything Trace stores, newest first:
+  - notes, voice notes, conversations and screenshots;
+  - reminders, set and rung;
+  - boxes you ticked;
+  - your corrections.
+- No AI: every row is a stored value, so nothing on it can be wrong. Code: `timeline/`.
+- **Over:**
+  - Putting it inside the home list: the home list is for capture and search, and mixing reminders and corrections
+    into it would crowd it.
+  - A fourth quick button on home: the three there (Conversation, Images, Ask) already fill the row. The ⋮ entry is
+    one tap more.
+- **Revisit if:** you open it often. Then it earns a home button.
+
+## 601. One compact row per item, grouped by day (decided while you were away; review)
+- **Days:** "Today", "Yesterday", "Tomorrow" (a reminder still to come), "Mon 21 Dec", and with the year when it
+  isn't this year.
+- **Row:** the kind icon, a title from the stored text, a grey detail line and the time.
+  - Notes: the first line with words.
+  - Conversations: the first sentence of the summary.
+  - Voice notes and conversations: their length in the detail line.
+  - Reminders: "Reminder set", "Reminder due" or "Reminder rang", titled with the note.
+  - Ticks: the item, "Ticked in “todo list”".
+  - Corrections: "Corrected 5 lines", titled with the conversation.
+- **Tap:** opens the note. Conversations open over the timeline, so Back returns to it. Other notes open on the home
+  screen the way a tapped reminder does, so Back returns home.
+- **Revisit if:** going home after a note bothers you. Notes would then need to open in their own screen.
+
+## 602. Filters: type, person, date (decided while you were away; review)
+- **Type:** several at once: Notes, Voice, Conversations, Screenshots, Reminders, Ticked, Corrections.
+- **Person:** one name from the People list. It shows the conversations where that person is a named speaker
+  (`conversation_speakers`), with their corrections, reminders and ticks. Typed notes that only mention the name
+  are not included: the brief said to use the people tables, and matching names in text would be a guess.
+- **Date:** search's own choices (decision 460): Today, This week, This month, Pick dates. "This week" means the
+  same here as in search, since the rule is shared (`SearchFilter.dayRange`).
+- **Revisit if:** you want typed notes that mention a person under the Person filter.
+
+## 603. Reminders that rang are now remembered (decided while you were away; review)
+- **Found:** a reminder was deleted from the store the moment it rang, so nothing showed when reminders had rung.
+- **Chose:** the reminder store keeps the last 500 rung reminders (note, time) in the same small JSON text. That is
+  no schema change and not in backups. The text of a store with none rung is unchanged (`TickLogTest`).
+- **Not shown:** reminders that rang before this version; that wasn't stored. A reminder still set shows at the
+  time it's due, so tomorrow's is at the top under "Tomorrow".
+
+## 604. Ticks get a time from now on (decided while you were away; review)
+- **Found:** a note keeps only "[x]", never when it was ticked.
+- **Chose:** tapping a box in a note writes (note, item, time) to a small JSON text, the last 1,000. Unticking takes
+  it out again. Ticks made before this version, or by typing an "x", have no time and are skipped, as the brief
+  said.
+- **Over:** using the note's "edited" time: it is the last change of any kind, so it would put old ticks on the
+  wrong day.
+
+## 605. Fast with thousands of items: notes in pages, the rest read once (decided while you were away; review)
+- **Notes:** read 60 at a time, newest first, with a keyset ("older than the last row shown") on
+  `index_notes_createdAt`. Only the first 200 characters of text and summary are read, never a whole 60 KB
+  transcript.
+- **The rest:** reminders, ticks and corrections are few, so they are read once per filter and merged into the
+  pages in memory (`TimelinePages`). A test pages through every row 4 at a time and checks that each shows exactly
+  once, in order, the same as one big page.
+- **Checked on the real v13 schema** with SQLite's query plan (`TimelineQueryTest`):
+  - the notes page uses the createdAt index with no sort of the whole table;
+  - the person filter uses `index_conversation_speakers_personId`;
+  - notes by id use the primary key.
+- **No new tables or indexes:** a Room `@Dao` with queries only; the schema stays v13.
+- **Over:** the Paging library. It isn't in the app, and a keyset query with a "load more near the end" trigger is
+  about 30 lines.
+
+## 606. Corrections: one row per conversation per day, read without an index (decided while you were away; review)
+- **Chose:** "Corrected N lines" for each conversation and day, at the time of that day's last correction.
+- **Honest limit:** `correction_events` has no index on its time. Adding one is a schema change, which isn't allowed
+  now. So it is read once per filter change: one short row (note id, time) per corrected line, which is hundreds
+  today.
+- **Revisit if:** it reaches tens of thousands of lines. Then add an index on `createdAt` with the next schema
+  change.
+
+## 607. Phone checks for 600–606 (decided while you were away; review)
+1. Open ⋮ → Timeline. Today's notes should be under "Today", yesterday's under "Yesterday", and older days as
+   "Mon 21 Dec". Scroll far down: older days keep loading, with no stutter. Tap a conversation: it opens, and Back
+   returns to the timeline.
+2. Set a reminder for tomorrow on a note. It shows at the top under "Tomorrow" as "Reminder set". Tick a box in a
+   checklist note, then reopen the timeline: "Ticked in “…”" shows under Today.
+3. Correct a line in a conversation, then reopen the timeline: there should be "Corrected 1 line" for that
+   conversation. Then try the filters: Type → Corrections shows only those; Person → a named speaker shows only
+   their conversations; Date → This week. "Clear" brings everything back.
+- **Revisit if:** any check fails; tell me which.

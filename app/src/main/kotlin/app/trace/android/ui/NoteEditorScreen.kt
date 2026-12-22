@@ -125,10 +125,13 @@ fun NoteEditorScreen(
 
     // A box ticked while reading (decision 332): "[ ]" <-> "[x]" in the text, saved at once without
     // closing the note, the same save as leaving Trace with the note open (decision 320).
+    val tickLog = (LocalContext.current.applicationContext as app.trace.android.TraceApplication).tickLog
     fun toggleBox(mark: Int) {
         if (!canEdit) return
         val toggled = Checklist.toggle(draft.text, mark)
         if (toggled == draft.text) return
+        // When it was ticked, for the timeline (decision 604): a note's text keeps only the "x".
+        tickLog.boxTapped(note.id, draft.text, toggled, mark, System.currentTimeMillis())
         draft = draft.copy(text = toggled) // same length, so the cursor position stays valid
         onLeaveScreen(toggled)
     }
