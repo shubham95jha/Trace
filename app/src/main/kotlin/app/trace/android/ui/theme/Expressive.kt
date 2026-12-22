@@ -197,17 +197,6 @@ fun rowColour(): Color {
     return if (c.surface.luminance() < 0.5f) c.surfaceContainer else c.surfaceContainerLowest
 }
 
-/** A small bold label above a group: "Today", "Related", "Sources". */
-@Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelLargeEmphasized,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 8.dp),
-    )
-}
-
 // ---------------------------------------------------------------------------------------------
 // Top bars (decision 618)
 // ---------------------------------------------------------------------------------------------

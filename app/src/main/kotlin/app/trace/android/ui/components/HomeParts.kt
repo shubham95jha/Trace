@@ -35,25 +35,26 @@ import app.trace.android.data.NoteType
 fun outlineBorder(): BorderStroke = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
 
 /**
- * A small muted label above a group: "Recent", "Related", "Summary", "Transcript", "Sources"…
- * Smaller and quieter than a title, so the content stays what you notice. One size on every screen
- * (decision 302).
+ * A small bold label above a group: "Today", "Related", "Summary", "Transcript", "Sources"…
+ * In the new look (decision 614) it is the emphasized label style in the main colour: it marks where a
+ * group starts without a line or a box. One style on every screen (decision 302).
  *
- * [hint] = a smaller second part after it, e.g. "Tap a line to play it" next to "Transcript".
+ * [hint] = a smaller, muted second part after it, e.g. "Tap a line to play it" next to "Transcript".
  */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, hint: String? = null) {
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    val style = MaterialTheme.typography.labelLargeEmphasized
+    val color = MaterialTheme.colorScheme.primary
     if (hint == null) {
-        Text(text, style = MaterialTheme.typography.labelMedium, color = color, modifier = modifier)
+        Text(text, style = style, color = color, modifier = modifier)
         return
     }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-        Text(text, style = MaterialTheme.typography.labelMedium, color = color)
+        Text(text, style = style, color = color)
         Text(
             hint,
             style = MaterialTheme.typography.labelSmall,
-            color = color,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
