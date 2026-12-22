@@ -3,6 +3,7 @@ package app.trace.android.export
 import app.trace.android.checklist.Checklist
 import app.trace.android.data.Note
 import app.trace.android.data.NoteImage
+import app.trace.android.data.Task
 import app.trace.android.data.ownTitle
 import app.trace.android.data.NoteType
 import app.trace.android.data.hasAttachedImage
@@ -49,7 +50,12 @@ object MarkdownExport {
      * [images]: each text note's attached images in order (database version 14, decision 624), by note id.
      * A note missing there that still has an image the old way is written from its own columns.
      */
-    fun render(notes: List<Note>, exportedAt: ZonedDateTime, images: Map<Long, List<NoteImage>> = emptyMap()): String = buildString {
+    fun render(
+        notes: List<Note>,
+        exportedAt: ZonedDateTime,
+        images: Map<Long, List<NoteImage>> = emptyMap(),
+        tasks: List<Task> = emptyList(),
+    ): String = buildString {
         // buildString { } hands us a StringBuilder (as `this`) and returns its
         // text at the end, so appendLine(...) here means this.appendLine(...).
         val count = if (notes.size == 1) "1 note" else "${notes.size} notes"
@@ -126,6 +132,30 @@ object MarkdownExport {
                     appendLine(keepLineBreaks(imageText))
                 }
             }
+        }
+        appendTasks(tasks, exportedAt.zone)
+    }
+
+    /**
+     * Tasks (decision 673), after the notes: open ones first, then done ones, each a Markdown checklist line with
+     * its day, its reminder, or when it was done. Nothing when there are no tasks.
+     */
+    private fun StringBuilder.appendTasks(tasks: List<Task>, zone: ZoneId) {
+        if (tasks.isEmpty()) return
+        appendLine()
+        appendLine("---")
+        appendLine()
+        appendLine("## Tasks")
+        appendLine()
+        for (task in tasks.sortedWith(compareBy<Task> { it.done }.thenBy { it.dueDay ?: "9999" }.thenBy { it.createdAt })) {
+            val details = buildList {
+                task.dueDay?.let { add("due $it") }
+                if (!task.done) task.remindAt?.let { add("⏰ " + format(it, zone)) }
+                if (task.done) task.doneAt?.let { add("done " + format(it, zone)) }
+            }
+            append("- [").append(if (task.done) "x" else " ").append("] ").append(task.title.replace("\n", " "))
+            if (details.isNotEmpty()) append(" (").append(details.joinToString(", ")).append(")")
+            appendLine()
         }
     }
 

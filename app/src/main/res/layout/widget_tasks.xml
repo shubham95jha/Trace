@@ -1,0 +1,215 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The tasks widget (decisions 668-669), a classic RemoteViews widget like the capture widget (decision 410).
+  A header ("Today · 3 open" and +), then up to six tasks, each with a tick, then "and N more".
+  While the app lock is on, only the header shows, as a count (tasks/TasksWidget.kt fills it in).
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:orientation="vertical"
+    android:padding="8dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tasks_header"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:paddingStart="8dp"
+            android:text="@string/tasks_widget_title"
+            android:textColor="@color/widget_text"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/tasks_add"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/widget_button"
+            android:contentDescription="@string/tasks_widget_add"
+            android:padding="12dp"
+            android:src="@drawable/ic_add"
+            android:tint="@color/widget_on_button" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/task_row_1"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/task_tick_1"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:contentDescription="@string/tasks_widget_tick"
+            android:padding="9dp"
+            android:src="@drawable/ic_circle_outline"
+            android:tint="@color/widget_on_button" />
+
+        <TextView
+            android:id="@+id/task_title_1"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/widget_text"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/task_row_2"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/task_tick_2"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:contentDescription="@string/tasks_widget_tick"
+            android:padding="9dp"
+            android:src="@drawable/ic_circle_outline"
+            android:tint="@color/widget_on_button" />
+
+        <TextView
+            android:id="@+id/task_title_2"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/widget_text"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/task_row_3"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/task_tick_3"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:contentDescription="@string/tasks_widget_tick"
+            android:padding="9dp"
+            android:src="@drawable/ic_circle_outline"
+            android:tint="@color/widget_on_button" />
+
+        <TextView
+            android:id="@+id/task_title_3"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/widget_text"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/task_row_4"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/task_tick_4"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:contentDescription="@string/tasks_widget_tick"
+            android:padding="9dp"
+            android:src="@drawable/ic_circle_outline"
+            android:tint="@color/widget_on_button" />
+
+        <TextView
+            android:id="@+id/task_title_4"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/widget_text"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/task_row_5"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/task_tick_5"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:contentDescription="@string/tasks_widget_tick"
+            android:padding="9dp"
+            android:src="@drawable/ic_circle_outline"
+            android:tint="@color/widget_on_button" />
+
+        <TextView
+            android:id="@+id/task_title_5"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/widget_text"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/task_row_6"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/task_tick_6"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:contentDescription="@string/tasks_widget_tick"
+            android:padding="9dp"
+            android:src="@drawable/ic_circle_outline"
+            android:tint="@color/widget_on_button" />
+
+        <TextView
+            android:id="@+id/task_title_6"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/widget_text"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tasks_more"
+        style="@style/WidgetTitle" />
+</LinearLayout>

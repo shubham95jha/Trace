@@ -110,4 +110,21 @@ class MarkdownExportTest {
         assertTrue(md, md.contains("_Attached image 2: b.webp"))
         assertTrue(md, !md.contains("Text in the image 2"))
     }
+
+    /** Decision 673: tasks after the notes, open first with day and reminder, then done ones with when. */
+    @Test
+    fun tasksSection_afterTheNotes() {
+        val note = Note(id = 1, text = "milk", createdAt = at, type = NoteType.TEXT)
+        val tasks = listOf(
+            app.trace.android.data.Task(title = "Call bank", done = true, doneAt = at, createdAt = at, updatedAt = at),
+            app.trace.android.data.Task(title = "Get drive", dueDay = "2026-12-06", remindAt = at + 3_600_000, createdAt = at, updatedAt = at),
+            app.trace.android.data.Task(title = "Someday", createdAt = at + 1, updatedAt = at),
+        )
+        val md = MarkdownExport.render(listOf(note), exportedAt, tasks = tasks)
+        assertTrue(md, md.endsWith(
+            "milk\n\n---\n\n## Tasks\n\n- [ ] Get drive (due 2026-12-06, ⏰ 2026-12-05 11:00)\n- [ ] Someday\n" +
+                "- [x] Call bank (done 2026-12-05 10:00)\n",
+        ))
+        assertTrue(!MarkdownExport.render(listOf(note), exportedAt).contains("## Tasks"))
+    }
 }

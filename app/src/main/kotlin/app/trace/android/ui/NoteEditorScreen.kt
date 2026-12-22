@@ -67,6 +67,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.trace.android.R
 import app.trace.android.checklist.Checklist
+import kotlinx.coroutines.launch
 import app.trace.android.checklist.MakeChecklistBanner
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
@@ -143,6 +144,8 @@ fun NoteEditorScreen(
     var focusTitle by rememberSaveable(note.id) { mutableStateOf(false) }
     // Nothing to edit while a voice note's transcript is still coming (typing would race with it).
     val canEdit = !note.transcriptPending
+    // ⋮ → Make tasks (decision 664); null for notes other than typed ones.
+    val noteTasks = app.trace.android.tasks.rememberNoteTasks(note, draft.text)
     val text = draft.text
     val title = DetailText.titleToSave(note, titleDraft, titleTouched)
 
@@ -161,13 +164,17 @@ fun NoteEditorScreen(
 
     // A box ticked while reading (decision 332): "[ ]" <-> "[x]" in the text, saved at once without
     // closing the note, the same save as leaving Trace with the note open (decision 320).
-    val tickLog = (LocalContext.current.applicationContext as app.trace.android.TraceApplication).tickLog
+    val traceApp = LocalContext.current.applicationContext as app.trace.android.TraceApplication
+    val tickLog = traceApp.tickLog
     fun toggleBox(mark: Int) {
         if (!canEdit) return
         val toggled = Checklist.toggle(draft.text, mark)
         if (toggled == draft.text) return
         // When it was ticked, for the timeline (decision 604): a note's text keeps only the "x".
         tickLog.boxTapped(note.id, draft.text, toggled, mark, System.currentTimeMillis())
+        // A task made from this line is ticked with it (decision 663).
+        val before = draft.text
+        traceApp.appScope.launch { traceApp.tasks.noteTextChanged(note.id, before, toggled) }
         draft = draft.copy(text = toggled) // same length, so the cursor position stays valid
         onLeaveScreen(toggled, title)
     }
@@ -241,7 +248,8 @@ fun NoteEditorScreen(
                 // While editing: make the cursor's line a checkbox line, or back (decision 333).
                 onChecklist = { draft = toggleChecklist(draft) }.takeIf { editing },
                 onAttachImage = onAttachImage.takeIf { editing },
-                menu = { ReminderMenuButton(note) }, // ⋮ > Remind me (reminders/ReminderUi.kt)
+                // ⋮ > Remind me (reminders/ReminderUi.kt), Make tasks (tasks/NoteTasksUi.kt, decision 664)
+                menu = { ReminderMenuButton(note) { close -> noteTasks?.MenuItems(close) } },
                 scrollBehavior = topBarScroll,
             )
         },
@@ -346,6 +354,7 @@ private fun ReadView(
         }
         // "⏰ Tomorrow 9:00 am ×" and "Task found … Add reminder?" (reminders/ReminderUi.kt); nothing when not needed.
         ReminderChip(note.id, Modifier.padding(top = 8.dp))
+        app.trace.android.tasks.LinkedTasksChip(note, Modifier.padding(top = 4.dp)) // decision 664
         // A typed task list without boxes: "Make checklist" (decision 665). One banner at a time, so "Task found" waits.
         val listBanner = MakeChecklistBanner(note, text, onReplaceText, Modifier.padding(top = 8.dp))
         TaskFoundBanner(note, text, Modifier.padding(top = 8.dp), hidden = listBanner)

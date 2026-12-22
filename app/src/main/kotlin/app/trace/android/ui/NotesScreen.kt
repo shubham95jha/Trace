@@ -350,11 +350,15 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
                 onAsk = { openAsk(context) },
                 onChat = { openChat(context) },
                 onPeople = { openPeople(context) },
+                onTasks = { app.trace.android.tasks.openTasks(context) },
+                onNewTask = { app.trace.android.tasks.openTasks(context, add = true) },
             ),
             working = working,
             today = today,
             extraMenuItems = { closeMenu ->
                 ConversationMenuItem(closeMenu)
+                // Chat left the toolbar for Tasks (decision 666).
+                DropdownMenuItem(text = { Text("Chat with Gemma (no notes)") }, onClick = { closeMenu(); openChat(context) })
                 app.trace.android.timeline.TimelineMenuItem(closeMenu) // decision 607
                 ScreenshotMenuItems(screenshots, closeMenu)
                 BackupMenuItems(backup, closeMenu)
@@ -378,6 +382,8 @@ class QuickActions(
     val onAsk: () -> Unit,
     val onChat: () -> Unit = {},
     val onPeople: () -> Unit = {},
+    val onTasks: () -> Unit = {},
+    val onNewTask: () -> Unit = {},
 )
 
 /**
@@ -408,7 +414,7 @@ data class NoteWork(val noteId: Long, val label: String, val progress: Float? = 
  *   with a filled mic button in it;
  * - the notes: banners, then pinned notes, then notes grouped by day ("Today", "Yesterday", …), as cards in a
  *   two-column grid or as rows, each day one rounded card (decisions 690–692); search results are rows;
- * - floating at the bottom: a toolbar (Search, Ask, Chat, People) that hides while you scroll down, and the
+ * - floating at the bottom: a toolbar (Search, Ask, Tasks, People) that hides while you scroll down, and the
  *   "+" button whose menu holds Text note, Voice note, Conversation and Screenshot.
  * While notes are ticked ([selection]), the toolbar turns into the selection actions (decision 336).
  * While searching ([searchQuery] gives text, not null), the search box replaces the top part (SearchBar.kt)
@@ -1066,7 +1072,7 @@ private fun CaptureArea(
 
 /**
  * The floating toolbar at the bottom (decision 616): Search, Ask (a labelled pill: it's the main feature),
- * Chat and People. It slides away while you scroll down and comes back when you scroll up. While notes are
+ * Tasks and People (decision 666). It slides away while you scroll down and comes back when you scroll up. While notes are
  * ticked ([selection] not null) it holds the selection actions instead.
  */
 @Composable
@@ -1116,8 +1122,9 @@ private fun HomeToolbar(
                 Spacer(Modifier.size(ButtonDefaults.IconSpacing))
                 Text("Ask", maxLines = 1)
             }
-            IconButton(onClick = actions.onChat, shapes = IconButtonDefaults.shapes()) {
-                Icon(painterResource(R.drawable.ic_chat), contentDescription = "Chat with Gemma")
+            // Tasks in place of Chat (decision 666); Chat is in ⋮ now.
+            IconButton(onClick = actions.onTasks, shapes = IconButtonDefaults.shapes()) {
+                Icon(painterResource(R.drawable.ic_check_circle), contentDescription = "Tasks")
             }
             IconButton(onClick = actions.onPeople, shapes = IconButtonDefaults.shapes()) {
                 Icon(painterResource(R.drawable.ic_person), contentDescription = "People")
@@ -1164,6 +1171,11 @@ private fun CaptureMenu(open: Boolean, onOpenChange: (Boolean) -> Unit, actions:
             onClick = pick { NewNoteShortcut.voicePending.value = true },
             text = { Text("Voice note") },
             icon = { Icon(painterResource(R.drawable.ic_mic), contentDescription = null) },
+        )
+        FloatingActionButtonMenuItem(
+            onClick = pick(actions.onNewTask),
+            text = { Text("Task") },
+            icon = { Icon(painterResource(R.drawable.ic_check_circle), contentDescription = null) },
         )
         FloatingActionButtonMenuItem(
             onClick = pick(actions.onConversation),

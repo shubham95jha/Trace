@@ -16,6 +16,8 @@ class TimelineSource(
     private val reminders: () -> ReminderStore.State,
     private val ticks: () -> List<Tick>,
     private val zone: ZoneId,
+    /** Every task (decision 671); none in tests that don't need them. */
+    private val tasks: suspend () -> List<app.trace.android.data.Task> = { emptyList() },
 ) {
 
     /** One page of note rows after [after] (null = from the top) and whether it was the last. */
@@ -42,14 +44,21 @@ class TimelineSource(
         val state = if (filter.allows(TimelineKind.REMINDER)) reminders() else ReminderStore.State()
         val pending = state.reminders.values.filter { inScope(it.noteId, it.at) }
         val rung = state.rung.filter { inScope(it.noteId, it.at) }
-        val tickList = if (filter.allows(TimelineKind.TICK)) ticks().filter { inScope(it.noteId, it.at) } else emptyList()
+        // Tasks aren't about a person, so a person filter leaves them out.
+        val taskList = if (filter.allows(TimelineKind.TASK) && filter.personId == null) tasks() else emptyList()
+        // A box ticked together with its task shows once, as the task's "Done" (decision 671).
+        val doneLines = taskList.filter { it.done && it.noteId != null && it.lineText != null }
+            .map { it.noteId to app.trace.android.tasks.TaskRules.titleFromLine(it.lineText!!) }.toSet()
+        val tickList = if (filter.allows(TimelineKind.TICK)) {
+            ticks().filter { inScope(it.noteId, it.at) && (it.noteId to app.trace.android.tasks.TaskRules.titleFromLine(it.item)) !in doneLines }
+        } else emptyList()
         val corrected = if (filter.allows(TimelineKind.CORRECTIONS)) {
             dao.corrections(range.first, range.last + 1, filter.personId)
         } else emptyList()
         val ids = (pending.map { it.noteId } + rung.map { it.noteId } + tickList.map { it.noteId } + corrected.map { it.noteId }).distinct()
         val notes = ids.chunked(MAX_IDS).flatMap { dao.notesByIds(it) }.associateBy { it.id }
         return TimelineRows.reminders(pending, rung, notes, now) + TimelineRows.ticks(tickList, notes) +
-            TimelineRows.corrections(corrected, notes, zone)
+            TimelineRows.corrections(corrected, notes, zone) + TimelineRows.tasks(taskList, range, now)
     }
 
     companion object {
@@ -96,6 +105,20 @@ object TimelineRows {
             TimelineItem("r:rang:${r.noteId}:${r.at}", r.at, TimelineKind.REMINDER, r.noteId, n.type, titleOf(n), "Reminder rang")
         }
         return set + rang
+    }
+
+    /**
+     * Task rows (decision 671): "Done" when ticked, "Task added" for one made in Tasks (not from a note, which shows
+     * with its note), "Task reminder" once its reminder time has passed. A tap opens Tasks.
+     */
+    fun tasks(tasks: List<app.trace.android.data.Task>, range: LongRange, now: Long): List<TimelineItem> = tasks.flatMap { t ->
+        fun row(kind: String, at: Long, detail: String) =
+            TimelineItem("k:${t.id}:$kind", at, TimelineKind.TASK, t.noteId ?: -1, NoteType.TEXT, t.title, detail)
+        buildList {
+            t.doneAt?.takeIf { t.done && it in range }?.let { add(row("done", it, "Task done")) }
+            if (t.noteId == null && t.noteCreatedAt == null && t.createdAt in range) add(row("new", t.createdAt, "Task added"))
+            t.remindAt?.takeIf { it <= now && it in range }?.let { add(row("rem", it, "Task reminder")) }
+        }
     }
 
     fun ticks(ticks: List<Tick>, notes: Map<Long, TimelineNoteRow>): List<TimelineItem> = ticks.mapNotNull { t ->

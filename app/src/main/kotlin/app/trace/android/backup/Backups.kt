@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import app.trace.android.TraceApplication
+import kotlinx.coroutines.launch
 import app.trace.android.backup.BackupException.Reason
 import app.trace.android.data.TraceDatabase
 import java.io.File
@@ -53,7 +54,7 @@ class Backups private constructor(
     private val busy = Mutex()
 
     /** The tables a backup holds. Each new table that holds your data must be added here (and to restore). */
-    private val tables = listOf(NOTES, SEGMENTS, FIXES, CORRECTION_EVENTS, PEOPLE, SPEAKERS, BOOKMARKS, NOTE_IMAGES)
+    private val tables = listOf(NOTES, SEGMENTS, FIXES, CORRECTION_EVENTS, PEOPLE, SPEAKERS, BOOKMARKS, NOTE_IMAGES, TASKS)
 
     /** This phone's backup key, or null if no backup password has been set yet. */
     suspend fun currentKey(): BackupKeyBlock? = withContext(Dispatchers.IO) { keyStore.load() }
@@ -368,6 +369,8 @@ class Backups private constructor(
                 val adopt = keyStore.load() == null
                 if (adopt) keyStore.save(backup.key)
                 if (result.recordingsAdded > 0) onRecordingsRestored()
+                // Restored tasks' reminders still ahead are booked (decision 672).
+                (context.applicationContext as? TraceApplication)?.let { app -> app.appScope.launch { app.taskReminders.rebookAll() } }
                 result.copy(keyAdopted = adopt)
             } finally {
                 // Only non-empty if the transaction failed: its notes were rolled
@@ -458,6 +461,12 @@ class Backups private constructor(
 
         /** Images attached to text notes (version 14, decision 624); rows point to notes by noteId. */
         const val NOTE_IMAGES = "note_images"
+
+        /** Tasks (version 15, decision 660); restored by [TASK_KEY], linked to notes by noteId + noteCreatedAt. */
+        const val TASKS = "tasks"
+        val TASK_KEY = listOf("createdAt", "title")
+        const val TASK_NOTE_ID = "noteId"
+        const val TASK_NOTE_CREATED_AT = "noteCreatedAt"
 
         /** The note_images column holding the image's file name in files/screenshots/. */
         const val NOTE_IMAGE_FILE = "file"
@@ -605,6 +614,30 @@ class Backups private constructor(
                 fixRows.filter { it[FIX_KEY] != null && it[FIX_KEY] !in have }
                     .distinctBy { it[FIX_KEY] }
                     .forEach { row -> insert(FIXES, row.filterKeys { it != primaryKey && it in names }) }
+            }
+            restoreTasks(access, tables, newIdOf, insert)
+        }
+
+        /**
+         * Tasks (database version 15, decision 672): a restore only adds. A task is "already here" when one with the
+         * same [TASK_KEY] (creation time and title) exists. Its note link points at the restored copy of its note, or
+         * at the note of the same creation time already on this phone; with neither, the link is cleared but
+         * noteCreatedAt stays, so the task says "from a deleted note". A backup from before version 15 has no tasks.
+         */
+        private fun restoreTasks(access: TableAccess, tables: Map<String, List<Row>>, newIdOf: Map<Long, Long>, insert: (String, Row) -> Long) {
+            val taskRows = tables[TASKS].orEmpty()
+            if (taskRows.isEmpty() || !access.hasTable(TASKS)) return
+            val columns = access.columns(TASKS)
+            val names = columns.map { it.name }.toSet()
+            val primaryKey = columns.single { it.isPrimaryKey }.name
+            val have = access.identityKeys(TASKS, TASK_KEY).toMutableSet()
+            val noteIdAt = access.identityKeys(NOTES, listOf("createdAt", "id")).associate { it[0] to it[1] as? Long }
+            for (row in taskRows) {
+                val key = TASK_KEY.map { row[it] }
+                if (!have.add(key)) continue
+                val noteId = (row[TASK_NOTE_ID] as? Long)?.let(newIdOf::get)
+                    ?: (row[TASK_NOTE_CREATED_AT] as? Long)?.let(noteIdAt::get)
+                insert(TASKS, row.filterKeys { it != primaryKey && it in names } + (TASK_NOTE_ID to noteId))
             }
         }
 

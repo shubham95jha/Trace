@@ -130,7 +130,7 @@ class TimelineViewModel(
             initializer {
                 val app = this[APPLICATION_KEY] as TraceApplication
                 TimelineViewModel(
-                    TimelineSource(app.database.timelineDao(), { app.reminders.state.value }, { app.tickLog.all() }, ZoneId.systemDefault()),
+                    TimelineSource(app.database.timelineDao(), { app.reminders.state.value }, { app.tickLog.all() }, ZoneId.systemDefault(), tasks = { app.tasks.all() }),
                     people = { app.database.peopleDao().people() },
                 )
             }

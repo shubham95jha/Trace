@@ -1,5 +1,6 @@
 package app.trace.android.lock
 
+import app.trace.android.tasks.TasksWidget
 import android.app.Activity
 import android.app.Application
 import android.content.pm.ApplicationInfo
@@ -90,6 +91,7 @@ class AppLock(private val app: Application) : Application.ActivityLifecycleCallb
         publish()
         activities.forEach(::applyWindowFlags) // the Recents picture follows the lock
         QuickCaptureWidget.appLockChanged(value) // note titles on the widget too (decision 413)
+        TasksWidget.appLockChanged(value) // and task titles (decision 669)
     }
 
     fun setTimeout(value: LockTimeout) {

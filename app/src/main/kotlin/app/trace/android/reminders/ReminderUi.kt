@@ -67,7 +67,7 @@ private fun toLocal(millis: Long) = LocalDateTime.ofInstant(Instant.ofEpochMilli
 
 /** The note screen's ⋮ button: "Remind me", and "Pin to top" / "Unpin" (decision 335). */
 @Composable
-fun ReminderMenuButton(note: Note) {
+fun ReminderMenuButton(note: Note, extraItems: @Composable (closeMenu: () -> Unit) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
@@ -88,6 +88,7 @@ fun ReminderMenuButton(note: Note) {
                     scope.launch { (context.applicationContext as TraceApplication).notes.setPinned(listOf(note.id), !pinned) }
                 },
             )
+            extraItems { menu = false }
         }
     }
     ReminderDialogHost(note, open = choosing, onClose = { choosing = false })

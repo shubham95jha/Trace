@@ -94,6 +94,9 @@ class ManifestSecurityTest {
         // home-screen widget (#410): the launcher's updates arrive as broadcasts. Another app could only make
         // it redraw; the PendingIntents it hands out open the lock-gated notes list.
         "app.trace.android.shortcuts.QuickCaptureWidget" to null,
+        // The tasks widget (decision 668): like the capture widget, only the system sends APPWIDGET_UPDATE; its ticks
+        // go to the non-exported TaskDoneReceiver through Trace's own PendingIntents.
+        "app.trace.android.tasks.TasksWidget" to null,
     )
 
     private val expectedExportedDebug = mapOf(

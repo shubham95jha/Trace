@@ -202,6 +202,30 @@
             android:name=".timeline.TimelineActivity"
             android:exported="false" />
 
+        <!-- The tasks widget (decisions 668-669). Exported so the launcher can deliver APPWIDGET_UPDATE. -->
+        <receiver
+            android:name=".tasks.TasksWidget"
+            android:exported="true"
+            android:label="@string/tasks_widget_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tasks_widget" />
+        </receiver>
+
+        <!-- "Done" on a task reminder or the tasks widget (decisions 661, 669). Only Trace's own PendingIntents. -->
+        <receiver
+            android:name=".tasks.TaskDoneReceiver"
+            android:exported="false" />
+
+        <!-- Tasks (decisions 660-667). Only opened from inside Trace (toolbar, "+" menu, widget, reminders). -->
+        <activity
+            android:name=".tasks.TasksActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- App lock settings (lock on/off, timeout, screenshots). Only opened from inside Trace. -->
         <activity
             android:name=".lock.LockSettingsActivity"

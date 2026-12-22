@@ -16,6 +16,8 @@ enum class TimelineKind(val label: String) {
     CONVERSATION("Conversations"),
     SCREENSHOT("Screenshots"),
     REMINDER("Reminders"),
+    /** Tasks done, standalone tasks added, task reminders that rang (decision 671). */
+    TASK("Tasks"),
     TICK("Ticked"),
     CORRECTIONS("Corrections"),
     ;
