@@ -6761,3 +6761,86 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 5. On home, tick three notes, Delete, then Undo. All three come back; a conversation still plays its audio.
 6. Back with notes ticked on search clears the ticks; a second Back closes the search.
 - **Revisit if:** any check fails; tell me which.
+
+## 630. A corrected line with "name:-" is split into one line per speaker (decided while you were away; review)
+- **What you asked (22 Dec):** "me:- kya ye sab? preeti bhabhi:- haa ye sab kuch…" should become two lines, one
+  said by Me and one by Preeti Bhabhi.
+- **Chose:** when you save a correction with speaker markers, Trace replaces the line by one line per piece:
+  - text before the first marker stays with the line's speaker (or the one you picked in "Who said this?");
+  - each new line counts as corrected by you, with its speaker stored like "Who said this?";
+  - the note's searchable text is rewritten at once, so search, Ask, Share, the Markdown export and people pages
+    read the new lines.
+- **Over:** keeping one line and showing the markers as text (nothing would know who said what), or a new
+  "split" column in the database (not needed, and the schema belongs to another chat right now).
+- **Why:** a line is already "who, from when to when, what": splitting is just more rows. No schema change.
+- **Revisit if:** you'd rather split with a button ("Split here") than by typing names.
+
+## 631. What counts as a marker: "name:-", or "name:" only after a known name at the start of a sentence (decided while you were away; review)
+- **Chose:**
+  - ":-" (also ":–", ":—", spaces allowed) after any name;
+  - a plain ":" only when the words before it are "Me", a speaker here ("Speaker 2", "Papa") or a person from the
+    people pages, and they start the line or a sentence;
+  - never a time ("10:30") or a smiley (":-)").
+- **Which words are the name:** the longest known name ending at the marker (up to 4 words); else up to 2 words
+  after a punctuation mark ("kya ye sab? preeti bhabhi:-"); else the last word, plus the word before when the last
+  is a relation word (bhaiya, bhabhi, didi, ji, papa…).
+- **Matching:** loose, like the fix list: case, Roman spellings (priti/preeti, bhaiya/bhaiyya) and Devanagari.
+- **Over:** splitting at every colon ("usne kaha: chalo" would lose words to a fake speaker "kaha").
+- **Revisit if:** a name is cut wrong (e.g. "theek hai Rohit:-" without punctuation gives "Rohit", which is right;
+  a 3-word unknown name gives only its last word).
+
+## 632. A name nobody has yet becomes a new speaker at once, no question (decided while you were away; review)
+- **Chose:** "vikas bhaiya:-" with no Vikas Bhaiya here makes a new speaker of this conversation named
+  "Vikas Bhaiya" (the person is made or reused the way Rename does). A person from the people pages who isn't a
+  speaker here also gets a new speaker number. The banner says "Split into 2 lines: Me, Vikas Bhaiya" with Undo.
+- **Over:** asking "Make 'vikas bhaiya' a new speaker?" every time.
+- **Why:** you typed the name on purpose; a question after every save is a tap for nothing. Undo takes the
+  speaker's name back too. Loose matching stops most typos from making a second person.
+- **Revisit if:** typos make duplicate people; then ask only for names that are close to an existing one.
+
+## 633. Undo: a banner right after the split, and the history keeps the whole marked line (decided while you were away; review)
+- **Chose:** after a split the banner offers Undo: the new lines go, the old line comes back under its own id
+  (so nothing pointing at it breaks), names made for new speakers are taken back. Long after, the correction
+  history still holds the whole marked text against the old line's stretch, like every correction keeps its
+  original; and each new line still has "Undo correction".
+- **Over:** a permanent "Join back" action on split lines (needs a way to tell which lines came from one split:
+  a schema change).
+- **Revisit if:** you want to join lines back days later.
+
+## 634. "Transcribe again" cuts a new line again where you split it (decided while you were away; review)
+- **Chose:** if the old lines inside one new line are said by different speakers and you chose at least one of
+  them, the new line is cut again at the old lines' starts. Each part keeps its text and speaker and gets its
+  share of the new model words. This is checked before the "same line" rule, otherwise the longest part takes the
+  whole new line.
+- **Over:** the old behaviour (joining them into one line, losing who said what).
+- **Unchanged:** lines all said by one speaker are still joined as before (decision 247).
+
+## 635. Named speakers keep their lines after "Transcribe again" even if the new run numbers them differently (decided while you were away; review)
+- **Chose:** before carrying corrections over, Trace works out each named speaker's new number (decision 392's
+  rule) and moves "Who said this?" choices and split lines to it. "Me" always stays "Me".
+- **Over:** decision 174's rule alone (a number moves only if the model gave the line the same label), which would
+  give Preeti Bhabhi's line to whoever now has her old number.
+- **Revisit if:** a line jumps to the wrong person after "Transcribe again".
+
+## 636. Old marked lines: a one-time "Split" banner with a confirm, not an automatic split (decided while you were away; review)
+- **Chose:** a conversation with lines you already corrected with "name:-" shows "N lines are marked with name:-
+  · Split · Not now". Split asks once ("Split 2 marked lines?…"), then shows Undo.
+- **Over:** splitting them by itself at the first start.
+- **Why:** it changes your lines and may make new people; you should see it happen once. "Not now" hides it until
+  you open the conversation again.
+- **For you:** the pinned 15 Dec 21:51 conversation should show the banner for its 2 marked lines.
+
+## 637. Where each split line starts: the model's words lined up with yours, time shared by letters (decided while you were away; review)
+- **Chose:** the model's words of the old line are lined up with your pieces (the same loose word matching as
+  corrections). Each piece gets its model words (so "Show exact model text" and unsure-word marks still work)
+  and a share of the line's time in proportion to their letters.
+- **Over:** word times from the recognizer (not stored; storing them is a schema change) or an even split.
+- **Why:** good enough for ▶ to start near the right words; a guess, like the Correct box's "about" times.
+- **Revisit if:** ▶ on a split line often starts in the wrong person's words.
+
+## 638. The summary isn't redone by itself after a split (decided while you were away; review)
+- **Chose:** the next summary (⋮ → Redo summary, or after "Transcribe again") reads the split lines with their
+  speakers; Trace doesn't rerun Gemma after every split.
+- **Over:** redoing it after each split (a minute of Gemma for one line).
+- **Why:** same as ordinary corrections today. Speaker voiceprints of the speakers involved are refreshed in the
+  background, so "Sounds like…?" and people pages follow.

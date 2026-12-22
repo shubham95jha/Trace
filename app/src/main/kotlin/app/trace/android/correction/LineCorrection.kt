@@ -262,19 +262,44 @@ object LineCorrection {
      * - **Merged**: two or more old lines (at least one corrected) now are one
      *   new line. It gets the old lines' texts joined, yours where you
      *   corrected, otherwise the old line as shown ([roman]).
+     * - **Speakers split by you** (decision 634), checked first: when the old
+     *   lines inside one new line are said by different speakers and you chose
+     *   at least one of them (you split a line with "name:-", or "Who said
+     *   this?"), the new line is cut again where the old lines were, each part
+     *   with its old text and speaker, instead of being merged under one.
      * Anything else stays in the correction history, and the conversation
      * screen shows it as not placed (decision 247): never dropped silently.
-     * Returns the new lines and how many corrections couldn't be placed.
+     *
+     * [speakerMap]: old speaker number -> new number for named speakers
+     * (SpeakerNames.carryOver, decision 392), so a line you gave to "Preeti
+     * Bhabhi" stays hers when the new run numbers her differently (decision 635).
+     * Returns the new lines (more than [new] when some were cut again) and how
+     * many corrections couldn't be placed.
      */
     fun carryOver(
         old: List<ConversationSegment>,
         new: List<ConversationSegment>,
         roman: (ConversationSegment) -> String = { it.correctedText ?: it.text },
+        speakerMap: Map<Int, Int> = emptyMap(),
     ): Pair<List<ConversationSegment>, Int> {
-        val yours = old.filter { (it.correctedBy == ConversationSegment.BY_YOU && it.correctedText != null) || it.correctedSpeaker != null }
-        if (yours.isEmpty()) return new to 0
+        val all = old.filter { (it.correctedBy == ConversationSegment.BY_YOU && it.correctedText != null) || it.correctedSpeaker != null }
+        if (all.isEmpty()) return new to 0
         val out = new.toMutableList()
         val taken = HashSet<Int>()
+        // Speakers split by you (decision 634), first: otherwise the longest part would take the whole new line as
+        // "the same line" and the others would be left over.
+        val recut = HashMap<Int, List<ConversationSegment>>()
+        val handled = HashSet<ConversationSegment>()
+        for (i in out.indices) {
+            val group = old.filter { it !in handled && inside(it, out[i]) }.sortedBy { it.startMs }
+            if (group.size < 2 || group.none { it.isYours() } || group.none { it.correctedSpeaker != null }) continue
+            if (group.map(::shownSpeaker).distinct().size < 2) continue
+            if (group.sumOf { overlap(it, out[i]) } < SAME_STRETCH * length(out[i])) continue
+            recut[i] = recut(out[i], group, roman, speakerMap)
+            taken += i
+            handled += group
+        }
+        val yours = all.filter { it !in handled }
         val waiting = ArrayList<ConversationSegment>()
         for (o in yours) {
             val match = out.indices.filter { it !in taken }.maxByOrNull { overlap(o, out[it]) }
@@ -288,8 +313,13 @@ object LineCorrection {
             // Your "Who said this?" (decision 174). Speaker numbers are only names for voices within one run,
             // so a number moves only if the model gave both lines the same label; "Me" (0) always moves.
             val speaker = o.correctedSpeaker
-            if (speaker != null && (speaker == ME || o.speaker == line.speaker)) {
-                line = line.copy(correctedSpeaker = speaker.takeIf { it != line.speaker })
+            val moved = when {
+                speaker == null -> null
+                speaker == ME -> ME
+                else -> speakerMap[speaker] ?: speaker.takeIf { o.speaker == line.speaker }
+            }
+            if (moved != null) {
+                line = line.copy(correctedSpeaker = moved.takeIf { it != line.speaker })
             }
             out[match] = line
         }
@@ -314,8 +344,47 @@ object LineCorrection {
             waiting.removeAll(group.toSet())
         }
         // Speaker-only choices that found no line are minor (the new run labels voices itself): not counted.
-        return out to waiting.count { it.isYours() }
+        val lines = if (recut.isEmpty()) out else out.flatMapIndexed { i, s -> recut[i] ?: listOf(s) }
+        return lines to waiting.count { it.isYours() }
     }
+
+    /**
+     * [line] (from the new run) cut again into one part per old line of [group] (decision 634): each part starts
+     * where its old line started (the first at [line]'s start, the last ending at its end), takes the share of the new
+     * model words that lines up with the old line's text, and keeps the old text (yours, or as shown: [roman]) and
+     * speaker. A named speaker moves to their new number ([speakerMap]); "Me" stays "Me"; a speaker the model gave
+     * the old line itself becomes the new line's label.
+     */
+    private fun recut(
+        line: ConversationSegment,
+        group: List<ConversationSegment>,
+        roman: (ConversationSegment) -> String,
+        speakerMap: Map<Int, Int>,
+    ): List<ConversationSegment> {
+        val texts = group.map { if (it.isYours()) it.correctedText!! else roman(it) }
+        val shares = app.trace.android.conversation.SpeakerSplit.share(line.text, app.trace.android.conversation.UnsureWords.decode(line.wordScores), texts, line.startMs, line.endMs)
+        val starts = group.mapIndexed { k, o -> if (k == 0) line.startMs else o.startMs.coerceIn(line.startMs, line.endMs) }
+        return group.mapIndexed { k, o ->
+            val shown = shownSpeaker(o)
+            val speaker = when {
+                shown == ME -> ME
+                o.correctedSpeaker == null -> line.speaker
+                else -> speakerMap[shown] ?: shown
+            }
+            line.copy(
+                id = 0,
+                startMs = starts[k],
+                endMs = if (k == group.lastIndex) line.endMs else maxOf(starts[k], starts[k + 1]),
+                text = shares[k].modelText,
+                wordScores = shares[k].scores?.let(app.trace.android.conversation.UnsureWords::encode),
+                correctedText = if (o.isYours()) o.correctedText else null,
+                correctedBy = if (o.isYours()) ConversationSegment.BY_YOU else null,
+                correctedSpeaker = speaker.takeIf { it != line.speaker },
+            )
+        }
+    }
+
+    private fun shownSpeaker(s: ConversationSegment) = s.correctedSpeaker ?: s.speaker
 
     /**
      * Shares out [corrected] (your words for a stretch) across [pieces] (the
