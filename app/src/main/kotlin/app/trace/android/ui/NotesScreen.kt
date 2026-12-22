@@ -200,7 +200,9 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     ScreenshotHost(screenshots)
     // Daily digest dialog (digest/DigestUi.kt, decision 386): opened from the ⋮ menu, which closes first.
     var digestOpen by rememberSaveable { mutableStateOf(false) }
+    var feedbackOpen by rememberSaveable { mutableStateOf(false) }
     DigestDialog(digestOpen, onClose = { digestOpen = false })
+    app.trace.android.feedback.FeedbackDialog(feedbackOpen, onClose = { feedbackOpen = false })
 
     // The conversation Trace is transcribing or summarising right now, if any: its row says
     // "Processing…" (decision 274). Conversations already publish this for their status line, so
@@ -302,6 +304,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
                 app.trace.android.errors.ErrorLogMenuItem(closeMenu) // decision 458
                 WatcherMenuItem(closeMenu)
                 DigestMenuItem(onOpen = { digestOpen = true }, closeMenu)
+                app.trace.android.feedback.FeedbackMenuItem(onOpen = { feedbackOpen = true }, closeMenu) // decision 584
             },
         )
     }

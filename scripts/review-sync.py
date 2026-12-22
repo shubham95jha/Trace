@@ -11,9 +11,13 @@ ReviewSyncReceiver (app/src/debug). Never to the real Trace app.
     python scripts/review-sync.py pull <out.json>
         Writes every inbox note: "answered" (edited by you since it was added)
         and "unanswered". Also copies Trace dev's error log (crashes, failures,
-        times Android closed it; no note text) into local-audio/error-logs/<date>/.
+        times Android closed it; no note text) into local-audio/error-logs/<date>/, and your answer
+        ratings (👍 / 👎, with questions and answers: private) into local-audio/feedback/<date>/.
     python scripts/review-sync.py errors
         Copies only the error log, as above.
+    python scripts/review-sync.py feedback
+        Copies only the answer ratings, as above. Then scripts/ask-lab/feedback_to_testset.py turns each 👎 with
+        a right answer into a new Ask bench question.
     python scripts/review-sync.py clear <id> [<id> ...]
         Deletes those notes. The phone refuses any note without a tag.
 
@@ -42,6 +46,9 @@ MAX_CHARS = 4000
 # Trace dev's error log (app/src/main/kotlin/app/trace/android/errors/LogFiles.kt): in the app's private
 # "no backup" folder. `run-as` (debug builds only) starts in the app's data folder, so these paths are relative.
 ERROR_LOG_FILES = ("no_backup/error-log/errors.1.jsonl", "no_backup/error-log/errors.jsonl")
+# Answer ratings (app/src/main/kotlin/app/trace/android/feedback/AnswerFeedback.kt, decision 581): private, since
+# they hold questions and answers. Same folder rules as the error log.
+FEEDBACK_FILE = "no_backup/feedback/feedback.jsonl"
 REPO = Path(__file__).resolve().parent.parent
 
 
@@ -149,6 +156,10 @@ def pull(args):
         pull_error_log(args.package)
     except SyncError as e:
         print(f"error log: not copied ({e})")
+    try:
+        pull_feedback(args.package)
+    except SyncError as e:
+        print(f"answer ratings: not copied ({e})")
     return 0
 
 
@@ -258,6 +269,46 @@ def errors(args):
     return 0
 
 
+def latest_ratings(lines):
+    """The newest line per answer id (a changed rating is a new line with the same id); taken back (NONE) dropped."""
+    latest = {}
+    for line in lines:
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(entry, dict) and "id" in entry and "rating" in entry:
+            latest.pop(entry["id"], None)
+            latest[entry["id"]] = entry
+    return [e for e in latest.values() if e["rating"] != "NONE"]
+
+
+def pull_feedback(package):
+    """Copies the answer ratings into local-audio/feedback/<date>/feedback.jsonl, merged with any earlier pull of the
+    same day (so a Clear in the app loses nothing pulled before). Prints counts only: the lines hold your questions."""
+    data = read_app_file(package, FEEDBACK_FILE)
+    if data is None:
+        print("answer ratings: none on the phone (nothing rated yet, or a Trace dev older than ratings)")
+        return
+    raw = [line for line in data.decode("utf-8", errors="replace").splitlines() if line.strip()]
+    folder = private_folder() / "feedback" / datetime.date.today().isoformat()
+    folder.mkdir(parents=True, exist_ok=True)
+    jsonl = folder / "feedback.jsonl"
+    earlier = jsonl.read_text(encoding="utf-8").splitlines() if jsonl.exists() else []
+    merged = list(dict.fromkeys(earlier + raw))  # keeps order, drops lines already copied
+    jsonl.write_text("".join(line + "\n" for line in merged), encoding="utf-8")
+    rated = latest_ratings(merged)
+    up = sum(1 for e in rated if e["rating"] == "UP")
+    down = [e for e in rated if e["rating"] == "DOWN"]
+    with_answer = sum(1 for e in down if (e.get("rightAnswer") or "").strip())
+    print(f"answer ratings: {up} 👍, {len(down)} 👎 ({with_answer} with a right answer) -> {jsonl}")
+
+
+def feedback(args):
+    pull_feedback(args.package)
+    return 0
+
+
 # A checkbox line, as in Checklist.kt: optional spaces and "- ", then "[ ]" or "[x]", then a space or the end.
 BOX_RE = re.compile(r"^[ \t]*(?:[-*][ \t]+)?\[([ xX])\](?:[ \t]|$)(.*)$")
 
@@ -300,6 +351,8 @@ def main():
     p.set_defaults(run=pull)
     p = sub.add_parser("errors", help="copy only Trace dev's error log into local-audio/error-logs/<date>/")
     p.set_defaults(run=errors)
+    p = sub.add_parser("feedback", help="copy only the answer ratings into local-audio/feedback/<date>/")
+    p.set_defaults(run=feedback)
     p = sub.add_parser("clear", help="delete processed notes by id")
     p.add_argument("ids", nargs="+", type=int)
     p.set_defaults(run=clear)

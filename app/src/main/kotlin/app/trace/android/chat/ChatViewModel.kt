@@ -17,6 +17,10 @@ import app.trace.android.TraceApplication
 import app.trace.android.ai.AiServices
 import app.trace.android.ask.plainError
 import app.trace.android.errors.ErrorLog
+import app.trace.android.feedback.AnswerFeedback
+import app.trace.android.feedback.FeedbackLog
+import app.trace.android.feedback.FeedbackScreen
+import app.trace.android.feedback.Rating
 import app.trace.speech.Romanizer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -41,7 +45,24 @@ data class ChatUiTurn(
     val notice: String? = null,
     val error: String? = null,
     val notesHint: Boolean = false,
-)
+    /** Your 👍 / 👎 (decision 582), what you typed under 👎, and the entry id from the first rating. */
+    val rating: Rating = Rating.NONE,
+    val rightAnswer: String? = null,
+    val feedbackId: String? = null,
+) {
+    /** The feedback entry for this turn once rated (decision 580); null until it has an answer. */
+    fun feedback(id: String, now: Long, app: String): AnswerFeedback? = if (phase != ChatPhase.DONE || answer.isBlank()) null else AnswerFeedback(
+        id = id,
+        time = now,
+        screen = FeedbackScreen.CHAT,
+        question = question,
+        answer = answer,
+        path = AnswerFeedback.Path.CHAT,
+        rating = rating,
+        rightAnswer = rightAnswer?.takeIf { rating == Rating.DOWN },
+        app = app,
+    )
+}
 
 data class ChatState(
     val llmInstalled: Boolean = false,
@@ -62,6 +83,9 @@ class ChatViewModel(
     private val ai: AiServices,
     private val appScope: CoroutineScope,
     private val people: suspend () -> List<String> = { emptyList() },
+    /** Where 👍 / 👎 go (decision 581); null in tests. */
+    private val feedback: FeedbackLog? = null,
+    private val appVersion: String = "",
 ) : ViewModel() {
     private val _state = MutableStateFlow(ChatState(llmInstalled = ai.llmInstalled.value))
     val state: StateFlow<ChatState> = _state.asStateFlow()
@@ -135,6 +159,23 @@ class ChatViewModel(
         answerJob?.cancel()
     }
 
+    /** 👍 / 👎 (decisions 580–582): shown at once, saved off the main thread; NONE takes it back. */
+    fun rate(turnId: Int, rating: Rating, rightAnswer: String?) {
+        val turn = _state.value.turns.firstOrNull { it.id == turnId } ?: return
+        val id = turn.feedbackId ?: "chat-${System.currentTimeMillis()}-$turnId"
+        val rated = turn.copy(rating = rating, rightAnswer = if (rating == Rating.DOWN) rightAnswer else null, feedbackId = id)
+        updateTurn(turnId) { rated }
+        val log = feedback ?: return
+        val entry = rated.feedback(id, System.currentTimeMillis(), appVersion) ?: return
+        appScope.launch(Dispatchers.IO) {
+            try {
+                log.record(entry)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Saving a rating failed", t)
+            }
+        }
+    }
+
     fun newChat() {
         answerJob?.cancel()
         _state.update { it.copy(turns = emptyList(), draft = "") }
@@ -193,7 +234,7 @@ class ChatViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as TraceApplication
-                ChatViewModel(app.ai, app.appScope, people = { app.database.peopleDao().people().map { it.name } })
+                ChatViewModel(app.ai, app.appScope, people = { app.database.peopleDao().people().map { it.name } }, feedback = app.feedback, appVersion = app.versionText)
             }
         }
     }

@@ -103,6 +103,16 @@ class TraceApplication : Application() {
      */
     val ai: AiServices by lazy { AiServices(this, appScope, notes, File(filesDir, "models")) }
 
+    /** 👍 / 👎 on answers (decisions 580–581): private, outside Android's backups like the error log. */
+    val feedback: app.trace.android.feedback.FeedbackLog by lazy {
+        app.trace.android.feedback.FeedbackLog(File(noBackupFilesDir, "feedback"))
+    }
+
+    /** "0.1.0-dev (1)": this install's version, as the error log writes it. */
+    val versionText: String by lazy {
+        runCatching { packageManager.getPackageInfo(packageName, 0).let { "${it.versionName} (${it.longVersionCode})" } }.getOrDefault("?")
+    }
+
     override fun onCreate() {
         super.onCreate()
         // First: from here on crashes and failures go to the private error log (errors/ErrorLog.kt, decision 450).

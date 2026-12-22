@@ -5,6 +5,9 @@ import app.trace.ai.ask.AskImage
 import app.trace.ai.ask.AskSource
 import app.trace.ai.ask.CheckedAnswer
 import app.trace.android.data.Note
+import app.trace.android.feedback.AnswerFeedback
+import app.trace.android.feedback.FeedbackScreen
+import app.trace.android.feedback.Rating
 import app.trace.android.data.NoteType
 import java.io.FileNotFoundException
 
@@ -57,7 +60,17 @@ data class AskTurn(
     val byCode: Boolean = false,
     /** A sentence under the answer about an amount read from a "7…" in a screenshot (decision 523). */
     val notice: String? = null,
+    /** Which part answered, an [AnswerFeedback.Path] value (decision 580). */
+    val path: String? = null,
+    /** Your 👍 / 👎 (decision 582) and what you typed under 👎. */
+    val rating: Rating = Rating.NONE,
+    val rightAnswer: String? = null,
+    /** Set at the first rating: rating again replaces that entry instead of adding one. */
+    val feedbackId: String? = null,
 ) {
+    /** Finished with something to rate: an answer, or a message such as "couldn't find anything". */
+    val rateable: Boolean get() = phase == TurnPhase.DONE && (checked != null || message != null)
+
     /** Still being worked on: the screen shows Stop instead of Send. */
     val inProgress: Boolean get() = phase == TurnPhase.FINDING || phase == TurnPhase.ANSWERING
 }
@@ -67,6 +80,26 @@ data class AskTurn(
  * (AskTurnsTest). Every function returns a new list; nothing is changed in place.
  */
 object AskTurns {
+
+    /** The feedback entry for a rated [turn] (decision 580), or null when it has nothing to rate. */
+    fun feedback(turn: AskTurn, id: String, now: Long, app: String): AnswerFeedback? {
+        if (!turn.rateable) return null
+        val answer = listOfNotNull(turn.checked?.text, turn.message).joinToString("\n")
+        val cited = turn.checked?.cited.orEmpty().mapNotNull { n -> turn.sources.firstOrNull { it.number == n }?.noteId }.distinct()
+        return AnswerFeedback(
+            id = id,
+            time = now,
+            screen = FeedbackScreen.ASK,
+            question = turn.question,
+            answer = answer,
+            citedNoteIds = cited,
+            readNoteIds = turn.sources.map { it.noteId }.distinct(),
+            path = turn.path ?: AnswerFeedback.Path.GEMMA,
+            rating = turn.rating,
+            rightAnswer = turn.rightAnswer?.takeIf { turn.rating == Rating.DOWN },
+            app = app,
+        )
+    }
 
     /**
      * How many questions stay on screen. Each turn holds the notes it read (a long

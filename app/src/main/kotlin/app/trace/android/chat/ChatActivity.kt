@@ -46,6 +46,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.trace.ai.chat.GeneralChat
+import app.trace.android.feedback.Rating
+import app.trace.android.feedback.RatingRow
 import app.trace.android.R
 import app.trace.android.ask.NoModelCard
 import app.trace.android.ask.QuestionBubble
@@ -82,6 +84,7 @@ class ChatActivity : ComponentActivity() {
                     onNewChat = viewModel::newChat,
                     onAskNotes = { question -> openAskWith(context, question) },
                     onOpenModels = { openSpeechModels(context) },
+                    onRate = viewModel::rate,
                 ),
             )
         }
@@ -106,6 +109,8 @@ class ChatActions(
     val onNewChat: () -> Unit,
     val onAskNotes: (String) -> Unit,
     val onOpenModels: () -> Unit,
+    /** 👍 / 👎 under an answer (decision 582). */
+    val onRate: (turnId: Int, rating: Rating, rightAnswer: String?) -> Unit = { _, _, _ -> },
 )
 
 @Composable
@@ -178,6 +183,7 @@ private fun TurnBlock(turn: ChatUiTurn, gemmaLoading: Boolean, actions: ChatActi
             Text("Stopped.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         turn.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+        if (turn.phase == ChatPhase.DONE) RatingRow(turn.rating, turn.rightAnswer, { rating, right -> actions.onRate(turn.id, rating, right) })
     }
 }
 
