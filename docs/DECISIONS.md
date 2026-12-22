@@ -6966,6 +6966,8 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** one shared reminders table for notes and tasks.
 - **Why:** no visible gain from moving working note reminders; a task's reminder belongs with the task when restored.
 - **Revisit if:** you want note reminders in backups too.
+- **Built (23 Dec):** after it rings the time stays on the task (the Tasks screen shows "⏰ Yesterday 6:00 pm", the
+  Timeline a "Task reminder" row). Ticking or deleting the task cancels the booking and removes a showing notification.
 
 ## 662. Existing checklist lines stay in notes; nothing is migrated (decided while you were away; review)
 - **Chose:** "[ ] " lines stay exactly as written. A line becomes a task only when you press "Make task".
@@ -6985,6 +6987,11 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   from this list; "Make task" next to "Remind me" on the "Task found" banner and on suggested reminders.
 - **Over:** Gemma creating tasks by itself.
 - **Why:** every task is one tap from you; nothing appears that you didn't ask for (as decision 380).
+- **Built differently (23 Dec):** instead of long-pressing a line, ⋮ → **Make tasks…** lists the note's lines with a
+  tick each (open boxes pre-ticked). Why: in a note you're reading, a tap already edits the text or ticks a box and a
+  long-press selects text; a third gesture on the same line would fight both. Plus ⋮ → "Make tasks from this list (N)"
+  and a "N tasks from this note" chip under the title that opens Tasks. Not built yet: "Make task" on the "Task found"
+  banner and on suggested reminders (follow-up).
 
 ## 665. "Make checklist" suggestion on typed task lists (decided while you were away; review)
 - **Chose:** a note whose first line says it holds tasks (Ask's words: task, todo, kaam, karna hai, काम…) with 2+
@@ -7001,6 +7008,8 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** a fifth toolbar icon, or tabs on Home.
 - **Why:** Tasks will be opened daily, Chat rarely; five icons crowd the bar. Home stays your notes.
 - **Revisit if:** you miss Chat on the toolbar.
+- **Built (23 Dec):** delete is in the task's dialog (tap a task), with Undo, not a swipe. The app shortcut "Tasks" is
+  not built yet (follow-up). "+" → Task opens Tasks with the cursor in "Add a task" (Today / Tomorrow / No date).
 
 ## 667. "In your notes": open boxes from recent task lists, shown on the Tasks screen (decided while you were away; review)
 - **Chose:** open boxes of task-list notes from the last 14 days that aren't linked yet, read-only, each with Make task.
@@ -7012,6 +7021,10 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** a tasks section inside the current capture widget.
 - **Why:** you size and place each one; the small capture widget stays small.
 - **Revisit if:** you'd rather have one widget with both.
+- **Built (23 Dec):** six fixed rows and "and N more", not a scrolling list (no RemoteViewsService). The day is
+  re-checked every 10 minutes while Trace runs; if Android has stopped Trace, the widget shows yesterday's "today"
+  until Trace next starts or the launcher asks for a redraw. **Revisit if** that shows up in daily use (then a
+  midnight WorkManager job).
 
 ## 669. Tasks widget and the app lock: titles and ticking only while the lock is off (decided while you were away; review)
 - **Chose:** lock on → "N tasks today" only, tap opens Tasks through the fingerprint. Lock off → titles, tick from
@@ -7025,6 +7038,9 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   open lines of that day's lists not linked to a task, each marked where it came from, with "Open in Tasks".
 - **Over:** feeding the tasks table to Gemma.
 - **Why:** the code answer is exact (9/9 on 22 Dec); Gemma stays for questions about what notes say.
+- **Built (23 Dec):** the answer starts "From Tasks:" ("Tasks se:"), today's and overdue tasks (with "overdue, Sat 19
+  Dec"), then the list answer as before without the lines tasks were made from. Only for questions about all notes,
+  not "Ask this note" or "Ask about these".
 
 ## 671. Timeline gets a "Tasks" kind (decided while you were away; review)
 - **Chose:** rows for a task done (real time), a task reminder that rang, and a standalone task created. A linked
@@ -7075,3 +7091,13 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - A note "Tasks\n- one\n- two" → same. "Trip ideas\n- Goa\n- Manali" → no banner.
 - Not now → closes for good on that note (also after reopening Trace). A "Task found" note without a list still
   shows its reminder banner.
+- **v15 (23 Dec), on Trace dev after install:**
+  1. Trace opens without a crash (v14 → v15 migration), notes unchanged.
+  2. Toolbar shows Search · Ask · Tasks · People; ⋮ has "Chat with Gemma (no notes)"; "+" has Task.
+  3. Add "Get external drive" for Tomorrow; it shows under Upcoming. Tap it → Remind me in a few minutes → the
+     notification shows only the title; Done ticks it.
+  4. Open a checklist note → ⋮ → Make tasks from this list → tasks appear with the list's day; tick one in Tasks →
+     the box in the note is ticked; tick another box in the note → its task is done.
+  5. Ask "what are my tasks for today" → "From Tasks:" first, no line listed twice.
+  6. Add the "Tasks" widget: today's tasks with ticks; turn the app lock on → only "N tasks today".
+  7. Back up now, then restore the same file: 0 tasks added (nothing doubled).

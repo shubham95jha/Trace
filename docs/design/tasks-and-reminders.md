@@ -212,6 +212,10 @@ the screens on a fake store now and rewriting them after v15 would be work done 
 
 ## 12. Build order (phase 2, after v14 is merged), small commits (decision 677)
 
+**Status 23 Dec:** steps 1–8 built on branch `claude/tasks-v15` (differences from this design are noted under
+decisions 661, 664, 666, 668 and 670). Not built yet: the "Tasks" app shortcut, "Make task" on the "Task found"
+banner and on suggested reminders. Step 9 (phone checks) is decision 679.
+
 1. `Task` entity, `TaskDao`, v14→v15 migration, schema `15.json`, migration + chain tests.
 2. Backup/restore/export of tasks + `OldBackupRestoreTest` cases.
 3. `Tasks` repository: add, tick (with linked-line sync), edit, delete-with-Undo; JVM tests with a fake DAO.
