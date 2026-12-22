@@ -90,27 +90,29 @@ class LiteRtLlm(
      * screen opens) so the wait overlaps with typing.
      */
     suspend fun load(preferGpu: Boolean = true): LlmBackend = withContext(Dispatchers.Default) {
-        mutex.withLock {
+        mutex.withLock { engine?.let { return@withContext _backend.value!! } }
+        // Loading is native work that must not overlap the search model's (decision 552).
+        NativeModels.heavy.withLock { mutex.withLock {
             engine?.let { return@withLock _backend.value!! }
             val started = SystemClock.elapsedRealtime()
             var chosen = LlmBackend.CPU
             val e = if (preferGpu) {
                 try {
-                    newEngine(Backend.GPU()).also { chosen = LlmBackend.GPU }
+                    NativeModels.during(NativeModels.Step.GEMMA_LOADING_GPU) { newEngine(Backend.GPU()) }.also { chosen = LlmBackend.GPU }
                 } catch (t: Throwable) {
                     gpuError = t.message ?: t.javaClass.simpleName
                     Log.w(TAG, "GPU backend failed, using the CPU: $gpuError")
-                    newEngine(Backend.CPU())
+                    NativeModels.during(NativeModels.Step.GEMMA_LOADING_CPU) { newEngine(Backend.CPU()) }
                 }
             } else {
-                newEngine(Backend.CPU())
+                NativeModels.during(NativeModels.Step.GEMMA_LOADING_CPU) { newEngine(Backend.CPU()) }
             }
             engine = e
             lastLoadMs = SystemClock.elapsedRealtime() - started
             _backend.value = chosen
             Log.i(TAG, "Gemma loaded in $lastLoadMs ms on $chosen")
             chosen
-        }
+        } }
     }
 
     private fun newEngine(backend: Backend): Engine {
@@ -144,6 +146,13 @@ class LiteRtLlm(
 
     private suspend fun kotlinx.coroutines.flow.FlowCollector<String>.generateNow(systemInstruction: String, userMessage: String, preferGpu: Boolean, maxOutputTokens: Int?) {
         load(preferGpu)
+        // The indexer's embedding waits while Gemma generates (decision 552).
+        NativeModels.heavy.withLock {
+            NativeModels.during(NativeModels.Step.GEMMA_GENERATING) { generateLoaded(systemInstruction, userMessage, maxOutputTokens) }
+        }
+    }
+
+    private suspend fun kotlinx.coroutines.flow.FlowCollector<String>.generateLoaded(systemInstruction: String, userMessage: String, maxOutputTokens: Int?) {
         val conversation = mutex.withLock {
             val e = engine ?: error("Model closed while starting")
             e.createConversation(
@@ -197,14 +206,26 @@ class LiteRtLlm(
         }
     }
 
-    /** Frees the model's memory. The next [generate] loads it again. */
-    suspend fun close() = withContext(Dispatchers.Default) {
+    /**
+     * Frees the model's memory. The next [generate] loads it again.
+     *
+     * A generation still running is told to stop, and the engine is closed only after it has finished and
+     * closed its conversation (decision 553). Before, leaving Ask mid-answer could close the engine while
+     * its conversation was still decoding: native code then works on freed memory, which aborts the app.
+     */
+    suspend fun close() = withContext(Dispatchers.Default + NonCancellable) {
         activeConversation?.let { runCatching { it.cancelProcess() } }
-        mutex.withLock {
-            engine?.close()
-            engine = null
-            _backend.value = null
-            Log.i(TAG, "Gemma closed")
+        generationLock.withLock {
+            NativeModels.heavy.withLock {
+                mutex.withLock {
+                    if (engine != null) {
+                        NativeModels.during(NativeModels.Step.GEMMA_CLOSING) { engine?.close() }
+                        engine = null
+                        _backend.value = null
+                        Log.i(TAG, "Gemma closed")
+                    }
+                }
+            }
         }
     }
 

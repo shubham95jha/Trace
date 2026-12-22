@@ -240,4 +240,18 @@ class ExitReasonsTest {
         assertNull(WorkText.clean("summarizing Ravi's call"))
         assertNull(WorkText.clean(""))
     }
+
+    @Test
+    fun workText_namesTheNativeStepFirstAndFitsAndroidsLimit() {
+        // Decision 554: the step a native abort happened in, ahead of everything else.
+        val text = WorkText.describe(
+            recording = true, conversationPhase = "SUMMARIZING", voiceNote = true, answering = true, summarizing = true, indexing = true,
+            native = listOf("loading Gemma on the GPU", "Ravi's note"),
+        )!!
+        assertTrue(text, text.startsWith("loading Gemma on the GPU, "))
+        assertFalse("only Trace's own phrases", "Ravi" in text)
+        // Android keeps 128 bytes: phrases that don't fit are left out whole, so the text still reads back.
+        assertTrue(text.toByteArray().size <= 128)
+        assertEquals(text, WorkText.clean(text))
+    }
 }
