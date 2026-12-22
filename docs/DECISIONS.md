@@ -7091,6 +7091,17 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - A note "Tasks\n- one\n- two" → same. "Trip ideas\n- Goa\n- Manali" → no banner.
 - Not now → closes for good on that note (also after reopening Trace). A "Task found" note without a list still
   shows its reminder banner.
+- **v15 (23 Dec), on Trace dev after install:**
+  1. Trace opens without a crash (v14 → v15 migration), notes unchanged.
+  2. Toolbar shows Search · Ask · Tasks · People; ⋮ has "Chat with Gemma (no notes)"; "+" has Task.
+  3. Add "Get external drive" for Tomorrow; it shows under Upcoming. Tap it → Remind me in a few minutes → the
+     notification shows only the title; Done ticks it.
+  4. Open a checklist note → ⋮ → Make tasks from this list → tasks appear with the list's day; tick one in Tasks →
+     the box in the note is ticked; tick another box in the note → its task is done.
+  5. Ask "what are my tasks for today" → "From Tasks:" first, no line listed twice.
+  6. Add the "Tasks" widget: today's tasks with ticks; turn the app lock on → only "N tasks today".
+  7. Back up now, then restore the same file: 0 tasks added (nothing doubled).
+
 ## 690. Home shows notes as cards in a two-column grid by default, with a one-tap switch to a compact list (decided while you were away; review)
 - **The ask (22 Dec):** "i dont like how notes are shown in main page… how would google or apple or samsung design
   this app". Review of the real Trace dev home on the Pixel (`docs/design/home-notes-redesign.md`): only 2 notes fit
@@ -7161,19 +7172,6 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   press → rings, search → rows, the grid/list switch kept after closing Trace. Results in
   `docs/design/home-notes-redesign.md`.
 
-## 697. The home title moves 16 dp up, keeping the large title
-- **The ask (22 Dec, on the phone):** "It has some empty space above 'Trace Dev', should we move it up a bit?"
-- **Chose:** an 88 dp bar: "Trace dev" (headlineMediumEmphasized, 28 sp) with today's date under it on the left; the
-  cards/list switch, Search and ⋮ on the right. It stays put while you scroll.
-- **Over:** decision 618's large collapsing bar on Home: its icons sat in a row of their own above a 44 sp title,
-  which left an empty band at the top and pushed the notes down by about 90 dp (one row of cards). Making it
-  shorter isn't possible without cutting the big title.
-- **Why:** Keep and Samsung Notes do the same; on Home the notes are the content, not the app's name. The large
-  bar stays on a note's, a conversation's and a person's page, where the title is the thing you read.
-- **First try:** 72 dp with a 24 sp title. On the phone: "now its too tightly up there". 88 dp gives it room
-  above and below and still saves about 70 dp over the large bar.
-- **Revisit if:** you miss the big title; it can come back at a smaller size.
-
 ## 650. Qwen3-ASR 0.6B tested on the transcript eval: far worse than IndicConformer; the 1.7B not fetched (decided while you were away; review)
 - **Tested:** sherpa-onnx's own int8 export of Qwen3-ASR 0.6B (Alibaba, Apache-2.0; 879 MB download, SHA-256
   checked; you approved the download on 22 Dec). PC only, same cuts as the phone. It decides the language itself and
@@ -7208,25 +7206,6 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   speakers, overlap, Hinglish. Nemotron scored 8.6 % on FLEURS and lost here too.
 - **Revisit if:** an official 1.7B sherpa-onnx export appears and a FLEURS-like gain is shown on conversational
   Hindi; or Qwen3-ASR gets a way to force Hindi as the language.
-
-- **Chose:** the same large collapsing bar (decision 618) at 136 dp instead of its default 152 dp. The title sat
-  at the bottom of the bar with ~20 dp of empty space above it; now there are ~4 dp, and everything below moves up.
-- **Tried first:** one 72 dp row (title and icons side by side, as in Keep), then 88 dp. On the phone: "now its
-  too tightly up there", then "still looks a bit crammed up, it was fine the first time, cant we just move that
-  up a bit as is?"
-- **Why:** you liked the large title; only the empty band was the problem.
-- **Revisit if:** the title touches the icons at a larger font size (check at 200 %).
-
-- **v15 (23 Dec), on Trace dev after install:**
-  1. Trace opens without a crash (v14 → v15 migration), notes unchanged.
-  2. Toolbar shows Search · Ask · Tasks · People; ⋮ has "Chat with Gemma (no notes)"; "+" has Task.
-  3. Add "Get external drive" for Tomorrow; it shows under Upcoming. Tap it → Remind me in a few minutes → the
-     notification shows only the title; Done ticks it.
-  4. Open a checklist note → ⋮ → Make tasks from this list → tasks appear with the list's day; tick one in Tasks →
-     the box in the note is ticked; tick another box in the note → its task is done.
-  5. Ask "what are my tasks for today" → "From Tasks:" first, no line listed twice.
-  6. Add the "Tasks" widget: today's tasks with ticks; turn the app lock on → only "N tasks today".
-  7. Back up now, then restore the same file: 0 tasks added (nothing doubled).
 
 ## 697. The large home title sits in the icons' row
 - **The ask (22 Dec, on the phone):** "It has some empty space above 'Trace Dev', should we move it up a bit?",
