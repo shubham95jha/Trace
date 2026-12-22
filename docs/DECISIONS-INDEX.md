@@ -402,3 +402,10 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 564 | "Always fix this" opens its confirm screen at once | review |
 | 565 | The confirm screen marks the changed word in each line | review |
 | 566 | Task bench results and phone checks for 560–565 | review |
+| 570 | The general chat: its own screen beside Ask, kept in memory only | review |
+| 571 | Follow-ups: earlier turns go into the message, and the oldest are dropped to fit 4,096 tokens | review |
+| 572 | Every chat answer is labelled; Gemma is told it has no internet | review |
+| 573 | A question that looks like it's about your notes gets "Ask your notes instead" | review |
+| 574 | Chat opens from the home ⋮ menu, right under "Ask your notes" | review |
+| 575 | Chat answers follow the question's language, in a-z letters, like Ask | review |
+| 576 | Three phone checks for the chat | review |
