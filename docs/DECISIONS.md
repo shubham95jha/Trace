@@ -6315,3 +6315,63 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
    reopen: "No ratings yet". On the PC, `python scripts/review-sync.py feedback` before clearing should print the
    same counts.
 - **Revisit if:** any check fails; tell me which.
+
+## 540. "Unsure words": Trace decodes IndicConformer itself, through ONNX Runtime, so each word gets a score (decided while you were away; review)
+- **Chose:** add `onnxruntime-android` 1.32.0 (Microsoft, MIT; you approved the download on 22 Dec). The app keeps
+  only its arm64 library. The release APK grows by 36.7 MB (65.2 → 101.9 MB): Android keeps native libraries
+  uncompressed in the APK so it can load them in place. `OwnIndicConformer` runs the same
+  `model.int8.onnx` that sherpa-onnx loads. `IndicCtc` is a Kotlin port of the PC lab's decoder (Decision 504): it
+  rebuilds sherpa-onnx's audio features, picks the best token per 40 ms, and gives each word its least sure token's
+  probability.
+- **Over:**
+  - **A JNI bridge into sherpa-onnx's own ONNX Runtime:** impossible. It's built into `libsherpa-onnx-jni.so` with
+    its symbols hidden; `OrtGetApiBase` isn't even in the file.
+  - **Rebuilding sherpa-onnx with a scores patch:** that needs the Android NDK (~1 GB) and its full build. Much
+    bigger and riskier.
+  - **Running the model twice** (sherpa for text, ours for scores): it would add about a third to transcription
+    time.
+- **Why:** it's one pass in place of sherpa's, so it costs no extra time. On the PC, with the same 265 pieces, run
+  twice: sherpa averaged 99.6 s, Trace's own path 101.4 s (+2 %, inside the run-to-run swing of ±15 s). Words:
+  7,730 against 7,731. Peak memory +70 MB. The text is as good: 34.2 % against 34.6 % WER on the checked set,
+  26.9 % against 26.9 % on yours (Decision 504).
+- **Revisit if:** sherpa-onnx starts returning token scores for NeMo CTC. Then drop ONNX Runtime and read them
+  from sherpa.
+
+## 541. The switch is off; a self-check guards it once it's on (decided while you were away; review)
+- **Chose:** `UnsureWords.ENABLED = false`, so the app uses sherpa-onnx exactly as before.
+  - **When it's on:** after loading, Trace's decoder must transcribe a bundled public-domain sentence (Common
+    Voice Hindi, CC0, 4.66 s, 149 KB: "क्या इसका स्वाद अच्छा है") as sherpa-onnx does, at most one word off.
+  - **If the check fails, or ONNX Runtime doesn't load:** the transcriber keeps sherpa-onnx, with no scores and
+    no underlines.
+- **What the fallback can't catch:** a crash inside ONNX Runtime's native code, which would end transcription like
+  any engine crash today. Also a mistake so subtle that the clip passes but real speech gets worse. That's why the
+  Kotlin features are unit-tested against the PC's numbers (within 0.002).
+- **Revisit if:** the phone checks pass. Then turn it on in Trace dev.
+
+## 542. Scores are stored per line: database version 13 (decided while you were away; review)
+- **Chose:** `conversation_segments.wordScores`, a nullable TEXT holding a JSON array with one score per word of
+  the model's text (two decimals, e.g. `[0.98,0.21]`). The 12 → 13 step is hand-written, one `ADD COLUMN`, like
+  11 → 12. It's tested in `MigrationTest` (an existing line keeps everything) and `MigrationChainTest`.
+  - Scores follow the words through speaker splits and merges (`LabelledSegment.scores`). A line where any piece
+    lacks scores gets none.
+- **Over:** a separate table. One column per line is all the screen needs, and it's deleted with its line.
+- **Backups:** they copy every column (`SELECT *`), so scores go into backups automatically. A restore keeps
+  only the columns the phone's database has, so an older app just drops them.
+- **Revisit if:** the column grows big. That's unlikely: about 5 bytes per word, roughly 40 KB for an hour-long
+  conversation.
+
+## 543. A faint underline on words scored under 0.3, until the line is corrected; tap one to correct (decided while you were away; review)
+- **Chose:**
+  - **What gets underlined:** in a line you haven't corrected, words scored under 0.3 get an underline in a muted
+    colour. Decision 506 measured this on the car conversation: 16 % of words marked, 60 % of them really wrong,
+    and two thirds of dropped words sit next to a mark.
+  - **Tapping:** an underlined word opens Correct. Tapping elsewhere still plays from that line.
+  - **After correcting:** once the line is corrected (by you or the fix list), its marks go.
+  - **Matching to the screen:** the marks are found in the line as it's shown (formatted, Roman or Devanagari),
+    word by word in order, whole words only. A word the display changed (a number turned into digits) is simply
+    not marked, so a mark never lands on the wrong word.
+- **Over:**
+  - **0.5:** marks 36 % of words, too many to help.
+  - **Colouring the words:** too loud for something that's only a hint.
+- **Revisit if:** after a week of use the marks feel too many or too few. The threshold is one constant,
+  `IndicCtc.UNSURE_BELOW`.

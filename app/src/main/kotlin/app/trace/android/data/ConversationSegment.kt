@@ -45,6 +45,12 @@ data class ConversationSegment(
      * (database version 9, decision 174). [speaker] still holds the model's label.
      */
     val correctedSpeaker: Int? = null,
+    /**
+     * How sure the Hindi model was of each word of [text] (database version 13, decisions 540-549): a JSON array of
+     * 0..1 scores, one per whitespace-separated word, or null (sherpa-onnx wrote the words, or an older line). Words
+     * under 0.3 get a faint underline until the line is corrected (UnsureWords).
+     */
+    val wordScores: String? = null,
 ) {
     companion object {
         /** You edited the line yourself ("Correct"). */

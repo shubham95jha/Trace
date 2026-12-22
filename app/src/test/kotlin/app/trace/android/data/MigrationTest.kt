@@ -352,4 +352,20 @@ class MigrationTest {
             s.executeQuery("SELECT COUNT(*) FROM conversation_segments").use { r -> r.next(); assertEquals(0, r.getInt(1)) } // gone
         }
     }
+
+    @Test
+    fun version12To13_addsWordScores_keepsEveryLine() {
+        createVersion(12)
+        exec("INSERT INTO conversation_segments (noteId, startMs, endMs, speaker, text, correctedText) VALUES (1, 0, 1500, 2, 'क्या इसका स्वाद', 'kya iska swaad')")
+        TraceDatabase.MIGRATION_12_13_SQL.forEach(::exec)
+        assertEquals(expected(13, "conversation_segments", "fields"), columns("conversation_segments"))
+        db.createStatement().use { st ->
+            st.executeQuery("SELECT text, correctedText, wordScores FROM conversation_segments").use { r ->
+                r.next()
+                assertEquals("क्या इसका स्वाद", r.getString(1))
+                assertEquals("kya iska swaad", r.getString(2))
+                assertNull(r.getString(3))
+            }
+        }
+    }
 }

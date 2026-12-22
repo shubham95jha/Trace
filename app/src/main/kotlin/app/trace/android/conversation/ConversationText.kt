@@ -81,6 +81,7 @@ object ConversationText {
             noteId = 0, // filled in when stored
             startMs = (it.start * 1000).roundToLong(),
             endMs = (it.end * 1000).roundToLong(),
+            wordScores = it.scores?.let(UnsureWords::encode),
             speaker = it.speaker,
             text = it.text,
         )

@@ -9,6 +9,8 @@ import androidx.activity.ComponentActivity
 import app.trace.android.lock.setLockedContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -635,7 +637,27 @@ private fun SegmentRow(
                         )
                     }
                 } else {
-                    Text(ConversationText.lineText(s, roman = roman, exact = exact), style = MaterialTheme.typography.bodyLarge)
+                    val line = ConversationText.lineText(s, roman = roman, exact = exact)
+                    // Unsure words (decisions 540-549): a faint underline until the line is corrected; tap one to correct.
+                    val unsure = remember(line, s.wordScores, s.correctedText) {
+                        UnsureWords.decode(s.wordScores)?.takeIf { s.correctedText == null }
+                            ?.let { UnsureWords.ranges(line, s.text, it, roman) }.orEmpty()
+                    }
+                    if (unsure.isEmpty()) {
+                        Text(line, style = MaterialTheme.typography.bodyLarge)
+                    } else {
+                        val faint = SpanStyle(textDecoration = TextDecoration.Underline, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            buildAnnotatedString {
+                                append(line)
+                                for (r in unsure) {
+                                    if (onCorrect != null) addLink(LinkAnnotation.Clickable("unsure", TextLinkStyles(faint)) { onCorrect(s) }, r.first, r.last + 1)
+                                    else addStyle(faint, r.first, r.last + 1)
+                                }
+                            },
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
                     if (showModel && s.correctedSpeaker != null && !exact) ModelSpeakerLine(s.speaker)
                 }
             }
