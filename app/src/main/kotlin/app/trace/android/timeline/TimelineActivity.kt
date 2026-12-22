@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
 package app.trace.android.timeline
 
 import android.content.Context
@@ -20,15 +22,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,6 +57,21 @@ import app.trace.android.search.DateFilter
 import app.trace.android.ui.MenuChip
 import app.trace.android.ui.components.kindIcon
 import app.trace.android.ui.pickRange
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.font.FontWeight
+import app.trace.android.ui.components.SectionLabel
+import app.trace.android.ui.theme.GroupedRow
+import app.trace.android.ui.theme.KindShapeIcon
+import app.trace.android.ui.theme.ShapedIcon
+import app.trace.android.ui.theme.TraceLargeTopBar
+import app.trace.android.ui.theme.TraceLoading
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -124,37 +138,45 @@ fun TimelineScreen(
     val days = remember(state.items) { TimelineDays.group(state.items, zone) }
     val listState = rememberLazyListState()
     LoadMoreNearEnd(listState, state.items.size, onLoadMore)
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        Surface {
-            Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
-                Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
-                    Text("Timeline", style = MaterialTheme.typography.titleLarge)
+    // New look (decision 616): a large title that shrinks as you scroll, the filters under it, and each day
+    // one rounded card of rows.
+    val topBarScroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Scaffold(
+        modifier = Modifier.nestedScroll(topBarScroll.nestedScrollConnection),
+        topBar = {
+            Surface {
+                Column(Modifier.fillMaxWidth()) {
+                    TraceLargeTopBar(
+                        "Timeline",
+                        onBack = onBack,
+                        scrollBehavior = topBarScroll,
+                        subtitle = "Everything in Trace, newest first",
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            scrolledContainerColor = MaterialTheme.colorScheme.surface,
+                        ),
+                    )
+                    FilterChips(state, onFilter)
                 }
-                FilterChips(state, onFilter)
             }
-        }
+        },
+    ) { padding ->
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = 24.dp),
         ) {
             for ((day, rows) in days) {
                 item(key = "day:$day") {
-                    Text(
-                        TimelineDays.label(day, today),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
-                    )
+                    SectionLabel(TimelineDays.label(day, today), Modifier.padding(start = 12.dp, top = 20.dp, bottom = 8.dp))
                 }
-                items(rows, key = { it.key }) { item -> Row(item, zone, onOpen) }
+                itemsIndexed(rows, key = { _, item -> item.key }) { i, item -> Row(item, zone, i, rows.size, onOpen) }
             }
             item(key = "end") {
                 Box(Modifier.fillMaxWidth().padding(16.dp).windowInsetsPadding(WindowInsets.navigationBars), contentAlignment = Alignment.Center) {
                     when {
                         state.error != null -> Text(state.error, color = MaterialTheme.colorScheme.error)
-                        state.loading -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                        state.loading -> TraceLoading(size = 40.dp)
                         state.items.isEmpty() -> Text(
                             if (state.filter.active) "Nothing matches these filters." else "Nothing yet. Notes, reminders and corrections show up here.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -180,29 +202,32 @@ private fun LoadMoreNearEnd(listState: LazyListState, count: Int, onLoadMore: ()
     LaunchedEffect(nearEnd, count) { if (nearEnd) onLoadMore() }
 }
 
+/** One entry: its shape (the note kind's, or its own for reminders, ticks and corrections), title, detail, time. */
 @Composable
-private fun Row(item: TimelineItem, zone: ZoneId, onOpen: (TimelineItem) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onOpen(item) }.padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.secondaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(iconOf(item)), contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(18.dp))
+private fun Row(item: TimelineItem, zone: ZoneId, index: Int, count: Int, onOpen: (TimelineItem) -> Unit) {
+    GroupedRow(index = index, count = count, onClick = { onOpen(item) }) {
+        when (item.kind) {
+            TimelineKind.REMINDER, TimelineKind.TICK, TimelineKind.CORRECTIONS -> {
+                val c = MaterialTheme.colorScheme
+                val (polygon, container, content) = when (item.kind) {
+                    TimelineKind.REMINDER -> Triple(MaterialShapes.Sunny, c.tertiaryContainer, c.onTertiaryContainer)
+                    TimelineKind.TICK -> Triple(MaterialShapes.Cookie6Sided, c.secondaryContainer, c.onSecondaryContainer)
+                    else -> Triple(MaterialShapes.Pentagon, c.surfaceContainerHighest, c.onSurfaceVariant)
+                }
+                ShapedIcon(iconOf(item), polygon, container, content, size = 36.dp)
+            }
+            else -> KindShapeIcon(item.noteType, size = 36.dp)
         }
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(item.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f)) {
+            Text(item.title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             item.detail?.let {
-                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Text(
             TimelineDays.time(item.at, zone),
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 8.dp),
         )
     }
 }
@@ -262,6 +287,6 @@ private fun FilterChips(state: TimelineState, onFilter: (TimelineFilter) -> Unit
                 )
             }
         }
-        if (filter.active) TextButton(onClick = { onFilter(TimelineFilter()) }) { Text("Clear") }
+        if (filter.active) TextButton(onClick = { onFilter(TimelineFilter()) }, shapes = ButtonDefaults.shapes()) { Text("Clear") }
     }
 }
