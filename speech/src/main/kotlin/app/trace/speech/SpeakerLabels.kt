@@ -346,14 +346,14 @@ object SpeakerLabels {
      * recognising each stretch on its own, which lost words: on the car recording
      * that raised the word error rate by 1.6 points, this by none. DECISIONS.md #222.
      */
-    fun <K> textByRun(words: List<Pair<Double, String>>, pieceStart: Double, runs: List<Turn<K>>): List<String> {
-        val texts = List(runs.size) { StringBuilder() }
-        for ((time, word) in words) {
-            val i = runs.indexOfLast { it.start <= pieceStart + time }.coerceAtLeast(0)
-            if (texts[i].isNotEmpty()) texts[i].append(' ')
-            texts[i].append(word)
-        }
-        return texts.map { it.toString() }
+    fun <K> textByRun(words: List<Pair<Double, String>>, pieceStart: Double, runs: List<Turn<K>>): List<String> =
+        itemsByRun(words, pieceStart, runs).map { it.joinToString(" ") }
+
+    /** [textByRun]'s rule for anything timed: each item goes to the stretch its time falls in (word + score). */
+    fun <K, T> itemsByRun(items: List<Pair<Double, T>>, pieceStart: Double, runs: List<Turn<K>>): List<List<T>> {
+        val out = List(runs.size) { mutableListOf<T>() }
+        for ((time, item) in items) out[runs.indexOfLast { it.start <= pieceStart + time }.coerceAtLeast(0)] += item
+        return out
     }
 
     /**
@@ -393,7 +393,13 @@ object SpeakerLabels {
         for (s in segments.filter { it.text.isNotBlank() }.sortedBy { it.start }) {
             val last = out.lastOrNull()
             if (last != null && last.speaker == s.speaker && s.start - last.end <= maxGap && s.end - last.start <= maxLength) {
-                out[out.lastIndex] = last.copy(end = maxOf(last.end, s.end), text = last.text + PIECE_BREAK + s.text.trim())
+                out[out.lastIndex] = last.copy(
+                    end = maxOf(last.end, s.end),
+                    text = last.text + PIECE_BREAK + s.text.trim(),
+                    // PIECE_BREAK is whitespace, so one score per word still lines up; any piece without scores
+                    // leaves the whole line without (no underlines rather than misplaced ones).
+                    scores = if (last.scores != null && s.scores != null) last.scores + s.scores else null,
+                )
             } else {
                 out += s.copy(text = s.text.trim())
             }
@@ -409,4 +415,11 @@ data class Turn<K>(val start: Double, val end: Double, val speaker: K)
 data class WindowSpeaker(val window: Int, val id: Int)
 
 /** One stretch of a conversation: who, when (seconds from the start) and what. */
-data class LabelledSegment(val start: Double, val end: Double, val speaker: Int, val text: String)
+data class LabelledSegment(
+    val start: Double,
+    val end: Double,
+    val speaker: Int,
+    val text: String,
+    /** One confidence (0..1) per whitespace-separated word of [text], or null (sherpa-onnx path). Decisions 540-549. */
+    val scores: List<Float>? = null,
+)

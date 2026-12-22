@@ -49,7 +49,11 @@ class ConversationTranscriber private constructor(
     private val vadConfig: VadModelConfig,
     /** Which model writes the words (DECISIONS.md #145). */
     val language: ConversationLanguage,
+    /** Hindi only, when asked for and loaded: IndicConformer run by Trace, words with scores (decisions 540-549). */
+    private val own: OwnIndicConformer? = null,
 ) : Closeable {
+    /** True when this transcriber gives word scores (the "unsure words" underlines). */
+    val scoresWords: Boolean get() = own != null
 
     private val mutex = Mutex()
 
@@ -103,21 +107,24 @@ class ConversationTranscriber private constructor(
                         val words = if (language == ConversationLanguage.HINDI) recognizeWithTimes(segment.samples) else null
                         if (words != null) {
                             // IndicConformer: recognise the whole piece as before (the same
-                            // words), then hand each word to the stretch it starts in.
-                            SpeakerLabels.textByRun(words, start, runs).forEachIndexed { i, text ->
-                                if (text.isNotEmpty()) pieces += Piece(runs[i].start, runs[i].end, runs[i].speaker, text)
-                            }
+                            // words), then hand each word (and its score) to the stretch it starts in.
+                            SpeakerLabels.itemsByRun(words.map { it.first to (it.second to it.third) }, start, runs)
+                                .forEachIndexed { i, ws ->
+                                    if (ws.isEmpty()) return@forEachIndexed
+                                    val scores = ws.map { it.second }.takeIf { all -> all.all { it != null } }?.map { it!! }
+                                    pieces += Piece(runs[i].start, runs[i].end, runs[i].speaker, ws.joinToString(" ") { it.first }, scores)
+                                }
                         } else {
                             // Whisper gives no word times: each stretch is recognised on its own.
                             for (run in runs) {
                                 ensureActive()
-                                val text = recognize(slice(segment.samples, run.start - start, run.end - start))
-                                if (text.isNotEmpty()) pieces += Piece(run.start, run.end, run.speaker, text)
+                                val (text, scores) = recognize(slice(segment.samples, run.start - start, run.end - start))
+                                if (text.isNotEmpty()) pieces += Piece(run.start, run.end, run.speaker, text, scores)
                             }
                         }
                         return@forEachIndexed
                     }
-                    val text = recognize(segment.samples)
+                    val (text, scores) = recognize(segment.samples)
                     if (text.isEmpty()) return@forEachIndexed
                     var speaker = SpeakerLabels.mostOverlap(start, end, turns)
                     if (speaker == null && end - start >= 1.0) {
@@ -130,13 +137,13 @@ class ConversationTranscriber private constructor(
                             speaker = own
                         }
                     }
-                    pieces += Piece(start, end, speaker ?: SpeakerLabels.nearest(start, end, turns), text)
+                    pieces += Piece(start, end, speaker ?: SpeakerLabels.nearest(start, end, turns), text, scores)
                 }
                 onProgress((w + 1).toFloat() / windows)
             }
 
             val labels = SpeakerLabels.link(prints, firstHeard, me, knownDifferent = ::separatedByDiarization)
-            val labelled = pieces.map { LabelledSegment(it.start, it.end, it.speaker?.let(labels::get) ?: SpeakerLabels.UNKNOWN, it.text) }
+            val labelled = pieces.map { LabelledSegment(it.start, it.end, it.speaker?.let(labels::get) ?: SpeakerLabels.UNKNOWN, it.text, it.scores) }
             // Each final speaker's typical voiceprint, for folding the tiny ones into the main ones.
             val speakerPrints = prints.entries
                 .groupBy({ labels.getValue(it.key) }, { it.value })
@@ -164,7 +171,7 @@ class ConversationTranscriber private constructor(
             .toMap()
     }
 
-    private class Piece(val start: Double, val end: Double, val speaker: WindowSpeaker?, val text: String)
+    private class Piece(val start: Double, val end: Double, val speaker: WindowSpeaker?, val text: String, val scores: List<Float>? = null)
 
     private fun diarize(samples: FloatArray) = try {
         // Under a second there's nobody to tell apart (and the model needs some audio).
@@ -174,14 +181,19 @@ class ConversationTranscriber private constructor(
         emptyList()
     }
 
-    private fun recognize(piece: FloatArray): String {
+    /** The piece's text, and one score per word when [own] runs it (else null). */
+    private fun recognize(piece: FloatArray): Pair<String, List<Float>?> {
+        own?.let { o ->
+            val words = o.recognize(piece)
+            return words.joinToString(" ") { it.text } to words.map { it.score }
+        }
         val stream = recognizer.createStream()
         try {
             // Whisper only: its default of 6 tokens per second cut Roman sentences short (see Transcriber).
             if (language == ConversationLanguage.ENGLISH) stream.setOption("max_tokens_per_second", "30")
             stream.acceptWaveform(piece, SR)
             recognizer.decode(stream)
-            return recognizer.getResult(stream).text.trim()
+            return recognizer.getResult(stream).text.trim() to null
         } finally {
             stream.release()
         }
@@ -192,7 +204,8 @@ class ConversationTranscriber private constructor(
      * the piece, from the first token of each word; a token starting with a space
      * starts a word). Null if the model gave no usable times.
      */
-    private fun recognizeWithTimes(piece: FloatArray): List<Pair<Double, String>>? {
+    private fun recognizeWithTimes(piece: FloatArray): List<Triple<Double, String, Float?>>? {
+        own?.let { o -> return o.recognize(piece).map { Triple(it.start, it.text, it.score) } }
         val stream = recognizer.createStream()
         try {
             stream.acceptWaveform(piece, SR)
@@ -200,6 +213,7 @@ class ConversationTranscriber private constructor(
             val result = recognizer.getResult(stream)
             if (result.tokens.isEmpty() || result.tokens.size != result.timestamps.size) return null
             return SpeakerLabels.wordsWithTimes(result.tokens.toList(), result.timestamps.map { it.toDouble() })
+                .map { Triple(it.first, it.second, null) }
         } finally {
             stream.release()
         }
@@ -213,6 +227,7 @@ class ConversationTranscriber private constructor(
                 recognizer.release()
                 diarizer.release()
                 voiceprints.close()
+                own?.close()
             }
         }
     }
@@ -267,6 +282,8 @@ class ConversationTranscriber private constructor(
             models: SpeechModels,
             language: ConversationLanguage = ConversationLanguage.HINDI,
             threads: Int = 4,
+            /** Run IndicConformer through Trace's own decoder for word scores (decisions 540-549). Off by default. */
+            ownDecoder: Boolean = false,
         ): ConversationTranscriber = withContext(Dispatchers.IO) {
             val missing = models.missingForConversationMode(language)
             require(missing.isEmpty()) { "Missing model files: ${missing.joinToString()}" }
@@ -323,7 +340,15 @@ class ConversationTranscriber private constructor(
                 ),
             )
             val voiceprints = Voiceprints.load(models.speakerEmbedding, vadModel = null, threads = 2)
-            ConversationTranscriber(recognizer, diarizer, voiceprints, vadConfig(models.sileroVad, maxSpeechSeconds = 20f), language)
+            val own = if (ownDecoder && language == ConversationLanguage.HINDI) {
+                try {
+                    OwnIndicConformer(models.indicConformer.model, models.indicConformer.tokens, threads)
+                } catch (e: Throwable) {
+                    Log.w("Trace", "Own IndicConformer decoder didn't load; sherpa-onnx writes the words (no scores)", e)
+                    null
+                }
+            } else null
+            ConversationTranscriber(recognizer, diarizer, voiceprints, vadConfig(models.sileroVad, maxSpeechSeconds = 20f), language, own)
         }
     }
 }
