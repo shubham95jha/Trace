@@ -129,7 +129,7 @@ import androidx.compose.material3.FloatingToolbarExitDirection
 import androidx.compose.material3.FloatingToolbarScrollBehavior
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.ToggleFloatingActionButton
@@ -402,8 +402,8 @@ data class NoteWork(val noteId: Long, val label: String, val progress: Float? = 
 
 /**
  * The home screen (decisions 271–274; new look, decision 616), top to bottom:
- * - "Trace" with today's date under it, the cards/list switch, Search and ⋮ on the right, all in one row
- *   (decision 697);
+ * - a large "Trace" title with today's date under it, the cards/list switch, Search and ⋮ on the right; it
+ *   shrinks into a normal bar as the list scrolls (decisions 618, 697);
  * - status strips (recording, transcribing, reading images), then the capture pill "What's on your mind?"
  *   with a filled mic button in it;
  * - the notes: banners, then pinned notes, then notes grouped by day ("Today", "Yesterday", …), as cards in a
@@ -571,9 +571,9 @@ fun NotesScreen(
         }
     }
 
-    // The top bar stays put (one 88 dp row since decision 697); the floating toolbar slides away while you scroll
-    // down and comes back when you scroll up (decision 616). Both listen to the list's scrolling (nestedScroll).
-    val topBarScroll = TopAppBarDefaults.pinnedScrollBehavior()
+    // The large title shrinks as the list scrolls up; the floating toolbar slides away while you scroll down
+    // and comes back when you scroll up (decision 616). Both listen to the list's scrolling (nestedScroll).
+    val topBarScroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val toolbarScroll = FloatingToolbarDefaults.exitAlwaysScrollBehavior(exitDirection = FloatingToolbarExitDirection.Bottom)
     // Read through derivedStateOf: this whole screen redraws when the search opens or closes, not for
     // every letter typed (decision 322).
@@ -888,25 +888,13 @@ private fun NotesTop(
     if (coloursOpen) ColoursDialog(onClose = { coloursOpen = false })
     Surface {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // One row, Keep- and Samsung-Notes-style (decision 697): the name and today's date on the left, the
-            // icons on the right. The large bar put the icons in a row of their own above a 44 sp title, which
-            // left an empty band at the top and cost about one row of cards.
-            TopAppBar(
+            LargeFlexibleTopAppBar(
                 // "Trace", or "Trace dev" in development builds (from strings.xml).
-                title = {
-                    Column {
-                        Text(title, style = MaterialTheme.typography.headlineMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                },
-                // 88 dp: 72 felt pressed against the status bar and the capture pill on the phone.
-                expandedHeight = 88.dp,
+                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                subtitle = { Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                // 136 dp instead of the default 152 (decision 697): the title sat at the bottom of the bar
+                // with ~20 dp of nothing above it. Same big title, everything 16 dp higher.
+                expandedHeight = 136.dp,
                 actions = {
                     // Cards or rows (decision 690), Keep's place for it: next to Search.
                     val look = LookSettings.get(LocalContext.current)

@@ -7146,15 +7146,12 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   press → rings, search → rows, the grid/list switch kept after closing Trace. Results in
   `docs/design/home-notes-redesign.md`.
 
-## 697. The home title shares one row with its icons (decided while you were away; review)
+## 697. The home title moves 16 dp up, keeping the large title
 - **The ask (22 Dec, on the phone):** "It has some empty space above 'Trace Dev', should we move it up a bit?"
-- **Chose:** an 88 dp bar: "Trace dev" (headlineMediumEmphasized, 28 sp) with today's date under it on the left; the
-  cards/list switch, Search and ⋮ on the right. It stays put while you scroll.
-- **Over:** decision 618's large collapsing bar on Home: its icons sat in a row of their own above a 44 sp title,
-  which left an empty band at the top and pushed the notes down by about 90 dp (one row of cards). Making it
-  shorter isn't possible without cutting the big title.
-- **Why:** Keep and Samsung Notes do the same; on Home the notes are the content, not the app's name. The large
-  bar stays on a note's, a conversation's and a person's page, where the title is the thing you read.
-- **First try:** 72 dp with a 24 sp title. On the phone: "now its too tightly up there". 88 dp gives it room
-  above and below and still saves about 70 dp over the large bar.
-- **Revisit if:** you miss the big title; it can come back at a smaller size.
+- **Chose:** the same large collapsing bar (decision 618) at 136 dp instead of its default 152 dp. The title sat
+  at the bottom of the bar with ~20 dp of empty space above it; now there are ~4 dp, and everything below moves up.
+- **Tried first:** one 72 dp row (title and icons side by side, as in Keep), then 88 dp. On the phone: "now its
+  too tightly up there", then "still looks a bit crammed up, it was fine the first time, cant we just move that
+  up a bit as is?"
+- **Why:** you liked the large title; only the empty band was the problem.
+- **Revisit if:** the title touches the icons at a larger font size (check at 200 %).
