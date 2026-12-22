@@ -56,6 +56,25 @@ class WatcherSettings(context: Context) {
 
     fun setKeepDays(days: Int) = prefs.edit().putInt(KEEP_DAYS, days).apply()
 
+    /**
+     * The AI filter (decisions 680-689): Gemma sorts the caught messages into "for you" and "just
+     * conversation". Off until you turn it on, because it means keeping every message from the allowed
+     * apps for up to two days, not only the requests.
+     */
+    val aiFilter: Boolean get() = prefs.getBoolean(AI_FILTER, false)
+
+    fun setAiFilter(on: Boolean) = prefs.edit().putBoolean(AI_FILTER, on).apply()
+
+    /** Your name as people write it in chats ("Aman, Amu"); optional. Tells "Aman, …" from "Rohit, …" in groups. */
+    val ownerName: String get() = prefs.getString(OWNER_NAME, "").orEmpty()
+
+    fun setOwnerName(name: String) = prefs.edit().putString(OWNER_NAME, name.trim().take(60)).apply()
+
+    /** The card on the review list offering the AI filter was closed with "Not now". */
+    val aiFilterOfferClosed: Boolean get() = prefs.getBoolean(AI_OFFER_CLOSED, false)
+
+    fun closeAiFilterOffer() = prefs.edit().putBoolean(AI_OFFER_CLOSED, true).apply()
+
     fun config() = WatchConfig(enabled, enabledAt, allowedApps, includeGroups)
 
     private companion object {
@@ -67,5 +86,8 @@ class WatcherSettings(context: Context) {
         const val HOUR = "reviewHour"
         const val MINUTE = "reviewMinute"
         const val KEEP_DAYS = "keepDays"
+        const val AI_FILTER = "aiFilter"
+        const val OWNER_NAME = "ownerName"
+        const val AI_OFFER_CLOSED = "aiFilterOfferClosed"
     }
 }

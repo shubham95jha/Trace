@@ -1,0 +1,172 @@
+# Synthetic notification messages for the watcher's AI filter (decisions 680-689). Invented, not from any phone.
+# The phone's owner is "Aman" (fictional). Columns, tab-separated:
+#   type (g = group, p = personal)  chat  sender  label (Y = for you, N = just conversation)  text
+# "For you" = something Aman should do or answer: a request, question, plan or task aimed at him,
+# or at a whole group he is in. Not for you: chit-chat, greetings, jokes, forwards, news, promises by
+# the sender, things already done, asks aimed at a named other person.
+# Messages of one chat are in time order (the bench keeps that order, so Gemma sees the thread).
+p	Mummy	Mummy	Y	Beta aate waqt doodh aur bread le aana
+p	Mummy	Mummy	N	Khana kha liya?
+p	Mummy	Mummy	Y	Kal subah 8 baje doctor ke paas chalna hai, yaad rakhna
+p	Mummy	Mummy	N	Haan theek hai
+p	Mummy	Mummy	N	Aaj bahut thand hai yahan
+p	Mummy	Mummy	Y	Bijli ka bill bhar dena online, last date parso hai
+p	Mummy	Mummy	N	Good night beta 🙏
+p	Mummy	Mummy	Y	फोन क्यों नहीं उठा रहे? फ्री हो तो कॉल करो
+p	Rohit	Rohit	Y	Bhai kal ka plan pakka? 7 baje nikalna hai
+p	Rohit	Rohit	N	Haha mast tha kal
+p	Rohit	Rohit	N	Main pahunch gaya ghar
+p	Rohit	Rohit	Y	Wo 2000 wapas kar dena jab time mile, no hurry
+p	Rohit	Rohit	N	I'll send you the pics tonight
+p	Rohit	Rohit	N	Bhej diye photos, dekh le
+p	Rohit	Rohit	Y	Tu Saturday free hai kya?
+p	Rohit	Rohit	N	😂😂😂
+p	Rohit	Rohit	N	Arre wo movie dekhi? Bekaar thi yaar
+p	Rohit	Rohit	Y	Netflix ka password bhej na
+p	Priya (Work)	Priya (Work)	Y	Hi Aman, can you review the deck before 3pm today?
+p	Priya (Work)	Priya (Work)	N	Thanks, looks good!
+p	Priya (Work)	Priya (Work)	Y	Could you share the Q3 numbers when you get a chance
+p	Priya (Work)	Priya (Work)	N	I'm stuck in traffic, will be 10 min late
+p	Priya (Work)	Priya (Work)	N	Sent the invite for Monday
+p	Priya (Work)	Priya (Work)	Y	Are you joining the client call tomorrow?
+p	Priya (Work)	Priya (Work)	N	Have a good weekend!
+p	Priya (Work)	Priya (Work)	N	The client loved the demo btw
+p	Papa	Papa	Y	Car ki insurance renew karwani hai is hafte, dekh lena
+p	Papa	Papa	N	Main mandir ja raha hu
+p	Papa	Papa	N	Ok
+p	Papa	Papa	Y	Mera phone ka recharge kar do 299 wala
+p	Papa	Papa	N	Aaj match dekha? Kohli ne kya khela
+p	Neha Didi	Neha Didi	Y	Aman Riya ke birthday ke liye cake order kar dega? Sunday shaam 6 baje
+p	Neha Didi	Neha Didi	N	Riya so gayi finally 😴
+p	Neha Didi	Neha Didi	N	Mummy ne bataya tu Pune ja raha hai, all the best
+p	Neha Didi	Neha Didi	Y	Wo recipe wali link bhejna jo tune kal dikhayi thi
+p	Neha Didi	Neha Didi	N	Main kal tujhe call karti hu
+p	Sharma ji (Landlord)	Sharma ji (Landlord)	Y	Namaste, is mahine ka rent 5 tareekh tak transfer kar dijiye
+p	Sharma ji (Landlord)	Sharma ji (Landlord)	N	Plumber kal 11 baje aayega, main khud dekh lunga
+p	Sharma ji (Landlord)	Sharma ji (Landlord)	Y	Kya aap kal ghar par honge? Meter reading leni hai
+p	Sharma ji (Landlord)	Sharma ji (Landlord)	N	Rent mil gaya, dhanyavad
+p	Vikram	Vikram	N	Bro dekh ye reel 😂
+p	Vikram	Vikram	N	Aaj gym nahi gaya, legs dukh rahe hain
+p	Vikram	Vikram	N	Kya scene hai
+p	Vikram	Vikram	Y	Kal mera laptop charger le aana office, bhool gaya wahan
+p	Vikram	Vikram	N	New phone le liya finally, Pixel 9
+p	Vikram	Vikram	Y	Batana kaisa laga trailer
+p	Courier	Courier	Y	Sir I am at your gate, please come down to collect the parcel
+p	Courier	Courier	N	Your order has been delivered
+p	Dr. Mehta Clinic	Dr. Mehta Clinic	Y	Please confirm your appointment for Thursday 5 pm by replying YES
+p	Dr. Mehta Clinic	Dr. Mehta Clinic	N	Clinic will remain closed on Sunday
+p	Sneha	Sneha	Y	Hey! Notes of chapter 4 share kar sakta hai?
+p	Sneha	Sneha	N	Ok np
+p	Sneha	Sneha	N	Congratulations on the new job!! 🎉
+p	Sneha	Sneha	Y	Did you get a chance to look at my resume?
+p	Karan	Karan	N	Bhai main aaj nahi aa paunga, sorry
+p	Karan	Karan	N	Wo kaam ho gaya jo tune bola tha
+p	Karan	Karan	Y	Mujhe kal airport drop kar dega? 6 baje flight hai
+p	Karan	Karan	N	Lol same
+p	Chachu	Chachu	N	Jai shri krishna 🙏
+p	Chachu	Chachu	Y	Beta mere email pe wo form bhar ke bhej dena, aadhar wala
+p	Chachu	Chachu	N	Tumhari chachi ki tabiyat ab theek hai
+p	Gym Trainer	Gym Trainer	Y	Tomorrow 7am session, don't skip legs 💪 reply if you can't make it
+p	Gym Trainer	Gym Trainer	N	Great workout today
+g	Family	Papa	N	Sab ko good morning 🌞
+g	Family	Mummy	Y	Sunday ko sab log lunch pe aa jana, 1 baje
+g	Family	Chachu	N	Bahut badhiya, hum aayenge
+g	Family	Neha Didi	N	Riya ki school ki photo 😍
+g	Family	Papa	N	Aaj sabzi mandi mein tamatar 80 rupay kilo
+g	Family	Mummy	Y	Aman tu mithai le aana aate hue
+g	Family	Neha Didi	Y	Kaun kaun aa raha hai Sunday? Batao jaldi, table book karni hai
+g	Family	Chachu	N	Forwarded: Drink warm water every morning, cures 100 diseases
+g	Family	Mummy	N	Neha, Riya ka sweater le liya?
+g	Family	Neha Didi	N	Haan mummy le liya
+g	Family	Papa	N	Happy anniversary bhaiya bhabhi 🎉🎉
+g	Family	Chachu	N	Rahul, tum station se mujhe pick kar lena kal
+g	Family	Mummy	N	Sab dhyan rakhna, thand badh gayi hai
+g	Family	Neha Didi	Y	Aman, papa ke liye wo BP machine order kar de Amazon se
+g	Family	Papa	N	Kal bank band rahega
+g	College Gang	Rohit	N	Guys reunion photos 🔥
+g	College Gang	Vikram	N	Bhai Karan tu kab sudhrega 😂
+g	College Gang	Sneha	Y	Goa trip ke liye sab 5000 transfer kar do is week, mujhe booking karni hai
+g	College Gang	Karan	N	Mera ho gaya transfer
+g	College Gang	Rohit	N	Same, bhej diya
+g	College Gang	Sneha	Y	@Aman @Vikram tumhara pending hai
+g	College Gang	Vikram	N	Kal kar dunga pakka
+g	College Gang	Karan	N	Kisi ne match dekha kal?
+g	College Gang	Rohit	N	Haan yaar last over mein kya hua
+g	College Gang	Sneha	Y	Poll: Friday ya Saturday nikle? Vote karo sab
+g	College Gang	Vikram	N	Saturday 👍
+g	College Gang	Karan	N	Vikram tu apna speaker le aana trip pe
+g	College Gang	Rohit	N	Haha good one
+g	College Gang	Sneha	N	Karan bhai please time pe aana is baar
+g	College Gang	Rohit	Y	Aman tere paas wo tent hai na? Le aayega?
+g	College Gang	Vikram	N	Good night guys
+g	Office Team	Manish	Y	Team, standup moved to 10:30 tomorrow
+g	Office Team	Ritu	N	Noted
+g	Office Team	Priya	N	Ritu can you update the tracker before EOD?
+g	Office Team	Ritu	N	Sure Priya, will do
+g	Office Team	Manish	Y	Everyone please fill the timesheet by Friday
+g	Office Team	Priya	N	Happy birthday Ritu!! 🎂
+g	Office Team	Manish	N	Cake in the pantry at 4
+g	Office Team	Ritu	N	Thank you everyone ❤️
+g	Office Team	Priya	Y	Aman can you take the client demo on Thursday? I'm on leave
+g	Office Team	Manish	N	Server was down for 10 min, fixed now
+g	Office Team	Priya	N	Great job on the release, team
+g	Office Team	Manish	Y	Who can cover the on-call this weekend? Need one volunteer
+g	Office Team	Ritu	N	I did it last time 😅
+g	Office Team	Manish	N	Ritu please send me the invoice copy
+g	Office Team	Priya	Y	Reminder: appraisal forms due Monday, don't forget to submit
+g	Society Residents	Secretary	Y	All residents: maintenance of ₹2,500 due by 10th, please pay via the app
+g	Society Residents	Mr. Gupta	N	Lift is not working again since morning
+g	Society Residents	Secretary	N	Lift technician is coming at 4 pm
+g	Society Residents	Mrs. Rao	N	Whose car is parked in B-12? Please move it
+g	Society Residents	Mr. Gupta	N	Diwali function photos uploaded in drive
+g	Society Residents	Secretary	Y	Water supply will be off tomorrow 10am-2pm, please store water
+g	Society Residents	Mrs. Rao	N	Thank you secretary ji
+g	Society Residents	Secretary	Y	Flat owners of A wing please submit the parking form by Sunday
+g	Society Residents	Mr. Gupta	N	Good morning all 🙏
+g	Society Residents	Mrs. Rao	N	Anyone has a good electrician number?
+g	Cricket Sunday	Karan	Y	Kal 7 baje ground pe, sab aa jana. Kaun kaun confirm?
+g	Cricket Sunday	Rohit	N	In 🏏
+g	Cricket Sunday	Vikram	N	In
+g	Cricket Sunday	Karan	N	Rohit tu ball le aana, purani wali phat gayi
+g	Cricket Sunday	Rohit	N	Done bhai
+g	Cricket Sunday	Karan	Y	Aman tu aa raha hai? Tera reply nahi aaya
+g	Cricket Sunday	Vikram	N	Kal baarish ho sakti hai btw
+g	Cricket Sunday	Karan	N	Last week ka score 145/6 tha, record
+p	Mummy	Mummy	Y	मौसी का नंबर भेज देना, मेरे फोन से डिलीट हो गया
+p	Mummy	Mummy	N	पापा आज जल्दी सो गए
+p	Rohit	Rohit	N	Kal mujhe interview hai, nervous hu yaar
+p	Rohit	Rohit	Y	Bhai mera resume dekh lega ek baar? Feedback de dena
+p	Priya (Work)	Priya (Work)	N	FYI the client meeting got cancelled
+p	Priya (Work)	Priya (Work)	Y	When you're free, ping me, need to discuss the budget
+p	Papa	Papa	Y	Tumhari mummy ne kaha tha tum aaoge, kya hua?
+p	Papa	Papa	Y	Shaam ko aate waqt medicine le aana, parchi WhatsApp kar raha hu
+p	Neha Didi	Neha Didi	N	Haha tu bhi na
+p	Neha Didi	Neha Didi	Y	Kya tu kal Riya ko school se pick kar sakta hai? Mujhe meeting hai
+p	Karan	Karan	N	Thanks bhai drop karne ke liye 🙏
+p	Karan	Karan	N	Wo restaurant mast tha, kabhi chalte hain
+p	Sneha	Sneha	N	Omg I got the job!!!
+p	Sneha	Sneha	N	Talk later, busy now
+p	Vikram	Vikram	N	Bhai tu bhi aaja kabhi gym, maza aayega
+p	Vikram	Vikram	Y	Kal 9 baje tak wo PPT mail kar de please, presentation hai
+p	Unknown	+91 98xxxxxx21	N	Hello, are you interested in a personal loan at low interest?
+p	Unknown	+91 98xxxxxx21	N	Congratulations! You have won a free trip, click the link
+p	Bank	HDFC Bank	N	Your a/c XX1234 is debited with Rs 2,500 on 12-Dec
+p	Bank	HDFC Bank	N	Your OTP for login is 483920. Do not share it with anyone.
+p	Sharma ji (Landlord)	Sharma ji (Landlord)	N	Next month se society ne water charges badha diye hain, FYI
+p	Sharma ji (Landlord)	Sharma ji (Landlord)	Y	Aap ek baar bata dijiye kab tak flat khali karenge, naye log dekhna chahte hain
+p	Gym Trainer	Gym Trainer	N	Diet chart bhej diya hai, follow karo
+p	Gym Trainer	Gym Trainer	Y	Kal tak apna weight bata dena
+g	Family	Papa	N	Kal mausi aa rahi hain
+g	Family	Mummy	Y	Koi station jaa sakta hai mausi ko lene? 11 baje train hai
+g	Family	Neha Didi	N	Mera office hai, main nahi ja paungi
+g	Family	Chachu	N	Main bhi bahar hu
+g	College Gang	Karan	N	Aman bhai tu legend hai 😂
+g	College Gang	Sneha	N	Itinerary attach kar di hai
+g	College Gang	Sneha	Y	Sab apna ID proof bhej do group mein, hotel ko chahiye
+g	Office Team	Manish	N	Aman, great presentation today 👏
+g	Office Team	Ritu	N	Does anyone know if the cafeteria is open today?
+g	Office Team	Manish	Y	@Aman please send the release notes to the client by tonight
+g	Society Residents	Secretary	N	Meeting minutes shared on email
+g	Society Residents	Mr. Gupta	N	Kuch log kutton ko khana khilate hain, gandagi hoti hai
+g	Cricket Sunday	Rohit	N	Aman ne aaj kya six maara 🔥
+g	Cricket Sunday	Karan	Y	Is baar ground fees 200 per head, sab Gpay kar do mujhe

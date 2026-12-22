@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -35,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,7 +65,8 @@ fun openReview(context: Context) {
 
 /**
  * The evening review: requests caught from your messages, oldest first, each
- * with Save as note / Done / Dismiss. Opened from the evening notification or the
+ * with Save as note / Done / Dismiss. With the AI filter on (decisions 680-689): "For you"
+ * first, then "Not sorted yet" and "Just conversation", both collapsed. Opened from the evening notification or the
  * ⋮ menu. Behind the app lock like every Trace screen with your data.
  */
 class ReviewActivity : ComponentActivity() {
@@ -98,18 +101,46 @@ private fun ReviewScreen(
     act: (suspend () -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val items by watcher.observePending().collectAsStateWithLifecycle(initialValue = null)
+    val progress by watcher.filter.progress.collectAsStateWithLifecycle()
     // Re-read on every return to the screen (from settings, or Android's access screen).
     var enabled by remember { mutableStateOf(watcher.settings.enabled) }
     var hasAccess by remember { mutableStateOf(watcher.hasAccess()) }
+    var aiFilter by remember { mutableStateOf(watcher.settings.aiFilter) }
+    var offerClosed by remember { mutableStateOf(watcher.settings.aiFilterOfferClosed) }
+    var gemmaInstalled by remember { mutableStateOf(watcher.filter.gemmaInstalled()) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var confirmFilter by remember { mutableStateOf(false) }
+    var showConversation by remember { mutableStateOf(false) }
+    var showUnsorted by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
         enabled = watcher.settings.enabled
         hasAccess = watcher.hasAccess()
+        aiFilter = watcher.settings.aiFilter
+        gemmaInstalled = watcher.filter.gemmaInstalled()
         onPauseOrDispose { }
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(aiFilter) {
         watcher.cleanUp()
         watcher.ensureScheduled()
+        watcher.filter.fixedChecks()
+        // On the charger, Gemma sorts what's waiting as soon as the list opens (decision 687). Leaving the
+        // screen stops it; what was sorted is kept.
+        if (aiFilter) watcher.filter.sort(needCharging = true)
+    }
+
+    fun sortNow() {
+        scope.launch {
+            message = when (watcher.filter.sort(needCharging = false)) {
+                AiFilter.Outcome.SORTED, AiFilter.Outcome.NOTHING_TO_SORT -> null
+                AiFilter.Outcome.NO_MODEL -> "Gemma isn't imported. Import it in ⋮ → Models first."
+                AiFilter.Outcome.BUSY -> "Trace is busy (recording, transcribing or answering). Try again when it's done."
+                AiFilter.Outcome.STOPPED -> "Stopped: Trace got busy. The rest is sorted later."
+                AiFilter.Outcome.FAILED -> "Gemma couldn't sort them this time. The list stays as the rules left it."
+                AiFilter.Outcome.FILTER_OFF -> null
+            }
+        }
     }
 
     Scaffold(
@@ -146,49 +177,215 @@ private fun ReviewScreen(
                     )
                 }
             }
+            if (enabled && !aiFilter && !offerClosed && gemmaInstalled) {
+                item {
+                    OfferCard(
+                        onTurnOn = { confirmFilter = true },
+                        onNotNow = { watcher.settings.closeAiFilterOffer(); offerClosed = true },
+                    )
+                }
+            }
+            val sections = FilterRules.sections(items.orEmpty())
+            if (aiFilter && enabled) {
+                item {
+                    if (watcher.settings.ownerName.isBlank()) {
+                        Text(
+                            "Tip: add your name in Settings (\"Your name in chats\"). Gemma sorts much better when it knows who \"you\" are.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    FilterStatus(
+                        progress = progress,
+                        unsorted = sections.unsorted.size,
+                        gemmaInstalled = gemmaInstalled,
+                        message = message,
+                        onSortNow = ::sortNow,
+                    )
+                }
+            }
             val list = items
-            if (list != null && list.isEmpty() && enabled) {
+            if (list != null && sections.forYou.isEmpty() && enabled) {
                 item {
                     Text(
-                        "Nothing waiting. Requests from your messages show up here.",
+                        if (list.isEmpty()) "Nothing waiting. Requests from your messages show up here." else "Nothing for you right now.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            items(list.orEmpty(), key = { it.id }) { item ->
+            if (aiFilter && sections.forYou.isNotEmpty()) {
+                item { Text("For you", style = MaterialTheme.typography.titleMedium) }
+            }
+            items(sections.forYou, key = { it.id }) { item ->
                 RequestCard(
                     item,
                     appName = watcher.appLabel(item.packageName),
                     onSave = { act { watcher.saveAsNote(item) } },
                     onDone = { act { watcher.resolve(item, RequestStatus.DONE) } },
                     onDismiss = { act { watcher.resolve(item, RequestStatus.DISMISSED) } },
+                    onNotForMe = if (aiFilter) ({ act { watcher.filter.correct(item, TriagePile.CONVERSATION) } }) else null,
                 )
+            }
+            if (sections.unsorted.isNotEmpty()) {
+                item {
+                    SectionToggle("Not sorted yet (${sections.unsorted.size})", showUnsorted) { showUnsorted = !showUnsorted }
+                }
+                if (showUnsorted) {
+                    items(sections.unsorted, key = { it.id }) { item ->
+                        SmallCard(item, watcher.appLabel(item.packageName), "For me") { act { watcher.filter.correct(item, TriagePile.FOR_YOU) } }
+                    }
+                }
+            }
+            if (sections.conversation.isNotEmpty()) {
+                item {
+                    SectionToggle("Just conversation (${sections.conversation.size})", showConversation) { showConversation = !showConversation }
+                }
+                if (showConversation) {
+                    items(sections.conversation, key = { it.id }) { item ->
+                        SmallCard(item, watcher.appLabel(item.packageName), "For me") { act { watcher.filter.correct(item, TriagePile.FOR_YOU) } }
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmFilter) {
+        AiFilterDialog(
+            onConfirm = {
+                confirmFilter = false
+                scope.launch { watcher.setAiFilter(true); aiFilter = true }
+            },
+            onDismiss = { confirmFilter = false },
+        )
+    }
+}
+
+/** The plain explanation before the AI filter goes on (shared with the settings screen). */
+@Composable
+internal fun AiFilterDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Let Gemma sort your messages?") },
+        text = {
+            Text(
+                "Gemma reads the messages from your allowed apps and puts each under \"For you\" (someone asks " +
+                    "you something, or a plan or task for you) or \"Just conversation\".\n\n" +
+                    "To do that, Trace keeps every message from those apps for up to 2 days, not only the requests. " +
+                    "They stay on this phone in the watcher's own list, are never backed up, and are deleted when " +
+                    "you turn this off.\n\n" +
+                    "Gemma sorts while the phone is charging (at night, or when this list opens on the charger). " +
+                    "Off the charger, tap \"Sort now\". Gemma can be wrong: tap \"Not for me\" or \"For me\" to fix it.",
+            )
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Turn on") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Not now") } },
+    )
+}
+
+@Composable
+private fun OfferCard(onTurnOn: () -> Unit, onNotNow: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("New: AI filter", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Gemma can sort your messages into \"For you\" and \"Just conversation\", and suggest a to-do for each request. " +
+                    "It runs on this phone, while charging.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onTurnOn) { Text("Turn on") }
+                TextButton(onClick = onNotNow) { Text("Not now") }
             }
         }
     }
 }
 
 @Composable
-private fun RequestCard(item: RequestItem, appName: String, onSave: () -> Unit, onDone: () -> Unit, onDismiss: () -> Unit) {
-    val kind = runCatching { RequestDetector.Kind.valueOf(item.kind) }.getOrDefault(RequestDetector.Kind.TASK)
-    val who = if (item.conversation.isNotBlank() && item.conversation != item.sender) "${item.sender} in ${item.conversation}" else item.sender
+private fun FilterStatus(progress: AiFilter.Progress?, unsorted: Int, gemmaInstalled: Boolean, message: String?, onSortNow: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        when {
+            progress != null -> Text(
+                "Gemma is sorting… ${progress.done} of ${progress.total}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            !gemmaInstalled -> Text(
+                "The AI filter needs Gemma: import it in ⋮ → Models. Until then the rules decide.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            unsorted > 0 -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Gemma sorts these on the charger. Now uses some battery.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedButton(onClick = onSortNow) { Text("Sort now") }
+            }
+        }
+        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+@Composable
+private fun SectionToggle(title: String, open: Boolean, onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Text((if (open) "▾ " else "▸ ") + title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+private fun whoOf(item: RequestItem) =
+    if (item.conversation.isNotBlank() && item.conversation != item.sender) "${item.sender} in ${item.conversation}" else item.sender
+
+/** A collapsed-section item: who, the message, Gemma's reason, and one button to move it. */
+@Composable
+private fun SmallCard(item: RequestItem, appName: String, button: String, onMove: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                "${whoOf(item)} · $appName · ${formatDateTime(item.receivedAt)}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(item.text, style = MaterialTheme.typography.bodyMedium)
+            item.aiReason?.let { Text("Gemma: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            TextButton(onClick = onMove) { Text(button) }
+        }
+    }
+}
+
+@Composable
+private fun RequestCard(
+    item: RequestItem,
+    appName: String,
+    onSave: () -> Unit,
+    onDone: () -> Unit,
+    onDismiss: () -> Unit,
+    onNotForMe: (() -> Unit)?,
+) {
+    val kind = if (item.ruleCaught) runCatching { RequestDetector.Kind.valueOf(item.kind) }.getOrDefault(RequestDetector.Kind.TASK) else null
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(onClick = {}, label = { Text(kind.label) })
+                AssistChip(onClick = {}, label = { Text(kind?.label ?: "Gemma") })
                 Text(
-                    "$who · $appName · ${formatDateTime(item.receivedAt)}",
+                    "${whoOf(item)} · $appName · ${formatDateTime(item.receivedAt)}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
                 )
             }
             Text(item.text, style = MaterialTheme.typography.bodyLarge)
+            item.aiTodo?.let { Text("To do: $it", style = MaterialTheme.typography.titleSmall) }
+            item.aiReason?.let { Text("Gemma: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onSave) { Text("Save as note") }
                 OutlinedButton(onClick = onDone) { Text("Done") }
                 TextButton(onClick = onDismiss) { Text("Dismiss") }
             }
+            onNotForMe?.let { TextButton(onClick = it) { Text("Not for me") } }
         }
     }
 }

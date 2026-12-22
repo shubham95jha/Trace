@@ -30,6 +30,12 @@ sealed interface Verdict {
     /** Store it for the evening review. */
     data class Keep(val kind: RequestDetector.Kind, val dedupeKey: String) : Verdict
 
+    /**
+     * Not a request by the rules, but kept briefly for the AI filter to sort (decision 681): only when the
+     * filter is on, and never adverts, OTPs or one-letter replies.
+     */
+    data class KeepForFilter(val dedupeKey: String) : Verdict
+
     /** Ignore it; [reason] is for logs and tests only. */
     data class Skip(val reason: String) : Verdict
 }
@@ -40,6 +46,8 @@ data class WatchConfig(
     val enabledAt: Long,
     val allowedApps: Set<String>,
     val includeGroups: Boolean,
+    /** The AI filter is on and Gemma is imported: keep every message for it to sort (decision 681). */
+    val keepAllForFilter: Boolean = false,
 )
 
 /**
@@ -64,6 +72,16 @@ object WatchRules {
     /** Done / dismissed items: their text is wiped at once; the row (for de-duplication only) after this. */
     const val RESOLVED_KEEP_MS = 2L * 24 * 60 * 60 * 1000
 
+    /**
+     * Messages kept only for the AI filter, and ones sorted as "just conversation", are deleted after this
+     * (decision 681): long enough to restore one the next evening, short enough that other people's chatter
+     * doesn't pile up.
+     */
+    const val CHATTER_KEEP_MS = 2L * 24 * 60 * 60 * 1000
+
+    /** Corrections kept as test examples (decision 686): the newest this many. */
+    const val MAX_EXAMPLES = 300
+
     /** Choices for "Keep unreviewed requests for"; 7 days by default. */
     val KEEP_DAYS_CHOICES = listOf(3, 7, 14)
     const val DEFAULT_KEEP_DAYS = 7
@@ -81,8 +99,10 @@ object WatchRules {
             if (sentAt < config.enabledAt) return Verdict.Skip("before enabled")
             if (now - sentAt > MAX_MESSAGE_AGE_MS) return Verdict.Skip("old")
         }
-        val match = RequestDetector.detect(msg.text) ?: return Verdict.Skip("not a request")
-        return Verdict.Keep(match.kind, dedupeKey(msg, now))
+        val match = RequestDetector.score(msg.text) ?: return Verdict.Skip("not a person's message")
+        if (match.score >= RequestDetector.THRESHOLD) return Verdict.Keep(match.kind, dedupeKey(msg, now))
+        if (config.keepAllForFilter) return Verdict.KeepForFilter(dedupeKey(msg, now))
+        return Verdict.Skip("not a request")
     }
 
     /**
@@ -116,6 +136,9 @@ object WatchRules {
 
     /** Pending items arrived before this time are deleted (unreviewed for too long). */
     fun pendingCutoff(now: Long, keepDays: Int): Long = now - keepDays * 24L * 60 * 60 * 1000
+
+    /** Unsorted chatter and "just conversation" items that arrived before this are deleted. */
+    fun chatterCutoff(now: Long): Long = now - CHATTER_KEEP_MS
 
     /** Resolved items resolved before this time are deleted. */
     fun resolvedCutoff(now: Long): Long = now - RESOLVED_KEEP_MS

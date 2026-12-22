@@ -77,3 +77,13 @@ Environment variables:
   answers. Synthetic cases in `assistant-cases/`. The system text and tools are read once (`prefillPrefaceOnInit`)
   and each case runs on `Conversation.clone()`.
 - Scoring: `scripts/ask-lab/` (README there).
+
+## Watcher AI filter (decisions 680-689)
+
+    ./gradlew --offline -p tools/summary-bench run "-Porg.gradle.java.installations.paths=C:/path/to/jdk-25" \
+      --args="triage <gemma.litertlm> triage-cases/messages.tsv <out.txt> [all,rules,loose] [owner|-]"
+
+- `TriageBench.kt`: the rules, the rules + addressee check, and Gemma (the app's `app.trace.ai.triage` code) on the
+  **synthetic** `triage-cases/messages.tsv`; prints for-you precision/recall and time per message, writes every
+  prompt, answer and verdict to `<out.txt>`. Results: `docs/design/watcher-ai-filter.md`.
+- Env: `TRIAGE_BATCH` (messages per call), `TRIAGE_CAP` (answer tokens), `TRIAGE_ECHO=1` (the echo format).
