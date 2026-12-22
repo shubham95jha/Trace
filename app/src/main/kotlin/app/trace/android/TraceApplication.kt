@@ -61,6 +61,15 @@ class TraceApplication : Application() {
     /** "Remind me" on notes and conversations (reminders/). */
     val reminders: Reminders by lazy { Reminders(this) }
 
+    /** When checklist boxes were ticked with a tap (timeline, decision 604): one small JSON text, like reminders. */
+    val tickLog: app.trace.android.timeline.TickLog by lazy {
+        val prefs = getSharedPreferences("timeline", MODE_PRIVATE)
+        app.trace.android.timeline.TickLog(object : app.trace.android.timeline.TickLog.Storage {
+            override fun read(): String? = prefs.getString("ticks", null)
+            override fun write(text: String) = prefs.edit().putString("ticks", text).apply()
+        })
+    }
+
     /** Daily and weekly digests by Gemma, saved as #digest notes (digest/Digests.kt, decisions 386-389). */
     val digests: app.trace.android.digest.Digests by lazy { app.trace.android.digest.Digests(this) }
 

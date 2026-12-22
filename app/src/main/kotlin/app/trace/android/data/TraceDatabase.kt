@@ -79,6 +79,9 @@ abstract class TraceDatabase : RoomDatabase() {
 
     abstract fun peopleDao(): PeopleDao
 
+    /** The timeline's read-only queries (decision 605); no table of its own. */
+    abstract fun timelineDao(): app.trace.android.timeline.TimelineDao
+
     /**
      * `companion object` = Kotlin's home for what Java would make `static`.
      * Called as TraceDatabase.create(context).

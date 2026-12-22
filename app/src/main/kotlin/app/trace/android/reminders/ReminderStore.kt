@@ -35,6 +35,8 @@ class ReminderStore(private val storage: Storage) {
         val reminders: Map<Long, Reminder> = emptyMap(),
         /** Notes whose "Task found" banner was closed; the newest [MAX_DISMISSED] are kept. */
         val dismissedTasks: List<Long> = emptyList(),
+        /** Reminders that rang, oldest first, the newest [MAX_RUNG] kept: for the timeline (decision 603). */
+        val rung: List<Reminder> = emptyList(),
     )
 
     private val _state = MutableStateFlow(decode(storage.read()))
@@ -53,6 +55,9 @@ class ReminderStore(private val storage: Storage) {
         return old
     }
 
+    /** [reminder] rang (its notification was shown): kept so the timeline can show it (decision 603). */
+    fun recordRung(reminder: Reminder) = change { s -> s.copy(rung = (s.rung + reminder).takeLast(MAX_RUNG)) }
+
     fun dismissTask(noteId: Long) = change { s ->
         if (noteId in s.dismissedTasks) s else s.copy(dismissedTasks = (s.dismissedTasks + noteId).takeLast(MAX_DISMISSED))
     }
@@ -68,6 +73,7 @@ class ReminderStore(private val storage: Storage) {
 
     companion object {
         const val MAX_DISMISSED = 200
+        const val MAX_RUNG = 500
 
         /** {"reminders":[{"note":42,"at":1765180800000,"created":1765000000000}],"dismissed":[7,9]} */
         fun encode(state: State): String {
@@ -77,7 +83,14 @@ class ReminderStore(private val storage: Storage) {
             }
             val dismissed = JSONArray()
             state.dismissedTasks.forEach { dismissed.put(it) }
-            return JSONObject().put("reminders", reminders).put("dismissed", dismissed).toString()
+            val json = JSONObject().put("reminders", reminders).put("dismissed", dismissed)
+            // Only once something has rung, so the text of a store without any is as before.
+            if (state.rung.isNotEmpty()) {
+                val rung = JSONArray()
+                state.rung.forEach { r -> rung.put(JSONObject().put("note", r.noteId).put("at", r.at).put("created", r.noteCreatedAt)) }
+                json.put("rung", rung)
+            }
+            return json.toString()
         }
 
         /** Never throws: an unreadable or missing text is simply "no reminders". */
@@ -99,7 +112,16 @@ class ReminderStore(private val storage: Storage) {
                 json.optJSONArray("dismissed")?.let { array ->
                     for (i in 0 until array.length()) array.optLong(i, -1).takeIf { it >= 0 }?.let(dismissed::add)
                 }
-                State(reminders, dismissed)
+                val rung = mutableListOf<Reminder>()
+                json.optJSONArray("rung")?.let { array ->
+                    for (i in 0 until array.length()) {
+                        val o = array.optJSONObject(i) ?: continue
+                        val note = o.optLong("note", -1)
+                        val at = o.optLong("at", -1)
+                        if (note >= 0 && at >= 0) rung += Reminder(note, at, o.optLong("created", -1))
+                    }
+                }
+                State(reminders, dismissed, rung)
             } catch (e: org.json.JSONException) {
                 ErrorLog.caught(ErrorLog.Feature.REMINDER, e) // the saved reminders were unreadable
                 State()
