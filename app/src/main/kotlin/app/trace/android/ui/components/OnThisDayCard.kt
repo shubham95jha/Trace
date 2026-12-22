@@ -41,8 +41,9 @@ fun OnThisDayCard(notes: List<Note>, now: ZonedDateTime, modifier: Modifier = Mo
     Column(modifier.fillMaxWidth()) {
         HighlightCard(
             text = onThisDayText(groups),
-            container = c.secondaryContainer,
-            content = c.onSecondaryContainer,
+            // A calm tonal card; the colour is in its badge only (decision 694).
+            container = c.surfaceContainerHigh,
+            content = c.onSurface,
             open = open,
             onClick = { open = !open },
             onHide = {
@@ -51,7 +52,7 @@ fun OnThisDayCard(notes: List<Note>, now: ZonedDateTime, modifier: Modifier = Mo
             },
             hideLabel = "Hide until tomorrow",
         ) {
-            ShapedLetter(now.dayOfMonth.toString(), c.secondary, c.onSecondary, size = 40.dp, polygon = MaterialShapes.Sunny)
+            ShapedLetter(now.dayOfMonth.toString(), c.secondaryContainer, c.onSecondaryContainer, size = 36.dp, polygon = MaterialShapes.Sunny)
         }
         if (open) {
             groups.forEach { group ->

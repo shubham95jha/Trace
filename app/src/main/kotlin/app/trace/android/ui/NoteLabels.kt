@@ -1,5 +1,6 @@
 package app.trace.android.ui
 
+import app.trace.android.checklist.Checklist
 import app.trace.android.conversation.ConversationWork
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
@@ -212,3 +213,84 @@ fun conversationTitle(note: Note): String =
 fun conversationName(note: Note): String =
     if (ConversationLanguage.fromCode(note.language) == ConversationLanguage.ENGLISH) ConversationLanguage.ENGLISH.label
     else "Conversation"
+
+/**
+ * What a card on the home grid shows (decision 691): a bold [title] when the note has a short first line
+ * (null = no title, the text starts at once, as in Keep), then the note's own lines in [body], line breaks
+ * kept, so lists and checklists read as lists ("[ ] " lines become boxes when drawn).
+ */
+data class CardText(val title: String?, val body: String)
+
+/** A first line up to this long becomes the card's title; a longer one is a paragraph, not a title. */
+internal const val CARD_TITLE_MAX = 60
+
+/** At most this many lines go into a card's body; the card shows fewer and ends with "…". */
+internal const val CARD_BODY_LINES = 12
+
+/**
+ * The card for [note].
+ * - Text and voice notes: a short first line is the title, #tags at its start taken off (they show as chips
+ *   under the card). A long first line (most voice notes) is no title: the card is just the text.
+ * - Conversations and screenshots: the same title as everywhere else (decision 304), the rest of the summary
+ *   (or the transcript or image text) under it.
+ * - A title of your own (decision 620) is always the title, and the whole text is the body.
+ */
+fun cardText(note: Note): CardText {
+    if (note.transcriptPending) return CardText(note.ownTitle ?: "Transcript pending…", "")
+    // A title of your own (decision 620) leads; then every line of the note is the body.
+    note.ownTitle?.let { own ->
+        val lines = if (note.type == NoteType.TEXT || note.type == NoteType.VOICE) note.text.lines() else displayLines(note)
+        return CardText(own, cardBody(lines))
+    }
+    if (note.type == NoteType.CONVERSATION || note.type == NoteType.SCREENSHOT) {
+        val lines = displayLines(note)
+        if (lines.isEmpty()) return CardText(emptyTitle(note), "")
+        val (title, rest) = splitTitle(lines.first())
+        val body = (listOf(rest) + lines.drop(1)).filter { it.isNotBlank() }.take(CARD_BODY_LINES)
+        return CardText(title, body.joinToString("\n"))
+    }
+    return textCard(note.text, emptyTitle(note))
+}
+
+/** [cardText] for typed and spoken text. [empty] = the title when there is no text at all. */
+internal fun textCard(text: String, empty: String): CardText {
+    val lines = text.lines().map { it.trimEnd() }
+    val firstIndex = lines.indexOfFirst { stripLeadingTags(it.trim()).isNotEmpty() }
+    if (firstIndex < 0) return CardText(if (text.isBlank()) empty else text.trim(), "")
+    val first = lines[firstIndex]
+    val firstText = stripLeadingTags(first.trim())
+    val isTitle = firstText.length <= CARD_TITLE_MAX && !Checklist.isBox(first) && !BULLET.containsMatchIn(first)
+    val bodyLines = if (isTitle) lines.drop(firstIndex + 1) else listOf(firstText) + lines.drop(firstIndex + 1)
+    return CardText(if (isTitle) firstText else null, cardBody(bodyLines))
+}
+
+/**
+ * The body lines as a card shows them: blank lines at the ends dropped, runs of blank lines kept as one,
+ * "- " and "* " bullets drawn as "• " (box lines stay as they are, for the boxes), at most [CARD_BODY_LINES].
+ */
+private fun cardBody(lines: List<String>): String {
+    val out = ArrayList<String>()
+    for (line in lines) {
+        if (line.isBlank()) {
+            if (out.isNotEmpty() && out.last().isNotEmpty()) out.add("")
+            continue
+        }
+        out.add(if (Checklist.isBox(line)) line.trim() else line.trim().replace(BULLET_START, "• "))
+        if (out.size >= CARD_BODY_LINES) break
+    }
+    while (out.isNotEmpty() && out.last().isEmpty()) out.removeAt(out.lastIndex)
+    return out.joinToString("\n")
+}
+
+private val BULLET = Regex("""^\s*[-*•]\s+""")
+private val BULLET_START = Regex("""^[-*]\s+""")
+
+/**
+ * [line] without the #tags at its start: "#task Back up the key" → "Back up the key". The tags still show as
+ * chips (cards) or in the accent colour (rows), so nothing is lost; the title just starts with its words.
+ * A line that is only tags gives "".
+ */
+fun stripLeadingTags(line: String): String = LEADING_TAGS.replace(line, "").trim()
+
+// A tag needs a letter (as in [hashtags]): "#230" is a number and stays.
+private val LEADING_TAGS = Regex("""^(?:#(?=[\p{N}_-]*\p{L})[\p{L}\p{M}\p{N}_][\p{L}\p{M}\p{N}_-]*(?:\s+|$))+""")

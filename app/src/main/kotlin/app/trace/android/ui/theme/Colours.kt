@@ -16,6 +16,12 @@ import app.trace.speech.SpeakerLabels
 enum class ColourSource { WALLPAPER, INK }
 
 /**
+ * How the home screen shows notes (decision 690): CARDS = a two-column grid of cards that show each note's
+ * own lines, pictures and checklists, like Keep; LIST = one compact row per note, like Apple Notes.
+ */
+enum class NoteLayout { CARDS, LIST }
+
+/**
  * The look settings, kept in their own small preferences file. One instance for the app ([get]).
  * [colours] is Compose state: changing it redraws every open screen at once, no restart needed.
  */
@@ -32,8 +38,19 @@ class LookSettings private constructor(context: Context) {
         prefs.edit().putString(KEY_COLOURS, source.name).apply()
     }
 
+    var noteLayout: NoteLayout by mutableStateOf(
+        if (prefs.getString(KEY_LAYOUT, null) == NoteLayout.LIST.name) NoteLayout.LIST else NoteLayout.CARDS,
+    )
+        private set
+
+    fun chooseNoteLayout(layout: NoteLayout) {
+        noteLayout = layout
+        prefs.edit().putString(KEY_LAYOUT, layout.name).apply()
+    }
+
     companion object {
         private const val KEY_COLOURS = "colours"
+        private const val KEY_LAYOUT = "noteLayout"
 
         @Volatile private var instance: LookSettings? = null
 
