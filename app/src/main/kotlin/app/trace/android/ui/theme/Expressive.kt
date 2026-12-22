@@ -161,6 +161,20 @@ fun WavyProgress(progress: () -> Float, modifier: Modifier = Modifier, waving: B
     )
 }
 
+/**
+ * A microphone level meter: a full-width wavy line whose waves grow with the voice ([level] 0..1, read
+ * every frame) and flatten in silence. Used while recording and while enrolling your voice.
+ */
+@Composable
+fun VoiceLevelWave(level: () -> Float, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
+    LinearWavyProgressIndicator(
+        progress = { 1f },
+        modifier = modifier,
+        color = color,
+        amplitude = { level().coerceIn(0.05f, 1f) },
+    )
+}
+
 /** Busy, with no percentage, where a line fits better than a shape (inside a row). */
 @Composable
 fun WavyProgressIndeterminate(modifier: Modifier = Modifier) {

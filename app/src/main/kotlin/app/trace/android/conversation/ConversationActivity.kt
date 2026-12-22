@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
 package app.trace.android.conversation
 
 import androidx.compose.runtime.snapshotFlow
@@ -29,16 +31,42 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconToggleButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import app.trace.android.data.NoteType
+import app.trace.android.ui.theme.BackButton
+import app.trace.android.ui.theme.ShapedLetter
+import app.trace.android.ui.theme.WavyProgress
+import app.trace.android.ui.theme.speakerColours
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -195,20 +223,30 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     if (current != null) seen = true
     // Up to 3 notes close in meaning to this conversation's summary, found in the background (decision 283).
     val related = rememberRelatedNotes(current)
+    // The top bar takes a tint once the page scrolls under it (new look, decision 618).
+    val topBarScroll = TopAppBarDefaults.pinnedScrollBehavior()
+    // Tap a speaker chip: their lines stay bright, the others fade (new look); tap again for all.
+    var focusSpeaker by rememberSaveable { mutableStateOf<Int?>(null) }
+    // Summary | Transcript (new look): shown once there is both a summary and lines to jump between.
+    val showSwitch = current != null && !current.transcriptPending && segments.isNotEmpty() && current.summary != ""
 
     Scaffold(
+        modifier = Modifier.nestedScroll(topBarScroll.nestedScrollConnection),
         topBar = {
-            Surface {
-                Row(
-                    modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
-                    // The title and its date · length · speakers line moved into the page, at the top of the
-                    // transcript (ConversationHeader, UI refresh decision 280); the bar keeps only the buttons.
-                    Spacer(Modifier.weight(1f))
+            Column {
+            TopAppBar(
+                title = {},
+                // The title and its date · length · speakers line are in the page, at the top of the
+                // transcript (ConversationHeader, UI refresh decision 280); the bar keeps only the buttons.
+                navigationIcon = { BackButton(onBack) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
+                scrollBehavior = topBarScroll,
+                actions = {
                     if (language == ConversationLanguage.HINDI) {
-                        TextButton(onClick = { roman = !roman }) { Text(if (roman) "देवनागरी" else "Roman") }
+                        TextButton(onClick = { roman = !roman }, shapes = ButtonDefaults.shapes()) { Text(if (roman) "देवनागरी" else "Roman") }
                     }
                     Box {
                         var menu by remember { mutableStateOf(false) }
@@ -288,13 +326,28 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                             DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; confirmDelete = true })
                         }
                     }
-                }
+                },
+            )
+            if (showSwitch) {
+                // In the transcript once its first line is at the top of the page.
+                val inTranscript by remember { derivedStateOf { listState.firstVisibleItemIndex >= 1 } }
+                SectionSwitch(
+                    inTranscript = inTranscript,
+                    onSummary = { scope.launch { listState.animateScrollToItem(0) } },
+                    onTranscript = { scope.launch { listState.animateScrollToItem(1) } },
+                )
+            }
             }
         },
         bottomBar = {
             if (current != null) {
-                Surface(tonalElevation = 3.dp) {
-                    Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
+                Column(
+                    Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val banners = (unplaced.isNotEmpty() && !current.transcriptPending) || speakerUndo != null || learned.isNotEmpty()
+                    if (banners) Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.extraLarge) {
+                    Column(Modifier.padding(vertical = 4.dp)) {
                         if (unplaced.isNotEmpty() && !current.transcriptPending) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(
@@ -324,15 +377,16 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                                 onClose = { learned = emptyList() },
                             )
                         }
-                        PlayerBar(
-                            player, current.audioDurationMs ?: 0, Modifier.padding(8.dp),
+                    }
+                    }
+                    PlayerBar(
+                            player, current.audioDurationMs ?: 0, Modifier,
                             onMark = {
                                 val at = player.positionMs
                                 scope.launch { conversations.addBookmark(noteId, at) }
                                 Toast.makeText(context, "Moment marked at ${ConversationText.clock(at)}", Toast.LENGTH_SHORT).show()
                             },
                         )
-                    }
                 }
             }
         },
@@ -361,6 +415,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
             )
             else -> SegmentList(
                 segments, names, roman, exact, player, listState, padding,
+                focus = focusSpeaker,
                 onCorrect = { editingId = it.id },
                 onUndo = { s -> scope.launch { conversations.undoCorrection(s) } },
                 onSpeaker = { speakerBox = it },
@@ -389,6 +444,15 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                             onShare = { m -> file?.let { f -> scope.launch { Moments.shareClip(context, f, m.atMs) } } },
                             onDelete = { m -> scope.launch { conversations.deleteBookmark(m.id) } },
                         )
+                        if (segments.isNotEmpty()) {
+                            SpeakerChips(
+                                speakers = remember(segments) { segments.map { ConversationText.speakerOf(it) }.distinct().sortedWith(compareBy({ it == SpeakerLabels.UNKNOWN }, { it })) },
+                                names = names,
+                                focus = focusSpeaker,
+                                onFocus = { focusSpeaker = if (focusSpeaker == it) null else it },
+                                modifier = Modifier.padding(top = 16.dp),
+                            )
+                        }
                         SectionLabel(
                             "Transcript",
                             Modifier.sectionLabelGap(),
@@ -534,16 +598,17 @@ private fun SegmentList(
     onSpeaker: ((Int) -> Unit)?,
     header: @Composable () -> Unit = {},
     footer: @Composable () -> Unit = {},
+    focus: Int? = null,
 ) {
     val active = if (player.isPlaying) ConversationText.segmentAt(segments, player.positionMs) else null
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         item(key = "header") { header() }
         items(segments, key = { it.id }) { s ->
-            SegmentRow(s, names, s.id == active?.id, roman, exact, player, onCorrect, onUndo, onSpeaker)
+            SegmentRow(s, names, s.id == active?.id, roman, exact, player, onCorrect, onUndo, onSpeaker, focus)
         }
         item(key = "footer") { footer() }
     }
@@ -558,7 +623,8 @@ private fun ConversationHeader(note: Note, segments: List<ConversationSegment>) 
     DetailHeader(
         title = conversationTitle(note),
         meta = DetailText.conversationMeta(note, if (segments.isEmpty()) "" else ConversationText.speakersLine(segments), ::formatDateTime),
-        modifier = Modifier.padding(bottom = 4.dp),
+        modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 4.dp),
+        type = NoteType.CONVERSATION,
     )
 }
 
@@ -579,32 +645,39 @@ private fun SegmentRow(
     onCorrect: ((ConversationSegment) -> Unit)?,
     onUndo: ((ConversationSegment) -> Unit)?,
     onSpeaker: ((Int) -> Unit)?,
+    focus: Int? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     var showModel by remember(s.id) { mutableStateOf(false) }
     val corrected = s.correctedText != null && !exact
     val speaker = if (exact) s.speaker else ConversationText.speakerOf(s)
-    Box {
+    // Another speaker's line while one speaker is picked in the chips: faded, still readable and tappable.
+    val faded = focus != null && speaker != focus
+    Box(Modifier.alpha(if (faded) 0.38f else 1f)) {
         Surface(
-            color = if (highlight) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-            shape = MaterialTheme.shapes.small,
+            // The line playing now: a soft tonal block (20 dp corners, decision 612).
+            color = if (highlight) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
+            shape = MaterialTheme.shapes.large,
             modifier = Modifier.fillMaxWidth().combinedClickable(
                 enabled = !player.failed || onCorrect != null,
                 onClick = { if (!player.failed) player.playFrom(s.startMs) },
                 onLongClick = if (onCorrect != null) ({ menu = true }) else null,
             ),
         ) {
-            Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
                     // Tap the name: Rename / Merge into… (decision 391). "Me" and "?" can't be renamed.
                     val renamable = onSpeaker != null && !exact && speaker != SpeakerLabels.ME && speaker != SpeakerLabels.UNKNOWN
-                    Text(
-                        ConversationText.speakerName(speaker, names),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = speakerColor(speaker),
-                        modifier = if (renamable) Modifier.clickable(onClickLabel = "Rename or merge this speaker") { onSpeaker(speaker) } else Modifier,
-                    )
+                    // The speaker as a small chip in their own colour (decision 611).
+                    val colours = speakerColours(speaker)
+                    Surface(color = colours.container, contentColor = colours.content, shape = CircleShape) {
+                        Text(
+                            ConversationText.speakerName(speaker, names),
+                            style = MaterialTheme.typography.labelLargeEmphasized,
+                            modifier = (if (renamable) Modifier.clickable(onClickLabel = "Rename or merge this speaker") { onSpeaker(speaker) } else Modifier)
+                                .padding(horizontal = 10.dp, vertical = 3.dp),
+                        )
+                    }
                     Text(ConversationText.clock(s.startMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (corrected || (s.correctedSpeaker != null && !exact)) {
                         Text(
@@ -882,21 +955,26 @@ private fun LearnedCard(
 private fun SummarySection(note: Note, work: ConversationWork?, available: Boolean, onImportModels: () -> Unit) {
     val summary = note.summary
     if (summary == "") return
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         SectionLabel("Summary", Modifier.sectionLabelGap())
         when {
             summary != null -> {
-                Text(summary, style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    "Written on this phone by Gemma from the transcript; it can contain mistakes.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
+                // A soft tonal card (new look): the summary is what you read first.
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.largeIncreased, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(summary, style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Written on this phone by Gemma from the transcript; it can contain mistakes.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                }
             }
             work?.phase == ConversationWork.Phase.SUMMARIZING -> {
                 Text("Writing an English summary…", style = MaterialTheme.typography.bodyMedium)
-                work.progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) }
+                work.progress?.let { WavyProgress(progress = { it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) }
             }
             available -> Text(
                 "An English summary will be written in the background.",
@@ -995,8 +1073,8 @@ private fun SpeakerDialog(
  */
 @Composable
 private fun NameSuggestionCard(suggestion: Conversations.NameSuggestion, label: String, onYes: () -> Unit, onNo: () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+    Surface(color = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer, shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text("$label sounds like ${suggestion.name}?", style = MaterialTheme.typography.titleSmall)
             Text(
                 "Their voice is close to ${suggestion.name}'s in other conversations. Brothers can sound alike: play a line first if unsure.",
@@ -1030,13 +1108,9 @@ private fun ModelSpeakerLine(modelSpeaker: Int) {
     )
 }
 
-/** "Me" in the theme's main colour; others cycle through a few distinct colours. */
+/** A speaker's name colour in dialogs: the text colour of their chip (ui/theme/Colours.kt, decision 611). */
 @Composable
-private fun speakerColor(speaker: Int): Color = when (speaker) {
-    SpeakerLabels.ME -> MaterialTheme.colorScheme.primary
-    SpeakerLabels.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
-    else -> listOf(Color(0xFFB4541F), Color(0xFF2E7D32), Color(0xFF6A1B9A), Color(0xFF00838F), Color(0xFFAD1457))[(speaker - 1) % 5]
-}
+private fun speakerColor(speaker: Int): Color = speakerColours(speaker).content
 
 /**
  * "Moments" (decision 396): the ★ marks you made while listening, in recording order, each with the line
@@ -1078,27 +1152,111 @@ private fun MomentsSection(
     }
 }
 
+/**
+ * The player (new look, decisions 617, 618): a floating pill. The play button is a circle when paused and
+ * a rounded square while playing; the line under the thumb waves while audio plays and lies flat when
+ * paused. It is still a Slider underneath, so dragging (and TalkBack's volume-key seeking) work as before.
+ */
 @Composable
 private fun PlayerBar(player: Playback, durationMs: Long, modifier: Modifier, onMark: () -> Unit) {
     val position = player.positionMs
     if (player.failed) {
-        Text("The recording is missing or unreadable.", color = MaterialTheme.colorScheme.error, modifier = modifier)
+        Text("The recording is missing or unreadable.", color = MaterialTheme.colorScheme.error, modifier = modifier.padding(8.dp))
         return
     }
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = player::toggle) {
-            Icon(
-                painterResource(if (player.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
-                contentDescription = if (player.isPlaying) "Pause" else "Play",
+    val fraction = if (durationMs > 0) (position.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = CircleShape,
+        shadowElevation = 3.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FilledIconToggleButton(
+                checked = player.isPlaying,
+                onCheckedChange = { player.toggle() },
+                shapes = IconButtonDefaults.toggleableShapes(),
+                modifier = Modifier.size(56.dp),
+            ) {
+                Icon(
+                    painterResource(if (player.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+                    contentDescription = if (player.isPlaying) "Pause" else "Play",
+                )
+            }
+            // SliderState: the form of Slider that accepts our own track. A drag moves the thumb and seeks;
+            // otherwise the thumb follows the player.
+            val slider = remember { SliderState() }
+            LaunchedEffect(fraction) { if (!slider.isDragging) slider.value = fraction }
+            Slider(
+                state = slider,
+                onValueChange = { slider.value = it; player.seekTo((it * durationMs).toLong()) },
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                track = { WavyProgress(progress = { it.value }, waving = player.isPlaying, modifier = Modifier.fillMaxWidth()) },
             )
+            Text(
+                "${formatDuration(position)} / ${formatDuration(durationMs)}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            // ★ marks the moment playing now (decision 396); it shows under "Moments" at the top.
+            TextButton(onClick = onMark, shapes = ButtonDefaults.shapes()) { Text("★", style = MaterialTheme.typography.titleLarge) }
         }
-        Slider(
-            value = if (durationMs > 0) (position.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
-            onValueChange = { player.seekTo((it * durationMs).toLong()) },
-            modifier = Modifier.weight(1f),
-        )
-        Text("${formatDuration(position)} / ${formatDuration(durationMs)}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 8.dp))
-        // ★ marks the moment playing now (decision 396); it shows under "Moments" at the top.
-        TextButton(onClick = onMark) { Text("★", style = MaterialTheme.typography.titleLarge) }
+    }
+}
+
+/**
+ * "Summary | Transcript" under the top bar (new look): a connected pair of buttons. The page stays one
+ * scrolling page (decision 280); a tap jumps to that part, and the lit half follows where you are.
+ */
+@Composable
+private fun SectionSwitch(inTranscript: Boolean, onSummary: () -> Unit, onTranscript: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        ToggleButton(
+            checked = !inTranscript,
+            onCheckedChange = { onSummary() },
+            shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+            modifier = Modifier.weight(1f).semantics { role = Role.Tab },
+        ) { Text("Summary") }
+        ToggleButton(
+            checked = inTranscript,
+            onCheckedChange = { onTranscript() },
+            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+            modifier = Modifier.weight(1f).semantics { role = Role.Tab },
+        ) { Text("Transcript") }
+    }
+}
+
+/**
+ * Who talks in this conversation, as chips in each speaker's colour with a shaped initial (new look).
+ * Tapping one fades everyone else's lines; tapping it again shows all.
+ */
+@Composable
+private fun SpeakerChips(speakers: List<Int>, names: Map<Int, String>, focus: Int?, onFocus: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for (speaker in speakers) {
+            val name = ConversationText.speakerName(speaker, names)
+            val colours = speakerColours(speaker)
+            val on = focus == speaker
+            Surface(
+                selected = on,
+                onClick = { onFocus(speaker) },
+                color = colours.container,
+                contentColor = colours.content,
+                shape = if (on) MaterialTheme.shapes.small else CircleShape,
+                border = if (on) BorderStroke(2.dp, colours.content) else null,
+                modifier = Modifier.heightIn(min = 40.dp).semantics { contentDescription = if (on) "$name, showing only their lines" else "Show only $name's lines" },
+            ) {
+                Row(Modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ShapedLetter(name.take(1).uppercase(), colours.content, colours.container, size = 28.dp)
+                    Text(name, style = MaterialTheme.typography.labelLargeEmphasized, modifier = Modifier.padding(start = 6.dp))
+                }
+            }
+        }
     }
 }
