@@ -30,6 +30,12 @@
     <string name="widget_note_description">New note</string>
     <string name="widget_voice_description">Record a voice note</string>
 
+    <!-- The tasks widget (decisions 668-669). -->
+    <string name="tasks_widget_description">Today\'s tasks, ticked off from the home screen</string>
+    <string name="tasks_widget_title">Tasks</string>
+    <string name="tasks_widget_add">Add a task</string>
+    <string name="tasks_widget_tick">Mark done</string>
+
     <!-- The second Quick Settings tile (decision 415). -->
     <string name="tile_new_note">New note</string>
     <!-- The lock-screen note card (decision 416). -->

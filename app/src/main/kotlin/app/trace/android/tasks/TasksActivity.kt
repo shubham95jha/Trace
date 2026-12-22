@@ -86,7 +86,7 @@ fun openTasks(context: Context, add: Boolean = false) {
     )
 }
 
-private const val EXTRA_ADD = "app.trace.android.extra.ADD_TASK"
+internal const val EXTRA_ADD = "app.trace.android.extra.ADD_TASK"
 
 /**
  * Tasks, apart from notes (decisions 660–667): Today (with overdue), Upcoming, No date, In your notes, Done.
