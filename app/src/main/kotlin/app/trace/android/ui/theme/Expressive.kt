@@ -5,6 +5,7 @@ package app.trace.android.ui.theme
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -34,6 +35,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarColors
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.toShape
@@ -128,9 +130,10 @@ fun ShapedLetter(
     content: Color,
     modifier: Modifier = Modifier,
     size: Dp = 40.dp,
+    polygon: RoundedPolygon = PersonPolygon,
 ) {
     Box(
-        modifier = modifier.size(size).clip(PersonPolygon.toShape()).background(container),
+        modifier = modifier.size(size).clip(polygon.toShape()).background(container),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -223,6 +226,10 @@ fun GroupedRow(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
+    onLongClickLabel: String? = null,
+    // The fill; a ticked note on the home list passes secondaryContainer.
+    colour: Color = rowColour(),
+    verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     content: @Composable RowScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -233,20 +240,60 @@ fun GroupedRow(
             .fillMaxWidth()
             .padding(bottom = if (index < count - 1) GroupGap else 0.dp)
             .clip(shape)
-            .background(rowColour())
+            .background(colour)
             .combinedClickable(
                 interactionSource = interaction,
                 indication = ripple(),
                 onClickLabel = onClickLabel,
+                onLongClickLabel = onLongClickLabel,
                 onLongClick = onLongClick,
                 onClick = onClick,
             )
             .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = verticalAlignment,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         content = content,
     )
+}
+
+/**
+ * A highlight above the home list (decision 616): "Today: 3 older notes related to …", "On this day".
+ * A full-width card in a container colour with 28 dp corners and a shape at its start ([leading]).
+ * Tapping it shows or hides its notes ([open] says which); [onHide] adds a ✕ labelled [hideLabel].
+ */
+@Composable
+fun HighlightCard(
+    text: String,
+    container: Color,
+    content: Color,
+    open: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onHide: (() -> Unit)? = null,
+    hideLabel: String = "Hide",
+    leading: @Composable () -> Unit,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(MaterialTheme.shapes.extraLarge)
+            .background(container)
+            .clickable(onClickLabel = if (open) "Hide these notes" else "Show these notes", onClick = onClick)
+            .heightIn(min = 64.dp)
+            .padding(start = 12.dp, end = if (onHide != null) 4.dp else 16.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        leading()
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = content, modifier = Modifier.weight(1f))
+        if (onHide != null) {
+            IconButton(onClick = onHide, shapes = IconButtonDefaults.shapes()) {
+                Icon(painterResource(R.drawable.ic_close), contentDescription = hideLabel, tint = content)
+            }
+        }
+    }
 }
 
 /** The gap between rows of one group. */
@@ -345,6 +392,11 @@ fun TraceLargeTopBar(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
+    // A screen with more under the bar (Timeline's filters) keeps one colour scrolled or not.
+    colors: TopAppBarColors = TopAppBarDefaults.topAppBarColors(
+        containerColor = MaterialTheme.colorScheme.surface,
+        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+    ),
 ) {
     LargeFlexibleTopAppBar(
         title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
@@ -352,10 +404,7 @@ fun TraceLargeTopBar(
         subtitle = subtitle?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
         navigationIcon = { if (onBack != null) BackButton(onBack) },
         actions = actions,
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-        ),
+        colors = colors,
         scrollBehavior = scrollBehavior,
     )
 }

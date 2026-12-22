@@ -146,7 +146,8 @@ fun VoiceCapture(
 
 @Composable
 private fun MicButton(onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
+    // New look (decision 616): a filled round button inside the capture pill, squaring a little when pressed.
+    FilledIconButton(onClick = onClick, shapes = androidx.compose.material3.IconButtonDefaults.shapes()) {
         Icon(painterResource(R.drawable.ic_mic), contentDescription = "Record a voice note")
     }
 }

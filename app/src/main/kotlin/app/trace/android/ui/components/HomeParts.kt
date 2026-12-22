@@ -69,26 +69,6 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier, hint: String? = nu
 fun Modifier.sectionLabelGap(): Modifier = padding(top = 16.dp, bottom = 4.dp)
 
 /**
- * The one accent-coloured strip for a highlight, e.g. "Today: 3 older notes related to …".
- * Tappable when [onClick] is given.
- */
-@Composable
-fun AccentBanner(text: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
-    val shape = MaterialTheme.shapes.medium
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.primaryContainer)
-            // Only clickable when there is something to do on a tap (Modifier = "no change").
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-    ) {
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-    }
-}
-
-/**
  * The drawable for each kind of note, the same on every screen: a page with lines, a microphone,
  * two speech bubbles, a picture (decisions 300, 301).
  */

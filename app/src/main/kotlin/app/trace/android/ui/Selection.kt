@@ -1,35 +1,43 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package app.trace.android.ui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.trace.android.R
 import app.trace.android.data.Note
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZonedDateTime
+import java.time.format.TextStyle
+import java.util.Locale
 
 /**
- * The bar that replaces the home screen's top part while notes are ticked (decision 336):
- * ✕ (stop selecting), "3 selected", then Select all, Pin or Unpin, and Delete.
+ * What the floating toolbar shows while notes are ticked (decision 336, new look decision 616): ✕ (stop
+ * selecting), "3", then Select all, Pin or Unpin, and Delete. The top of the screen stays as it is; the
+ * toolbar at the bottom, under your thumb, turns into these actions.
  *
  * [allPinned]: every ticked note is already pinned, so the pin button unpins them. Otherwise it pins
  * the ones that aren't (decision 335), the way Google Keep's pin button works on a mixed selection.
  */
 @Composable
-internal fun SelectionBar(
+internal fun RowScope.SelectionActions(
     count: Int,
     allSelected: Boolean,
     allPinned: Boolean,
@@ -38,33 +46,26 @@ internal fun SelectionBar(
     onPin: (Boolean) -> Unit,
     onDelete: () -> Unit,
 ) {
-    // secondaryContainer: a clearly different colour, so it's obvious taps now tick notes instead of opening them.
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
-        Row(
-            modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onClose) {
-                Icon(painterResource(R.drawable.ic_close), contentDescription = "Stop selecting")
-            }
-            Text(
-                "$count selected",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f).padding(start = 4.dp),
-            )
-            if (!allSelected) {
-                IconButton(onClick = onSelectAll) {
-                    Icon(painterResource(R.drawable.ic_select_all), contentDescription = "Select all")
-                }
-            }
-            IconButton(onClick = { onPin(!allPinned) }) {
-                if (allPinned) Icon(painterResource(R.drawable.ic_pin), contentDescription = "Unpin")
-                else Icon(painterResource(R.drawable.ic_pin_outline), contentDescription = "Pin")
-            }
-            IconButton(onClick = onDelete) {
-                Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete")
-            }
+    IconButton(onClick = onClose, shapes = IconButtonDefaults.shapes()) {
+        Icon(painterResource(R.drawable.ic_close), contentDescription = "Stop selecting")
+    }
+    Text(
+        "$count selected",
+        style = MaterialTheme.typography.titleMediumEmphasized,
+        maxLines = 1,
+        modifier = Modifier.padding(horizontal = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    )
+    if (!allSelected) {
+        IconButton(onClick = onSelectAll, shapes = IconButtonDefaults.shapes()) {
+            Icon(painterResource(R.drawable.ic_select_all), contentDescription = "Select all")
         }
+    }
+    IconButton(onClick = { onPin(!allPinned) }, shapes = IconButtonDefaults.shapes()) {
+        if (allPinned) Icon(painterResource(R.drawable.ic_pin), contentDescription = "Unpin")
+        else Icon(painterResource(R.drawable.ic_pin_outline), contentDescription = "Pin")
+    }
+    IconButton(onClick = onDelete, shapes = IconButtonDefaults.shapes()) {
+        Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete")
     }
 }
 
@@ -91,5 +92,44 @@ internal fun SelectedMark() {
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(28.dp),
         )
+    }
+}
+
+/** One day group of the home list (decision 616): its label and its notes, in the list's order. */
+internal data class DayGroup(val label: String, val notes: List<Note>)
+
+/**
+ * Splits the home list into day groups: "Today", "Yesterday", "This week", "Earlier this month", then one
+ * group per month ("November", or "November 2025" for another year). Each group is drawn as one card.
+ * A run of notes with the same label makes one group; the list's own order is never changed, so a note
+ * dated out of order just starts a new small group instead of moving.
+ */
+internal fun dayGroups(notes: List<Note>, now: ZonedDateTime): List<DayGroup> {
+    val today = now.toLocalDate()
+    val groups = mutableListOf<DayGroup>()
+    var label: String? = null
+    var run = mutableListOf<Note>()
+    for (note in notes) {
+        val l = dayLabel(Instant.ofEpochMilli(note.createdAt).atZone(now.zone).toLocalDate(), today)
+        if (l != label) {
+            if (label != null && run.isNotEmpty()) groups += DayGroup(label, run)
+            label = l
+            run = mutableListOf()
+        }
+        run += note
+    }
+    if (label != null && run.isNotEmpty()) groups += DayGroup(label, run)
+    return groups
+}
+
+/** The group a note written on [day] goes in, seen from [today]. A date after today (a clock change) counts as today. */
+internal fun dayLabel(day: LocalDate, today: LocalDate): String = when {
+    !day.isBefore(today) -> "Today"
+    day == today.minusDays(1) -> "Yesterday"
+    day.isAfter(today.minusDays(7)) -> "This week"
+    day.year == today.year && day.month == today.month -> "Earlier this month"
+    else -> {
+        val month = day.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+        if (day.year == today.year) month else "$month ${day.year}"
     }
 }

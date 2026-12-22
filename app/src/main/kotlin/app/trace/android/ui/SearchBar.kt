@@ -1,7 +1,11 @@
 package app.trace.android.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -66,10 +70,15 @@ fun SearchBar(query: String, onQueryChange: (String) -> Unit, onClose: () -> Uni
     Surface {
       // [below]: the filter chips (decision 460), under the box, inside the same bar.
       androidx.compose.foundation.layout.Column(Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
+        // New look (decision 616): the box is a 56 dp pill in a raised container colour, ← and ✕ inside it.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onClose) {
@@ -82,7 +91,7 @@ fun SearchBar(query: String, onQueryChange: (String) -> Unit, onClose: () -> Uni
                     .weight(1f)
                     .focusRequester(focusRequester),
                 singleLine = true,
-                textStyle = MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                textStyle = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 // The keyboard's Enter key shows a magnifying glass. The list already
                 // updates as you type, so it just hides the keyboard to show more results.
@@ -95,7 +104,7 @@ fun SearchBar(query: String, onQueryChange: (String) -> Unit, onClose: () -> Uni
                         if (query.isEmpty()) {
                             Text(
                                 "Search notes",
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
