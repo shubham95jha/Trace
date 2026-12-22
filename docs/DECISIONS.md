@@ -7227,3 +7227,17 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   5. Ask "what are my tasks for today" → "From Tasks:" first, no line listed twice.
   6. Add the "Tasks" widget: today's tasks with ticks; turn the app lock on → only "N tasks today".
   7. Back up now, then restore the same file: 0 tasks added (nothing doubled).
+
+## 697. The large home title sits in the icons' row
+- **The ask (22 Dec, on the phone):** "It has some empty space above 'Trace Dev', should we move it up a bit?",
+  then, after two smaller titles felt cramped, "place the 'trace dev' in the top (as is) without changing".
+- **Chose:** the same title as Material's large top bar (displaySmall, 36 sp, date under it in titleMedium), drawn
+  on the left of the grid/list, Search and ⋮ icons instead of in a band of its own under them. The date has the
+  full width under it. The top part stays put while the notes scroll.
+- **Tried first:** one 72 dp row with a 24 sp title, then 88 dp with 28 sp ("too tightly up there"), then the large
+  bar 16 dp shorter (the empty space was still there).
+- **Over:** keeping `LargeFlexibleTopAppBar`: it always puts its icons in a row above the title, which is the
+  empty band you saw.
+- **Lost:** the shrink-on-scroll; the large title no longer collapses into a small bar. It's ~70 dp shorter than the
+  old bar fully open, and ~20 dp taller than the old bar collapsed.
+- **Revisit if:** you miss the collapsing, or the title meets the icons at a large font size (check at 200 %).

@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.semantics.heading
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -129,7 +132,6 @@ import androidx.compose.material3.FloatingToolbarExitDirection
 import androidx.compose.material3.FloatingToolbarScrollBehavior
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.ToggleFloatingActionButton
@@ -408,8 +410,8 @@ data class NoteWork(val noteId: Long, val label: String, val progress: Float? = 
 
 /**
  * The home screen (decisions 271–274; new look, decision 616), top to bottom:
- * - a large "Trace" title with today's date under it, the cards/list switch, Search and ⋮ on the right; it
- *   shrinks into a normal bar as the list scrolls (decisions 618, 697);
+ * - a large "Trace" title with the cards/list switch, Search and ⋮ beside it and today's date under it
+ *   (decision 697);
  * - status strips (recording, transcribing, reading images), then the capture pill "What's on your mind?"
  *   with a filled mic button in it;
  * - the notes: banners, then pinned notes, then notes grouped by day ("Today", "Yesterday", …), as cards in a
@@ -577,9 +579,8 @@ fun NotesScreen(
         }
     }
 
-    // The large title shrinks as the list scrolls up; the floating toolbar slides away while you scroll down
-    // and comes back when you scroll up (decision 616). Both listen to the list's scrolling (nestedScroll).
-    val topBarScroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    // The floating toolbar slides away while you scroll down and comes back when you scroll up (decision 616).
+    // The top part stays put (decision 697).
     val toolbarScroll = FloatingToolbarDefaults.exitAlwaysScrollBehavior(exitDirection = FloatingToolbarExitDirection.Bottom)
     // Read through derivedStateOf: this whole screen redraws when the search opens or closes, not for
     // every letter typed (decision 322).
@@ -593,7 +594,7 @@ fun NotesScreen(
     val subtitle = remember(notes, now) { homeSubtitle(notes, now) }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(topBarScroll.nestedScrollConnection).nestedScroll(toolbarScroll),
+        modifier = Modifier.nestedScroll(toolbarScroll),
         topBar = {
             // Read here, inside the top bar: a letter typed redraws the top bar, not the list.
             val query = searchQuery()
@@ -615,7 +616,6 @@ fun NotesScreen(
                     onSearch = { onSearchQueryChange("") },
                     onExport = onExport,
                     extraMenuItems = extraMenuItems,
-                    scrollBehavior = topBarScroll,
                 ) {
                     // VoiceCapture swaps the capture box for the recording bar while a voice note is being
                     // recorded, and hands us its mic button to place inside the box.
@@ -875,9 +875,9 @@ private suspend fun SnackbarHostState.show(message: UserMessage, onUndoDelete: (
 }
 
 /**
- * The top part: the large "Trace" title with [subtitle] under it, Search and ⋮ on the right; then the
- * status strips and [capture] (the capture pill, or the recording bar). The title shrinks into a normal bar
- * as the list scrolls ([scrollBehavior]); the capture pill stays.
+ * The top part: the large "Trace" title with the cards/list switch, Search and ⋮ on its right, [subtitle]
+ * under it; then the status strips and [capture] (the capture pill, or the recording bar). It stays put
+ * while the list scrolls (decision 697).
  */
 @Composable
 private fun NotesTop(
@@ -887,21 +887,32 @@ private fun NotesTop(
     onSearch: () -> Unit,
     onExport: () -> Unit,
     extraMenuItems: @Composable (closeMenu: () -> Unit) -> Unit,
-    scrollBehavior: TopAppBarScrollBehavior,
     capture: @Composable () -> Unit,
 ) {
     var coloursOpen by rememberSaveable { mutableStateOf(false) }
     if (coloursOpen) ColoursDialog(onClose = { coloursOpen = false })
     Surface {
         Column(modifier = Modifier.fillMaxWidth()) {
-            LargeFlexibleTopAppBar(
+            // The large title, moved up into the icons' row (decision 697): the same size and fonts as
+            // Material's large top bar (displaySmall, 36 sp; date in titleMedium), but on the left of the icons
+            // instead of in a band of its own under them. The date gets the whole width under it.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(start = 16.dp, end = 4.dp, top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 // "Trace", or "Trace dev" in development builds (from strings.xml).
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                subtitle = { Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                // 136 dp instead of the default 152 (decision 697): the title sat at the bottom of the bar
-                // with ~20 dp of nothing above it. Same big title, everything 16 dp higher.
-                expandedHeight = 136.dp,
-                actions = {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.displaySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+                Row {
                     // Cards or rows (decision 690), Keep's place for it: next to Search.
                     val look = LookSettings.get(LocalContext.current)
                     val showingCards = look.noteLayout == NoteLayout.CARDS
@@ -960,13 +971,15 @@ private fun NotesTop(
                             )
                         }
                     }
-                },
-                // The same colour scrolled or not: the capture pill under the bar keeps the surface colour too.
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surface,
-                ),
-                scrollBehavior = scrollBehavior,
+                }
+            }
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             )
             // "● Recording conversation 12:34 · tap to stop", "Transcribing conversation… 40%", "Reading text
             // from 2 images…": shown only while there's something to say (conversation/, screenshots/).
