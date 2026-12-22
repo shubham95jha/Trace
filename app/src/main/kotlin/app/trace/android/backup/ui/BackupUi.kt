@@ -1,5 +1,6 @@
 package app.trace.android.backup.ui
 
+import app.trace.android.ui.theme.TraceLoading
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -369,7 +370,7 @@ private fun WorkingDialog(text: String) {
         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
         text = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                CircularProgressIndicator()
+                TraceLoading(size = 48.dp)
                 Text(text)
             }
         },

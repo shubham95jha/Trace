@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package app.trace.android.ask
 
 import android.os.SystemClock
@@ -77,6 +79,17 @@ import app.trace.ai.ask.AskSource
 import app.trace.ai.ask.CheckedAnswer
 import app.trace.ai.ask.FilterPart
 import app.trace.android.feedback.Rating
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldColors
+import androidx.compose.material3.TextFieldDefaults
+import app.trace.android.ui.theme.AnswerByline
+import app.trace.android.ui.theme.KindShapeIcon
+import app.trace.android.ui.theme.TraceContainedLoading
+import app.trace.android.ui.theme.TraceLoading
+import app.trace.android.ui.theme.VoiceLevelWave
 import app.trace.android.feedback.RatingRow
 import app.trace.android.R
 import app.trace.android.data.Note
@@ -90,17 +103,17 @@ import kotlinx.coroutines.delay
 // The pieces of the Ask screen (AskActivity.AskScreen puts them together). Colours all come
 // from the Material You theme; shapes and outlines follow docs/design/ui-refresh.md.
 
-private val CardShape = RoundedCornerShape(12.dp)
+private val CardShape = RoundedCornerShape(20.dp)
 
 /** "Ask this note": which note the questions are about. */
 @Composable
 internal fun AboutNoteCard(label: String) {
     Surface(
-        shape = CardShape,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             SectionLabel("Answers come from this note only")
             Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
@@ -111,7 +124,7 @@ internal fun AboutNoteCard(label: String) {
 @Composable
 internal fun NoModelCard(onOpenModels: () -> Unit) {
     Surface(
-        shape = CardShape,
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
     ) {
@@ -123,7 +136,7 @@ internal fun NoModelCard(onOpenModels: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
-            Button(onClick = onOpenModels) { Text("Open Models") }
+            Button(onClick = onOpenModels, shapes = ButtonDefaults.shapes()) { Text("Open Models") }
         }
     }
 }
@@ -168,12 +181,12 @@ internal fun EmptyHint(oneNote: Boolean) {
 internal fun QuestionBubble(question: String, image: TurnImage?, onTap: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(start = 48.dp, top = 16.dp), contentAlignment = Alignment.CenterEnd) {
         Surface(
-            // The corner nearest the screen edge is less round: reads as "said by you".
-            shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomEnd = 4.dp, bottomStart = 16.dp),
-            color = MaterialTheme.colorScheme.secondaryContainer,
+            // The corner nearest the screen edge is less round: reads as "said by you" (new look: 24/6 dp).
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomEnd = 6.dp, bottomStart = 24.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
             modifier = Modifier.clickable(onClickLabel = "Put this question back in the box", role = Role.Button, onClick = onTap),
         ) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 if (image != null) {
                     Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Thumbnail(image.thumbnail, 32.dp)
@@ -181,11 +194,11 @@ internal fun QuestionBubble(question: String, image: TurnImage?, onTap: () -> Un
                         Text(
                             "With the image's text",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                     }
                 }
-                Text(question, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                Text(question, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
             }
         }
     }
@@ -205,19 +218,30 @@ internal fun AnswerBlock(
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val error = MaterialTheme.colorScheme.error
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // No bubble around the answer (new look): Trace's burst and name, then the text like a page.
+        AnswerByline()
         FilterChips(turn, onRemoveFilter, enabled = canAskAgain)
         AskTurns.progressLine(turn, gemmaLoading)?.let { line ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(8.dp))
+                // Before any words: the big morphing shape in its circle; while words stream: a small one.
+                if (turn.answer.isEmpty()) TraceContainedLoading(size = 48.dp) else TraceLoading(size = 24.dp)
+                Spacer(Modifier.width(12.dp))
                 Text(line, style = MaterialTheme.typography.bodyMedium, color = muted)
             }
         }
         if (turn.answer.isNotEmpty()) {
             val checked = turn.checked
             if (checked == null) {
-                Text(turn.answer, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) // still streaming (or stopped part-way)
+                // Still streaming (or stopped part-way). While words are still coming, a still caret in the main
+                // colour marks the end (not blinking: a blink would redraw the whole answer every frame, decision 551).
+                val streaming = turn.phase != TurnPhase.STOPPED && turn.phase != TurnPhase.FAILED && turn.phase != TurnPhase.DONE
+                val caret = MaterialTheme.colorScheme.primary
+                Text(
+                    if (streaming) buildAnnotatedString { append(turn.answer); withStyle(SpanStyle(color = caret)) { append(" ▍") } } else AnnotatedString(turn.answer),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
             } else {
                 AnswerText(checked, MaterialTheme.colorScheme.primary, onOpenSource)
                 if (checked.uncited) {
@@ -250,7 +274,7 @@ internal fun AnswerBlock(
             TurnPhase.STOPPED, TurnPhase.FAILED -> Row(verticalAlignment = Alignment.CenterVertically) {
                 if (turn.phase == TurnPhase.STOPPED) Text("Stopped.", style = MaterialTheme.typography.bodyMedium, color = muted)
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onAskAgain, enabled = canAskAgain) { Text("Ask again") }
+                TextButton(onClick = onAskAgain, enabled = canAskAgain, shapes = ButtonDefaults.shapes()) { Text("Ask again") }
             }
             else -> Unit
         }
@@ -341,8 +365,8 @@ private fun AnswerText(checked: CheckedAnswer, linkColor: Color, onOpen: (Int) -
 /** "Sources": one small card per note Gemma read (kind icon, title, date), cited ones outlined. */
 @Composable
 internal fun SourceList(turn: AskTurn, oneNote: Boolean, onOpen: (Int) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SectionLabel(AskTurns.sourcesLabel(turn, oneNote))
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SectionLabel(AskTurns.sourcesLabel(turn, oneNote), Modifier.padding(bottom = 2.dp))
         for (source in turn.sources) {
             val note = turn.sourceNotes[source.noteId]
             val cited = turn.checked?.cited?.contains(source.number) == true
@@ -354,15 +378,17 @@ internal fun SourceList(turn: AskTurn, oneNote: Boolean, onOpen: (Int) -> Unit) 
 @Composable
 private fun SourceCard(source: AskSource, note: Note?, cited: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    // Tonal cards (new look); a cited note gets the main colour's outline and a filled number.
     Surface(
         onClick = onClick,
         shape = CardShape,
-        border = BorderStroke(1.dp, if (cited) colors.primary else colors.outlineVariant),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        color = colors.surfaceContainerLow,
+        border = if (cited) BorderStroke(1.5.dp, colors.primary) else null,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
     ) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             // The number the answer uses for this note: [2] in the text = the card marked 2.
-            Surface(shape = CircleShape, color = if (cited) colors.primary else colors.surfaceVariant, modifier = Modifier.size(24.dp)) {
+            Surface(shape = MaterialTheme.shapes.extraSmall, color = if (cited) colors.primary else colors.surfaceContainerHighest, modifier = Modifier.size(24.dp)) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         "${source.number}",
@@ -372,8 +398,8 @@ private fun SourceCard(source: AskSource, note: Note?, cited: Boolean, onClick: 
                 }
             }
             Spacer(Modifier.width(10.dp))
-            Icon(painterResource(kindIcon(note?.type ?: NoteType.TEXT)), contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
+            KindShapeIcon(note?.type ?: NoteType.TEXT, size = 32.dp)
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     AskTurns.sourceTitle(note, source.text),
@@ -403,7 +429,7 @@ internal fun InputArea(state: AskState, actions: AskActions) {
         if (state.draft.isNotBlank()) keyboard?.hide()
         actions.onAsk()
     }
-    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)) {
         StatusAboveInput(state, actions.onRetryLoad)
         state.image?.let { ImageChip(it, actions.onRemoveImage, actions.onSaveImage) }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -412,6 +438,7 @@ internal fun InputArea(state: AskState, actions: AskActions) {
             IconButton(
                 onClick = actions.onAttach,
                 enabled = state.llmInstalled && !state.busy && state.listen == ListenState.Idle,
+                shapes = IconButtonDefaults.shapes(),
             ) {
                 Icon(painterResource(R.drawable.ic_image), contentDescription = "Attach an image")
             }
@@ -419,7 +446,8 @@ internal fun InputArea(state: AskState, actions: AskActions) {
                 when (val listen = state.listen) {
                     is ListenState.Listening -> ListeningBox(listen, actions.onCancelSpeaking, actions.onDoneSpeaking)
                     ListenState.Transcribing -> TranscribingBox()
-                    ListenState.Idle -> OutlinedTextField(
+                    // A filled pill (new look) instead of an outlined box.
+                    ListenState.Idle -> TextField(
                         value = state.draft,
                         onValueChange = actions.onDraftChange,
                         placeholder = {
@@ -433,14 +461,15 @@ internal fun InputArea(state: AskState, actions: AskActions) {
                             )
                         },
                         enabled = state.llmInstalled,
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(28.dp),
+                        colors = pillFieldColors(),
                         maxLines = 4,
                         modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, capitalization = KeyboardCapitalization.Sentences),
                         keyboardActions = KeyboardActions(onSend = { send() }),
                         trailingIcon = if (state.micAvailable && state.llmInstalled) {
                             {
-                                IconButton(onClick = actions.onMic) {
+                                IconButton(onClick = actions.onMic, shapes = IconButtonDefaults.shapes()) {
                                     Icon(painterResource(R.drawable.ic_mic), contentDescription = "Speak your question")
                                 }
                             }
@@ -452,28 +481,37 @@ internal fun InputArea(state: AskState, actions: AskActions) {
             }
             Spacer(Modifier.width(8.dp))
             if (state.busy) {
-                FilledTonalIconButton(onClick = actions.onStop) {
+                FilledTonalIconButton(onClick = actions.onStop, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(56.dp)) {
                     Icon(painterResource(R.drawable.ic_stop), contentDescription = "Stop answering")
                 }
             } else {
+                // Round at rest, squarer while pressed (new look, decision 612).
                 FilledIconButton(
                     onClick = send,
                     enabled = state.llmInstalled && state.draft.isNotBlank() && state.listen == ListenState.Idle,
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(56.dp),
                 ) {
                     Icon(painterResource(R.drawable.ic_ask_send), contentDescription = "Ask")
                 }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 4.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(painterResource(R.drawable.ic_lock), contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(12.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("Runs on this phone", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-        }
+        // "Runs on this phone" moved under the title (new look), where you look first.
     }
+}
+
+/** The filled pill text box of Ask and Chat: no underline, the high container colour. */
+@Composable
+internal fun pillFieldColors(): TextFieldColors {
+    val c = MaterialTheme.colorScheme
+    return TextFieldDefaults.colors(
+        focusedContainerColor = c.surfaceContainerHigh,
+        unfocusedContainerColor = c.surfaceContainerHigh,
+        disabledContainerColor = c.surfaceContainerHigh,
+        focusedIndicatorColor = Color.Transparent,
+        unfocusedIndicatorColor = Color.Transparent,
+        disabledIndicatorColor = Color.Transparent,
+    )
 }
 
 /** Gemma loading (with seconds ticking), a failed load with "Try again", or a mic note. */
@@ -496,7 +534,7 @@ private fun StatusAboveInput(state: AskState, onRetryLoad: () -> Unit) {
                 }
             }
             Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                TraceLoading(size = 24.dp)
                 Spacer(Modifier.width(8.dp))
                 Text(
                     AskTurns.loadingLine(((now - since) / 1000).coerceAtLeast(0)),
@@ -513,14 +551,14 @@ private fun StatusAboveInput(state: AskState, onRetryLoad: () -> Unit) {
 @Composable
 private fun ListeningBox(listen: ListenState.Listening, onCancel: () -> Unit, onDone: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, colors.primary), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+    Surface(shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerHigh, border = BorderStroke(1.dp, colors.primary), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
             IconButton(onClick = onCancel) {
                 Icon(painterResource(R.drawable.ic_close), contentDescription = "Cancel: throw this recording away")
             }
             Column(Modifier.weight(1f)) {
                 Text("Listening… ${formatDuration(listen.elapsedMs)}", style = MaterialTheme.typography.bodyMedium)
-                LinearProgressIndicator(progress = { listen.level }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                VoiceLevelWave(level = { listen.level }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
             }
             IconButton(onClick = onDone) {
                 Icon(painterResource(R.drawable.ic_stop), contentDescription = "Done speaking", tint = colors.primary)
@@ -532,12 +570,12 @@ private fun ListeningBox(listen: ListenState.Listening, onCancel: () -> Unit, on
 @Composable
 private fun TranscribingBox() {
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
-            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            TraceLoading(size = 28.dp)
             Spacer(Modifier.width(10.dp))
             Text("Writing down what you said…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -584,14 +622,14 @@ private fun ImageChip(image: AttachedImage, onRemove: () -> Unit, onSave: () -> 
     val lines = AskTurns.imageChipLines(image.reading, image.error, image.text, expanded)
     Surface(
         shape = CardShape,
-        border = BorderStroke(1.dp, colors.outlineVariant),
+        color = colors.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
     ) {
         Column(Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (image.reading) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        TraceLoading(size = 32.dp)
                     }
                 } else {
                     Thumbnail(image.thumbnail, 48.dp)

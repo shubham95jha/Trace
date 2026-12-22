@@ -1,5 +1,22 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
 package app.trace.android.people
 
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import app.trace.android.data.NoteType
+import app.trace.android.ui.theme.GroupedRow
+import app.trace.android.ui.theme.KindShapeIcon
+import app.trace.android.ui.theme.ShapedLetter
+import app.trace.android.ui.theme.TraceLargeTopBar
+import app.trace.android.ui.theme.TraceLoading
+import app.trace.android.ui.theme.TraceTopBar
+import app.trace.android.ui.theme.speakerColours
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -80,26 +97,16 @@ class PeopleActivity : ComponentActivity() {
     }
 }
 
+/** A person's colour: one of the speaker colours, steady for each person (decision 611). */
 @Composable
-private fun Bar(title: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
-    Surface {
-        Row(
-            modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
-            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            actions()
-        }
-    }
-}
+private fun personColours(id: Long) = speakerColours((id.mod(5L) + 1).toInt())
 
 @Composable
 private fun PeopleList(conversations: Conversations, onBack: () -> Unit) {
     val context = LocalContext.current
     val people by remember { conversations.observePeople() }.collectAsStateWithLifecycle(initialValue = null)
     val now = remember { ZonedDateTime.now() }
-    Scaffold(topBar = { Bar("People", onBack) }) { padding ->
+    Scaffold(topBar = { TraceTopBar("People", onBack = onBack) }) { padding ->
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp)) {
             val list = people ?: return@LazyColumn
             if (list.isEmpty()) {
@@ -112,15 +119,20 @@ private fun PeopleList(conversations: Conversations, onBack: () -> Unit) {
                     )
                 }
             }
-            items(list, key = { it.id }) { p ->
-                Column(Modifier.fillMaxWidth().clickable { openPeople(context, p.id) }.padding(vertical = 10.dp)) {
-                    Text(p.name, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "${p.conversations} conversation${if (p.conversations == 1) "" else "s"}" +
-                            (p.lastAt?.let { " · last ${formatShortDate(it, now)}" } ?: ""),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            // One group of rows (new look), each with the person's initial in a cookie shape.
+            itemsIndexed(list, key = { _, p -> p.id }) { i, p ->
+                GroupedRow(i, list.size, onClick = { openPeople(context, p.id) }) {
+                    val colours = personColours(p.id)
+                    ShapedLetter(p.name.take(1).uppercase(), colours.container, colours.content)
+                    Column(Modifier.weight(1f)) {
+                        Text(p.name, style = MaterialTheme.typography.titleMediumEmphasized)
+                        Text(
+                            "${p.conversations} conversation${if (p.conversations == 1) "" else "s"}" +
+                                (p.lastAt?.let { " · last ${formatShortDate(it, now)}" } ?: ""),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -140,25 +152,32 @@ private fun PersonPage(conversations: Conversations, personId: Long, onBack: () 
     var renaming by rememberSaveable { mutableStateOf(false) }
     val now = remember { ZonedDateTime.now() }
 
+    // A large title (the name) that shrinks into a normal bar as you scroll (decision 618).
+    val barScroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val total = lines.values.sum()
     Scaffold(
+        modifier = Modifier.nestedScroll(barScroll.nestedScrollConnection),
         topBar = {
-            Bar(name.orEmpty(), onBack) {
-                if (person != null) TextButton(onClick = { renaming = true }) { Text("Rename") }
-            }
+            TraceLargeTopBar(
+                title = name.orEmpty(),
+                onBack = onBack,
+                scrollBehavior = barScroll,
+                subtitle = "${talks.size} conversation${if (talks.size == 1) "" else "s"} · $total line${if (total == 1) "" else "s"}",
+                actions = {
+                    if (person != null) {
+                        FilledTonalButton(onClick = { renaming = true }, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(end = 8.dp)) { Text("Rename") }
+                    }
+                },
+            )
         },
     ) { padding ->
-        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp)) {
+        LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp)) {
             item {
-                val total = lines.values.sum()
-                Text(
-                    "${talks.size} conversation${if (talks.size == 1) "" else "s"} · $total line${if (total == 1) "" else "s"}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                SectionLabel("Conversations", Modifier.padding(top = 16.dp))
+                SectionLabel("Conversations", Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp))
             }
-            items(talks, key = { "c${it.id}" }) { note ->
-                Row(Modifier.fillMaxWidth().clickable { openRelatedNote(context, note, fromOutsideMain = true) }.padding(vertical = 8.dp)) {
+            itemsIndexed(talks, key = { _, it -> "c${it.id}" }) { i, note ->
+                GroupedRow(i, talks.size, onClick = { openRelatedNote(context, note, fromOutsideMain = true) }) {
+                    KindShapeIcon(NoteType.CONVERSATION)
                     Column(Modifier.weight(1f)) {
                         Text(conversationTitle(note), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         val n = lines[note.id] ?: 0
@@ -171,9 +190,12 @@ private fun PersonPage(conversations: Conversations, personId: Long, onBack: () 
                 }
             }
             item {
-                SectionLabel("Notes that mention ${name.orEmpty()}", Modifier.padding(top = 16.dp))
+                SectionLabel("Notes that mention ${name.orEmpty()}", Modifier.padding(start = 12.dp, top = 20.dp, bottom = 8.dp))
                 when {
-                    mentions == null -> Text("Looking…", style = MaterialTheme.typography.bodyMedium)
+                    mentions == null -> Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TraceLoading(size = 32.dp)
+                        Text("Looking…", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp))
+                    }
                     mentions!!.isEmpty() -> Text(
                         "None. Notes that say \"${name.orEmpty()}\" will show here.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -181,14 +203,18 @@ private fun PersonPage(conversations: Conversations, personId: Long, onBack: () 
                     )
                 }
             }
-            items(mentions.orEmpty(), key = { "n${it.id}" }) { note ->
-                Column(Modifier.fillMaxWidth().clickable { openRelatedNote(context, note, fromOutsideMain = true) }.padding(vertical = 8.dp)) {
+            val found = mentions.orEmpty()
+            itemsIndexed(found, key = { _, it -> "n${it.id}" }) { i, note ->
+                GroupedRow(i, found.size, onClick = { openRelatedNote(context, note, fromOutsideMain = true) }) {
+                    KindShapeIcon(note.type)
+                    Column(Modifier.weight(1f)) {
                     val row = rowText(note)
                     Text(row.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (row.preview.isNotBlank()) {
                         Text(row.preview, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text(formatShortDate(note.createdAt, now), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
             item { Spacer(Modifier.padding(8.dp)) }

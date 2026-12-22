@@ -1,12 +1,12 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+
 package app.trace.android.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -30,12 +28,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -102,7 +97,6 @@ import app.trace.android.screenshots.ScreenshotThumbnail
 import app.trace.android.screenshots.SimilarScreenshots
 import app.trace.android.screenshots.rememberScreenshotController
 import app.trace.android.shortcuts.NewNoteShortcut
-import app.trace.android.ui.components.AccentBanner
 import app.trace.android.ui.components.KindIcon
 import app.trace.android.search.SearchFilter
 import app.trace.android.ask.openAskNotes
@@ -111,9 +105,54 @@ import app.trace.android.ask.askTag
 import app.trace.android.ui.components.OnThisDayCard
 import app.trace.android.ui.components.SectionLabel
 import app.trace.android.ui.components.TodayBanner
-import app.trace.android.ui.components.outlineBorder
 import app.trace.android.voice.VoiceCapture
 import app.trace.android.watcher.WatcherMenuItem
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.FloatingActionButtonMenuItem
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.FloatingToolbarExitDirection
+import androidx.compose.material3.FloatingToolbarScrollBehavior
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.ToggleFloatingActionButton
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import app.trace.android.ask.pillFieldColors
+import app.trace.android.ui.theme.AnswerPolygon
+import app.trace.android.ui.theme.ColourSource
+import app.trace.android.ui.theme.GroupedRow
+import app.trace.android.ui.theme.HighlightCard
+import app.trace.android.ui.theme.LookSettings
+import app.trace.android.ui.theme.ShapedIcon
+import app.trace.android.ui.theme.TraceLoading
+import app.trace.android.ui.theme.WavyProgress
+import app.trace.android.ui.theme.rowColour
+import java.time.Instant
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.time.LocalDate
 import java.time.ZonedDateTime
 
@@ -209,7 +248,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     // reading it costs nothing extra.
     val conversations = (context.applicationContext as TraceApplication).conversations
     val work by conversations.work.collectAsStateWithLifecycle()
-    val working = work.noteId?.let { id -> workLabel(work)?.let { label -> NoteWork(id, label) } }
+    val working = work.noteId?.let { id -> workLabel(work)?.let { label -> NoteWork(id, label, work.progress) } }
 
     // A related note or a tapped reminder asks for a note: open it (ui/OpenNoteRequests.kt).
     HandleOpenNoteRequest(
@@ -293,6 +332,8 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
                 onConversation = { openConversationMode(context) },
                 onImportImages = screenshots.pickImages,
                 onAsk = { openAsk(context) },
+                onChat = { openChat(context) },
+                onPeople = { openPeople(context) },
             ),
             working = working,
             today = today,
@@ -311,11 +352,16 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     }
 }
 
-/** What the quick buttons under the capture box do (the voice note button comes from VoiceCapture). */
+/**
+ * What the home screen's "+" menu and floating toolbar do, besides what the capture box and VoiceCapture
+ * handle themselves (decision 616).
+ */
 class QuickActions(
     val onConversation: () -> Unit,
     val onImportImages: () -> Unit,
     val onAsk: () -> Unit,
+    val onChat: () -> Unit = {},
+    val onPeople: () -> Unit = {},
 )
 
 /**
@@ -332,18 +378,22 @@ class NoteSelection(
     val onPin: (Boolean) -> Unit,
 )
 
-/** Note [noteId] is being worked on; [label] says how far ("transcribing 45%"). */
-data class NoteWork(val noteId: Long, val label: String)
+/** Note [noteId] is being worked on; [label] says how far ("transcribing 45%"), [progress] 0..1 when known. */
+data class NoteWork(val noteId: Long, val label: String, val progress: Float? = null)
 
 /**
- * The home screen (decisions 271–274), top to bottom:
- * - fixed at the top: the "Trace" title with search and the ⋮ menu; status strips (recording,
- *   transcribing, reading images); the capture box "What's on your mind?"; four quick buttons
- *   (voice note, conversation, screenshot, Ask);
- * - the list, which scrolls: pinned notes under a small "Pinned" label if there are any (decision 335),
- *   then a small "Recent" label and one row per note.
- * While notes are ticked ([selection]), the selection bar replaces the whole top part (decision 336).
- * While searching ([searchQuery] gives text, not null), the search box replaces the whole top part (see SearchBar.kt).
+ * The home screen (decisions 271–274; new look, decision 616), top to bottom:
+ * - a large "Trace" title with today's date under it, Search and ⋮ on the right; it shrinks into a normal
+ *   bar as the list scrolls;
+ * - status strips (recording, transcribing, reading images), then the capture pill "What's on your mind?"
+ *   with a filled mic button in it;
+ * - the list: banners, then pinned notes, then notes grouped by day ("Today", "Yesterday", …), each group
+ *   one rounded card;
+ * - floating at the bottom: a toolbar (Search, Ask, Chat, People) that hides while you scroll down, and the
+ *   "+" button whose menu holds Text note, Voice note, Conversation and Screenshot.
+ * While notes are ticked ([selection]), the toolbar turns into the selection actions (decision 336).
+ * While searching ([searchQuery] gives text, not null), the search box replaces the top part (SearchBar.kt)
+ * and the toolbar and "+" step aside.
  *
  * `onAddNote: (String) -> Unit` is a function type: "a function that takes
  * a String and returns nothing" (Unit = Java's void).
@@ -419,6 +469,8 @@ fun NotesScreen(
     val similar = remember(sections) { sections?.let { SimilarScreenshots.groups(it.recent) }.orEmpty() }
     val folded = remember(similar) { similar.values.flatten().map { it.id }.toSet() }
     var openGroups by remember { mutableStateOf(emptySet<Long>()) }
+    // The rest of the list, by day (decision 616): "Today", "Yesterday", "This week", then months.
+    val days = remember(sections, folded, now) { sections?.let { s -> dayGroups(s.recent.filter { it.id !in folded }, now) }.orEmpty() }
 
     // Selecting (decision 336). Only notes still in the list count: one deleted elsewhere, or hidden by a
     // new search, drops out of the selection, so Delete never removes a note you can't see.
@@ -432,46 +484,65 @@ fun NotesScreen(
     }
     // Back stops selecting instead of leaving the screen.
     BackHandler(enabled = selecting) { selection?.onClear() }
+
     // One row, the same everywhere in the list: a tap opens the note, or ticks it while selecting.
-    val oneRow: @Composable (Note, List<String>) -> Unit = { note, words ->
+    // [index] and [count] = its place in its group, which gives its corners. [below] goes under its text.
+    val oneRow: @Composable (Note, List<String>, Int, Int, (@Composable () -> Unit)?) -> Unit = { note, words, index, count, below ->
         NoteRow(
-            note, words, now, working?.label?.takeIf { working.noteId == note.id },
+            note, words, now, working?.takeIf { it.noteId == note.id },
+            index = index,
+            count = count,
             selected = note.id in selected,
             onClick = { if (selecting) selection?.onToggle(note.id) else onOpenNote(note) },
             onLongClick = selection?.let { s -> { if (selecting) s.onToggle(note.id) else s.onStart(note.id) } },
+            below = below,
         )
     }
-    // A row, plus "N similar" under the newest screenshot of a run; opened, the older ones show under it, indented.
-    val row: @Composable (Note, List<String>) -> Unit = { note, words ->
+    // A row, plus "N similar" under the newest screenshot of a run; opened, the older ones join the card
+    // under it, indented.
+    val row: @Composable (Note, List<String>, Int, Int) -> Unit = { note, words, index, count ->
         val group = similar[note.id]
         if (group == null) {
-            oneRow(note, words)
+            oneRow(note, words, index, count, null)
         } else {
+            val open = note.id in openGroups
+            val last = index == count - 1
             Column {
-                oneRow(note, words)
-                val open = note.id in openGroups
-                SimilarToggle(group.size, open) { openGroups = if (open) openGroups - note.id else openGroups + note.id }
-                if (open) group.forEach { older -> Box(Modifier.padding(start = 24.dp)) { oneRow(older, words) } }
+                // While open, the newest isn't the card's last row any more: the older ones follow it.
+                oneRow(note, words, index, if (open && last) count + 1 else count) {
+                    SimilarToggle(group.size, open) { openGroups = if (open) openGroups - note.id else openGroups + note.id }
+                }
+                if (open) {
+                    group.forEachIndexed { i, older ->
+                        // Inner corners, except the very end of the card.
+                        val end = last && i == group.lastIndex
+                        Box(Modifier.padding(start = 24.dp)) { oneRow(older, words, 1, if (end) 2 else 3, null) }
+                    }
+                }
             }
         }
     }
 
+    // The large title shrinks as the list scrolls up; the floating toolbar slides away while you scroll down
+    // and comes back when you scroll up (decision 616). Both listen to the list's scrolling (nestedScroll).
+    val topBarScroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val toolbarScroll = FloatingToolbarDefaults.exitAlwaysScrollBehavior(exitDirection = FloatingToolbarExitDirection.Bottom)
+    // Read through derivedStateOf: this whole screen redraws when the search opens or closes, not for
+    // every letter typed (decision 322).
+    val searchOpen by remember { derivedStateOf { searchQuery() != null } }
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = menuOpen) { menuOpen = false }
+    // The toolbar and "+" step aside while searching, and while the keyboard is up (typing a note).
+    val showFloating = !searchOpen && !WindowInsets.isImeVisible
+    // Today's date and how many notes you wrote today, under the big title.
+    val subtitle = remember(notes, now) { homeSubtitle(notes, now) }
+
     Scaffold(
+        modifier = Modifier.nestedScroll(topBarScroll.nestedScrollConnection).nestedScroll(toolbarScroll),
         topBar = {
             // Read here, inside the top bar: a letter typed redraws the top bar, not the list.
             val query = searchQuery()
-            if (selecting && selection != null) {
-                val shownNotes = notes.orEmpty().filter { it.id in shownIds }
-                SelectionBar(
-                    count = selected.size,
-                    allSelected = selected.size >= shownNotes.size,
-                    allPinned = shownNotes.filter { it.id in selected }.all { it.pinnedAt != null },
-                    onClose = selection.onClear,
-                    onSelectAll = { selection.onSelectAll(shownIds) },
-                    onPin = selection.onPin,
-                    onDelete = selection.onDelete,
-                )
-            } else if (query != null) {
+            if (query != null) {
                 SearchBar(
                     query = query,
                     onQueryChange = onSearchQueryChange,
@@ -484,13 +555,15 @@ fun NotesScreen(
             } else {
                 NotesTop(
                     title = title,
+                    subtitle = subtitle,
                     canExport = !notes.isNullOrEmpty(),
                     onSearch = { onSearchQueryChange("") },
                     onExport = onExport,
                     extraMenuItems = extraMenuItems,
+                    scrollBehavior = topBarScroll,
                 ) {
-                    // VoiceCapture swaps the capture box and buttons for the recording bar while a voice
-                    // note is being recorded, and hands us its mic button to place among the quick buttons.
+                    // VoiceCapture swaps the capture box for the recording bar while a voice note is being
+                    // recorded, and hands us its mic button to place inside the box.
                     VoiceCapture(snackbarHostState) { micButton ->
                         CaptureArea(
                             text = draft,
@@ -501,16 +574,15 @@ fun NotesScreen(
                                 drafts?.capture = ""
                             },
                             micButton = micButton,
-                            actions = quickActions,
                         )
                     }
                 }
             }
         },
-        // Nothing at the bottom any more (the box moved to the top), only room for the gesture bar, or the
-        // keyboard when it's open, so the list's last rows stay above it.
+        // Only room for the gesture bar, or the keyboard when it's open, so the list's last rows stay above it.
         bottomBar = { SearchBottomSpacer() },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        // Above the floating toolbar, not under it.
+        snackbarHost = { SnackbarHost(snackbarHostState, Modifier.padding(bottom = if (showFloating) FLOATING_ROOM else 0.dp)) },
     ) { innerPadding ->
         // LazyColumn keeps the row you were looking at in place (by its key),
         // so rows that appear above it land off screen, unseen: a new note
@@ -524,7 +596,7 @@ fun NotesScreen(
         LaunchedEffect(ids, listWords) {
             val before = lastIds
             if (ids != null && before != null) {
-                // The position among the notes: the list's first row is the "Recent" label (LIST_TOP_ROWS).
+                // The position among the notes: the list's first row is the banners' row (LIST_TOP_ROWS).
                 val firstNote = (listState.firstVisibleItemIndex - LIST_TOP_ROWS).coerceAtLeast(0)
                 if (shouldScrollToTop(lastWords, listWords, before, ids, firstNote)) {
                     // A new search jumps at once; a new note on top slides into view.
@@ -534,66 +606,124 @@ fun NotesScreen(
             lastIds = ids
             lastWords = listWords
         }
-        // LazyColumn only builds the rows that are on screen, like a
-        // RecyclerView, so thousands of notes stay smooth.
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            // Keep rows clear of the top part and the gesture bar, plus a little air at the end.
-            contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding(),
-                bottom = innerPadding.calculateBottomPadding() + 8.dp,
-            ),
-        ) {
-            // `when` = a more powerful switch. After the `notes == null` branch,
-            // the compiler knows notes is not null in the later branches
-            // ("smart cast"), so notes.isEmpty() needs no extra check.
-            val exact = when {
-                notes == null -> emptyList()
-                relatedIds.isEmpty() -> notes
-                else -> notes.filter { it.id !in relatedIds }
-            }
-            // Always exactly one row above the notes (LIST_TOP_ROWS), even when it shows nothing: then a
-            // label or message appearing in it later grows in place instead of landing above the screen.
-            item(key = "list-top") {
-                ListTop(
-                    notes = notes,
-                    searching = searching,
-                    noExactMatches = notes != null && listWords.isNotEmpty() && exact.isEmpty(),
-                    words = listWords,
-                    today = today,
-                    hasPinned = !sections?.pinned.isNullOrEmpty(),
-                ) { note -> row(note, emptyList()) }
-            }
-            if (sections != null && sections.pinned.isNotEmpty()) {
-                // Pinned notes first, then the rest under "Recent" (decision 335). The keys stay the note ids,
-                // so pinning or unpinning a note slides its row to its new place.
-                items(sections.pinned, key = { it.id }) { note -> row(note, listWords) }
-                if (sections.recent.isNotEmpty()) {
-                    item(key = "recent-label") {
-                        SectionLabel("Recent", Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp))
-                    }
-                    items(sections.recent.filter { it.id !in folded }, key = { it.id }) { note -> row(note, listWords) }
+        Box(Modifier.fillMaxSize()) {
+            // LazyColumn only builds the rows that are on screen, like a
+            // RecyclerView, so thousands of notes stay smooth.
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                // Keep rows clear of the top part and the gesture bar, and the last row clear of the toolbar.
+                contentPadding = PaddingValues(
+                    top = innerPadding.calculateTopPadding(),
+                    bottom = innerPadding.calculateBottomPadding() + if (showFloating) FLOATING_ROOM else 8.dp,
+                ),
+            ) {
+                // `when` = a more powerful switch. After the `notes == null` branch,
+                // the compiler knows notes is not null in the later branches
+                // ("smart cast"), so notes.isEmpty() needs no extra check.
+                val exact = when {
+                    notes == null -> emptyList()
+                    relatedIds.isEmpty() -> notes
+                    else -> notes.filter { it.id !in relatedIds }
                 }
-            } else if (notes != null) {
-                // key = id lets Compose track each row, so a new or restored note
-                // slides into place without rebuilding every other row.
-                // listWords: the words these results were found with, so the rows redo their highlights and
-                // snippets once, together with the new results, not a moment earlier as well (decision 323).
-                items(exact.filter { it.id !in folded }, key = { it.id }) { note -> row(note, listWords) }
-                relatedResults(notes.filter { it.id in relatedIds }) { note -> row(note, listWords) }
+                // Always exactly one row above the notes (LIST_TOP_ROWS), even when it shows nothing: then a
+                // banner or message appearing in it later grows in place instead of landing above the screen.
+                item(key = "list-top") {
+                    ListTop(
+                        notes = notes,
+                        searching = searching,
+                        noExactMatches = notes != null && listWords.isNotEmpty() && exact.isEmpty(),
+                        words = listWords,
+                        today = today,
+                    ) { note, index, count -> row(note, emptyList(), index, count) }
+                }
+                if (sections != null) {
+                    // Pinned notes first, then the rest by day (decisions 335, 616). The keys stay the note ids,
+                    // so pinning or unpinning a note slides its row to its new place.
+                    if (sections.pinned.isNotEmpty()) {
+                        item(key = "label-pinned") { GroupLabel("Pinned") }
+                        itemsIndexed(sections.pinned, key = { _, note -> note.id }) { i, note -> row(note, listWords, i, sections.pinned.size) }
+                    }
+                    days.forEach { day ->
+                        // The first note's id makes the key unique even if a label comes up twice.
+                        item(key = "label-${day.label}-${day.notes.first().id}") { GroupLabel(day.label) }
+                        itemsIndexed(day.notes, key = { _, note -> note.id }) { i, note -> row(note, listWords, i, day.notes.size) }
+                    }
+                } else if (notes != null) {
+                    // key = id lets Compose track each row, so a new or restored note
+                    // slides into place without rebuilding every other row.
+                    // listWords: the words these results were found with, so the rows redo their highlights and
+                    // snippets once, together with the new results, not a moment earlier as well (decision 323).
+                    val shown = exact.filter { it.id !in folded }
+                    itemsIndexed(shown, key = { _, note -> note.id }) { i, note -> row(note, listWords, i, shown.size) }
+                    relatedResults(notes.filter { it.id in relatedIds }) { note, i, count -> row(note, listWords, i, count) }
+                }
+            }
+
+            if (showFloating) {
+                // A soft veil behind the open "+" menu; tapping it closes the menu.
+                if (menuOpen) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+                            .clickable(onClickLabel = "Close menu") { menuOpen = false }
+                            .clearAndSetSemantics { },
+                    )
+                }
+                val bottom = innerPadding.calculateBottomPadding() + 16.dp
+                HomeToolbar(
+                    selection = selection.takeIf { selecting },
+                    selected = selected,
+                    shownNotes = { notes.orEmpty().filter { it.id in shownIds } },
+                    onSelectAll = { selection?.onSelectAll(shownIds) },
+                    onSearch = { onSearchQueryChange("") },
+                    actions = quickActions,
+                    // While selecting, the toolbar stays put: it holds the only way out besides back.
+                    scrollBehavior = toolbarScroll.takeIf { !selecting },
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = bottom),
+                )
+                if (!selecting) {
+                    CaptureMenu(
+                        open = menuOpen,
+                        onOpenChange = { menuOpen = it },
+                        actions = quickActions,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom + 4.dp),
+                    )
+                }
             }
         }
+    }
+}
+
+/** Room the floating toolbar takes at the bottom: the list and snackbars stay above it. */
+private val FLOATING_ROOM = 88.dp
+
+/** "Tuesday, 22 December · 3 new today" under the big title. */
+internal fun homeSubtitle(notes: List<Note>?, now: ZonedDateTime): String {
+    val date = now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH))
+    val today = now.toLocalDate()
+    val count = notes?.count { Instant.ofEpochMilli(it.createdAt).atZone(now.zone).toLocalDate() == today } ?: 0
+    return when (count) {
+        0 -> date
+        1 -> "$date · 1 new today"
+        else -> "$date · $count new today"
     }
 }
 
 /** Rows above the first note in the list: just the "list-top" row (see NotesScreen). */
 internal const val LIST_TOP_ROWS = 1
 
+/** A group's label in the list: "Pinned", "Today", "November"… */
+@Composable
+private fun GroupLabel(text: String) {
+    SectionLabel(text, Modifier.fillMaxWidth().padding(start = 28.dp, end = 16.dp, top = 20.dp, bottom = 8.dp))
+}
+
 /**
- * The row above the notes: the "Today" banner and "Recent", the empty-list hint, or "No notes contain all
- * of …" while searching. Tapping the banner shows its related notes right under it ([row] draws them),
- * tapping again hides them.
+ * The row above the notes: the "On this day" and "Today" cards, the empty-list hint, or "No notes contain
+ * all of …" while searching. Tapping the Today card shows its related notes right under it ([row] draws
+ * them), tapping again hides them.
  */
 @Composable
 private fun ListTop(
@@ -602,9 +732,7 @@ private fun ListTop(
     noExactMatches: Boolean,
     words: List<String>,
     today: TodayBanner?,
-    // Pinned notes come first: the label says "Pinned", and "Recent" moves down to the rest (decision 335).
-    hasPinned: Boolean,
-    row: @Composable (Note) -> Unit,
+    row: @Composable (Note, Int, Int) -> Unit,
 ) {
     val modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
     var showRelated by rememberSaveable { mutableStateOf(false) }
@@ -615,26 +743,31 @@ private fun ListTop(
         searching && notes.isEmpty() -> Text("No notes match these filters.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
         searching -> Unit // results need no label; "Related" ones get theirs further down
         notes.isEmpty() -> Text(
-            "No notes yet. Write one above, or use the buttons to record or import.",
+            "No notes yet. Write one above, or tap + to record or import.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = modifier,
         )
-        else -> Column {
+        else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
             // A week, a month, a year ago today (decision 385); hides itself when there's nothing.
             val now = remember(notes) { ZonedDateTime.now() }
-            OnThisDayCard(notes, now, Modifier.padding(top = 8.dp), row)
+            OnThisDayCard(notes, now, row = row)
             if (today != null) {
-                AccentBanner(
+                val c = MaterialTheme.colorScheme
+                HighlightCard(
                     text = today.text,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                    container = c.tertiaryContainer,
+                    content = c.onTertiaryContainer,
+                    open = showRelated,
                     onClick = { showRelated = !showRelated },
-                )
+                ) {
+                    ShapedIcon(R.drawable.ic_home_ask, AnswerPolygon, c.tertiary, c.onTertiary)
+                }
                 if (showRelated) {
-                    today.related.forEach { row(it) }
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    Column(Modifier.padding(top = 4.dp)) {
+                        today.related.forEachIndexed { i, note -> row(note, i, today.related.size) }
+                    }
                 }
             }
-            SectionLabel(if (hasPinned) "Pinned" else "Recent", modifier)
         }
     }
 }
@@ -670,90 +803,84 @@ private suspend fun SnackbarHostState.show(message: UserMessage, onUndoDelete: (
 }
 
 /**
- * The fixed top part: title row, the status strips, then [capture] (the capture box and quick
- * buttons, or the recording bar). Surface gives it a background, so notes scrolling underneath
- * don't show through.
+ * The top part: the large "Trace" title with [subtitle] under it, Search and ⋮ on the right; then the
+ * status strips and [capture] (the capture pill, or the recording bar). The title shrinks into a normal bar
+ * as the list scrolls ([scrollBehavior]); the capture pill stays.
  */
 @Composable
 private fun NotesTop(
     title: String,
+    subtitle: String,
     canExport: Boolean,
     onSearch: () -> Unit,
     onExport: () -> Unit,
     extraMenuItems: @Composable (closeMenu: () -> Unit) -> Unit,
+    scrollBehavior: TopAppBarScrollBehavior,
     capture: @Composable () -> Unit,
 ) {
+    var coloursOpen by rememberSaveable { mutableStateOf(false) }
+    if (coloursOpen) ColoursDialog(onClose = { coloursOpen = false })
     Surface {
-        Column(modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) { // below the clock
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            LargeFlexibleTopAppBar(
                 // "Trace", or "Trace dev" in development builds (from strings.xml).
-                Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-
-                IconButton(onClick = onSearch) {
-                    Icon(painterResource(R.drawable.ic_search), contentDescription = "Search notes")
-                }
-
-                // The ⋮ button and its drop-down menu. The Box anchors the menu
-                // to the button's position.
-                Box {
-                    var menuOpen by remember { mutableStateOf(false) }
-                    IconButton(onClick = { menuOpen = true }) {
-                        Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More options")
+                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                subtitle = { Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                actions = {
+                    IconButton(onClick = onSearch, shapes = IconButtonDefaults.shapes()) {
+                        Icon(painterResource(R.drawable.ic_search), contentDescription = "Search notes")
                     }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Export as Markdown") },
-                            onClick = {
-                                menuOpen = false
-                                onExport()
-                            },
-                            enabled = canExport, // greyed out when there's nothing to export
-                        )
-                        val context = LocalContext.current
-                        DropdownMenuItem(
-                            text = { Text("Ask your notes") },
-                            onClick = {
-                                menuOpen = false
-                                openAsk(context)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Chat with Gemma (no notes)") },
-                            onClick = {
-                                menuOpen = false
-                                openChat(context)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Models") },
-                            onClick = {
-                                menuOpen = false
-                                openSpeechModels(context)
-                            },
-                        )
-                        // Your fix list, also reachable from any conversation's ⋮ (decision 324).
-                        DropdownMenuItem(
-                            text = { Text("My fixes") },
-                            onClick = {
-                                menuOpen = false
-                                openFixList(context)
-                            },
-                        )
-                        // Everyone you named in a conversation, and a page per person (decision 394).
-                        DropdownMenuItem(
-                            text = { Text("People") },
-                            onClick = {
-                                menuOpen = false
-                                openPeople(context)
-                            },
-                        )
-                        extraMenuItems { menuOpen = false }
+                    // The ⋮ button and its drop-down menu. The Box anchors the menu to the button's position.
+                    // Ask, Chat and People moved to the floating toolbar (decision 616).
+                    Box {
+                        var menuOpen by remember { mutableStateOf(false) }
+                        IconButton(onClick = { menuOpen = true }, shapes = IconButtonDefaults.shapes()) {
+                            Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More options")
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Export as Markdown") },
+                                onClick = {
+                                    menuOpen = false
+                                    onExport()
+                                },
+                                enabled = canExport, // greyed out when there's nothing to export
+                            )
+                            val context = LocalContext.current
+                            DropdownMenuItem(
+                                text = { Text("Models") },
+                                onClick = {
+                                    menuOpen = false
+                                    openSpeechModels(context)
+                                },
+                            )
+                            // Your fix list, also reachable from any conversation's ⋮ (decision 324).
+                            DropdownMenuItem(
+                                text = { Text("My fixes") },
+                                onClick = {
+                                    menuOpen = false
+                                    openFixList(context)
+                                },
+                            )
+                            extraMenuItems { menuOpen = false }
+                            // Wallpaper colours or Trace ink (decision 611).
+                            DropdownMenuItem(
+                                text = { Text("Colours") },
+                                onClick = {
+                                    menuOpen = false
+                                    coloursOpen = true
+                                },
+                            )
+                        }
                     }
-                }
-            }
+                },
+                // The same colour scrolled or not: the capture pill under the bar keeps the surface colour too.
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface,
+                ),
+                scrollBehavior = scrollBehavior,
+            )
             // "● Recording conversation 12:34 · tap to stop", "Transcribing conversation… 40%", "Reading text
             // from 2 images…": shown only while there's something to say (conversation/, screenshots/).
             ConversationStatusLine()
@@ -766,8 +893,51 @@ private fun NotesTop(
 }
 
 /**
- * The capture box and the quick buttons under it (decision 271). Typing and Save add a text note right
- * here; the box grows up to 5 lines. Save appears once there's something to save.
+ * Wallpaper colours or Trace ink (decision 611). The choice takes effect at once, on every screen.
+ */
+@Composable
+private fun ColoursDialog(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val look = remember { LookSettings.get(context) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Colours") },
+        text = {
+            Column(Modifier.selectableGroup()) {
+                ColourChoice("From your wallpaper", "Follows Android's colours", look.colours == ColourSource.WALLPAPER) {
+                    look.chooseColours(ColourSource.WALLPAPER)
+                }
+                ColourChoice("Trace ink", "Indigo and coral on warm paper", look.colours == ColourSource.INK) {
+                    look.chooseColours(ColourSource.INK)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
+    )
+}
+
+@Composable
+private fun ColourChoice(label: String, hint: String, selected: Boolean, onSelect: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .selectable(selected = selected, onClick = onSelect, role = Role.RadioButton)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * The capture pill (decisions 271, 616): typing and Save add a text note right here; the box grows up to
+ * 5 lines. While it's empty, VoiceCapture's filled mic button sits at its end; once you type, Save does.
  */
 @Composable
 private fun CaptureArea(
@@ -775,10 +945,10 @@ private fun CaptureArea(
     onTextChange: (String) -> Unit,
     onSave: () -> Unit,
     micButton: @Composable () -> Unit,
-    actions: QuickActions,
 ) {
-    // The "New note" shortcut (decision 319): once this box is on screen (after the app lock) and the
-    // window has focus (the keyboard won't open before that), take the cursor and open the keyboard. Once.
+    // The "New note" shortcut and the "+" menu's Text note (decisions 319, 616): once this box is on screen
+    // (after the app lock) and the window has focus (the keyboard won't open before that), take the cursor
+    // and open the keyboard. Once.
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val newNote by NewNoteShortcut.pending.collectAsStateWithLifecycle()
@@ -790,130 +960,204 @@ private fun CaptureArea(
             keyboard?.show()
         }
     }
-    Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
-        OutlinedTextField(
-            value = text,
-            onValueChange = onTextChange,
-            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-            placeholder = { Text("What's on your mind?") },
-            maxLines = 5,
-            shape = MaterialTheme.shapes.medium,
-            colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant),
-            // A null slot = no trailing button at all while the box is empty.
-            trailingIcon = if (text.isBlank()) null else {
-                { TextButton(onClick = onSave) { Text("Save") } }
-            },
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // VoiceCapture's own mic button (permission, recording, messages all stay in voice/).
-            QuickButton("Voice note", Modifier.weight(1f)) { micButton() }
-            QuickButton("Conversation", Modifier.weight(1f)) {
-                QuickIcon(R.drawable.ic_conversation, "Record a conversation", actions.onConversation)
+    TextField(
+        value = text,
+        onValueChange = onTextChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)
+            .heightIn(min = 60.dp)
+            .focusRequester(focusRequester),
+        placeholder = { Text("What's on your mind?") },
+        maxLines = 5,
+        shape = RoundedCornerShape(30.dp),
+        colors = pillFieldColors(),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        trailingIcon = {
+            if (text.isBlank()) {
+                Box(Modifier.padding(end = 6.dp)) { micButton() }
+            } else {
+                TextButton(onClick = onSave, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(end = 4.dp)) { Text("Save") }
             }
-            QuickButton("Screenshot", Modifier.weight(1f)) {
-                QuickIcon(R.drawable.ic_image, "Import screenshots or images", actions.onImportImages)
+        },
+    )
+}
+
+/**
+ * The floating toolbar at the bottom (decision 616): Search, Ask (a labelled pill: it's the main feature),
+ * Chat and People. It slides away while you scroll down and comes back when you scroll up. While notes are
+ * ticked ([selection] not null) it holds the selection actions instead.
+ */
+@Composable
+private fun HomeToolbar(
+    selection: NoteSelection?,
+    selected: Set<Long>,
+    shownNotes: () -> List<Note>,
+    onSelectAll: () -> Unit,
+    onSearch: () -> Unit,
+    actions: QuickActions,
+    scrollBehavior: FloatingToolbarScrollBehavior?,
+    modifier: Modifier = Modifier,
+) {
+    HorizontalFloatingToolbar(
+        expanded = true,
+        modifier = modifier,
+        scrollBehavior = scrollBehavior,
+        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+    ) {
+        if (selection != null) {
+            val shown = shownNotes()
+            SelectionActions(
+                count = selected.size,
+                allSelected = selected.size >= shown.size,
+                allPinned = shown.filter { it.id in selected }.all { it.pinnedAt != null },
+                onClose = selection.onClear,
+                onSelectAll = onSelectAll,
+                onPin = selection.onPin,
+                onDelete = selection.onDelete,
+            )
+        } else {
+            IconButton(onClick = onSearch, shapes = IconButtonDefaults.shapes()) {
+                Icon(painterResource(R.drawable.ic_search), contentDescription = "Search notes")
             }
-            QuickButton("Ask", Modifier.weight(1f)) {
-                QuickIcon(R.drawable.ic_home_ask, "Ask your notes", actions.onAsk)
+            Button(
+                onClick = actions.onAsk,
+                shapes = ButtonDefaults.shapes(),
+                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Icon(painterResource(R.drawable.ic_home_ask), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                Text("Ask", maxLines = 1)
+            }
+            IconButton(onClick = actions.onChat, shapes = IconButtonDefaults.shapes()) {
+                Icon(painterResource(R.drawable.ic_chat), contentDescription = "Chat with Gemma")
+            }
+            IconButton(onClick = actions.onPeople, shapes = IconButtonDefaults.shapes()) {
+                Icon(painterResource(R.drawable.ic_person), contentDescription = "People")
             }
         }
     }
 }
 
 /**
- * One quick button: an outlined 48 dp box with [button] filling it, and a small caption under it.
- *
- * `propagateMinConstraints = true` passes the box's size down as the button's minimum, so even
- * VoiceCapture's round mic button (which we can't change from here) becomes as wide as the box and the
- * whole box responds to a tap. The caption is only for the eyes: TalkBack already reads the button's own
- * description ("Record a voice note"), so the caption's semantics are cleared to avoid saying it twice.
+ * The "+" button and its menu (decision 616): Text note, Voice note, Conversation, Screenshot. The items
+ * spring out above it as 56 dp pills and "+" turns into ✕. Text note and Voice note go through the same
+ * doors as the widget and shortcuts (NewNoteShortcut), so the capture pill and VoiceCapture do the rest.
  */
 @Composable
-private fun QuickButton(caption: String, modifier: Modifier = Modifier, button: @Composable () -> Unit) {
-    val shape = MaterialTheme.shapes.medium
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            modifier = Modifier.fillMaxWidth().height(48.dp).clip(shape).border(outlineBorder(), shape),
-            contentAlignment = Alignment.Center,
-            propagateMinConstraints = true,
-        ) { button() }
-        Text(
-            caption,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics { },
+private fun CaptureMenu(open: Boolean, onOpenChange: (Boolean) -> Unit, actions: QuickActions, modifier: Modifier = Modifier) {
+    FloatingActionButtonMenu(
+        expanded = open,
+        modifier = modifier,
+        button = {
+            ToggleFloatingActionButton(
+                checked = open,
+                onCheckedChange = onOpenChange,
+                modifier = Modifier.semantics {
+                    contentDescription = if (open) "Close the new note menu" else "New note, recording or import"
+                    stateDescription = if (open) "Open" else "Closed"
+                },
+            ) {
+                val progress = checkedProgress
+                Icon(
+                    painterResource(if (progress > 0.5f) R.drawable.ic_close else R.drawable.ic_add),
+                    contentDescription = null,
+                    modifier = with(ToggleFloatingActionButtonDefaults) { Modifier.animateIcon({ progress }) },
+                )
+            }
+        },
+    ) {
+        fun pick(action: () -> Unit) = { onOpenChange(false); action() }
+        FloatingActionButtonMenuItem(
+            onClick = pick { NewNoteShortcut.pending.value = true },
+            text = { Text("Text note") },
+            icon = { Icon(painterResource(R.drawable.ic_note), contentDescription = null) },
+        )
+        FloatingActionButtonMenuItem(
+            onClick = pick { NewNoteShortcut.voicePending.value = true },
+            text = { Text("Voice note") },
+            icon = { Icon(painterResource(R.drawable.ic_mic), contentDescription = null) },
+        )
+        FloatingActionButtonMenuItem(
+            onClick = pick(actions.onConversation),
+            text = { Text("Conversation") },
+            icon = { Icon(painterResource(R.drawable.ic_conversation), contentDescription = null) },
+        )
+        FloatingActionButtonMenuItem(
+            onClick = pick(actions.onImportImages),
+            text = { Text("Screenshot") },
+            icon = { Icon(painterResource(R.drawable.ic_image), contentDescription = null) },
         )
     }
 }
 
-/** The tappable icon inside one of our own quick buttons. */
-@Composable
-private fun QuickIcon(icon: Int, description: String, onClick: () -> Unit) {
-    Box(modifier = Modifier.fillMaxSize().clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(painterResource(icon), contentDescription = description)
-    }
-}
-
 /**
- * One note in the list (decision 273): the kind icon, a title, up to two lines of preview, and the meta
- * line "Voice · 0:42 · 5 Dec · #idea". Screenshots keep a small picture on the right. Search words are
- * marked in the title and preview; the preview moves to the first match if it's further down.
- * A conversation Trace is working on says "Processing…" and what it's doing ([working]).
+ * One note in the list (decisions 273, 616): a row of its day's card, with the kind shape, a semibold
+ * title, up to two lines of preview, and the meta line "Voice · 0:42 · 5 Dec · #idea". Screenshots keep a
+ * small picture on the right. Search words are marked in the title and preview; the preview moves to the
+ * first match if it's further down. A conversation Trace is working on says "Processing…", what it's
+ * doing, and shows the loading shape and a wavy line ([working]). [below] goes under the text ("3 similar").
  */
 @Composable
 private fun NoteRow(
     note: Note,
     highlightWords: List<String>,
     now: ZonedDateTime,
-    working: String?,
+    working: NoteWork?,
+    index: Int,
+    count: Int,
     onClick: () -> Unit,
-    // Ticked while selecting (decision 336): a tick replaces the kind icon and the row is tinted.
+    // Ticked while selecting (decision 336): a tick replaces the kind shape and the row is tinted.
     selected: Boolean = false,
     onLongClick: (() -> Unit)? = null,
+    below: (@Composable () -> Unit)? = null,
 ) {
     // remember(…): recomputed only when one of these changes, not at every redraw.
     val text = remember(note) { rowText(note) }
     val preview = remember(note, text, highlightWords) { searchPreview(note, text, highlightWords) }
-    val meta = remember(note, now, working) { rowMeta(note, now, working = working) }
+    val workLabel = working?.label
+    val meta = remember(note, now, workLabel) { rowMeta(note, now, working = workLabel) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column {
-        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (selected) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
-                // combinedClickable = clickable plus a long-press (and its haptic buzz).
-                .combinedClickable(onLongClick = onLongClick, onLongClickLabel = if (onLongClick != null) "Select" else null, onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (selected) SelectedMark() else KindIcon(note.type)
-            Column(modifier = Modifier.weight(1f)) {
+    GroupedRow(
+        index = index,
+        count = count,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        onLongClickLabel = if (onLongClick != null) "Select" else null,
+        colour = if (selected) MaterialTheme.colorScheme.secondaryContainer else rowColour(),
+        verticalAlignment = Alignment.Top,
+        modifier = Modifier.padding(horizontal = 16.dp),
+    ) {
+        when {
+            selected -> SelectedMark()
+            working != null -> TraceLoading(size = 40.dp)
+            else -> KindIcon(note.type)
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                // Checkbox lines show as ☐ / ☑, ticked ones struck through (decision 332).
+                text = if (working != null) AnnotatedString("Processing…") else checklistRowText(text.title, highlightWords, muted),
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = if (working != null || note.transcriptPending) muted else MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (working == null && preview.isNotEmpty()) {
                 Text(
-                    // Checkbox lines show as ☐ / ☑, ticked ones struck through (decision 332).
-                    text = if (working != null) AnnotatedString("Processing…") else checklistRowText(text.title, highlightWords, muted),
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                    color = if (working != null || note.transcriptPending) muted else MaterialTheme.colorScheme.onSurface,
+                    text = checklistRowText(preview, highlightWords, muted.copy(alpha = 0.6f)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = muted,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
                 )
-                if (working == null && preview.isNotEmpty()) {
-                    Text(
-                        text = checklistRowText(preview, highlightWords, muted.copy(alpha = 0.6f)),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = muted,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-                MetaLine(meta, modifier = Modifier.padding(top = 4.dp))
             }
-            note.imageFile?.let { ScreenshotThumbnail(it, Modifier.size(48.dp, 64.dp)) }
+            MetaLine(meta, modifier = Modifier.padding(top = 4.dp))
+            working?.progress?.let { p -> WavyProgress({ p }, Modifier.fillMaxWidth().padding(top = 8.dp)) }
+            below?.invoke()
         }
+        note.imageFile?.let { ScreenshotThumbnail(it, Modifier.size(48.dp, 64.dp).clip(MaterialTheme.shapes.small)) }
     }
 }
 
@@ -968,11 +1212,11 @@ internal fun shouldScrollToTop(
 
 /**
  * "3 similar ▾" under the newest of a run of near-identical screenshots (decision 377); tap to show or hide the
- * older ones. Lined up with the row's text, past the kind icon.
+ * older ones. Inside the newest one's row, under its text.
  */
 @Composable
 private fun SimilarToggle(count: Int, open: Boolean, onToggle: () -> Unit) {
-    TextButton(onClick = onToggle, modifier = Modifier.padding(start = 56.dp)) {
+    TextButton(onClick = onToggle, shapes = ButtonDefaults.shapes()) {
         Text(if (open) "Hide $count similar ▴" else "$count similar ▾", style = MaterialTheme.typography.labelMedium)
     }
 }

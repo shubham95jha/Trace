@@ -4,25 +4,39 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FabPosition
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.FloatingToolbarExitDirection
+import androidx.compose.material3.FloatingToolbarScrollBehavior
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import app.trace.android.ui.detail.DetailKindLine
+import app.trace.android.ui.detail.detailTitleStyle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,7 +47,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -48,7 +61,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -163,34 +175,55 @@ fun NoteEditorScreen(
     // Text notes can carry one image (decision 370): the picker, and "Reading the image…" meanwhile.
     val attacher = rememberImageAttacher(note.id)
 
+    // What's on screen now, unsaved edits included (DECISIONS.md #116), after a short context (#212).
+    val onShare = {
+        val shared = ShareText.note(
+            text = text,
+            type = note.type,
+            createdAt = formatDateTime(note.createdAt),
+            editedAt = note.editedAt?.let(::formatDateTime),
+            sourceApp = note.sourceApp,
+        )
+        shareText(context, shared, "Note")
+    }.takeIf { text.isNotBlank() }
+    // Hidden while there's nothing to ask about (empty, or the transcript is still coming).
+    val onAskNote = onAsk?.let { ask -> { ask(text) } }?.takeIf { text.isNotBlank() && !note.transcriptPending }
+    // Attach an image to a text note that has none yet (decision 370); "Remove image" sits under it.
+    val onAttachImage = attacher.pick.takeIf { note.type == NoteType.TEXT && note.imageFile == null && !attacher.busy }
+    // The top bar takes a tint once the page scrolls under it; the bottom toolbar slides away while you
+    // scroll down to read and comes back when you scroll up (decision 618).
+    val topBarScroll = TopAppBarDefaults.pinnedScrollBehavior()
+    val toolbarScroll = FloatingToolbarDefaults.exitAlwaysScrollBehavior(exitDirection = FloatingToolbarExitDirection.Bottom)
+
     Scaffold(
+        modifier = Modifier.nestedScroll(topBarScroll.nestedScrollConnection).nestedScroll(toolbarScroll),
         topBar = {
             EditorTopBar(
                 editing = editing,
                 onBack = { onClose(text) },
                 onDelete = onDelete,
-                // What's on screen now, unsaved edits included (DECISIONS.md #116), after a short context (#212).
-                onShare = {
-                    val shared = ShareText.note(
-                        text = text,
-                        type = note.type,
-                        createdAt = formatDateTime(note.createdAt),
-                        editedAt = note.editedAt?.let(::formatDateTime),
-                        sourceApp = note.sourceApp,
-                    )
-                    shareText(context, shared, "Note")
-                }.takeIf { text.isNotBlank() },
-                // Hidden while there's nothing to ask about (empty, or the transcript is still coming).
-                onAsk = onAsk?.let { ask -> { ask(text) } }?.takeIf { text.isNotBlank() && !note.transcriptPending },
-                // The pencil, while reading: start editing with the cursor at the end.
-                onEdit = { startEditing(text.length) }.takeIf { canEdit && !editing },
+                onShare = onShare,
+                // While reading, Ask and the image button live in the bottom toolbar; while editing (keyboard up), here.
+                onAsk = onAskNote.takeIf { editing },
                 // While editing: make the cursor's line a checkbox line, or back (decision 333).
                 onChecklist = { draft = toggleChecklist(draft) }.takeIf { editing },
-                // Attach an image to a text note that has none yet (decision 370); "Remove image" sits under it.
-                onAttachImage = attacher.pick.takeIf { note.type == NoteType.TEXT && note.imageFile == null && !attacher.busy },
+                onAttachImage = onAttachImage.takeIf { editing },
                 menu = { ReminderMenuButton(note) }, // ⋮ > Remind me (reminders/ReminderUi.kt)
+                scrollBehavior = topBarScroll,
             )
         },
+        floatingActionButton = {
+            if (!editing) {
+                ReadingToolbar(
+                    onAsk = onAskNote,
+                    onAttachImage = onAttachImage,
+                    // The pencil: start editing with the cursor at the end. None while a transcript is coming.
+                    onEdit = { startEditing(text.length) }.takeIf { canEdit },
+                    scrollBehavior = toolbarScroll,
+                )
+            }
+        },
+        floatingActionButtonPosition = FabPosition.Center,
     ) { innerPadding ->
         if (editing) {
             // continueChecklist: Enter on a box line starts the next box (decision 333).
@@ -239,22 +272,26 @@ private fun ReadView(
             .fillMaxSize()
             .padding(innerPadding)
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+            // bottom 112 dp: the last lines can scroll up above the floating toolbar.
+            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 112.dp),
     ) {
         val textNoteTitle = note.type == NoteType.TEXT && !split.isPreview && split.title.isNotEmpty() && !titleIsBox
+        val meta = DetailText.meta(note, ::formatDateTime)
         if (titleIsBox) {
-            DetailHeader(title = null, meta = DetailText.meta(note, ::formatDateTime), tags = tags)
+            DetailHeader(title = null, meta = meta, tags = tags, type = note.type)
         } else if (textNoteTitle) {
-            // A text note's title IS its first line: tapping it edits it, cursor where you tapped.
+            // A text note's title IS its first line: tapping it edits it, cursor where you tapped. So it stays
+            // here in the page (big and bold) instead of moving into a large top bar.
+            DetailKindLine(meta, note.type, Modifier.padding(bottom = 8.dp))
             TappableText(
                 split.title,
                 // The same look as DetailHeader's title.
-                MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium),
+                detailTitleStyle().copy(color = MaterialTheme.colorScheme.onSurface),
                 onTapAt = { onEditAt(split.titleStart + it) },
             )
-            DetailHeader(title = null, meta = DetailText.meta(note, ::formatDateTime), tags = tags)
+            DetailHeader(title = null, meta = meta, tags = tags, showMeta = false)
         } else {
-            DetailHeader(title = DetailText.title(shown), meta = DetailText.meta(note, ::formatDateTime), tags = tags)
+            DetailHeader(title = DetailText.title(shown), meta = meta, tags = tags, type = note.type)
         }
         // "⏰ Tomorrow 9:00 am ×" and "Task found … Add reminder?" (reminders/ReminderUi.kt); nothing when not needed.
         ReminderChip(note.id, Modifier.padding(top = 8.dp))
@@ -404,6 +441,7 @@ internal fun TappableText(text: String, style: TextStyle, onTapAt: (Int) -> Unit
  */
 internal fun backButtonLabel(editing: Boolean): String = if (editing) "Save and go back" else "Back"
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditorTopBar(
     editing: Boolean,
@@ -411,57 +449,95 @@ private fun EditorTopBar(
     onDelete: () -> Unit,
     onShare: (() -> Unit)?,
     onAsk: (() -> Unit)?,
-    onEdit: (() -> Unit)?,
     onChecklist: (() -> Unit)? = null,
     onAttachImage: (() -> Unit)? = null,
     menu: @Composable () -> Unit = {},
+    scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
-    Surface {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 4.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    TopAppBar(
+        title = {},
+        navigationIcon = {
             // contentDescription is what TalkBack (the screen reader) says.
-            IconButton(onClick = onBack) {
+            IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = backButtonLabel(editing))
             }
-            Spacer(modifier = Modifier.weight(1f))
+        },
+        actions = {
             // While editing: the cursor's line becomes a checkbox line ("[ ] "), or stops being one.
             if (onChecklist != null) {
-                IconButton(onClick = onChecklist) {
+                IconButton(onClick = onChecklist, shapes = IconButtonDefaults.shapes()) {
                     Icon(painterResource(R.drawable.ic_checkbox_line), contentDescription = "Checkbox line")
                 }
             }
             // Attach an image (decision 370): only on a text note without one.
             if (onAttachImage != null) {
-                IconButton(onClick = onAttachImage) {
+                IconButton(onClick = onAttachImage, shapes = IconButtonDefaults.shapes()) {
                     Icon(painterResource(R.drawable.ic_image), contentDescription = "Attach image")
                 }
             }
             // Ask Gemma about this note only (decision 236). A word, not an icon: clearer than any symbol.
             if (onAsk != null) {
-                TextButton(onClick = onAsk) { Text("Ask") }
+                TextButton(onClick = onAsk, shapes = ButtonDefaults.shapes()) { Text("Ask") }
             }
             // Share the text with another app (Claude, ChatGPT, mail…). Hidden while there's no text.
             if (onShare != null) {
-                IconButton(onClick = onShare) {
+                IconButton(onClick = onShare, shapes = IconButtonDefaults.shapes()) {
                     Icon(painterResource(R.drawable.ic_share), contentDescription = "Share note")
                 }
             }
-            IconButton(onClick = onDelete) {
+            IconButton(onClick = onDelete, shapes = IconButtonDefaults.shapes()) {
                 Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete note")
             }
-            // The pencil (mockup's top right), while reading. Hidden while editing and while a voice
-            // note's transcript is still coming.
-            if (onEdit != null) {
-                IconButton(onClick = onEdit) {
+            menu()
+        },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+        scrollBehavior = scrollBehavior,
+    )
+}
+
+/**
+ * While reading: a floating toolbar at the bottom (decision 618) with "Ask this note" and, on a text note
+ * without an image, "Attach image"; the Edit button (✎) rides on its right. Nothing at all when none of
+ * them applies (a voice note whose transcript is still coming).
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ReadingToolbar(
+    onAsk: (() -> Unit)?,
+    onAttachImage: (() -> Unit)?,
+    onEdit: (() -> Unit)?,
+    scrollBehavior: FloatingToolbarScrollBehavior,
+) {
+    if (onAsk == null && onAttachImage == null && onEdit == null) return
+    val items: @Composable RowScope.() -> Unit = {
+        if (onAsk != null) {
+            FilledTonalButton(onClick = onAsk, shapes = ButtonDefaults.shapes()) {
+                Icon(painterResource(R.drawable.ic_home_ask), contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Ask this note", maxLines = 1)
+            }
+        }
+        if (onAttachImage != null) {
+            IconButton(onClick = onAttachImage, shapes = IconButtonDefaults.shapes()) {
+                Icon(painterResource(R.drawable.ic_image), contentDescription = "Attach image")
+            }
+        }
+    }
+    if (onEdit != null) {
+        HorizontalFloatingToolbar(
+            expanded = true,
+            floatingActionButton = {
+                FloatingToolbarDefaults.VibrantFloatingActionButton(onClick = onEdit) {
                     Icon(painterResource(R.drawable.ic_detail_edit), contentDescription = "Edit note")
                 }
-            }
-            menu()
-        }
+            },
+            scrollBehavior = scrollBehavior,
+            content = items,
+        )
+    } else {
+        HorizontalFloatingToolbar(expanded = true, scrollBehavior = scrollBehavior, content = items)
     }
 }

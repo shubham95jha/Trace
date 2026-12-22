@@ -1,5 +1,6 @@
 package app.trace.android.backup.ui
 
+import app.trace.android.ui.theme.TraceTopBar
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
@@ -69,15 +70,7 @@ private fun AutoBackupScreen(viewModel: BackupViewModel, onBack: () -> Unit) {
 
     Scaffold(
         topBar = {
-            Surface {
-                Row(
-                    modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
-                    Text("Automatic backups", style = MaterialTheme.typography.titleLarge)
-                }
-            }
+            TraceTopBar("Automatic backups", onBack = onBack)
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState())) {

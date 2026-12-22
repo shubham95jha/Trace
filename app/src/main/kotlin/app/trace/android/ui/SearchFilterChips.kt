@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package app.trace.android.ui
 
 import android.app.DatePickerDialog
@@ -9,7 +11,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ToggleButton
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -29,14 +38,39 @@ import app.trace.android.search.SearchFilter
 import java.time.LocalDate
 
 /**
- * The compact chips under the search box (decision 460): Type, Date, Language, and "Ask about these" once
- * there are results. They exist only while the search is open, so the home screen looks as before.
+ * The filters under the search box (decision 460): the type buttons (new look, decision 616), then the
+ * Date and Language chips, and "Ask about these" once there are results. They exist only while the search is open, so the home screen looks as before.
  * Each chip opens a small menu; a chip that is set is shown selected with what it's set to ("Voice", "This
  * week"). A later "Person" chip (people pages) goes next to Language.
  */
 @Composable
 fun SearchFilterChips(filter: SearchFilter, onChange: (SearchFilter) -> Unit, askCount: Int?, onAsk: () -> Unit) {
     val context = LocalContext.current
+    // Type: several at once, as one connected button group (decision 616): each kind is a toggle, so
+    // what's on is visible at a glance, without opening a menu. None on = any type.
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(start = 12.dp, end = 12.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        val kinds = KindFilter.entries
+        kinds.forEachIndexed { i, kind ->
+            val on = kind in filter.kinds
+            ToggleButton(
+                checked = on,
+                onCheckedChange = { onChange(filter.copy(kinds = if (on) filter.kinds - kind else filter.kinds + kind)) },
+                shapes = when (i) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    kinds.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                // Read as a checkbox ("Voice, checked"): several can be on at once.
+                modifier = Modifier.semantics { role = Role.Checkbox },
+            ) { Text(kind.label, maxLines = 1) }
+        }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -44,24 +78,6 @@ fun SearchFilterChips(filter: SearchFilter, onChange: (SearchFilter) -> Unit, as
             .padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
     ) {
-        // Type: several at once.
-        MenuChip(
-            label = when (filter.kinds.size) {
-                0 -> "Type"
-                1 -> filter.kinds.first().label
-                else -> "${filter.kinds.size} types"
-            },
-            selected = filter.kinds.isNotEmpty(),
-        ) { close ->
-            DropdownMenuItem(text = { Text("Any type") }, onClick = { close(); onChange(filter.copy(kinds = emptySet())) })
-            KindFilter.entries.forEach { kind ->
-                val on = kind in filter.kinds
-                DropdownMenuItem(
-                    text = { Text((if (on) "✓ " else "") + kind.label) },
-                    onClick = { onChange(filter.copy(kinds = if (on) filter.kinds - kind else filter.kinds + kind)) },
-                )
-            }
-        }
         MenuChip(label = filter.dateLabel(), selected = filter.date != null) { close ->
             DropdownMenuItem(text = { Text("Any date") }, onClick = { close(); onChange(filter.copy(date = null, from = null, to = null)) })
             DateFilter.entries.forEach { date ->

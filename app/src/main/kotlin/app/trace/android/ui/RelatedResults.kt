@@ -3,7 +3,7 @@ package app.trace.android.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,14 +21,15 @@ import app.trace.android.ui.components.SectionLabel
  * it adds the heading row plus one row per note. Nothing is added when
  * [related] is empty, so a plain keyword search looks exactly as before.
  *
- * [card] draws one note; NotesScreen passes its own NoteRow, so related notes
+ * [card] draws one note (with its place in the group); NotesScreen passes its own NoteRow, so related notes
  * look like every other note.
  */
-fun LazyListScope.relatedResults(related: List<Note>, card: @Composable (Note) -> Unit) {
+fun LazyListScope.relatedResults(related: List<Note>, card: @Composable (Note, Int, Int) -> Unit) {
     if (related.isEmpty()) return
     // A String key can't clash with the notes' Long keys.
     item(key = "related-heading") { RelatedHeading() }
-    items(related, key = { it.id }) { note -> card(note) }
+    // [card] also gets each note's place in the group, so the group draws as one card (decision 616).
+    itemsIndexed(related, key = { _, note -> note.id }) { i, note -> card(note, i, related.size) }
 }
 
 @Composable

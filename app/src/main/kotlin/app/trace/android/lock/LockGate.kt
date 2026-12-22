@@ -1,5 +1,10 @@
 package app.trace.android.lock
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.ButtonDefaults
+import app.trace.android.ui.theme.PersonPolygon
+import app.trace.android.ui.theme.ShapedIcon
 import android.app.Activity
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -82,16 +87,27 @@ private fun LockScreen(lock: AppLock) {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(
-                painterResource(R.drawable.ic_lock),
-                contentDescription = null, // decoration; the text below says it
-                modifier = Modifier.size(48.dp),
-                tint = MaterialTheme.colorScheme.primary,
+            // The new look (decision 619 keeps the lock's logic as it was): the lock in a big cookie shape,
+            // a bold line, and a big Unlock button that squares off when pressed.
+            ShapedIcon(
+                R.drawable.ic_lock,
+                PersonPolygon,
+                MaterialTheme.colorScheme.primaryContainer,
+                MaterialTheme.colorScheme.onPrimaryContainer,
+                size = 112.dp,
             )
-            Spacer(Modifier.height(16.dp))
-            Text("${stringResource(R.string.app_name)} is locked", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(24.dp))
-            Button(onClick = { lock.authenticate(activity) }) { Text("Unlock") }
+            Text(
+                "${stringResource(R.string.app_name)} is locked",
+                style = MaterialTheme.typography.headlineMediumEmphasized,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(32.dp))
+            Button(
+                onClick = { lock.authenticate(activity) },
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.heightIn(min = 56.dp).widthIn(min = 200.dp),
+            ) { Text("Unlock", style = MaterialTheme.typography.titleMedium) }
             lock.errorMessage?.let { message ->
                 Spacer(Modifier.height(16.dp))
                 Text(

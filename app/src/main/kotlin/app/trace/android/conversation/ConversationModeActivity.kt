@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package app.trace.android.conversation
 
 import android.Manifest
@@ -27,7 +29,19 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ToggleButton
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import app.trace.android.ui.theme.TraceLoading
+import app.trace.android.ui.theme.TraceTopBar
+import app.trace.android.ui.theme.VoiceLevelWave
+import app.trace.android.ui.theme.WavyProgress
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -111,24 +125,14 @@ private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationMod
     }
 
     Scaffold(
-        topBar = {
-            Surface {
-                Row(
-                    modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
-                    Text("Conversation mode", style = MaterialTheme.typography.titleLarge)
-                }
-            }
-        },
+        topBar = { TraceTopBar("Conversation mode", onBack = onBack) },
     ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (viewModel.modelsMissing(language)) {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                     Column(Modifier.padding(16.dp)) {
                         Text("Speech models needed", style = MaterialTheme.typography.titleMedium)
                         Text(
@@ -143,32 +147,48 @@ private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationMod
             }
 
             // ---- Record ----
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when (val r = recording) {
                         is ConversationRecording.Active -> {
-                            Text("Recording ${formatDuration(r.elapsedMs)}", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.error)
-                            LinearProgressIndicator(progress = { r.level }, modifier = Modifier.fillMaxWidth())
+                            // The new look (decision 617): the time inside a big, slowly morphing shape, and a
+                            // wave that grows with the voice under it.
+                            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                TraceLoading(size = 168.dp, color = MaterialTheme.colorScheme.errorContainer)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("Recording", style = MaterialTheme.typography.labelLargeEmphasized, color = MaterialTheme.colorScheme.onErrorContainer)
+                                    Text(formatDuration(r.elapsedMs), style = MaterialTheme.typography.headlineMediumEmphasized, color = MaterialTheme.colorScheme.onErrorContainer)
+                                }
+                            }
+                            VoiceLevelWave(level = { r.level }, modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.error)
                             Text(
                                 "You can turn the screen off or use other apps; Stop is also in the notification.",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Button(
                                 onClick = viewModel::stopRecording,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                                shapes = ButtonDefaults.shapes(),
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                             ) { Text("Stop and save") }
                         }
                         ConversationRecording.Idle -> {
-                            Text("Record a conversation", style = MaterialTheme.typography.titleMedium)
-                            // The recording type, for both Start recording and Import (DECISIONS.md #145).
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ConversationLanguage.entries.forEach { type ->
-                                    FilterChip(
-                                        selected = language == type,
-                                        onClick = { viewModel.chooseLanguage(type) },
-                                        label = { Text(type.label) },
-                                    )
+                            Text("Record a conversation", style = MaterialTheme.typography.titleLargeEmphasized)
+                            // The recording type, for both Start recording and Import (DECISIONS.md #145):
+                            // a connected pair of buttons in the new look; the chosen one becomes a pill.
+                            val types = ConversationLanguage.entries
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+                                types.forEachIndexed { i, type ->
+                                    ToggleButton(
+                                        checked = language == type,
+                                        onCheckedChange = { viewModel.chooseLanguage(type) },
+                                        shapes = when (i) {
+                                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                            types.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                        },
+                                        modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+                                    ) { Text(type.label, maxLines = 1) }
                                 }
                             }
                             Text(
@@ -183,12 +203,14 @@ private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationMod
                             Button(
                                 onClick = { withMic(viewModel::startRecording) },
                                 enabled = enrollment !is Enrollment.Recording,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                                shapes = ButtonDefaults.shapes(),
                             ) { Text("Start recording") }
                             OutlinedButton(
                                 onClick = { picker.launch(arrayOf("audio/*", "video/mp4")) },
                                 enabled = work.phase != ConversationWork.Phase.IMPORTING,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                shapes = ButtonDefaults.shapes(),
                             ) { Text("Import an audio file") }
                         }
                     }
@@ -199,9 +221,9 @@ private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationMod
             WorkStatus(work, pending, onImportModels = { openSpeechModels(context) }, onDismiss = viewModel::dismissWorkMessage)
 
             // ---- Enroll ----
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Your voice", style = MaterialTheme.typography.titleMedium)
+                    Text("Your voice", style = MaterialTheme.typography.titleLargeEmphasized)
                     Text(
                         if (enrolled) "Enrolled: your turns are labelled \"Me\"."
                         else "Not enrolled: everyone is \"Speaker 1, 2…\". Talk for 12 seconds so Trace can label you \"Me\".",
@@ -213,10 +235,13 @@ private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationMod
                                 "Keep talking, in Hindi or English, as you normally would… ${formatDuration(ConversationModeViewModel.ENROLL_MS - e.elapsedMs)}",
                                 style = MaterialTheme.typography.bodyMedium,
                             )
-                            LinearProgressIndicator(progress = { e.level }, modifier = Modifier.fillMaxWidth())
+                            VoiceLevelWave(level = { e.level }, modifier = Modifier.fillMaxWidth())
                             TextButton(onClick = viewModel::cancelEnrollment) { Text("Cancel") }
                         }
-                        Enrollment.Working -> Text("Making your voiceprint…", style = MaterialTheme.typography.bodyMedium)
+                        Enrollment.Working -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            TraceLoading(size = 32.dp)
+                            Text("Making your voiceprint…", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp))
+                        }
                         is Enrollment.Done -> {
                             Text(
                                 e.message,
@@ -264,10 +289,15 @@ internal fun WorkStatus(work: ConversationWork, pending: Int, onImportModels: ()
         ConversationWork.Phase.SUMMARIZING -> "Writing an English summary… ${percent(work.progress)}"
         ConversationWork.Phase.IDLE -> if (pending > 0) "${conversationsWord(pending)} waiting to be transcribed" else null
     } ?: return
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium) {
-        Column(Modifier.fillMaxWidth().padding(12.dp)) {
-            Text(text, style = MaterialTheme.typography.bodyMedium)
-            work.progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) }
+    // Busy without a percentage: the morphing shape beside the words; with one: the wavy line (decision 617).
+    val busy = work.phase in setOf(ConversationWork.Phase.IMPORTING, ConversationWork.Phase.LOADING_MODELS, ConversationWork.Phase.TRANSCRIBING, ConversationWork.Phase.SUMMARIZING)
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.extraLarge) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (busy && work.progress == null) TraceLoading(size = 32.dp, modifier = Modifier.padding(end = 8.dp))
+                Text(text, style = MaterialTheme.typography.bodyMedium)
+            }
+            work.progress?.let { WavyProgress(progress = { it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) }
             if (work.phase == ConversationWork.Phase.MODELS_MISSING || work.phase == ConversationWork.Phase.MODEL_FAILED) {
                 TextButton(onClick = onImportModels) { Text("Import models") }
             }

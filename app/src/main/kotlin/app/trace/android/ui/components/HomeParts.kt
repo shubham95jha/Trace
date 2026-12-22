@@ -18,7 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.trace.android.ui.theme.KindShapeIcon
 import app.trace.android.R
 import app.trace.android.data.NoteType
 
@@ -33,25 +35,26 @@ import app.trace.android.data.NoteType
 fun outlineBorder(): BorderStroke = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
 
 /**
- * A small muted label above a group: "Recent", "Related", "Summary", "Transcript", "Sources"…
- * Smaller and quieter than a title, so the content stays what you notice. One size on every screen
- * (decision 302).
+ * A small bold label above a group: "Today", "Related", "Summary", "Transcript", "Sources"…
+ * In the new look (decision 614) it is the emphasized label style in the main colour: it marks where a
+ * group starts without a line or a box. One style on every screen (decision 302).
  *
- * [hint] = a smaller second part after it, e.g. "Tap a line to play it" next to "Transcript".
+ * [hint] = a smaller, muted second part after it, e.g. "Tap a line to play it" next to "Transcript".
  */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, hint: String? = null) {
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    val style = MaterialTheme.typography.labelLargeEmphasized
+    val color = MaterialTheme.colorScheme.primary
     if (hint == null) {
-        Text(text, style = MaterialTheme.typography.labelMedium, color = color, modifier = modifier)
+        Text(text, style = style, color = color, modifier = modifier)
         return
     }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-        Text(text, style = MaterialTheme.typography.labelMedium, color = color)
+        Text(text, style = style, color = color)
         Text(
             hint,
             style = MaterialTheme.typography.labelSmall,
-            color = color,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
@@ -66,26 +69,6 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier, hint: String? = nu
 fun Modifier.sectionLabelGap(): Modifier = padding(top = 16.dp, bottom = 4.dp)
 
 /**
- * The one accent-coloured strip for a highlight, e.g. "Today: 3 older notes related to …".
- * Tappable when [onClick] is given.
- */
-@Composable
-fun AccentBanner(text: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
-    val shape = MaterialTheme.shapes.medium
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.primaryContainer)
-            // Only clickable when there is something to do on a tap (Modifier = "no change").
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-    ) {
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-    }
-}
-
-/**
  * The drawable for each kind of note, the same on every screen: a page with lines, a microphone,
  * two speech bubbles, a picture (decisions 300, 301).
  */
@@ -97,24 +80,11 @@ fun kindIcon(type: NoteType): Int = when (type) {
 }
 
 /**
- * The kind icon at the start of a list row: a 36 dp rounded square in a soft tint, the icon inside.
- * Decorative (contentDescription null): the meta line already says the kind in words, so TalkBack
- * doesn't read it twice.
+ * The kind icon at the start of a list row: the kind's own MaterialShape and colours (decision 613),
+ * the icon inside. Decorative (contentDescription null): the meta line already says the kind in words,
+ * so TalkBack doesn't read it twice.
  */
 @Composable
-fun KindIcon(type: NoteType, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .size(36.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.secondaryContainer),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painterResource(kindIcon(type)),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.size(20.dp),
-        )
-    }
+fun KindIcon(type: NoteType, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+    KindShapeIcon(type, modifier, size)
 }

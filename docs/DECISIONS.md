@@ -6470,6 +6470,19 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   buttons and the ⋮ menu.
 - **Revisit if:** the extra tap for Voice note, Conversation or Screenshot (two taps instead of one) annoys the
   user. The buttons can come back as a connected button group under the capture box.
+- **As built (phase 2, 22 Dec):**
+  - **No "Import audio" in "+":** importing needs the Hindi/English choice, which lives in Conversation mode.
+    "+" → Conversation opens that screen, where Import sits. So "+" has four items, not five.
+  - **Selection moves into the toolbar:** while notes are ticked, the floating toolbar shows ✕, "N selected",
+    Select all, Pin and Delete, and the top bar stays.
+  - **The toolbar and "+" hide** while searching and while the keyboard is up.
+  - **Day groups** go Today, Yesterday, This week, Earlier this month, then one group per month (not one big
+    "Older" group, which would be one card of hundreds of notes).
+  - **The note screen keeps its title in the page,** not in a large top bar (decision 618), because tapping
+    the title starts editing. While editing, the bottom toolbar's actions sit in the top bar, since the
+    keyboard covers the bottom.
+  - **Ask's streaming caret doesn't blink:** a blink would re-lay-out long answers every frame.
+  - **Conversations:** tapping a speaker chip above the transcript fades the other speakers' lines.
 
 ## 617. Loading: a morphing shape when there's no percentage, a wavy line when there is (decided while you were away; review)
 - **Chose:**

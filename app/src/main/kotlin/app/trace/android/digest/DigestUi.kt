@@ -1,5 +1,6 @@
 package app.trace.android.digest
 
+import app.trace.android.ui.theme.WavyProgressIndeterminate
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -78,7 +79,7 @@ fun DigestDialog(open: Boolean, onClose: () -> Unit) {
                 )
                 if (writing) {
                     Text("Writing… (about a minute; loading the model takes ~30 s)", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 12.dp))
-                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
+                    WavyProgressIndeterminate(Modifier.fillMaxWidth().padding(top = 8.dp))
                 } else {
                     TextButton(onClick = { start(weekly = false) }, enabled = digests.available()) { Text("Write today's digest") }
                     TextButton(onClick = { start(weekly = true) }, enabled = digests.available()) { Text("Write this week's digest") }
