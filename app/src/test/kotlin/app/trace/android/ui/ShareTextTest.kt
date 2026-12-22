@@ -118,4 +118,18 @@ class ShareTextTest {
         // Share.kt cuts again as a safety net; it must not cut this.
         assertEquals(text, ConversationSummaryText.cutForSharing(text))
     }
+
+    /** Decision 642: several ticked notes, each as its own Share writes it, one "Ask:" line at the end. */
+    @Test
+    fun many_joinsEachNotesOwnShare_withOneAskLine() {
+        val a = ShareText.noteBody("buy milk", NoteType.TEXT, "1 Dec 2026, 10:00", null, null)
+        val b = ShareText.noteBody("OTP 4821", NoteType.SCREENSHOT, "2 Dec 2026, 11:00", null, "Chrome")
+        val text = ShareText.many(listOf(a, b))
+        assertTrue(text.startsWith("Context: 2 notes from my personal notes app (Trace), shared together."))
+        assertTrue(text.contains(a + ShareText.SEPARATOR + b))
+        assertTrue(text.endsWith("\n\n${ShareText.ASK_LINE} "))
+        assertEquals(1, Regex("(?m)^Ask: $").findAll(text).count())
+        // One ticked note is shared exactly as its own Share would.
+        assertEquals(ShareText.note("buy milk", NoteType.TEXT, "1 Dec 2026, 10:00", null, null), ShareText.many(listOf(a)))
+    }
 }

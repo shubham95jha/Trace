@@ -6684,3 +6684,80 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** restoring the deleted notes into the copy.
 - **Why:** the bench should measure the notes you actually have.
 - **Revisit if:** you want the 45 questions refreshed to today's notes; 3 of them now point at deleted notes.
+
+## 640. Ticked search results get the same selection bar as home (decided while you were away; review)
+- **What was wrong (your 22 Dec report):** long-press already ticked notes on home and on search results, since
+  both are the same list. But the actions live in the floating toolbar at the bottom (decision 616), and that toolbar
+  was hidden whenever search was open. So on search results you could tick notes and then do nothing with them.
+- **Chose:** one implementation for both. While notes are ticked, the floating toolbar shows on search results too,
+  and the keyboard goes away so the bar isn't hidden behind it. Back or ✕ stops selecting first; a second Back closes
+  the search, as before.
+- **Over:** a separate contextual bar at the top of the screen (what the brief described). The bottom bar is where
+  the new look already put selection (616), under your thumb, and the top on search results holds the search box
+  and filter chips, which would then disappear while selecting.
+- **Why:** one bar, one set of code, nothing new to learn; the bug was only "hidden while searching".
+- **Revisit if:** you look for the actions at the top; moving them is a small change.
+
+## 641. Selection bar: Pin and Delete as icons, the rest in ⋮ (decided while you were away; review)
+- **Chose:** ✕ · "3 selected" · Pin (or Unpin) · Delete · ⋮ → Share, Ask about these, Select all (Select all only
+  while some shown notes aren't ticked).
+- **Over:** six icons in a row. Next to "12 selected" they need about 400 dp, which is wider than the Pixel 9's
+  412 dp screen once the margins are counted, so the last icon would be cut off.
+- **Why:** Pin and Delete are what you asked for most (8 Dec and 22 Dec). The menu items have words, which reads
+  more clearly than three more small icons.
+- **Pin rule (unchanged from 335):** Unpin only when every ticked note is already pinned; a mixed selection pins
+  the rest. It now lives in one tested function (`pinsSelection`).
+- **Revisit if:** you use Share or Ask about these on ticked notes often; one of them can swap places with Delete.
+
+## 642. Share of several notes: each note as its own Share writes it, joined, one "Ask:" line (decided while you were away; review)
+- **Chose:** a first line "Context: N notes from my personal notes app (Trace), shared together." Then each note's
+  own share text (its short context, then its text; a conversation's summary and its transcript with your
+  corrections and speakers' names), separated by a dashed line. One empty "Ask:" line ends it.
+  - The notes come in the order the list shows them, not the order you ticked them.
+  - Conversations use the letters the model wrote (Devanagari), the conversation screen's default.
+  - A text note's attached image text is included, so an image-only note isn't blank.
+  - One ticked note is shared exactly as its own Share does.
+- **Over:** only titles, or only summaries. You share mostly to ask Claude or ChatGPT something, and they need the
+  content.
+- **Limit:** the same size cap as a single share. If the whole is too long, the last notes are cut, and the "Ask:"
+  line always stays.
+- **Revisit if:** long conversations push other ticked notes out; then conversations could share only their summary
+  when several are ticked.
+
+## 643. "Ask about these" on ticked notes asks only those notes (decided while you were away; review)
+- **Chose:** ⋮ → Ask about these opens Ask limited to the ticked notes (the same scope as decision 465). The
+  search's own "Ask about these" chip stays as it was: it asks every result, or every note with the #tag (466).
+- **Why:** ticking is how you say "these, not all of them".
+- **Revisit if:** having two "Ask about these" on the search screen (chip and menu) confuses you.
+
+## 644. Bulk delete keeps Undo, not a confirm dialog (decided while you were away; review)
+- **Chose:** Delete removes the ticked notes at once, and the snackbar's Undo puts them all back (decision 336, kept).
+- **Over:** an "Are you sure?" dialog.
+- **Why Undo is safe here:**
+  - Undo restores the rows exactly: ids, dates, pins, a conversation's lines, correction history, speakers and ★
+    moments.
+  - Files are not deleted at the time of the delete. A recording, a screenshot or an attached image stays on
+    disk until the next app start's clean-up, the same as for a single delete. So Undo never has a missing file.
+  - Search vectors and reminders follow the notes back, as with a single Undo.
+  - New unit test `BatchDeleteRepositoryTest` checks all of this on the PC (the phone-only `BulkDeleteTest`
+    already did the same against the real database).
+- **Revisit if:** Trace ever deletes files at once (for example to free space quickly). Then bulk delete must ask
+  first.
+
+## 645. Timeline: no selection for now (decided while you were away; review)
+- **Chose:** long-press on the Timeline does nothing new.
+- **Why:** the Timeline (decisions 600–607) is a separate screen of mixed items (notes, ticks, corrections,
+  reminders), most of which aren't notes you can pin or delete. Ticking there needs its own rules, so it isn't the
+  cheap reuse the brief allowed.
+- **Revisit if:** you find yourself wanting to clean up from the Timeline.
+
+## 646. Phone checks for 640–645 (decided while you were away; review)
+1. Search for a word, long-press a result, tick one more. The bottom bar shows "2 selected", Pin, Delete, ⋮. The
+   keyboard goes away.
+2. Pin them, search again: they show the filled pin. Tick both again: the button now says Unpin.
+3. Tick two notes (one a conversation), ⋮ → Share → pick Keep or a chat app. One text arrives, with both notes and
+   one "Ask:" line at the end.
+4. Tick two notes, ⋮ → Ask about these. Ask opens limited to those two.
+5. On home, tick three notes, Delete, then Undo. All three come back; a conversation still plays its audio.
+6. Back with notes ticked on search clears the ticks; a second Back closes the search.
+- **Revisit if:** any check fails; tell me which.
