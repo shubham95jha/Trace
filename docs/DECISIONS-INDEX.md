@@ -438,3 +438,6 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 605 | Fast with thousands of items: notes in pages, the rest read once | review |
 | 606 | Corrections: one row per conversation per day, read without an index | review |
 | 607 | Phone checks for 600–606 | review |
+| 590 | Memory cards: measured, not built; Ask keeps today's pipeline | review |
+| 591 | What the cards bench found, in numbers | review |
+| 592 | The new copy of your notes changed the Ask baseline: 31 → 29 | review |
