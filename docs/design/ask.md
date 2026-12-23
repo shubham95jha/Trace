@@ -379,3 +379,11 @@ are answered by `TaskLists` (in `:ai`, after counts and sums in `CodeAnswers.ans
 - **Tasks:** for questions about doing or being reminded, matching tasks are one extra source after the notes
   (`TaskSources`; its note id is 0, and a tap opens Tasks).
 - **Measured:** capture test 86 → 98 of 102 right; the 45 real questions unchanged at 29 / 6 / 10.
+
+## Titles and "is it done?" (decisions 740–745, 24 Dec 2026)
+- **Title:** a note's own title is in its label, before the text: `[1] (date, kind, "title") text` (`AskPrompt.userMessage`).
+- **"Did I already…?" with a matching task:** Gemma reads the notes only, with `TaskSources.STATE_HINT`;
+  `TaskSources.withState` adds the task's state after the number check. No matching note: code answers alone.
+- **Task lists by code** cite Tasks as a source, numbered after the lists' notes.
+- **Measured:** capture test 98 → 101 of 102; the 45 real questions unchanged at 29 / 6 / 10. Of their 16 misses none
+  is a wrong note: 6 are the wrong piece of the right note and 7 are misread.

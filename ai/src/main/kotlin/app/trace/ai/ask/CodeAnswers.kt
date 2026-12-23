@@ -190,7 +190,7 @@ object CodeAnswers {
 
     private val SUM_WORDS = setOf(
         "together", "combined", "altogether", "mila", "milake", "milakar", "milaake", "milaakar", "jod", "jodke", "jodkar", "kul", "kar",
-        "wale", "waale", "waala", "cost", "how", "मिला", "मिलाके", "मिलाकर", "जोड़", "जोड़के", "जोड़कर", "कुल", "कर",
+        "wale", "waale", "waala", "cost", "how", "dono", "donon", "both", "दोनों", "मिला", "मिलाके", "मिलाकर", "जोड़", "जोड़के", "जोड़कर", "कुल", "कर",
         "much", "money", "spend", "spent", "spending", "pay", "paid", "payment", "payments", "total", "overall", "amount",
         "expense", "expenses", "expenditure", "kitna", "kitne", "kharch", "kharcha", "kharacha", "kharche", "paisa", "paise",
         "rupaye", "rupees", "rupee", "diye", "lage", "gaye", "hua", "hue", "huye", "kiya", "kiye", "did", "all", "in",

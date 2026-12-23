@@ -84,4 +84,37 @@ object TaskSources {
         if (t.day != null && t.day != t.remindAt?.toLocalDate()) append(", due ${t.day.format(DAY)}")
         append(if (t.done) " (done);" else " (not done);")
     }
+
+    /**
+     * "Did I already pay the electricity bill?" when a task matches (decision 742): a note may say it is paid while the
+     * task was never ticked. Given both, Gemma answered from one and left the other out, or said "No". So Gemma
+     * answers from the notes alone and [withState] adds what the task says; both facts are then always shown.
+     */
+    fun stateByCode(question: String, tasks: List<PlannedTask>): Boolean = tasks.isNotEmpty() && TaskLists.asksIfDone(question)
+
+    /**
+     * Said to Gemma for [stateByCode] questions. Asked "did I already…", it opened with a yes or no it couldn't support
+     * ("No, you have not paid… it was paid by card"); what the notes say was done is all that's wanted of it.
+     */
+    const val STATE_HINT = "Don't start with yes or no. Say only what the notes say was done, with the date or how."
+
+    /** What Gemma reads: everything, or for [stateByCode] questions everything but the tasks. */
+    fun forGemma(sources: List<AskSource>, stateByCode: Boolean): List<AskSource> =
+        if (stateByCode) sources.filter { it.noteId != SOURCE_ID } else sources
+
+    /** Gemma's [answer] from the notes, then the tasks' state, citing the tasks source [number]. Only the state when the notes had no answer. */
+    fun withState(answer: String, tasks: List<PlannedTask>, number: Int, language: QuestionLanguage): String {
+        val state = tasks.joinToString("\n") { state(it, number, language) }
+        return if (answer.isBlank() || Citations.check(answer, number).notFound) state else "${answer.trim()}\n$state"
+    }
+
+    private fun state(t: PlannedTask, number: Int, language: QuestionLanguage): String {
+        val title = "“${t.title.trim()}”"
+        val due = t.day?.let { it.format(DAY) }
+        return if (language == QuestionLanguage.HINGLISH) {
+            if (t.done) "Tasks mein $title par tick laga hai [$number]." else "Tasks mein $title par abhi tick nahi laga hai${due?.let { " (due $it)" } ?: ""} [$number]."
+        } else {
+            if (t.done) "In Tasks, $title is ticked as done [$number]." else "In Tasks, $title is still open, not ticked${due?.let { " (due $it)" } ?: ""} [$number]."
+        }
+    }
 }

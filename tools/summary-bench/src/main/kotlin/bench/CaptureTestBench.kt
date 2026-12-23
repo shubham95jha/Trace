@@ -44,10 +44,12 @@ fun captureIndexBench(args: List<String>) {
     val root = JsonParser.parseString(exportFile.readText()).asJsonObject
     val export = NotesExport.read(exportFile)
     val cache = File(System.getProperty("java.io.tmpdir"), "sumbench-cache").apply { mkdirs() }
-    val chunks = JsonArray()
+    // INDEX_MISSING=1: keep the phone's vectors of notes that have some; embed only the others (decision 744).
+    val keep = System.getenv("INDEX_MISSING") == "1"
+    val chunks = if (keep) root.getAsJsonArray("chunks") else JsonArray()
     PcEmbedder(embedFile, cache).use { embedder ->
         for (note in export.notes) {
-            if (note.transcriptPending) continue
+            if (note.transcriptPending || (keep && export.index.chunksOf(note.id).isNotEmpty())) continue
             val text = note.searchableText
             if (text.isBlank()) continue
             for (c in Chunker.chunk(text, Chunker.DEFAULT_MAX_TOKENS)) {

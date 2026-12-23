@@ -239,6 +239,9 @@ object TaskLists {
     internal fun asksAboutTicks(question: String): Boolean =
         AskDates.normalize(question).let { LEFT.containsMatchIn(it) || DONE.containsMatchIn(it) || TASK_WORDS.containsMatchIn(it) }
 
+    /** "Did I already pay it?", "ho gaya kya?": whether one thing is done, not what is left. */
+    internal fun asksIfDone(question: String): Boolean = AskDates.normalize(question).let { DONE.containsMatchIn(it) && !LEFT.containsMatchIn(it) }
+
     /** "How many days are left", "kitne paise baaki hain": about time or money, not a list. */
     private val LEFT_OF_WHAT = Regex(
         "$B0(?:(?:how\\s+(?:many|much|long)|kitne|kitna|kitni|कितने|कितना|कितनी)\\s+(?:more\\s+|aur\\s+)?" +
@@ -284,11 +287,14 @@ object TaskLists {
         named(question, filter, keywordGroups)?.let { n -> listAnswer(n, notes, zone, today, formatDate, en, emptySet())?.let { return it } }
         val ask = ask(question, filter, keywordGroups, today) ?: return null
         // Decision 670: tasks from Tasks first, then the lists' lines that no task was made from.
-        val block = plannedBlock(ask, planned, today, en)
+        val matching = plannedFor(ask, planned, today)
         val fromLists = listAnswer(ask, notes, zone, today, formatDate, en, linkedLines(planned))
-        if (block.isEmpty()) return fromLists
+        // Tasks are a source too, after the lists' notes, so a tap opens Tasks (decision 745).
+        val sources = fromLists?.sources.orEmpty()
+        val tasksSource = TaskSources.source(sources.size + 1, matching.take(MAX_ITEMS)) ?: return fromLists
+        val block = plannedBlock(ask, matching, tasksSource.number, today, en)
         val text = if (fromLists == null) block.joinToString("\n") else block.joinToString("\n") + "\n\n" + fromLists.text
-        return CodeAnswer(text, fromLists?.sources.orEmpty(), CodeAnswer.Kind.TASKS)
+        return CodeAnswer(text, sources + tasksSource, CodeAnswer.Kind.TASKS)
     }
 
     /** [word] starts a word of [title]; "books" also finds "book", "groceries" doesn't find "grocery" (kept simple). */
@@ -304,20 +310,24 @@ object TaskLists {
 
     private val DAY_NAME = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
 
-    /** "From Tasks:" and its open tasks for what [ask] asks; nothing when none match. */
-    private fun plannedBlock(ask: Ask, planned: List<PlannedTask>, today: LocalDate, en: Boolean): List<String> {
+    /** The open tasks from Tasks for what [ask] asks, by day. */
+    private fun plannedFor(ask: Ask, planned: List<PlannedTask>, today: LocalDate): List<PlannedTask> {
         val open = planned.filter { !it.done }
         val tomorrow = today.plusDays(1)
-        val matching = when (ask) {
+        return when (ask) {
             Ask.Today -> open.filter { it.day != null && !it.day.isAfter(today) }
             Ask.Tomorrow -> open.filter { it.day == tomorrow }
             Ask.Newest, Ask.All -> open
             is Ask.Days -> open.filter { it.day != null && it.day in ask.days }
             is Ask.Named -> emptyList()
         }.sortedWith(compareBy<PlannedTask> { it.day == null }.thenBy { it.day })
-        if (matching.isEmpty()) return emptyList()
+    }
+
+    /** "From Tasks [2]:" and the [matching] tasks; [number] is their source. */
+    private fun plannedBlock(ask: Ask, matching: List<PlannedTask>, number: Int, today: LocalDate, en: Boolean): List<String> {
+        val tomorrow = today.plusDays(1)
         return buildList {
-            add(if (en) "From Tasks:" else "Tasks se:")
+            add(if (en) "From Tasks [$number]:" else "Tasks se [$number]:")
             matching.take(MAX_ITEMS).forEach { t ->
                 val day = when {
                     t.day == null || t.day == today && ask == Ask.Today || t.day == tomorrow && ask == Ask.Tomorrow -> ""
