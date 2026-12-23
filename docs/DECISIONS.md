@@ -7430,3 +7430,92 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 6. Turn on the notification, set it 2 minutes ahead, lock the phone: the lock screen shows only "Today: …".
    With the app lock on, the unlocked shade says "Open Trace to see them".
 7. After noon (or set the clock past 12:00): the card is gone.
+
+## 710. "Capture test" = does a capture come back through search and Ask (decided while you were away; review)
+- **Chose:** measure retrieval of every capture kind on a synthetic set, as the brief asked. Results:
+  `docs/design/capture-test.md`.
+- **Over:** roadmap 1.2's original meaning, a microphone and phone-placement comparison for recordings. That is
+  still open, under the name "microphone test".
+- **Why:** search and Ask are where captures pay off. Nothing had measured them for titles, images, tasks or
+  reminders.
+- **Revisit if:** you meant the microphone test. It needs you to record with the mics, so it waits for you.
+
+## 711. A synthetic capture set: 59 captures, 102 questions, committed (decided while you were away; review)
+- **Chose:** `scripts/capture-test/captures.json` holds 48 notes and 11 Tasks rows (6 tasks, 5 reminders). The
+  notes are 13 typed notes, 7 notes with images, 8 screenshots, 8 Hinglish voice notes, 6 conversations with
+  speaker names and summaries, and 6 checklists. `questions.json` holds 102 questions, each with key facts, the
+  words you'd search for and a type. Everything is invented: the family, the bills, the office.
+- **Over:** your real notes: you deleted most of them, they hold few titles, images or tasks yet, and they could
+  never be committed.
+- **Revisit if:** the real notes grow past ~300 with every capture kind; then a private real-data capture test.
+
+## 712. Search measured twice, Ask once on the grown set (decided while you were away; review)
+- **Chose:** search runs on the bare 48 notes and with 150 seeded filler notes (`distractors.py`). Ask runs on
+  the grown set only (about 20 minutes on this PC).
+- **Over:** only the bare set: 48 notes made search too easy (most answers at rank 1).
+- **Why:** the filler notes share people and words with the answers but hold none of them, like months of
+  ordinary notes.
+- **Revisit if:** you want a 1,000-note run: `--grow 950`; the search pass stays under a minute.
+
+## 713. The Ask bench reads titles and Tasks like the app (decided while you were away; review)
+- **Chose:** `ExportedNote.textWithImage` and `searchableText` now follow `Note.kt`: text, then "Title: …", then
+  the image text, then the summary. `asktest` passes the export's Tasks to `CodeAnswers`, as AskViewModel does
+  since decision 670. `export_db.py` exports `title` and `tasks` when the copy has them.
+- **Why:** since DB v14 and v15 the bench had drifted from the app. Your current copy has 0 titles and 0 tasks,
+  so the old baselines are unchanged.
+
+## 714. `asktest` runs a test set with no top-level "now" (decided while you were away; review)
+- **Chose:** without a top-level "now", use each question's own "now", or the current time.
+- **Why:** sets made by `feedback_to_testset.py` only give each question its own time (decision 585). The bench
+  crashed on them, so the 👎 path had never run end to end.
+
+## 715. How the answers were graded (decided while you were away; review)
+- **Chose:** `score.py` grades each answer automatically:
+  - **right:** every key fact is in the answer;
+  - **partly:** some are;
+  - **wrong:** none are.
+  - Number commas, "Rs" and date order ("December 26th" = "26 dec") are folded first.
+- **Then by hand:** I read all 102 answers. Where the automatic grade misjudged one, I changed it in
+  `labels-grown.json`, with the reason for each. There are 6: ticked items given as still to do, a total that was
+  never added up, a lucky match.
+- **Over:** an LLM judge: slower, and it would need checking too.
+
+## 716. Search measured with the app's own code (decided while you were away; review)
+- **Chose:** a bench mode `capturesearch` that runs the app's own search pieces: `KeywordSearch`, `LooseRoman`,
+  `AskRetrieval.keywordRanking`, `VectorIndex` with the short-chunk bar, `Rrf` and `SearchTiers`.
+  `captureindex` builds the vectors from `searchableText` with `Chunker`, as `NoteIndexer` does.
+- **Copied, not shared:** the ~10 lines of NoteMatcher and HybridSearch are repeated in the bench, because those
+  two use Android classes.
+- **Revisit if:** NoteMatcher or HybridSearch change. Then copy the change, or move their logic into `:ai`.
+
+## 717. Your 👎 ratings: a private set of 1 question (decided while you were away; review)
+- **Chose:** `feedback_to_testset.py` writes them to `local-audio/capture-test-2026-12-23/feedback-testset.json`,
+  run against a copy of the newest Trace dev backup (23 Dec 00:19). Never committed.
+- **Result:**
+  - Of 3 ratings, 2 are 👎, and only one 👎 has a right answer. That one is a question about you, and your notes
+    only call you "Me".
+  - It is still wrong.
+  - 4 of the 6 notes Ask read when you rated it have since been deleted.
+- **Revisit if:** you've rated ~20 more answers with a right answer typed in. Then this set becomes a real check.
+
+## 718. Top 3 weaknesses, fixes proposed, not built (decided while you were away; review)
+1. **Tasks and reminders are invisible.** Search finds 1 of 6; Ask gets 3 of 9 right. Fix: matching Tasks become
+   an Ask source and a "Tasks" group in search.
+2. **Checklist ticks are ignored by Gemma** (4 of 8 only partly right). Fix:
+   - Gemma reads "(done)" or "(not done)" instead of "[x]" or "[ ]";
+   - "what's left on &lt;list&gt;" is answered by code.
+3. **Code answers misfire.** Three cases: a sum on a cost question that adds up the wrong note; "in November" read
+   as when the note was made; "milake" not known as a sum word. Fix: stricter sum matching, a month filter only on
+   count and list questions, more sum words.
+- **Why these three:** they cause 13 of the 16 answers that weren't right. The worst kind of miss, a confident
+  wrong answer, comes from #3.
+- **Revisit if:** a fix doesn't move its bench questions without breaking another one (the roadmap's rule).
+
+## 719. Overall verdict, and what the capture test does not cover
+- **What works:** search puts the right note in the top 3 for 85 of 87 note questions. Ask is right on 86 of 102:
+  all image, screenshot and voice questions, and all but one about conversations.
+- **What fails:** almost everything that fails is about Tasks, ticks or code routing, not about finding the note.
+- **Not covered:**
+  - the speech-to-text and OCR steps themselves: the set starts from clean text;
+  - "Ask this note";
+  - the People filter. The bench has no People list.

@@ -1,0 +1,16 @@
+{
+ "c082": "partly",
+ "c083": "partly",
+ "c086": "partly",
+ "c093": "partly",
+ "c097": "partly",
+ "c099": "right",
+ "_why": {
+  "c082": "lists eggs, which is ticked: the facts are there but a done item is given as still to buy",
+  "c083": "all three items named but garbled ('ITR renew karna', 'car insurance update karna')",
+  "c086": "adds Atomic Habits, which is ticked as read",
+  "c093": "gives the class time (5 pm), which happens to match; it knows nothing of the reminder",
+  "c097": "both amounts right (3,240 and 610) but no total",
+  "c099": "lists exactly the two notes of 20 Dec; the Paytm screenshot is named by its first line, so 'kirana' isn't shown"
+ }
+}
