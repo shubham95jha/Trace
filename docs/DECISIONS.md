@@ -7430,3 +7430,30 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 6. Turn on the notification, set it 2 minutes ahead, lock the phone: the lock screen shows only "Today: …".
    With the app lock on, the unlocked shade says "Open Trace to see them".
 7. After noon (or set the clock past 12:00): the card is gone.
+
+## 720. Every Gemma prompt goes through one emoji guard (decided while you were away; review)
+- **Found (23 Dec, PC, the app's own guard code + LiteRT-LM 0.20.1):** "Good night beta 😂" and a note line with
+  🙏🏽, a family emoji, 🇮🇳 and 𝐒𝐚𝐥𝐞 both kill the process (Java "fatal error", exit 1); the guarded copies get a
+  normal answer. ✅, ❤️, ☺, 1️⃣ and Hindi are fine as they are. The search model (EmbeddingGemma, same library)
+  does not crash on emoji. Bench: `summary-bench emoji <model> gen|embed raw|guarded @file` (one case per process).
+- **Chose:** `GemmaText.forPrompt` in `:ai`, called inside `LiteRtLlm.generate` on the system and user text. Every
+  feature goes through that function (Ask, Ask this note, General chat, conversation summaries, digests, to-dos and
+  open loops, screenshot titles, the watcher's AI filter), so one place guards them all and a new feature can't
+  forget it. `TriagePrompt.withoutEmoji` (decision 685) now calls the same code.
+- **What it does:** about 80 common emoji become a word ("(laughing)", "(thumbs up)", "(love)"), once per run
+  (😂😂😂 → one word); skin tones and ZWJ families count as one emoji; flags become "(flag IN)"; fancy letters
+  (𝐒𝐚𝐥𝐞) become plain ones; anything else outside the basic plane is dropped. Only the copy sent to Gemma
+  changes, never a note. The search model keeps the real text (it doesn't crash, and changing it would mean
+  re-indexing).
+- **Over:** a guard in each feature's prompt code (six places, easy to miss one); or only dropping emoji (loses
+  "😂" vs "🙏", which matters in chats and in Ask about feelings).
+- **Side effect:** Gemma may quote "(laughing)" where the note has 😂. Answers' tap-to-open references use note
+  ids, not quoted text, so they still work.
+- **Not checked:** whether Android's LiteRT-LM has the same bug; the guard is cheap either way (no copy is made
+  when a prompt has no emoji).
+- **Revisit if:** a LiteRT-LM update fixes it (then the words still help, the dropping can go).
+
+## 721. Phone check for the emoji guard
+1. Write a note "Good night beta 😂🙏🏽 👨‍👩‍👧 🇮🇳". In Ask: "what did I write about good night?" → an answer, no
+   crash; the note itself still shows the emoji.
+2. ⋮ → Chat with Gemma: send "hi 👍😂" → a reply.
