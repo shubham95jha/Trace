@@ -43,11 +43,9 @@ class VoiceNotes(
             return null
         }
         val done = File(voiceDir, part.name.removeSuffix(PART))
-        if (!part.renameTo(done)) {
-            Log.e(TAG, "Couldn't rename $part")
-            return null // the .part file stays and is recovered on the next start
-        }
-        val note = repository.addVoice(done.name, durationMs, createdAt = startTimeOf(done.name) ?: done.lastModified())
+        val createdAt = startTimeOf(done.name) ?: part.lastModified()
+        // null = no note was made; the .part file is still there and is recovered on the next start.
+        val note = RecordingFile.keep(part, done) { repository.addVoice(done.name, durationMs, createdAt) } ?: return null
         transcription.kick()
         return note
     }

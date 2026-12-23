@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Runs one bench task, chosen by the intent extra "task":
- * embed (CPU), embed-gpu, ask (GPU preferred), ask-cpu, all.
+ * embed (CPU), embed-gpu, ask (GPU preferred), ask-cpu, all, or "prompts <config> [count]" (the PC bench's saved prompts).
  * Results: logcat tag AiBench, and <external files>/report.txt (appended).
  */
 object BenchRunner {
@@ -51,7 +51,11 @@ object BenchRunner {
                     "ask" -> bench.ask(preferGpu = true)
                     "ask-cpu" -> bench.ask(preferGpu = false)
                     "all" -> { bench.embeddings(false); bench.ask(true) }
-                    else -> log("unknown task $task")
+                    // "prompts gpu", "prompts gpu-f32 20" (first 20 only): see Bench.prompts.
+                    else -> if (task.startsWith("prompts ")) {
+                        val words = task.split(' ')
+                        bench.prompts(words[1], words.getOrNull(2)?.toInt() ?: Int.MAX_VALUE)
+                    } else log("unknown task $task")
                 }
                 log("#### done")
             } catch (t: Throwable) {

@@ -286,8 +286,8 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
                 viewModel.saveEdit(openNote, text, title)
                 openNoteId = null
             },
-            onDelete = {
-                viewModel.delete(openNote)
+            onDelete = { text, title ->
+                viewModel.deleteOpen(openNote, text, title)
                 openNoteId = null
             },
             // Ask about this note only (decision 236). Saves the edit first, so Gemma reads what you see;

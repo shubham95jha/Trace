@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import app.trace.android.voice.RecordingFile
 import app.trace.speech.SpeakerLabels
 import app.trace.speech.Voiceprints
 import kotlinx.coroutines.Dispatchers
@@ -235,10 +236,6 @@ class Conversations(
             return null
         }
         val done = File(audioDir, part.name.removeSuffix(PART))
-        if (!part.renameTo(done)) {
-            Log.e(TAG, "Couldn't rename $part")
-            return null // recovered at the next start
-        }
         val note = Note(
             text = "",
             createdAt = createdAt,
@@ -249,7 +246,8 @@ class Conversations(
             // null for Hindi, as every conversation before database version 7.
             language = languageOf(done.name).takeIf { it != ConversationLanguage.HINDI }?.code,
         )
-        return note.copy(id = dao.insert(note))
+        // null = no note was made; the .part file is still there and is recovered at the next start.
+        return RecordingFile.keep(part, done) { note.copy(id = dao.insert(note)) }
     }
 
     /** At app start: conversations cut off by a crash become notes (like voice notes, DECISIONS.md #33). */
@@ -326,6 +324,12 @@ class Conversations(
                     // A second run ("Transcribe again", new speaker labels) keeps your corrections (decision 168).
                     // A line cut differently this time gets its correction shared out or joined (decision 247).
                     val old = dao.segments(note.id)
+                    if (result.segments.isEmpty() && old.isNotEmpty()) {
+                        // Heard nothing this time: the earlier lines are better than none (decision 801).
+                        Log.w(TAG, "Conversation ${note.id}: the new run heard no speech; keeping the ${old.size} old lines")
+                        dao.stopWaiting(note.id)
+                        continue
+                    }
                     // Named speakers' new numbers, so a line you gave to someone ("Who said this?", a "name:-" split)
                     // stays theirs when the new run numbers them differently (decision 635).
                     val fresh = withFixes(ConversationText.toRows(result.segments))
@@ -345,7 +349,8 @@ class Conversations(
                 } catch (e: Exception) {
                     Log.e(TAG, "Transcribing conversation ${note.id} failed", e)
                     ErrorLog.caught(ErrorLog.Feature.CONVERSATION_TRANSCRIPTION, e)
-                    dao.finish(note.id, "${ConversationText.FAILED_PREFIX} ${e.message ?: e.javaClass.simpleName})", emptyList())
+                    // The lines of an earlier transcript stay (decision 801).
+                    dao.failed(note.id, "${ConversationText.FAILED_PREFIX} ${e.message ?: e.javaClass.simpleName})")
                 }
             }
             // Some may still wait for a model that isn't imported (the other recording type).
