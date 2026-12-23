@@ -20,7 +20,11 @@ next) and `docs/DECISIONS-INDEX.md` (one line per decision). Open `docs/DECISION
 ## Hard rules
 - **No INTERNET permission, ever.** Models are copied over USB and imported in the app.
 - **Two apps on the phone:**
-  - "Trace dev" (`app.trace.android.debug`, debug build) is where all testing happens.
+  - "Trace dev" (`app.trace.android.debug`, debug build) is where all testing happens, but it also holds the user's
+    own work: transcript corrections, review answers, ratings and daily notes. **Never clear it (`pm clear`),
+    uninstall it or run first-run tests on it.** Install only as an upgrade (`adb install -r`), after pulling the
+    review inbox and backing up its database. A build signed with a different debug key can't upgrade it, so never
+    "fix" that by uninstalling.
   - "Trace" (`app.trace.android`, release build) is the user's real app with real notes. Never install over it,
     uninstall it or clear it without the user's explicit OK, given each time.
 - **Never run `connectedAndroidTest` without** `-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true`.
