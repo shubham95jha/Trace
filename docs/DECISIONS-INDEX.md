@@ -506,3 +506,13 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 687 | When Gemma sorts: on the charger, never alongside other model work | review |
 | 688 | Measuring tool and test set | review |
 | 689 | Phone checks for the AI filter | review |
+| 700 | A morning card at the top of the home list, from 5 am until noon | review |
+| 701 | The card is worked out by plain code, never by Gemma | review |
+| 702 | Ticking on the card: tasks and list boxes both, with an undo by tapping again | review |
+| 703 | "From your list": the newest dated checklist, last 3 days, minus what's already a task | review |
+| 704 | The digest and the morning card: merged where they overlap, kept apart where they don't | review |
+| 705 | "On this day" stays its own card, under the morning card | review |
+| 706 | The morning notification: off by default, at a time you pick, title only on the lock screen | review |
+| 707 | One dialog, ⋮ → "Morning & digest" | review |
+| 708 | No database change: state lives in preferences | review |
+| 709 | Phone checks for 700–708 | chosen |
