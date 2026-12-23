@@ -108,7 +108,7 @@ notes you only ever appear as "Me". It is still wrong on today's code, run again
 Four of the six notes Ask read when you rated it have since been deleted. One question can't be a measure. It points
 at the memory profile (a note about yourself, approved by you), not at retrieval.
 
-## Top 3 weaknesses, with a proposed fix each (not built)
+## Top 3 weaknesses, with a proposed fix each (all three built since: decisions 730–739, `ask.md`)
 
 ### 1. Tasks and reminders are invisible to search and to most Ask questions
 - **The numbers:** 5 of 6 task/reminder searches fail, and Ask gets 3 of 9 task/reminder questions right. All 3

@@ -1410,7 +1410,9 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** a new ⋮ menu in the editor just for Share; Claude- or ChatGPT-specific buttons (they would depend on other
   apps' package names, and the share sheet already lists those apps, with your recent targets first).
 
-## 117. What a conversation share contains (decided while you were away; review)
+## 117. What a conversation share contains (replaced by 210 and 211) (decided while you were away; review)
+- **Replaced:** the heading became a "Context:" block (210), and the text is always your corrected one, whatever the
+  screen shows (211). The 200,000-character limit still holds.
 - **Chose:**
   - A heading: "Conversation · date · length · speakers".
   - When there is a summary: "Summary (English, written on my phone by Gemma):" and the summary.

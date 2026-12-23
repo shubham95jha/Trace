@@ -1,6 +1,9 @@
 # Assistant: a chat beside Ask for notes, general questions and actions (proposed, 2026-12-16)
 
-Status: **measured on the PC, nothing built in the app.** Decisions 490–499. Bench code: `tools/summary-bench`
+**What of this is in the app:** General chat (section 14), and section 10's filters and sums, which went into Ask
+(`docs/map/ask.md`). The rest, meaning Gemma carrying out actions, action cards and follow-ups in Ask, was only measured.
+
+Decisions 490–499. Bench code: `tools/summary-bench`
 (modes `asktest` and `assist`) and `scripts/ask-lab/` (export, scoring, unit tests). The real test set is private,
 in `local-audio/ask-testset-2026-12/` (never in git); the synthetic command and general-knowledge cases are in
 `tools/summary-bench/assistant-cases/`.

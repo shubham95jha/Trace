@@ -1,8 +1,7 @@
 # Semantic search: design (proposed, 2026-12-05)
 
-Status: **built on 2026-12-06** (session AI, decisions #95–#104), with the changes listed in "What changed
-while building" below. The original proposal follows unchanged after that section; where it and the
-"built" section disagree, the built section wins.
+**How search works today: `docs/map/search.md`. Start there.** In this file, only "Built" (6 Dec, decisions 95–104)
+describes the app. Sections 1–7 are the first proposal, kept for its reasons and measurements.
 
 ## Built: what changed while building, and what was measured (2026-12-06)
 
