@@ -7779,3 +7779,64 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Also:** summaries written on the phone before this may contain garbled numbers, and Ask reads summaries. Four of
   nine have three-digit or longer numbers their transcript lacks ("111", "112", "13625"); those are to be redone.
 - **Revisit if:** Ask feels too slow, or a newer LiteRT-LM fixes half precision.
+
+## 780. A language-aware decoder for Hindi conversations: measured, not built (decided while you were away; review)
+- **The question:** Trace has its own decoder now (Decision 540), so it could pick words with a small language model
+  built from your own text, or favour names and words from "My fixes". Does that lower the word error rate (WER)?
+- **Chose:** keep today's decoder, which takes the most likely sound at each moment ("greedy"). No app code changed.
+- **The bar, fixed beforehand:** at least 1.5 points lower overall, no conversation more than 0.7 worse, at most
+  about 1.5× the time. **Nothing met it.** The best overall result is 0.05 points better, which is chance (±0.7).
+- **Measured on:** the car conversation (60 corrected lines, 3,360 words; and 00:00–07:00, 1,165 words) and the 7 Dec
+  talk (2 corrected lines, 100 words). "Overall" is all corrected lines together. The greedy baseline came out
+  exactly as recorded in Decision 504: 26.9 / 34.2. Fixed / broke are your words compared with greedy, car lines.
+
+  | Decoder | Overall | Car, corrected lines | Wrong / extra / dropped | Fixed / broke | Car 0–7 min | Talk |
+  |---|---|---|---|---|---|---|
+  | Greedy (today) | 27.1 | 26.9 | 563 / 82 / 259 | – | 34.2 | 32 |
+  | Beam search alone (16 candidates) | 27.0 | 26.9 | 567 / 86 / 249 | 12 / 6 | 34.0 | 32 |
+  | (a) Your corrected lines + notes, best of 26 settings | 27.3 | 27.2 | 572 / 73 / 269 | 36 / 55 | 34.3 | 32 |
+  | (a) The same + uncorrected transcripts of other conversations, best of 27 | 27.1 | 26.9 | 556 / 89 / 260 | 46 / 40 | 33.6 | 33 |
+  | Same text, the setting that did best on 0–7 min | 28.5 | 28.4 | 607 / 130 / 217 | 92 / 94 | 33.0 | 33 |
+  | (b) Names and fix-list words favoured | 27.1 | 26.9 | 566 / 87 / 250 | 13 / 7 | 34.1 | 33 |
+  | (a) + (b) together | 27.3 | 27.0 | 568 / 108 / 230 | 69 / 45 | 33.7 | 37 |
+  | *Ceiling: the model has read the answers* | *21.7* | *21.6* | *421 / 83 / 223* | *199 / 21* | *28.4* | *25* |
+
+  These are the best of 61 settings, picked on the test itself, so they flatter the idea. It still fails.
+- **No leakage:** each conversation was scored with a model that never saw it. The two imports of the 42-minute
+  recording were left out together, and so was one note that quoted the talk. Fixes were traced to their conversation
+  by save time (all match within 2 s): 143 of 158 came from the car, so scoring the car leaves 15.
+- **Why it doesn't help:**
+  - **Too little text:** without the car there are about 2,200 words of yours. Most words in a new conversation were
+    never seen, so the model pulls right words towards wrong ones it knows.
+  - **The same conversation doesn't help either:** adding the other four fifths of the car's corrected lines gave
+    27.4 at best on the car, still worse than greedy.
+  - **The fix list is worse than nothing when it's strong:** even with every fix, including the car's own, favouring
+    those words gave 28.5 on the car. They get heard where they weren't said.
+  - **Limited headroom:** a model that has read the answers still gets 21.6. Most errors are misheard sounds, as
+    Decision 245 found.
+- **Time:** for the 42 minutes on the PC, the speech model takes 81 s, and beam search with a language model adds
+  33 s in Python (1.4×). Speed isn't what rules it out.
+- **What this can't tell:** nearly all the evidence is one recording. The audio of the three December recordings
+  isn't on the PC. The talk's 100 words are too few to judge: one word is a whole point.
+- **Over:** switching on the setting that gave −1.2 on the first 7 minutes. It's 1.5 worse on your corrected lines.
+- **A public Hindi model, not downloaded:** the only candidate noted so far is vakyansh's `lm.binary` (1.5 GB,
+  Apache-2.0 according to Decision 504; not rechecked). I wouldn't fetch it now. It's too big for the phone as it is,
+  it's Devanagari only while your talk mixes in English, and even knowing the answers gains only about 5 points.
+- **Revisit if:** there are several fully corrected conversations, or a small Hinglish conversation model appears.
+  `lm_cache.py` and `lm_decode.py` in `scripts/transcript-eval/` rerun a setting in under a minute.
+
+## 781. Corrected audio so far: 19 minutes of the 2 hours wanted for fine-tuning (decided while you were away; review)
+- **Counted** in the backup of 23 Dec 23:22 (length of the lines you corrected):
+
+  | Conversation | At Decision 508 | Now |
+  |---|---|---|
+  | Car, 5 Dec | 15.6 min | 15.6 min |
+  | Talk, 7 Dec | not counted there (0.6) | 0.6 min |
+  | Recordings of 12 Dec (two) | not counted there (0.5) | 1.4 min |
+  | Recording of 15 Dec | – | 1.4 min |
+  | **Total** | **15.6 min** | **19.1 min** |
+
+- **So:** 3.5 minutes more than Decision 508's figure, 2.4 of them corrected since. That's 16 % of the way, with about
+  101 minutes to go. At 8.5 minutes of work per minute of audio, that's roughly 14 hours of correcting.
+- **Chose:** Decision 508 stands, no fine-tuning yet.
+- **Revisit if:** the total passes an hour, or correcting gets much faster ("unsure words", Decision 506).
