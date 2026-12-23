@@ -39,7 +39,9 @@ class FakeNoteDao : NoteDao {
         images.values.removeAll { it.noteId == id }
     }
     override suspend fun oldestPendingTranscript(): Note? = null
-    override suspend fun setTranscript(id: Long, text: String) = Unit
+    override suspend fun setTranscript(id: Long, text: String) {
+        notes[id]?.takeIf { it.transcriptPending }?.let { notes[id] = it.copy(text = text, transcriptPending = false) }
+    }
     override fun observePendingTranscripts(): Flow<Int> = flowOf(0)
     override suspend fun hasImageHash(hash: String) = notes.values.any { it.imageHash == hash && it.type == NoteType.SCREENSHOT }
     // AI screenshot titles (decision 376): not used by these tests.

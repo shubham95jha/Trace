@@ -91,7 +91,7 @@ fun DigestDialog(open: Boolean, onClose: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 if (writing) {
-                    Text("Writing… (about a minute; loading the model takes ~30 s)", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 12.dp))
+                    Text("Writing… (about a minute; longer the first time after an update)", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 12.dp))
                     WavyProgressIndeterminate(Modifier.fillMaxWidth().padding(top = 8.dp))
                 } else {
                     TextButton(onClick = { start(weekly = false) }, enabled = digests.available()) { Text("Write today's digest") }

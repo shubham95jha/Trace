@@ -136,7 +136,7 @@ class NoteRepository(
     /**
      * Saves an edit of [note]: its text and, when given, its title ([newTitle], cleaned by NoteTitle.clean;
      * the default keeps the title it has). Emptying a note's text deletes the note, unless it still has a
-     * title or an image (the caller offers Undo, which puts the original back).
+     * title, an image or a recording (the caller offers Undo, which puts the original back).
      */
     suspend fun saveEdit(note: Note, newText: String, newTitle: String? = note.title): EditResult {
         val trimmed = newText.trim()
@@ -150,8 +150,9 @@ class NoteRepository(
             // is read-only then); this is a second safety net.
             note.transcriptPending -> EditResult.UNCHANGED
             !textChanged && !titleChanged -> EditResult.UNCHANGED
-            // Emptying a screenshot's text keeps the note: the image is its content. So does a title.
-            trimmed.isEmpty() && note.imageFile == null && title.isNullOrBlank() -> {
+            // Emptying a screenshot's text keeps the note: the image is its content. So does a title, and a
+            // recording: emptying its transcript used to delete the audio too (decision 803).
+            trimmed.isEmpty() && note.imageFile == null && note.audioFile == null && title.isNullOrBlank() -> {
                 delete(note)
                 EditResult.DELETED
             }
@@ -191,6 +192,17 @@ class NoteRepository(
             dao.deleteById(note.id)
         }
         onDeleted(note.id)
+    }
+
+    /**
+     * The bin on an open note: what you had typed is saved first, so Undo brings that back too (decision 804).
+     * Returns the note as it was deleted, for [restore].
+     */
+    suspend fun deleteOpen(note: Note, text: String, title: String?): Note {
+        saveDraft(note, text, title)
+        val latest = dao.notesByIds(listOf(note.id)).firstOrNull() ?: note
+        delete(latest)
+        return latest
     }
 
     /** Undo for delete: puts the note back with its original id and dates. */

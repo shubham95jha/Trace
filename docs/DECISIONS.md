@@ -7704,3 +7704,78 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** running several Gemmas at once. The PC had about 2 GB of memory free.
 - **Next, not built:** try putting a note's title before its text in the prompt. 3 of the 4 remaining misses are
   Gemma not finding a fact in a note it was given.
+
+## 800. An open note follows a tick made elsewhere, unless you typed something (decided while you were away; review)
+- **Found (24 Dec, reading the 22-23 Dec changes; then reproduced on the phone):** a note screen works on its own copy of the text. If a task was
+  ticked on the widget, the Tasks screen, the morning card or a reminder while its note was still open, the tick was
+  written to the note, and then going back saved the old copy over it. The task stayed done, the box came back open.
+- **Chose:** the note screen remembers the saved text its copy started from. When the saved text changes and you
+  haven't typed anything, the screen shows the new text. The rule is `OpenNoteText.follow`, with unit tests.
+- **Over:** merging both changes line by line (more code for a rare case), or locking a note's tasks while it's open.
+- **Limit:** if you typed in the note and ticked its task elsewhere before leaving it, your typed text wins and the box
+  shows as open again. Leaving Trace saves the note first and the tick is then followed, so this needs a tick from
+  the notification shade while the note stays on screen.
+- **Phone check:** open a note with a linked task, tap its "tasks from this note" chip, tick the task, go back twice,
+  reopen the note: the box is still ticked.
+- **Revisit if:** notes get edited from more places at once.
+
+## 801. A failed "Transcribe again" keeps the lines there were (decided while you were away; review)
+- **Found (24 Dec, by the improvement-plan chat, from the code):** when a second transcription failed, Trace stored an
+  empty list of lines. The old lines went, and with them the speakers you had set by hand. Your typed corrections
+  survived in the history, but each had to be put back by hand.
+- **Chose:** if the conversation already has lines, a failure only takes it out of the queue. The lines, names and
+  corrections stay, and the reason goes to the error log. A first transcription that fails still says so in the note.
+- **Also:** a second run that finishes but hears no speech keeps the old lines too.
+- **Over:** also showing a message on the page. That belongs with "say when it's ready, and when it went wrong".
+- **Limit:** its summary is still deleted when you start, and is written again from the old lines. After a failed
+  "Transcribe again as English", the recording type stays changed.
+- **Revisit if:** failures happen often enough that a silent one confuses you.
+
+## 802. A recording whose note can't be saved is tried again at the next start (decided while you were away; review)
+- **Found:** the audio got its final name first and its note second. If saving the note failed (storage full), the next
+  start-up clean-up saw audio without a note and deleted it.
+- **Chose:** if the note can't be saved, the file gets its ".part" name back, and the next start recovers it
+  (`RecordingFile.keep`, for voice notes and conversations). The error log records it, and a voice note says the
+  recording is kept.
+- **Over:** saving the note first. A crash in between would leave a note without its audio.
+- **Limit:** Trace being killed in the instant between the two steps can still lose it.
+- **Revisit if:** the error log ever shows this happening.
+
+## 803. Emptying a voice note's text keeps the note (decided while you were away; review)
+- **Chose:** a note with a recording stays when its text is emptied, as a note with an image already does. The bin still
+  deletes it. Before, clearing a bad transcript also deleted the audio.
+- **Revisit if:** empty voice notes pile up.
+
+## 804. Bin while editing, then Undo, brings back what you had typed (decided while you were away; review)
+- **Chose:** the bin saves what's typed before deleting, and Undo restores that. An emptied text isn't saved, so Undo
+  then gives the old text.
+- **Revisit if:** Undo should also bring back the open editor.
+
+## 805. Gemma runs in full precision on the phone's GPU: half precision garbled numbers (decided while you were away; review)
+- **Found (24 Dec):** every Ask score so far was measured on the PC's processor (CPU). The phone uses its graphics chip
+  (GPU), which by default calculates in half precision (16-bit numbers instead of 32-bit). With long prompts it then
+  garbles digits: "Rs 6,8,5000" for 6,850, "249990.00" for 24,990.00, "6:440 PM" for 6:40.
+- **Measured on the Pixel 9** with invented notes, same model and prompts (right / partly / wrong):
+
+  | | Score | Answers with a number that isn't in the prompt | Typical time |
+  |---|---|---|---|
+  | 88 short prompts (about 625 tokens), half precision | 83 / 1 / 4 (PC: 84 / 0 / 4) | 0 | 2.6 s |
+  | 30 long prompts (about 2,350 tokens), half precision | 20 / 2 / 8 | **17** | 7.7 s |
+  | The same 30, **full precision** | **29 / 0 / 1** | **0** | 11.8 s |
+
+- **Why it matters:** your real questions make prompts of about 2,500 tokens, so they were in the bad range. This
+  explains the "111 AM" that Decision 180 suspected but couldn't prove on the PC.
+- **Chose:** full precision (`ActivationDataType.FLOAT32`) whenever Gemma runs on the GPU: Ask, chat, summaries and
+  the message filter.
+- **Cost:** long answers take up to half as long again (the phone was also hotter in that run), about 0.7 GB more
+  memory while loaded, and one slow first load of about 2 minutes while the GPU prepares its files (then about
+  10 s on a hot phone). The loading texts say so.
+- **Over:**
+  - *Repairing numbers afterwards* (`NumberCheck`, Decisions 159 and 180): it stays as a safety net, but can't know
+    the right number when several digits are wrong.
+  - *Shorter prompts:* fewer notes to answer from, and the limit where it starts isn't known.
+  - *The CPU:* not measured with long prompts on the phone.
+- **Limit:** the 30 questions were ones the PC got right with short prompts, so this measures garbling, not Ask overall.
+- **Also:** summaries written on the phone before this may contain garbled numbers, and Ask reads summaries. Four of
+  nine have three-digit or longer numbers their transcript lacks ("111", "112", "13625"); those are to be redone.
+- **Revisit if:** Ask feels too slow, or a newer LiteRT-LM fixes half precision.

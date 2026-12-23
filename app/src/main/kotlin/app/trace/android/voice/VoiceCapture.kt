@@ -216,6 +216,7 @@ private suspend fun showVoiceMessage(
     onImportModels: () -> Unit,
 ) {
     when (message) {
+        VoiceMessage.NOT_SAVED_YET -> host.showSnackbar("Couldn't save the note. The recording is kept; Trace tries again when it next starts.")
         VoiceMessage.TOO_SHORT -> host.showSnackbar("Too short to save. Tap the mic, speak, then tap stop.")
         VoiceMessage.MIC_FAILED -> host.showSnackbar("The microphone couldn't be used. Is another app recording?")
         VoiceMessage.PERMISSION_NEEDED -> host.showSnackbar("Trace needs the microphone to record voice notes.")
