@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
@@ -25,16 +27,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.trace.android.TraceApplication
+import app.trace.android.morning.MorningSettingsSection
 import app.trace.android.ui.detail.OpenNoteRequest
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Home ⋮ → "Daily digest" (decision 386). */
+/**
+ * Home ⋮ → "Morning & digest" (decisions 386, 707): the morning card's settings and the digest share one dialog, since
+ * the morning card's "Yesterday" line opens the digest the night wrote.
+ */
 @Composable
 fun DigestMenuItem(onOpen: () -> Unit, closeMenu: () -> Unit) {
-    DropdownMenuItem(text = { Text("Daily digest") }, onClick = { closeMenu(); onOpen() })
+    DropdownMenuItem(text = { Text("Morning & digest") }, onClick = { closeMenu(); onOpen() })
 }
 
 /**
@@ -70,9 +76,16 @@ fun DigestDialog(open: Boolean, onClose: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("Daily digest") },
+        title = { Text("Morning & digest") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                MorningSettingsSection()
+                Text(
+                    "Daily digest",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+                )
                 Text(
                     "Gemma writes a short digest of the day's notes and conversations, saved as a note tagged #digest.",
                     style = MaterialTheme.typography.bodyMedium,

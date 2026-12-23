@@ -169,7 +169,10 @@ class Digests(private val app: TraceApplication) {
                 lastDay.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH))
         }
 
-        fun isDigest(note: Note) = note.type == NoteType.TEXT && "digest" in hashtags(note.text, max = 20).map { it.lowercase() }
+        fun isDigest(note: Note) = note.type == NoteType.TEXT && isDigestText(note.text)
+
+        /** A text tagged #digest (the morning card leaves these out of "yesterday" and task lists, decisions 703-704). */
+        fun isDigestText(text: String) = "digest" in hashtags(text, max = 20).map { it.lowercase() }
 
         /** One note as the digest sees it: a conversation by its summary when it has one. */
         internal fun item(note: Note): DigestItem {

@@ -7334,3 +7334,99 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   back. Save as note starts with "To do: …".
 - Logcat `TraceWatcher`: "AI filter sorted n of N". While a conversation transcribes, sorting doesn't start.
 - Turn the filter off: "Not sorted yet" and "Just conversation" disappear; rule-caught requests stay.
+
+## 700. A morning card at the top of the home list, from 5 am until noon (decided while you were away; review)
+- **The ask (roadmap 4.1):** one glance each morning at what today holds.
+- **Chose:** a card above the notes (above "On this day") that shows from 05:00 until 12:00, or until its ✕ ("Hide
+  until tomorrow"; it comes back the next morning). Four parts, each only when it has something: **Tasks** (due today
+  or overdue, overdue first in red, tickable), **Reminders** (today's note and task reminders, with their times; ones
+  that already rang are greyed), **From "<list title>"** (open boxes of the newest dated list, tickable), and one
+  **Yesterday** line. With nothing for today it says "Nothing planned for today." and still shows the Yesterday line;
+  with nothing at all it hides. Code: `morning/Morning.kt` (what goes on it, pure Kotlin), `morning/MorningCard.kt`.
+- **Over:** (a) a separate "Today" screen: one more place to remember to open; (b) showing it all day: by afternoon
+  the Tasks screen and widget do the job, and a permanent card pushes the notes down; (c) "until the first unlock
+  after 5 am, then gone": a quick unlock to check the time would use it up.
+- **Why:** the home screen is where you already land. A fixed morning window is predictable, and "first unlock after
+  5 am" is in effect the same thing, because the card can only be seen after unlocking Trace.
+- **Revisit if:** you want it in the evening too ("tomorrow" card), or 5 am/noon are the wrong edges for your day.
+
+## 701. The card is worked out by plain code, never by Gemma (decided while you were away; review)
+- **Chose:** every line comes from the tasks table, the reminder store and the notes' text, with the same rules the
+  Tasks screen and Ask already use (`TaskRules`, `TaskLists.parse`). Rebuilt once a minute while it shows.
+- **Over:** a Gemma summary ("Busy day: 3 things…"): ~30 s to load the model, could be wrong, and adds nothing a list
+  doesn't say.
+- **Why:** it must appear instantly and be right every time. Ticking a box must change the card at once.
+- **Revisit if:** never for the lists; a Gemma one-liner could come back only as an extra, below them.
+
+## 702. Ticking on the card: tasks and list boxes both, with an undo by tapping again (decided while you were away; review)
+- **Chose:** ticking a task marks it done (its linked note line follows, decision 663). Ticking a list line ticks
+  that box in its note, exactly like a tap in the note: the tick gets its time in the timeline (604) and a task
+  linked to the line follows. Ticked things stay on the card struck through until the card goes, so a mis-tap is one
+  more tap to undo. Tapping the words opens Tasks (for a task) or the note (for a reminder or list line).
+- **Over:** ticked items vanishing at once: faster, but a mis-tap would be invisible and hard to undo.
+- **Why:** the card is for clearing the morning list without opening anything.
+- **Revisit if:** the struck lines feel cluttered; then they could fold into "2 done".
+
+## 703. "From your list": the newest dated checklist, last 3 days, minus what's already a task (decided while you were away; review)
+- **Chose:** the newest typed note that is a task list *with boxes* and whose day (decision 561: "Task for tomorrow"
+  written last night = today; written after midnight = today too) is today or up to 3 days back. Its open boxes
+  are shown, minus lines that a task links to (done or not) and lines whose words equal a task already on the card.
+  At most 6, then "and N more in the note". #digest notes never count as lists.
+- **Over:** (a) every recent list, as the Tasks screen's "In your notes" (14 days) does: too long for a glance;
+  (b) bullet lists without boxes: there's no tick, so "still open" would be a guess; (c) a list for tomorrow
+  written this morning: that's tomorrow's work, so it's skipped.
+- **Why:** the brief said "the newest dated todo-list note"; checklists are how you mark lists done in Trace.
+- **Revisit if:** you write morning lists without boxes; then "titled lists" could count too.
+
+## 704. The digest and the morning card: merged where they overlap, kept apart where they don't (decided while you were away; review)
+- **What existed (380–389):** the daily digest is Gemma writing a summary of a day's notes into a #digest note, on
+  demand or nightly while charging (off by default). It looks back; it is slow (about a minute) and AI-written.
+- **Chose:** the morning card does not summarise yesterday itself. Its "Yesterday" line is only a count
+  ("Yesterday: 3 notes, 1 conversation ›", tap → Timeline), and when the nightly digest wrote yesterday's digest a
+  "Digest" button opens that note. Digest notes are left out of the count and never read as lists. The settings of
+  both now live in one dialog (decision 707).
+- **Over:** (a) a second, code-written "yesterday summary" on the card: two summaries of the same day; (b) moving the
+  digest onto the card: Gemma can't run at 5 am fast enough, and the card must be instant (701); (c) replacing the
+  digest: it's useful for search and Ask later, which the card isn't.
+- **Why:** one morning thing on the home screen, with the AI digest one tap away when it exists.
+- **Revisit if:** you never turn the nightly digest on; then the Digest button simply never appears.
+
+## 705. "On this day" stays its own card, under the morning card (decided while you were away; review)
+- **Chose:** leave "On this day" (385) as it is, below the morning card.
+- **Over:** folding it into the morning card (the roadmap line listed it): it shows all day, not only in the morning,
+  and it is about the past, while the card is about today.
+- **Revisit if:** two cards on top feel like too much in the morning; then "On this day" could hide until noon.
+
+## 706. The morning notification: off by default, at a time you pick, title only on the lock screen (decided while you were away; review)
+- **Chose:** ⋮ → Morning & digest → "Morning notification" (asks for Android's notification permission if needed),
+  7:30 am unless changed. A WorkManager job, booked for the next morning, books the one after (like the evening
+  review; no exact-alarm permission, so it can be a few minutes late). It posts only when there is something today:
+  "Today: 3 tasks (1 overdue), 1 reminder, 2 open boxes". On the lock screen only that title shows (counts, no
+  names; `setPublicVersion`). Unlocked, the text lists the first few things, but only while the app lock is off;
+  with the app lock on it says "Open Trace to see them" (same rule as the tasks widget, 669). Tapping it opens
+  Trace through the app lock.
+- **Over:** on by default: a daily notification nobody asked for; showing names on the lock screen: anyone holding
+  the phone could read them.
+- **Revisit if:** you want a "Done" button for single tasks in it (task reminders already have one).
+
+## 707. One dialog, ⋮ → "Morning & digest" (decided while you were away; review)
+- **Chose:** the ⋮ item "Daily digest" is renamed "Morning & digest". On top: "Show the morning card" (on) and
+  "Morning notification" (off) with its time; below: the digest buttons and the nightly switch, as before.
+- **Over:** a second ⋮ item: the menu is long already, and the two are about the same thing, your day.
+- **Revisit if:** the dialog gets crowded; then a small Settings screen.
+
+## 708. No database change: state lives in preferences (decided while you were away; review)
+- **Chose:** SharedPreferences "morning": cardOn, hiddenOn (the day ✕ was tapped), notifyOn, notifyTime. Ticked
+  struck-through lines are kept only while the card is on screen. Not backed up (like the other screen settings).
+- **Why:** the brief said no schema change, and none was needed: tasks, reminders and notes hold everything.
+
+## 709. Phone checks for 700–708
+1. Before 5 am: no card. From 5 am: the card is the first thing above the notes, after unlocking Trace.
+2. An overdue task shows first in red; a task for tomorrow doesn't show; ticking one strikes it, tapping again unticks.
+3. "Task for tomorrow" written last night with [ ] boxes: its open boxes show under "From …"; "Make task" on one line
+   in Tasks → that line moves from the list part to Tasks (not twice). Ticking a list line ticks the box in the note.
+4. A note reminder for 6 pm today shows under Reminders with "6:00 pm"; one for tomorrow doesn't.
+5. ✕ → gone until tomorrow; ⋮ → Morning & digest → untick "Show the morning card" → gone; tick again → back.
+6. Turn on the notification, set it 2 minutes ahead, lock the phone: the lock screen shows only "Today: …".
+   With the app lock on, the unlocked shade says "Open Trace to see them".
+7. After noon (or set the clock past 12:00): the card is gone.
