@@ -70,7 +70,7 @@ class MessageTriageTest {
     @Test fun `emoji become words or disappear, other text untouched`() {
         assertEquals("Good night beta (folded hands)", TriagePrompt.clean("Good night beta 🙏", 100))
         assertEquals("haha (laughing)", TriagePrompt.clean("haha 😂😂😂", 100))
-        assertEquals("party at 8", TriagePrompt.clean("party at 8 🥳🎈", 100))
+        assertEquals("party at 8 (celebration)", TriagePrompt.clean("party at 8 🥳🎈", 100))
         assertEquals("फोन करो ❤ ok", TriagePrompt.clean("फोन करो ❤ ok", 100))
         // A lone half of a surrogate pair (a broken string) is dropped too.
         assertEquals("a b", TriagePrompt.clean("a \uD83D b", 100))

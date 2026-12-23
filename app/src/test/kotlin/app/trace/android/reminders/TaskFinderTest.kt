@@ -33,4 +33,13 @@ class TaskFinderTest {
         assertEquals("pay rent", TaskFinder.tidy("  [ ] pay rent. "))
         assertEquals("book tickets", TaskFinder.tidy("2) book tickets"))
     }
+
+    /** Decision 723: "Make task" needs the line as written, so the task can find it again in the note. */
+    @Test
+    fun findLine_givesTheLineAsWritten() {
+        val text = "Phone stuff\n- check Pixel 9 RAM.\n- battery is fine"
+        assertEquals("- check Pixel 9 RAM.", TaskFinder.findLine(text))
+        assertEquals("check Pixel 9 RAM", app.trace.android.tasks.TaskRules.titleFromLine(TaskFinder.findLine(text)!!))
+        assertNull(TaskFinder.findLine("Had a nice walk in the park today."))
+    }
 }

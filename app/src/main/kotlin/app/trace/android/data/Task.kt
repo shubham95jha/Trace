@@ -95,6 +95,10 @@ interface TaskDao {
     @Query("UPDATE notes SET text = :text, editedAt = :editedAt WHERE id = :id")
     suspend fun setNoteText(id: Long, text: String, editedAt: Long)
 
+    /** The notes that tasks link a line to, for "Line changed in note" on the Tasks screen (decision 726). */
+    @Query("SELECT id, text, createdAt FROM notes WHERE id IN (SELECT noteId FROM tasks WHERE noteId IS NOT NULL AND lineText IS NOT NULL)")
+    fun observeLinkedNotes(): Flow<List<TaskNoteRow>>
+
     /** Typed notes written since [sinceMs], for "In your notes" (decision 667). */
     @Query("SELECT id, text, createdAt FROM notes WHERE type = 'TEXT' AND createdAt >= :sinceMs ORDER BY createdAt DESC")
     fun observeTextNotesSince(sinceMs: Long): Flow<List<TaskNoteRow>>

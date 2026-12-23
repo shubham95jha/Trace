@@ -29,4 +29,19 @@ class TasksWidgetTest {
         assertEquals("No tasks today", TasksWidget.content(emptyList(), today, appLockOn = true).header)
         assertEquals("Today · nothing open", TasksWidget.content(listOf(t(3, null)), today, appLockOn = false).header)
     }
+
+    /** Decision 725: the midnight redraw is booked for 00:01 the next day, in local time. */
+    @Test
+    fun midnightRedraw_oneMinuteAfterNextMidnight() {
+        val kolkata = java.time.ZoneId.of("Asia/Kolkata")
+        val at = java.time.ZonedDateTime.of(2026, 12, 23, 22, 30, 0, 0, kolkata)
+        assertEquals(java.time.ZonedDateTime.of(2026, 12, 24, 0, 1, 0, 0, kolkata).toInstant().toEpochMilli(), TasksWidget.nextRedrawAt(at))
+        // Just after midnight: the next one, not the one that just passed.
+        val early = java.time.ZonedDateTime.of(2026, 12, 24, 0, 1, 30, 0, kolkata)
+        assertEquals(java.time.ZonedDateTime.of(2026, 12, 25, 0, 1, 0, 0, kolkata).toInstant().toEpochMilli(), TasksWidget.nextRedrawAt(early))
+        // A clock change at midnight (Santiago, 2026-09-06 00:00 → 01:00): still the start of that day + 1 min.
+        val santiago = java.time.ZoneId.of("America/Santiago")
+        val before = java.time.ZonedDateTime.of(2026, 9, 5, 20, 0, 0, 0, santiago)
+        assertTrue(TasksWidget.nextRedrawAt(before) > before.toInstant().toEpochMilli())
+    }
 }

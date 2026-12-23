@@ -45,6 +45,7 @@ class TasksTest {
         override suspend fun note(id: Long) = notes[id]
         override suspend fun setNoteText(id: Long, text: String, editedAt: Long) { notes[id] = notes.getValue(id).copy(text = text) }
         override fun observeTextNotesSince(sinceMs: Long): Flow<List<TaskNoteRow>> = flowOf(notes.values.toList())
+        override fun observeLinkedNotes(): Flow<List<TaskNoteRow>> = flowOf(notes.values.filter { n -> tasks.values.any { it.noteId == n.id && it.lineText != null } })
     }
 
     private val dao = FakeDao()

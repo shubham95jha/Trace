@@ -129,6 +129,10 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int) {
         TaskRules.openNoteLines(recentNotes.map { Triple(it.id, it.text, it.createdAt) }, all, zone)
     }
     val sections = remember(open, today) { TaskRules.sections(open.orEmpty(), today) }
+    // Tasks whose note line was edited or deleted: "Line changed in note" under them (decision 726).
+    val linkedNotes by remember { tasks.observeLinkedNotes() }.collectAsState(initial = emptyList())
+    val changed = remember(all, linkedNotes) { TaskRules.changedLines(all, linkedNotes.associate { it.id to (it.text to it.createdAt) }) }
+    val openNote = { id: Long -> context.startActivity(Reminders.openIntent(context, id)) }
     val snackbar = remember { SnackbarHostState() }
     var editing by remember { mutableStateOf<Task?>(null) }
     var showDone by rememberSaveable { mutableStateOf(false) }
@@ -153,9 +157,9 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int) {
         ) {
             item(key = "add") { AddTask(focusAdd) { title, day -> scope.launch { tasks.add(title, day) } } }
             val onTick = { task: Task, value: Boolean -> scope.launch { tasks.setDone(task, value) }; Unit }
-            section("Today", sections.today, today, zone, onTick) { editing = it }
-            section("Upcoming", sections.upcoming, today, zone, onTick) { editing = it }
-            section("No date", sections.noDate, today, zone, onTick) { editing = it }
+            section("Today", sections.today, today, zone, changed, openNote, onTick) { editing = it }
+            section("Upcoming", sections.upcoming, today, zone, changed, openNote, onTick) { editing = it }
+            section("No date", sections.noDate, today, zone, changed, openNote, onTick) { editing = it }
             if (noteLines.isNotEmpty()) {
                 item(key = "notes-label") {
                     SectionLabel("In your notes", Modifier.padding(start = 12.dp, top = 20.dp, bottom = 8.dp), hint = "open boxes from the last 2 weeks")
@@ -187,7 +191,7 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int) {
                 }
                 if (showDone) {
                     itemsIndexed(done, key = { _, t -> "done:${t.id}" }) { i, task ->
-                        TaskRow(task, i, done.size, today, zone, onTick = { onTick(task, it) }, onOpen = { editing = task })
+                        TaskRow(task, i, done.size, today, zone, task.id in changed, openNote, onTick = { onTick(task, it) }, onOpen = { editing = task })
                     }
                 }
             }
@@ -219,13 +223,15 @@ private fun LazyListScope.section(
     list: List<Task>,
     today: LocalDate,
     zone: ZoneId,
+    changed: Set<Long>,
+    onOpenNote: (Long) -> Unit,
     onTick: (Task, Boolean) -> Unit,
     onOpen: (Task) -> Unit,
 ) {
     if (list.isEmpty()) return
     item(key = "label:$label") { SectionLabel(label, Modifier.padding(start = 12.dp, top = 20.dp, bottom = 8.dp)) }
     itemsIndexed(list, key = { _, t -> "task:${t.id}" }) { i, task ->
-        TaskRow(task, i, list.size, today, zone, onTick = { onTick(task, it) }, onOpen = { onOpen(task) })
+        TaskRow(task, i, list.size, today, zone, task.id in changed, onOpenNote, onTick = { onTick(task, it) }, onOpen = { onOpen(task) })
     }
 }
 
@@ -265,7 +271,17 @@ private fun AddTask(focus: Int, onAdd: (String, LocalDate?) -> Unit) {
 }
 
 @Composable
-private fun TaskRow(task: Task, index: Int, count: Int, today: LocalDate, zone: ZoneId, onTick: (Boolean) -> Unit, onOpen: () -> Unit) {
+private fun TaskRow(
+    task: Task,
+    index: Int,
+    count: Int,
+    today: LocalDate,
+    zone: ZoneId,
+    lineChanged: Boolean,
+    onOpenNote: (Long) -> Unit,
+    onTick: (Boolean) -> Unit,
+    onOpen: () -> Unit,
+) {
     GroupedRow(index, count, onClick = onOpen, onClickLabel = "Edit task") {
         Checkbox(checked = task.done, onCheckedChange = onTick)
         Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
@@ -284,6 +300,17 @@ private fun TaskRow(task: Task, index: Int, count: Int, today: LocalDate, zone: 
                     style = MaterialTheme.typography.bodySmall,
                     color = if (TaskRules.isOverdue(task, today)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                )
+            }
+            val noteId = task.noteId
+            if (lineChanged && noteId != null) {
+                // The line it was made from was edited or deleted: ticking no longer ticks it (decision 726).
+                Text(
+                    "Line changed in note · Open",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    modifier = Modifier.clickable(onClickLabel = "Open its note") { onOpenNote(noteId) }.padding(vertical = 4.dp),
                 )
             }
         }

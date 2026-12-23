@@ -17,6 +17,8 @@
     <string name="shortcut_ask_long">Ask your notes</string>
     <string name="shortcut_new_note_short">New note</string>
     <string name="shortcut_new_note_long">New note</string>
+    <string name="shortcut_tasks_short">Tasks</string>
+    <string name="shortcut_tasks_long">Tasks</string>
 
     <!-- The Quick Settings tile's name (under its icon, and in the tile picker). -->
     <string name="tile_record">Record conversation</string>

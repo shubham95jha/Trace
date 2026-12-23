@@ -141,7 +141,11 @@ class LiteRtLlm(
         // One answer at a time: Ask and a background conversation summary share this
         // engine (decision 111); the second waits for the first instead of running
         // two native sessions side by side.
-        generationLock.withLock { generateNow(systemInstruction, userMessage, preferGpu, maxOutputTokens) }
+        // Emoji outside Unicode's basic plane abort LiteRT-LM 0.20.1 (decisions 685, 720): every prompt, from
+        // every feature, is made safe here. Only this copy changes, never the user's notes.
+        generationLock.withLock {
+            generateNow(GemmaText.forPrompt(systemInstruction), GemmaText.forPrompt(userMessage), preferGpu, maxOutputTokens)
+        }
     }.flowOn(Dispatchers.Default)
 
     private suspend fun kotlinx.coroutines.flow.FlowCollector<String>.generateNow(systemInstruction: String, userMessage: String, preferGpu: Boolean, maxOutputTokens: Int?) {

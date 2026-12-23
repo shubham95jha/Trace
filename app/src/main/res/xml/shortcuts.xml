@@ -14,6 +14,9 @@
   "New note" (decision 319) opens only the notes list, with an extra that asks it to put the
   cursor in "What's on your mind?" and bring up the keyboard, once Trace is unlocked
   (shortcuts/NewNoteShortcut.kt).
+
+  "Tasks" (decision 722) opens the notes list, then the Tasks screen, like Ask. Four is the most a
+  launcher shows; Android lists them nearest the icon first, so the order is the order below.
 -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
@@ -62,5 +65,20 @@
                 android:name="app.trace.android.NEW_NOTE"
                 android:value="true" />
         </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="tasks"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_tasks"
+        android:shortcutShortLabel="@string/shortcut_tasks_short"
+        android:shortcutLongLabel="@string/shortcut_tasks_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="@string/shortcut_target_package"
+            android:targetClass="app.trace.android.MainActivity" />
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="@string/shortcut_target_package"
+            android:targetClass="app.trace.android.tasks.TasksActivity" />
     </shortcut>
 </shortcuts>

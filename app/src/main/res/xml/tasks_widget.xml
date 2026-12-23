@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   The tasks widget (decisions 668-669): today's and overdue tasks with a tick each, and "+". 3 x 2 cells to
-  start, resizable. updatePeriodMillis="0": Trace redraws it itself when tasks, the day or the app lock change.
+  start, resizable. updatePeriodMillis="0": Trace redraws it itself when tasks, the day or the app lock change,
+  and a non-waking alarm redraws it after midnight when Trace isn't running (decision 725).
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/tasks_widget_description"

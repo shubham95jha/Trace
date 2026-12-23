@@ -15,12 +15,13 @@ object TaskFinder {
 
     /** The first task-like line of [text], tidied and cut to [SHOWN] characters, or null. */
     fun find(text: String): String? =
+        findLine(text)?.let(::tidy)?.let { if (it.length > SHOWN) it.take(SHOWN - 1).trimEnd() + "…" else it }
+
+    /** The first task-like line of [text] as written (list mark and all), for "Make task" (decision 723); or null. */
+    fun findLine(text: String): String? =
         text.lineSequence()
             .take(MAX_LINES)
-            .map(::tidy)
-            .filter { it.length in 3..MAX_LINE }
-            .firstOrNull { RequestDetector.detect(it) != null }
-            ?.let { if (it.length > SHOWN) it.take(SHOWN - 1).trimEnd() + "…" else it }
+            .firstOrNull { line -> tidy(line).let { it.length in 3..MAX_LINE && RequestDetector.detect(it) != null } }
 
     /** Without list marks ("- ", "• ", "1. ", "[ ] ") and a closing full stop. */
     internal fun tidy(line: String): String =

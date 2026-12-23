@@ -87,4 +87,17 @@ object TaskRules {
 
     /** "In your notes" looks this far back (decision 667). */
     const val NOTE_LINES_DAYS = 14L
+
+    /**
+     * Tasks whose note line was edited or deleted (decision 726): linked to a line ([Task.lineText]), the note is
+     * still there (same creation time, so not a restored copy with a reused id), but no line of it reads the same
+     * any more. The Tasks screen marks them "Line changed in note". [notes]: the linked notes, by id.
+     */
+    fun changedLines(tasks: List<Task>, notes: Map<Long, Pair<String, Long>>): Set<Long> =
+        tasks.filter { t ->
+            val lineText = t.lineText ?: return@filter false
+            val (text, createdAt) = notes[t.noteId ?: return@filter false] ?: return@filter false
+            (t.noteCreatedAt == null || t.noteCreatedAt == createdAt) && titleFromLine(lineText).isNotEmpty() &&
+                findLine(text, lineText) == null
+        }.map { it.id }.toSet()
 }

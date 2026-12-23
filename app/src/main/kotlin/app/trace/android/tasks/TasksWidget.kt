@@ -1,5 +1,6 @@
 package app.trace.android.tasks
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -13,6 +14,7 @@ import app.trace.android.R
 import app.trace.android.TraceApplication
 import app.trace.android.data.Task
 import java.time.LocalDate
+import java.time.ZonedDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +32,11 @@ import kotlinx.coroutines.launch
  *
  * A classic RemoteViews widget like the capture widget (decision 410), with six fixed rows instead of a scrolling
  * list: no RemoteViewsService, and a phone's "today" rarely needs more; "and 4 more" opens Tasks.
+ *
+ * After midnight "today" moves on even when Trace isn't running (decision 725): every draw books one alarm for
+ * just after the next midnight that redraws it. A non-waking alarm (RTC, not RTC_WAKEUP): it never wakes a
+ * sleeping phone, it rings the next time the screen comes on, which is when anyone can see the widget. No
+ * permission needed (it's not an exact alarm), and the launcher's own update after a reboot books it again.
  */
 class TasksWidget : AppWidgetProvider() {
 
@@ -43,6 +50,11 @@ class TasksWidget : AppWidgetProvider() {
                 result.finish()
             }
         }
+    }
+
+    /** The last widget was removed: no more midnight alarm. */
+    override fun onDisabled(context: Context) {
+        context.getSystemService(AlarmManager::class.java)?.cancel(midnightIntent(context))
     }
 
     /** What the widget shows. [rows]: (task id, title); [more]: open tasks of today not shown. */
@@ -64,7 +76,7 @@ class TasksWidget : AppWidgetProvider() {
             return Content(header, todays.take(ROWS).map { it.id to it.title }, (todays.size - ROWS).coerceAtLeast(0), locked = false)
         }
 
-        /** Redraws while Trace's process lives: when tasks, the app lock or the day change. */
+        /** Redraws while Trace's process lives: when tasks, the app lock or the day change (else the midnight alarm). */
         suspend fun follow(app: TraceApplication) {
             appLockOn.value = app.appLock.settings.enabled
             // The day, checked every 10 minutes: after midnight "today" moves on.
@@ -121,6 +133,27 @@ class TasksWidget : AppWidgetProvider() {
                 views.setViewVisibility(R.id.tasks_more, View.GONE)
             }
             manager.updateAppWidget(ids, views)
+            bookMidnight(context)
+        }
+
+        /** One alarm, replaced on every draw (same request code), for just after the next midnight. */
+        private fun bookMidnight(context: Context) {
+            val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+            runCatching { alarms.set(AlarmManager.RTC, nextRedrawAt(ZonedDateTime.now()), midnightIntent(context)) }
+                .onFailure { Log.w("TasksWidget", "midnight redraw not booked: ${it.javaClass.simpleName}") }
+        }
+
+        /** Pure: TasksWidgetTest. One minute after the next local midnight (a day with a clock change included). */
+        fun nextRedrawAt(now: ZonedDateTime): Long =
+            now.toLocalDate().plusDays(1).atStartOfDay(now.zone).plusMinutes(1).toInstant().toEpochMilli()
+
+        /** The launcher's own "update this widget" broadcast, sent to TasksWidget itself: [onUpdate] redraws. */
+        private fun midnightIntent(context: Context): PendingIntent {
+            val ids = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, TasksWidget::class.java))
+            val intent = Intent(context, TasksWidget::class.java)
+                .setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+            return PendingIntent.getBroadcast(context, REQUEST_MIDNIGHT, intent, FLAGS)
         }
 
         /** Opens the Tasks screen (behind the app lock, as every Trace screen). */
@@ -134,6 +167,7 @@ class TasksWidget : AppWidgetProvider() {
         private const val REQUEST_OPEN = 5201
         private const val REQUEST_ADD = 5202
         private const val REQUEST_TICK = 5210
+        private const val REQUEST_MIDNIGHT = 5220
         private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     }
 }
