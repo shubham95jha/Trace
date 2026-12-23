@@ -534,3 +534,13 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 717 | Your 👎 ratings: a private set of 1 question | review |
 | 718 | Top 3 weaknesses, fixes proposed, not built | review |
 | 719 | Overall verdict, and what the capture test does not cover | chosen |
+| 730 | "Milake", "jod ke", "kul", "together" add amounts up | review |
+| 731 | A sum adds only amounts whose note has every topic word | review |
+| 732 | A month filters notes only when the question is about when they were made | review |
+| 733 | Gemma reads "(done)" / "(not done)", only when the question is about that | review |
+| 734 | "What's left on <list>" is answered by code | review |
+| 735 | Matching tasks are one more source for Ask | review |
+| 736 | Search shows a "Tasks" group above the notes | review |
+| 737 | The numbers, before and after | review |
+| 738 | A held-out check, because the rules were tuned on the capture test | review |
+| 739 | The bench asks Gemma only when the prompt changed | review |
