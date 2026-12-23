@@ -552,3 +552,9 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 805 | Gemma runs in full precision on the phone's GPU: half precision garbled numbers | review |
 | 780 | A language-aware decoder for Hindi conversations: measured, not built | review |
 | 781 | Corrected audio so far: 19 minutes of the 2 hours wanted for fine-tuning | review |
+| 740 | Why Ask misses your real questions: the notes are found, the answer in them is not | review |
+| 741 | A note's title goes in front of its text for Gemma | review |
+| 742 | "Did I already pay it?": the note's answer and the task's state, both | review |
+| 743 | Tried for the real questions and not kept | review |
+| 744 | The bench never reuses an answer whose prompt it can't see; the numbers | review |
+| 745 | Tasks listed by code can be tapped | review |
