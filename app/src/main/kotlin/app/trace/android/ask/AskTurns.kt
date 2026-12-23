@@ -3,6 +3,7 @@ package app.trace.android.ask
 import app.trace.ai.ask.AskFilter
 import app.trace.ai.ask.AskImage
 import app.trace.ai.ask.AskSource
+import app.trace.ai.ask.TaskSources
 import app.trace.ai.ask.CheckedAnswer
 import app.trace.android.data.Note
 import app.trace.android.feedback.AnswerFeedback
@@ -85,7 +86,7 @@ object AskTurns {
     fun feedback(turn: AskTurn, id: String, now: Long, app: String): AnswerFeedback? {
         if (!turn.rateable) return null
         val answer = listOfNotNull(turn.checked?.text, turn.message).joinToString("\n")
-        val cited = turn.checked?.cited.orEmpty().mapNotNull { n -> turn.sources.firstOrNull { it.number == n }?.noteId }.distinct()
+        val cited = turn.checked?.cited.orEmpty().mapNotNull { n -> turn.sources.firstOrNull { it.number == n }?.noteId }.filter { it != TaskSources.SOURCE_ID }.distinct()
         return AnswerFeedback(
             id = id,
             time = now,
@@ -93,7 +94,7 @@ object AskTurns {
             question = turn.question,
             answer = answer,
             citedNoteIds = cited,
-            readNoteIds = turn.sources.map { it.noteId }.distinct(),
+            readNoteIds = turn.sources.map { it.noteId }.filter { it != TaskSources.SOURCE_ID }.distinct(),
             path = turn.path ?: AnswerFeedback.Path.GEMMA,
             rating = turn.rating,
             rightAnswer = turn.rightAnswer?.takeIf { turn.rating == Rating.DOWN },

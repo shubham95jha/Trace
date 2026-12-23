@@ -95,6 +95,7 @@ import app.trace.android.people.openPeople
 import app.trace.android.data.DeletedNotes
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
+import app.trace.android.data.Task
 import app.trace.android.lock.LockMenuItem
 import app.trace.android.models.openSpeechModels
 import app.trace.android.screenshots.ScreenshotHost
@@ -177,6 +178,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     // and Compose redraws whenever that value changes.
     val results by viewModel.notes.collectAsStateWithLifecycle()
     val notes = results?.notes
+    val taskHits by viewModel.taskHits.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     // "Today: 3 older notes related to …" (decision 275), or null.
     val today by viewModel.today.collectAsStateWithLifecycle()
@@ -301,6 +303,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
             title = appName,
             notes = notes,
             relatedIds = results?.relatedIds.orEmpty(),
+            taskHits = taskHits,
             listWords = results?.words.orEmpty(),
             listState = listState,
             message = message,
@@ -431,6 +434,8 @@ fun NotesScreen(
     notes: List<Note>?,
     // Notes in [notes] found only by meaning: listed under "Related" (RelatedResults.kt).
     relatedIds: Set<Long>,
+    // Tasks that match the search: the "Tasks" group above the notes (decision 736).
+    taskHits: List<Task> = emptyList(),
     // The search words [notes] were found with (empty = every note): highlighted in the rows; see also
     // shouldScrollToTop.
     listWords: List<String>,
@@ -697,6 +702,7 @@ fun NotesScreen(
                         noExactMatches = notes != null && listWords.isNotEmpty() && exact.isEmpty(),
                         words = listWords,
                         today = today,
+                        taskHits = taskHits,
                     ) { note, index, count -> row(note, emptyList(), index, count, false) } }
                 }
                 if (sections != null) {
@@ -803,10 +809,19 @@ private fun ListTop(
     noExactMatches: Boolean,
     words: List<String>,
     today: TodayBanner?,
+    taskHits: List<Task>,
     row: @Composable (Note, Int, Int) -> Unit,
 ) {
     val modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
     var showRelated by rememberSaveable { mutableStateOf(false) }
+    // Inside the list's one top row, so the notes' places in the list don't move (LIST_TOP_ROWS).
+    if (searching && notes != null && taskHits.isNotEmpty()) {
+        Column {
+            TaskResults(taskHits)
+            if (noExactMatches) Box(modifier) { NoExactMatches(words) }
+        }
+        return
+    }
     when {
         notes == null -> Unit // still loading (a few ms): show nothing rather than "No notes"
         noExactMatches -> Box(modifier) { NoExactMatches(words) }

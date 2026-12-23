@@ -1,0 +1,22 @@
+{
+ "about": "Held-out check for the three fixes (decision 738): questions written after the rules, in other words than questions.json, over the same captures. Not used to tune anything.",
+ "now": "2026-12-23T09:00:00+05:30",
+ "questions": [
+  {"id": "h01", "question": "Is anything pending on my Goa packing list?", "expected_notes": [], "key_facts": ["swimsuit", "charger", "sunglasses"]},
+  {"id": "h02", "question": "Grocery mein kya kya lena baaki hai?", "expected_notes": [], "key_facts": ["atta", "toor dal", "coriander", "butter"]},
+  {"id": "h03", "question": "What haven't I bought for Riya's birthday party yet?", "expected_notes": [], "key_facts": ["balloon", "gift", "candle"]},
+  {"id": "h04", "question": "Have I read Atomic Habits already?", "expected_notes": [], "key_facts": ["yes|done|already"]},
+  {"id": "h05", "question": "Passport copy pack ho gayi kya?", "expected_notes": [], "key_facts": ["haan|done|pack|ho ga"]},
+  {"id": "h06", "question": "When should I submit the expense report?", "expected_notes": [], "key_facts": ["24 dec|tomorrow"]},
+  {"id": "h07", "question": "Karan ko call kab karna hai?", "expected_notes": [], "key_facts": ["27 dec"]},
+  {"id": "h08", "question": "Do I have to give anything back to Vikas?", "expected_notes": [], "key_facts": ["drill"]},
+  {"id": "h09", "question": "What time will I be reminded about the dentist?", "expected_notes": [], "key_facts": ["3:30"]},
+  {"id": "h10", "question": "What time is the dentist on Friday?", "expected_notes": [], "key_facts": ["4:30"]},
+  {"id": "h11", "question": "Did I already pay the electricity bill?", "expected_notes": [], "key_facts": ["hdfc|paid|yes|not done|pending"]},
+  {"id": "h12", "question": "Water aur electricity bill dono ka total kitna hai?", "expected_notes": [], "key_facts": ["3850"]},
+  {"id": "h13", "question": "Swiggy aur Sharma Kirana jod ke kitna kharch hua?", "expected_notes": [], "key_facts": ["1736"]},
+  {"id": "h14", "question": "How much is the Goa hotel costing us in total?", "expected_notes": [], "key_facts": ["18000"]},
+  {"id": "h15", "question": "How much was the November electricity bill?", "expected_notes": [], "key_facts": ["3240"]},
+  {"id": "h16", "question": "How many days are left until the Goa trip?", "expected_notes": [], "key_facts": ["6|six|29"]}
+ ]
+}

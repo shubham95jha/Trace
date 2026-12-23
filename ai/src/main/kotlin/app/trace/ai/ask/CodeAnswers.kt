@@ -46,7 +46,11 @@ object CodeAnswers {
     ): CodeAnswer? {
         val skip = QuestionFilters.filterWords(question, filter) + filter.people.flatMap { AskRetrieval.keywords(it.name) }
         val groups = AskRetrieval.keywordGroups(question, romanize).filter { it.first() !in skip }
-        return count(question, filter, notes, zone, formatDate, language, groups) ?: sum(question, filter, notes, zone, formatDate, language, groups)
+        // "Swiggy and Sharma Kirana": each side of the "and" is its own topic (decision 731).
+        val topics = AskDates.normalize(question).split(JOINER)
+            .map { part -> AskRetrieval.keywordGroups(part, romanize).filter { it.first() !in skip && it.first() !in SUM_WORDS } }
+            .filter { it.isNotEmpty() }
+        return count(question, filter, notes, zone, formatDate, language, groups) ?: sum(question, filter, notes, zone, formatDate, language, topics)
             // "My tasks for today", "aaj kya karna hai": the newest task list's open items (decisions 560–563).
             ?: if (!tasks) null else TaskLists.answer(question, filter, notes, zone, today, formatDate, language, groups, planned)
     }
@@ -84,6 +88,10 @@ object CodeAnswers {
         "words", "without", "wale", "wali", "waale", "waali", "what", "which", "list", "show", "all", "kaun", "banaye",
         "कितने", "कितनी", "कितना", "खाली", "नोट", "नोट्स", "बातचीत", "स्क्रीनशॉट", "वॉइस", "रिकॉर्डिंग",
     )
+
+    /** Whether [question] counts or lists notes: then a month in it says when they were made (decision 732). */
+    internal fun countsNotes(question: String): Boolean =
+        AskDates.normalize(question).let { q -> COUNT.any { it.containsMatchIn(q) } || LIST.any { it.containsMatchIn(q) } }
 
     private fun count(
         question: String, filter: AskFilter, notes: List<RetrievalNote>, zone: ZoneId, formatDate: (Long) -> String,
@@ -170,29 +178,70 @@ object CodeAnswers {
         Regex("$B0(?:kharch|kharcha)\\s+kitna$B1|${B0}total\\s+kitna$B1"),
         Regex("${B0}कितना\\s+खर्च|${B0}खर्चा?\\s+कितना|${B0}कितने\\s+(?:पैसे|रुपये)"),
     )
+    /** "Add these up" (decision 730): "milake", "jod ke", "kul", "together"; a sum only next to a word for "how much". */
+    private val ADD_UP = Regex(
+        "$B0(?:mila\\s*(?:ke|kar)|milaa\\s*(?:ke|kar)|jod\\s*(?:ke|kar)|kul|together|combined|altogether|मिला\\s*(?:के|कर)|जोड़\\s*(?:के|कर)|कुल)$B1",
+    )
+    private val HOW_MUCH = Regex("$B0(?:how\\s+much|kitna|kitne|kitni|total|कितना|कितने|कितनी)$B1")
+    /** Splits "electricity aur water bill" into its topics. */
+    private val JOINER = Regex("$B0(?:and|aur|plus|or|और)$B1|[,&+]")
+    /** Words that say it's a payment but not for what: needed in the note only when nothing else is asked. */
+    private val LOOSE_TOPICS = setOf("ride", "rides", "bill", "bills", "order", "orders", "trip", "trips")
+
     private val SUM_WORDS = setOf(
+        "together", "combined", "altogether", "mila", "milake", "milakar", "milaake", "milaakar", "jod", "jodke", "jodkar", "kul", "kar",
+        "wale", "waale", "waala", "cost", "how", "मिला", "मिलाके", "मिलाकर", "जोड़", "जोड़के", "जोड़कर", "कुल", "कर",
         "much", "money", "spend", "spent", "spending", "pay", "paid", "payment", "payments", "total", "overall", "amount",
         "expense", "expenses", "expenditure", "kitna", "kitne", "kharch", "kharcha", "kharacha", "kharche", "paisa", "paise",
         "rupaye", "rupees", "rupee", "diye", "lage", "gaye", "hua", "hue", "huye", "kiya", "kiye", "did", "all", "in",
         "कितना", "कितने", "खर्च", "खर्चा", "पैसे", "रुपये", "हुआ", "हुए",
     )
 
-    fun isSum(question: String): Boolean = AskDates.normalize(question).let { q -> SUM.any { it.containsMatchIn(q) } }
+    fun isSum(question: String): Boolean = AskDates.normalize(question).let { q ->
+        SUM.any { it.containsMatchIn(q) } || (ADD_UP.containsMatchIn(q) && HOW_MUCH.containsMatchIn(q))
+    }
+
+    /**
+     * The money lines about one [topic] (its words, each with its a-z form), decision 731. Every word must be in the
+     * line's note, and one of them in the line itself: "Goa hotel" must not add up the Jaipur hotel.
+     * A note whose Title has every word ("Electricity bill November") and that holds just one amount counts too,
+     * though the amount's own line doesn't repeat the title. Only when no line matched: a titled bill also lists its items.
+     */
+    private fun linesFor(topic: List<List<String>>, lines: List<MoneyLine>, notes: Map<Long, RetrievalNote>): List<MoneyLine> {
+        val needed = topic.filter { it.first() !in LOOSE_TOPICS }.ifEmpty { topic }
+        fun has(text: String, group: List<String>) = group.any { matchesWord(text, it) }
+        val inLine = lines.filter { l -> needed.any { has(l.label, it) } && needed.all { has(notes.getValue(l.noteId).searchable, it) } }
+        if (inLine.isNotEmpty()) return inLine
+        return lines.groupBy { it.noteId }.filterValues { it.size == 1 }.mapNotNull { (id, one) ->
+            val title = titleLine(notes.getValue(id).text)?.takeIf { t -> needed.all { has(t, it) } } ?: return@mapNotNull null
+            one.single().let { it.copy(label = "$title: ${it.label}") }
+        }
+    }
+
+    /** The note's own Title, which its text carries as a "Title: …" line (Note.textWithImage). */
+    internal fun titleLine(text: String): String? =
+        TITLE_LINE.findAll(text).lastOrNull()?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+    private val TITLE_LINE = Regex("(?:^|\\n\\n)Title: ([^\\n]+)")
 
     private fun sum(
         question: String, filter: AskFilter, notes: List<RetrievalNote>, zone: ZoneId, formatDate: (Long) -> String,
-        language: QuestionLanguage, keywordGroups: List<List<String>>,
+        language: QuestionLanguage, topics: List<List<List<String>>>,
     ): CodeAnswer? {
         if (!isSum(question)) return null
-        val groups = keywordGroups.filter { it.first() !in SUM_WORDS }
-        val words = groups.flatten()
+        val groups = topics.flatten().distinct()
         val days = filter.date?.days
         val byId = notes.associateBy { it.id }
         // The date is checked per payment, not per note: a screenshot saved on the 6th lists the 5th's payments.
         val all = notes.filter { filter.without(FilterPart.DATE).matches(it, zone) }.flatMap { MoneyLines.find(it, zone) }
-        val matching = all.filter { line ->
+        val inDays = all.filter { line ->
             val day = line.day ?: Instant.ofEpochMilli(byId.getValue(line.noteId).createdAt).atZone(zone).toLocalDate()
-            (days == null || day in days) && (words.isEmpty() || words.any { w -> matchesWord(line.label, w) })
+            days == null || day in days
+        }
+        // Every topic must be found: a total that silently misses one is worse than Gemma's answer (decision 731).
+        val matching = if (topics.isEmpty()) inDays else {
+            val perTopic = topics.map { linesFor(it, inDays, byId) }
+            if (perTopic.any { it.isEmpty() }) return null
+            perTopic.flatten().distinctBy { it.noteId to it.range to it.shown }.sortedBy { inDays.indexOfFirst { l -> l.noteId == it.noteId && l.range == it.range } }
         }
         if (matching.isEmpty()) return null
         // The same payment in two overlapping screenshots counts once. Within one note two equal payments are two

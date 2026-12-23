@@ -26,6 +26,8 @@ import app.trace.android.export.MarkdownExport
 import app.trace.android.search.NoteMatcher
 import app.trace.android.search.SearchFilter
 import app.trace.android.search.SearchFlow
+import app.trace.android.search.TaskMatcher
+import app.trace.android.data.Task
 import app.trace.android.ui.components.TodayBanner
 import app.trace.android.ui.components.todayBanner
 import java.io.IOException
@@ -33,6 +35,7 @@ import java.time.ZonedDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -92,6 +95,8 @@ class NotesViewModel(
     private val ai: AiServices? = null,
     // Every task, for the Markdown export's "Tasks" section (decision 673); none in tests.
     private val allTasks: suspend () -> List<app.trace.android.data.Task> = { emptyList() },
+    // The same tasks as they change, for the search's "Tasks" group (decision 736); none in tests.
+    private val tasks: Flow<List<Task>> = flowOf(emptyList()),
 ) : ViewModel() {
 
     /**
@@ -168,6 +173,17 @@ class NotesViewModel(
         }
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialValue = null)
+
+    /**
+     * The tasks whose title has every search word (decision 736), open ones first by day: the "Tasks" group above
+     * the notes. Empty without a search, and with a filter chip on (the chips are about notes).
+     */
+    val taskHits: StateFlow<List<Task>> = combine(searchWords, _filter, tasks) { words, filter, all ->
+        if (words.isEmpty() || filter.active) emptyList()
+        else TaskMatcher.search(all.sortedWith(compareBy(nullsLast()) { it.dueDay }), words, { it.title }, { it.done })
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialValue = emptyList())
 
     /**
      * The "Today" banner (decision 275): your newest note from today and up to 3 older notes close to it in
@@ -404,6 +420,7 @@ class NotesViewModel(
                     modelText = { app.conversations.modelNoteText(it) },
                     ai = app.ai,
                     allTasks = { app.database.taskDao().all() },
+                    tasks = app.database.taskDao().observeAll(),
                 )
             }
         }

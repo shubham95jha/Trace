@@ -30,6 +30,7 @@ import app.trace.ai.ask.AskRetrieval
 import app.trace.ai.ask.RetrievalNote
 import app.trace.android.search.KeywordSearch
 import app.trace.android.search.LooseRoman
+import app.trace.android.search.TaskMatcher
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
@@ -104,6 +105,9 @@ fun captureSearchBench(args: List<String>) {
                 record.addProperty("id", q["id"].asString)
                 record.addProperty("search", query)
                 record.add("shown", gson.toJsonTree(shown))
+                // The "Tasks" group above the notes (decision 736), by index: tasks have ids 1..N in the synthetic set.
+                val taskHits = TaskMatcher.search(export.tasks.withIndex().toList(), words, { it.value.title }, { it.value.done }).map { it.index + 1 }
+                record.add("tasks", gson.toJsonTree(taskHits.take(TaskMatcher.MAX_SHOWN)))
                 record.addProperty("exact_count", tiers.exact.size)
                 record.add("keyword", gson.toJsonTree(keywordIds))
                 record.add("meaning", gson.toJsonTree(meaning))

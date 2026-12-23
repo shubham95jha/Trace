@@ -27,6 +27,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import app.trace.android.tasks.openTasks
+import app.trace.ai.ask.TaskSources
 import app.trace.android.ui.theme.RunsOnThisPhone
 import app.trace.android.ui.theme.TraceTopBar
 import androidx.compose.material3.Surface
@@ -191,6 +193,11 @@ class AskActions(
 private fun AskScreen(state: AskState, indexingLine: String?, actions: AskActions) {
     // Which source is open in the dialog: (turn id, source number). Saveable: survives rotation.
     var openSource by rememberSaveable { mutableStateOf<Pair<Int, Int>?>(null) }
+    val context = LocalContext.current
+    // The tasks source has no note to show: it opens the Tasks screen (decision 735).
+    val open: (AskTurn, Int) -> Unit = { turn, number ->
+        if (turn.sources.firstOrNull { it.number == number }?.noteId == TaskSources.SOURCE_ID) openTasks(context) else openSource = turn.id to number
+    }
     val listState = rememberLazyListState()
     val rows = askRows(state, indexingLine)
 
@@ -240,7 +247,7 @@ private fun AskScreen(state: AskState, indexingLine: String?, actions: AskAction
                             turn = row.turn,
                             gemmaLoading = state.loadingModel,
                             oneNote = state.noteOnly != null,
-                            onOpenSource = { number -> openSource = row.turn.id to number },
+                            onOpenSource = { number -> open(row.turn, number) },
                             onAskAgain = { actions.onAskAgain(row.turn.id) },
                             canAskAgain = !state.busy && state.llmInstalled,
                             onRemoveFilter = { part -> actions.onRemoveFilter(row.turn.id, part) },
@@ -249,7 +256,7 @@ private fun AskScreen(state: AskState, indexingLine: String?, actions: AskAction
                         is AskRow.Sources -> SourceList(
                             turn = row.turn,
                             oneNote = state.noteOnly != null,
-                            onOpen = { number -> openSource = row.turn.id to number },
+                            onOpen = { number -> open(row.turn, number) },
                         )
                     }
                 }
