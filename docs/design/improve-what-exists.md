@@ -8,7 +8,8 @@ dead ends listed there still stand.
 ## In short
 
 Trace has grown faster than it has been tested: about 44,000 lines of app code and 18 screens in 20 days. Most of the
-bugs you reported came from screens, speed and timing, which the PC tests can't see. Four things hold it back:
+bugs you reported came from screens, speed and timing, which the PC tests can't see. Tonight's example: Ask had only
+been scored on the PC, and on your phone it garbled numbers in long answers (step 5). Four things hold Trace back:
 
 1. **Your work can quietly disappear.** Reading the code turned up 9 ways to lose a tick, a recording, a transcript or
    typed text. Most need bad luck. One of them (ticks undone in notes) can happen on a normal day. Five are being
@@ -118,8 +119,8 @@ Nothing else in Trace gets used that regularly.
 
 - **Sort before the reminder.** The AI filter runs only while the phone is charging and idle, so at 21:00 the day's
   messages are usually still under "Not sorted yet". You switched the filter on at 21:08 on 23 Dec; at 23:22, 9
-  messages were still unsorted. Run it just before the reminder if the battery is above about 30 %. At about 1.5 s a
-  message (an estimate), 60 messages take 90 seconds.
+  messages were still unsorted. Run it just before the reminder if the battery is above about 30 %. At 1.5 to 2.3 s a
+  message (an estimate), 60 messages take 1½ to 2½ minutes.
   - *Battery:* you asked for low battery use, so today it waits for the charger (Decision 687). But Trace used only
     about 16 mAh in 22 hours off the charger on 23 Dec, so there is room for this.
 - **Make a task, not just a note.** A request offers "Save as note"; Tasks didn't exist when Requests was built. Add
@@ -149,18 +150,33 @@ looks right until you can see the line behind it.
 
 ### 5. Ask: no dead ends, less waiting
 
-The chat *Ask: fix the misses on real questions* works on the answers themselves (29 of your 45 real questions are
-right today). This step is about everything around the answer:
+**The answers themselves** are being worked on tonight in two other chats:
+
+- *Ask: fix the misses on real questions* improves what Gemma gets to read. 29 of your 45 real questions are right
+  today, but that was only measured on the PC.
+- The lead chat found that your phone does worse. Its graphics chip calculates in half precision, and that garbles
+  numbers in long prompts ("Rs 6,8,5000" for 6,850). Of 30 made-up long questions on your phone, 17 got an answer with
+  a number that was nowhere in the notes. In full precision, none did (Decision 805). *The price:* a typical long
+  answer takes about 12 s instead of 8. I think that's worth it: a wrong amount is worse than a slow one.
+
+Two things are left to do about the answers:
+
+- **Score Ask on the phone, not only on the PC.** The same 45 questions would take about 10 minutes there.
+- **Write old conversation summaries again, once.** They were made in half precision too, and Ask uses them as a
+  source. Its number check can't catch this, because it compares the answer with the same summary.
+
+The rest of this step is about everything around the answer:
 
 - **A general question gets a next step.** "What's the capital of India?" ends at "I couldn't find that in your
   notes". Add a button, "Ask Gemma without your notes", that carries the question over. Chat already links to Ask, but
   not the other way round.
 - **Coming back is instant.** Gemma is unloaded the moment you leave Ask, so opening a source and coming back costs
-  3–5 s. Keep it loaded for one minute.
-  - *The cost:* about 2.5 GB of the phone's 12 GB of memory for that minute. It would still unload at once when a
+  3–5 s today; in full precision I don't know yet. Keep it loaded for one minute, but only while you're still in
+  Trace.
+  - *The cost:* about 3 GB of the phone's 12 GB of memory for that minute. It would still unload at once when a
     recording starts.
-- **The screen stays on while an answer is being written.** The phone switches its screen off after 60 seconds, and
-  that cancels the answer.
+- **The screen stays on while Gemma loads or writes.** The phone switches its screen off after 60 seconds, and that
+  cancels the answer. The very first load in full precision takes about 2 minutes.
 - **Search shows word matches at once.** The first search after a pause waits about 1.8 s for the meaning model, and
   nothing says so.
 - **It says what it's waiting for,** for example a conversation summary that is still being written.
@@ -169,7 +185,7 @@ right today). This step is about everything around the answer:
 - **For one long conversation, it says how much it read.** Gemma reads about 2,400 of the 15,000–20,000 tokens (word
   pieces) in a 40-minute talk, but the answer says "I couldn't find that in this note".
 - **Last: short follow-ups** ("and tomorrow?"). A cheap way was chosen on 16 Dec (Decision 497) and never built.
-- **Done when:** each point passes in the test app and none of the 45 questions gets worse.
+- **Done when:** each point passes in the test app and none of the 45 questions gets worse, on the phone too.
 
 ### 6. Conversations: less waiting, far less correcting
 
@@ -231,7 +247,8 @@ minutes of audio (8.5 minutes of work each), 8 going by your 73 seconds a line. 
   it adds an 18th menu item and a database change. I'd leave it unmerged until you have more notes.
 - **Correcting all 395 lines** (step 6).
 - **More model hunting.** For transcripts, these are measured dead ends: other speech models, noise removal, loudness,
-  different cutting, Gemma clean-up, and favouring your own words. For Ask, so is the bigger Gemma.
+  different cutting, Gemma clean-up, and favouring your own words. For Ask, so is the bigger Gemma. Both Gemma tests
+  ran on the PC, so the half-precision problem doesn't change them.
 - **The 486 decisions marked "review".** Treat them as accepted. I'd bring one back only when your use shows it was
   wrong. Nobody should have to read 486 of them.
 - **Polishing what is too new to judge:** timeline, tasks and the morning card are 1–2 days old. Use them for two weeks
@@ -246,6 +263,7 @@ minutes of audio (8.5 minutes of work each), 8 going by your 73 seconds a line. 
 | Phone checks waiting for you | 53 | 8 or fewer |
 | Requests you act on | 2 of the last 10 | at least half |
 | A search or Ask result opens at | the top | the line |
+| Long answers with a number that's nowhere in the notes (30 made-up questions, on the phone) | 17 | 0 |
 | Coming back to Ask within a minute | 3–5 s | no wait |
 | Correcting asked of you | 395 lines, 6–8 hours | two 5-minute stretches, at most 1½ hours |
 | Items in the ⋮ menu | 17 | 7 or fewer |
@@ -269,7 +287,9 @@ The last row is the real test. The others only matter if they make you use Trace
   phone. Three of the ten (storage full, a failed save, a damaged database) also need something to go wrong first, and
   I haven't seen that happen.
 - **Not measured:** how much faster a production build is on your phone; how much the new correcting flow saves.
-- **Estimates:** 1.8 s for the first search, 90 s to sort 60 messages, all the correcting times.
+- **Measured on the PC only:** 29 of 45 right for Ask. Your phone probably did worse.
+- **Measured by the lead chat, not by me:** the 17 of 30. I read its write-up and the change, and they agree.
+- **Estimates:** 1.8 s for the first search, 1½ to 2½ minutes to sort 60 messages, all the correcting times.
 - **Small numbers:** 10 requests are too few for a percentage.
 - **Your data:** I counted notes, taps and corrections. I didn't read your notes, apart from the ones you wrote to me.
 
@@ -322,7 +342,8 @@ Sizes: S = small, M = medium, L = large. "(not re-read)" = only the code check s
 | "Couldn't find" offers nothing next; `openChat` can't carry a question | `ask/AskViewModel.kt:442-446`, `ask/AskParts.kt:257-282`, `chat/ChatActivity.kt:73` | S |
 | Leaving the screen cancels the answer and unloads Gemma; nothing keeps the display on | `ask/AskActivity.kt:162-166`, `ask/AskViewModel.kt:220-229`, `ai/AiServices.kt:104-107` | S–M |
 | Word matches wait for the meaning model | `ui/NotesViewModel.kt:172`, `ai/HybridSearch.kt:56-65` | S |
-| Ask waits for a running summary while saying "Reading 6 notes…"; summaries have no length cap (cap not re-read) | `ai:LlmEngine.kt:146-148`, `ask/AskTurns.kt:129-136`, `ai/GemmaSummarizer.kt:33` | S |
+| Ask waits for a running summary while saying "Reading 6 notes…"; summaries have no length cap | `ai:LlmEngine.kt:146-148`, `ask/AskTurns.kt:129-136`, `ai/GemmaSummarizer.kt:33` | S |
+| Old summaries, written in half precision, are a source for Ask, and the number check compares with the same text. `redoSummary` can write them again; summaries can't be edited by hand. Leave digests: a rewrite replaces lines you added | `ai:ask/AskRetrieval.kt:160-174`, `ask/AskViewModel.kt:479-483`, `conversation/Conversations.kt:434` | S |
 | "Reminder" with no other word finds nothing; reminders set on notes are never passed | `ai:ask/TaskSources.kt:51-52`, `ai:ask/TaskLists.kt:175`, `ask/AskViewModel.kt:677` | S |
 | "Answers come from this note only" is shown for several notes | `ask/AskParts.kt:117` | S |
 | If the meaning model fails, Ask fails, while search falls back to words | `ask/AskViewModel.kt:588` | S |
