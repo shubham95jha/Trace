@@ -37,6 +37,9 @@ import app.trace.ai.ask.PlannedTask
 import app.trace.ai.ask.PromptTokens
 import app.trace.ai.ask.QuestionFilters
 import app.trace.ai.ask.RetrievalNote
+import app.trace.ai.ask.TaskLists
+import app.trace.ai.ask.TaskSources
+import app.trace.android.search.LooseRoman
 import app.trace.speech.Romanizer
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
@@ -108,6 +111,7 @@ class NotesExport(val notes: List<ExportedNote>, val index: VectorIndex, val tas
                 PlannedTask(
                     t.str("title").orEmpty(), t.str("dueDay")?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() },
                     t["done"]?.asBoolean ?: false, t["noteId"]?.takeIf { !it.isJsonNull }?.asLong, t.str("lineText"),
+                    t["remindAt"]?.takeIf { !it.isJsonNull }?.asLong?.let { ms -> Instant.ofEpochMilli(ms).atZone(ZoneId.of("Asia/Kolkata")).toLocalDateTime() },
                 )
             }.orEmpty()
             return NotesExport(notes, index, tasks)
@@ -248,6 +252,10 @@ fun askTestBench(args: List<String>) {
         val cardsMode = System.getenv("ASK_CARDS_MODE") ?: "add"
         val deck = System.getenv("ASK_CARDS")?.let { CardDeck(File(it), embedder, export.notes.associateBy { n -> n.id }, retrieval::formatDate) }
         if (deck != null) println("Cards ${deck.cards.size} (mode $cardsMode)")
+        // ASK_REUSE=<earlier out.jsonl,…> (decision 739): a question whose prompt is exactly the earlier one gets the
+        // earlier answer. The bench is deterministic, so only changed prompts need Gemma. Any of the files may have it.
+        val earlier = System.getenv("ASK_REUSE")?.split(',')?.flatMap { f -> File(f).readLines().filter { it.isNotBlank() } }
+            ?.map { JsonParser.parseString(it).asJsonObject }?.filter { it.has("raw") && !it.has("error") }?.groupBy { it["id"].asString }.orEmpty()
         val scoped = variant == "oracle" || variant == "retrieve-oracle"
         val generate = !variant.startsWith("retrieve")
         (if (generate) PcGemma(gemmaFile, cache) else null).use { gemma ->
@@ -269,9 +277,8 @@ fun askTestBench(args: List<String>) {
                     record.addProperty("language", style.language.name)
                     record.addProperty("detailed", style.detailed)
                     val system = AskPrompt.systemInstruction(today, style)
-                    fun userMessage(sources: List<AskSource>) = AskPrompt.userMessage(
-                        sources.map { s -> s.copy(text = if (s.text.any { it in 'ऀ'..'ॿ' }) Romanizer.romanize(s.text) else s.text) }, question, style.language,
-                    )
+                    fun modelText(text: String) = TaskLists.ticksForModel(text, question).let { t -> if (t.any { it in 'ऀ'..'ॿ' }) Romanizer.romanize(t) else t }
+                    fun userMessage(sources: List<AskSource>) = AskPrompt.userMessage(sources.map { it.copy(text = modelText(it.text)) }, question, style.language)
                     // AskViewModel.answer since decisions 520–525: the question's filter (no People list in this DB copy),
                     // then counts and sums by code, then retrieval in the filtered notes with the prompt-size guard.
                     val candidates = export.notes.filter { !it.transcriptPending }.map { RetrievalNote(it.id, it.textWithImage, it.createdAt, it.kind, it.summaryForAsk) }
@@ -296,9 +303,10 @@ fun askTestBench(args: List<String>) {
                     val words = AskRetrieval.keywords(question, Romanizer::romanize) - QuestionFilters.filterWords(question, filter)
                     record.add("keywords", gson.toJsonTree(words))
                     val queryVector = deck?.let { embedder.query(question) }
+                    val matchingTasks = if (scoped || System.getenv("ASK_TASK_SOURCE") == "0") emptyList() else TaskSources.match(question, export.tasks, Romanizer::romanize) { LooseRoman.key(it).key }
                     val (sources, hits) = PromptTokens.fit<Pair<List<AskSource>, List<ChunkHit>>>(style.noteBudget, system, style.maxAnswerTokens, { userMessage(it.first) }) { b ->
                         when {
-                            deck == null -> retrieval.retrieve(question, b, allowed, words)
+                            deck == null -> retrieval.retrieve(question, b, allowed, words).let { (s, h) -> (s + listOfNotNull(TaskSources.source(s.size + 1, matchingTasks))) to h }
                             cardsMode == "first" -> {
                                 // The best cards of all (allowed) notes first, then today's retrieval in the rest of the budget.
                                 val groups = deck.pick(deck.ranked(queryVector!!, words, allowed), minOf(CardDeck.capFor(style), b / 2))
@@ -332,15 +340,30 @@ fun askTestBench(args: List<String>) {
                         println("[$id] gate: no sources")
                         continue
                     }
+                    val userNow = userMessage(sources)
+                    val before = earlier[id]?.firstOrNull { e ->
+                        // Records from before decision 739 don't hold the prompt; it's rebuilt from their sources.
+                        val user = e["user"]?.asString ?: AskPrompt.userMessage(
+                            e.getAsJsonArray("sources").map { it.asJsonObject }.map { s ->
+                                val t = s["text"].asString
+                                AskSource(s["n"].asInt, s["noteId"].asLong, s["date"].asString, s["kind"].asString, if (t.any { it in 'ऀ'..'ॿ' }) Romanizer.romanize(t) else t)
+                            }, question, style.language,
+                        )
+                        e["question"].asString == question && user == userNow
+                    }
+                    record.addProperty("user", userNow)
+                    if (earlier.isNotEmpty()) record.addProperty("prompt_changed", before == null)
                     if (gemma == null) {
+                        if (before != null) record.addProperty("shown", before["shown"].asString)
                         out.write(gson.toJson(record)); out.newLine(); out.flush()
                         println("[$id] sources ${sources.size} (expected found ${expected.count { e -> sources.any { it.noteId == e } }}/${expected.size})")
                         continue
                     }
-                    val forModel = sources.map { s -> s.copy(text = if (s.text.any { it in 'ऀ'..'ॿ' }) Romanizer.romanize(s.text) else s.text) }
+                    val forModel = sources.map { it.copy(text = modelText(it.text)) }
                     val user = AskPrompt.userMessage(forModel, question, style.language)
                     record.addProperty("estimate_tokens", PromptTokens.prompt(system, user))
-                    val result = gemma.generate(system, user, style.maxAnswerTokens)
+                    val result = before?.let { PcGemma.Result(it["raw"].asString, it["prefill_tokens"]?.asInt, it["decode_tokens"]?.asInt, 0) }
+                        ?: gemma.generate(system, user, style.maxAnswerTokens)
                     val shown = AnswerStyle.displayText(result.text, Romanizer::romanize)
                     val bySource = sources.zip(forModel).associate { (s, m) -> s.number to listOf(s.text, m.text, s.date) }
                     val numbers = NumberCheck.check(shown, bySource, listOf(today, question))

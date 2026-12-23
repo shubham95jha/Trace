@@ -34,6 +34,9 @@ import app.trace.ai.ask.PersonName
 import app.trace.ai.ask.PromptTokens
 import app.trace.ai.ask.QuestionFilters
 import app.trace.ai.ask.RetrievalNote
+import app.trace.ai.ask.TaskLists
+import app.trace.ai.ask.TaskSources
+import app.trace.android.search.LooseRoman
 import app.trace.android.TraceApplication
 import app.trace.android.feedback.AnswerFeedback
 import app.trace.android.feedback.FeedbackLog
@@ -121,7 +124,7 @@ class AskViewModel(
     private val feedback: FeedbackLog? = null,
     /** "0.1.0-dev (1)", saved with each rating. */
     private val appVersion: String = "",
-    /** Every task (decision 670), for "tasks for today" answers; none in tests. */
+    /** Every task, for "tasks for today" answers (decision 670) and as a source (735); none in tests. */
     private val tasks: suspend () -> List<PlannedTask> = { emptyList() },
 ) : ViewModel() {
 
@@ -369,7 +372,7 @@ class AskViewModel(
             // The whole prompt must fit Gemma's 4,096 tokens with the answer (decision 525): if the estimate says
             // it doesn't, the notes are chosen again with a smaller budget.
             fun userMessage(sources: List<AskSource>) =
-                AskPrompt.userMessage(sources.map { s -> s.copy(text = romanizedIfDevanagari(s.text)) }, question, style.language, imageForModel)
+                AskPrompt.userMessage(sources.map { s -> s.copy(text = modelText(s.text, question)) }, question, style.language, imageForModel)
             val (sources, byId) = if (noteOnly != null) {
                 PromptTokens.fit<Pair<List<AskSource>, Map<Long, Note>>>(budget, system, style.maxAnswerTokens, { userMessage(it.first) }) { b ->
                     retrieveInNote(noteOnly, question, searchText, b)
@@ -389,8 +392,9 @@ class AskViewModel(
                 updateTurn(id) { it.copy(filter = filter.takeIf { f -> f.active }) }
                 // Counting notes and adding up amounts are done by code, not Gemma (decisions 522–523). Not with an
                 // attached image: then the question is about the image.
+                // Tasks aren't notes: only for questions about everything, never in a scope or with an image.
+                val planned = if (scope == null && image == null) tasks() else emptyList()
                 val code = if (image == null) {
-                    val planned = if (noteOnly == null && scope == null) tasks() else emptyList()
                     withContext(Dispatchers.Default) {
                         CodeAnswers.answer(question, filter, candidates, zone, ::formatDate, style.language, Romanizer::romanize, planned = planned)
                     }
@@ -422,8 +426,11 @@ class AskViewModel(
                 if (dropped) updateTurn(id) { it.copy(filterDropped = true) }
                 val narrowed = if (matching == null || dropped) allowed else matching
                 val words = AskRetrieval.keywords(question, Romanizer::romanize) - QuestionFilters.filterWords(question, filter)
+                // Matching tasks are one more source after the notes (decision 735).
+                val matchingTasks = withContext(Dispatchers.Default) { TaskSources.match(question, planned, Romanizer::romanize) { LooseRoman.key(it).key } }
                 PromptTokens.fit<Pair<List<AskSource>, Map<Long, Note>>>(budget, system, style.maxAnswerTokens, { userMessage(it.first) }) { b ->
-                    retrieve(searchText, b, narrowed, words)
+                    val (found, notesById) = retrieve(searchText, b, narrowed, words)
+                    (found + listOfNotNull(TaskSources.source(found.size + 1, matchingTasks))) to notesById
                 }
             }
             if (sources.isEmpty() && noteOnly != null) {
@@ -442,7 +449,7 @@ class AskViewModel(
             // Gemma reads every note in a-z letters (decision 156): a Devanagari note ("किताबें वापस
             // करनी हैं") next to a Roman question ("kitaabon…") and a "never Devanagari" rule was
             // answered "couldn't find". The screen still shows the notes as written.
-            val forModel = sources.map { s -> s.copy(text = romanizedIfDevanagari(s.text)) }
+            val forModel = sources.map { s -> s.copy(text = modelText(s.text, question)) }
             val user = AskPrompt.userMessage(forModel, question, style.language, imageForModel)
             if (!holdingGemma) {
                 // Normally taken in preload(); here too, so release() always frees what this screen used.
@@ -627,6 +634,9 @@ class AskViewModel(
     private fun romanizedIfDevanagari(text: String): String =
         if (text.any { it in 'ऀ'..'ॿ' }) Romanizer.romanize(text) else text
 
+    /** A note as Gemma reads it: ticks in words (decision 733), then a-z letters. */
+    private fun modelText(text: String, question: String): String = romanizedIfDevanagari(TaskLists.ticksForModel(text, question))
+
     /** e.g. "Voice note · 4 Dec 2026 · Kapoor ji bole invoice Friday…" */
     private fun labelOf(note: Note): String {
         val kind = kindOf(note).replaceFirstChar { it.uppercase() }
@@ -668,6 +678,7 @@ class AskViewModel(
                         app.tasks.all().map { t ->
                             PlannedTask(
                                 t.title, t.dueDay?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }, t.done, t.noteId, t.lineText,
+                                t.remindAt?.let { ms -> Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDateTime() },
                             )
                         }
                     },

@@ -1,6 +1,7 @@
 package app.trace.ai.ask
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -109,5 +110,54 @@ class CodeAnswersTest {
         assertEquals("tent kal aayega", CodeAnswers.titleOf(RetrievalNote(2, "[0:01] Speaker 1: tent kal aayega", 0, "conversation")))
         assertEquals("Mandap timing.", CodeAnswers.titleOf(RetrievalNote(3, "x", 0, "conversation", summary = "Mandap timing. Lunch at 1.")))
         assertEquals("Pending work.", CodeAnswers.titleOf(RetrievalNote(4, "x", 0, "conversation", summary = "- Pending work.\n- Call Papa.")))
+    }
+
+    // ---- routing (decisions 730-732) ----
+
+    private val routing = listOf(
+        RetrievalNote(1, "Offsite in Pune. Ravi books the hotel. Budget Rs 9,000.", at(14), "text"),
+        RetrievalNote(2, "Units 300, amount Rs 3,200\n\nTitle: Electricity bill November", at(16), "text"),
+        RetrievalNote(3, "Rs 600 paid by UPI\n\nTitle: Water bill", at(15), "text"),
+        RetrievalNote(4, "Total ₹400\n\nTitle: Food Corner order Rs 400", at(13), "screenshot"),
+        RetrievalNote(5, "Paid ₹1,000 to Shop Mart", at(12), "screenshot"),
+        RetrievalNote(6, "Goa plan, hotel dekh liya, 18,000", at(11), "conversation"),
+    )
+    private fun route(question: String) =
+        CodeAnswers.answer(question, QuestionFilters.parse(question, today), routing, zone, date, AnswerStyle.of(question).language)
+
+    @Test fun `a sum needs every topic word in the amount's note`() {
+        assertNull(route("Goa wale hotel ka kharcha kitna hai?")) // only the Pune hotel has an amount
+        assertEquals(listOf(1L), route("Pune hotel ka kharcha kitna hai?")!!.sources.map { it.noteId })
+    }
+
+    @Test fun `and joins topics, and a topic without an amount leaves it to Gemma`() {
+        val a = route("How much did I spend on Food Corner and Shop Mart together?")!!
+        assertTrue(a.text, a.text.startsWith("Total: ₹1,400 — 2 payments for food, corner, shop, mart"))
+        assertNull(route("How much did I spend on Shop Mart and petrol?"))
+    }
+
+    @Test fun `milake, jod ke, kul and together add up, also by a note's title`() {
+        for (q in listOf(
+            "Electricity aur water bill milake kitna hua?", "Electricity aur water bill jod ke kitna hua?",
+            "electricity aur water bill total kitna hua", "How much are the electricity and water bills combined?",
+        )) {
+            val a = route(q)
+            assertTrue("$q: ${a?.text}", a != null && a.text.startsWith("Total: ₹3,800"))
+        }
+        assertFalse(CodeAnswers.isSum("Who is going to Goa together?"))
+        assertFalse(CodeAnswers.isSum("Riya ko milake kaun laya?"))
+    }
+
+    @Test fun `a month filters only when the question counts, adds up or asks what was made or said`() {
+        fun month(q: String) = QuestionFilters.parse(q, today).date?.words
+        assertNull(month("How many units of electricity did we use in November?"))
+        assertNull(month("November ka bijli bill kitne units ka tha?"))
+        assertEquals("november", month("How many notes did I make in November?"))
+        assertEquals("november", month("How much did I spend in November?"))
+        assertEquals("november", month("What did Papa say about the tent in November?"))
+        assertEquals("november", month("What happened in November?"))
+        // Days and relative dates still filter.
+        assertEquals("last week", month("What did I note about the tent last week?"))
+        assertEquals("11 dec", month("What does Ravi have to do on 11 Dec?"))
     }
 }

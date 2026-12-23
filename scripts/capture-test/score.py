@@ -9,7 +9,7 @@ output. Prints Markdown tables.
 Search, per question that has search words and at least one expected NOTE:
   top 3 / top 10  some expected note is that high in what the notes screen shows (exact matches, then Related);
   keyword         ... in the keyword matches alone;   meaning   ... in the meaning matches alone (top 10).
-  Questions whose answer is only in Tasks/reminders count as a miss: search never shows Tasks.
+  Questions whose answer is only in Tasks/reminders count when the "Tasks" group has it that high (decision 736).
 
 Ask, per question: right = every key fact is in the shown answer, partly = some, wrong = none. Matching ignores
 case, commas inside numbers and "Rs"; "December 26" also matches "26 dec". --labels overrides a grade by hand
@@ -82,8 +82,10 @@ def main(argv=None):
         row = {"id": q["id"], "kind": kind, "qtype": q["qtype"], "q": q["q"], "search": q.get("search")}
         if q.get("search"):
             s = search.get(q["id"])
+            tasks = [keys[k]["id"] for k in q["expect"] if keys[k]["table"] == "tasks"]
             if not notes:
-                row.update(shown=None, kw=None, mn=None, tasks_only=True)
+                # Found = in the "Tasks" group (decision 736); search.jsonl files from before it have none.
+                row.update(shown=rank((s or {}).get("tasks", []), tasks), kw=None, mn=None, tasks_only=True)
             elif s:
                 row.update(shown=rank(s["shown"], notes), kw=rank(s["keyword"], notes), mn=rank(s["meaning"], notes),
                            sim=max((v for v in s["best_similarity"].values() if v is not None), default=None))
@@ -139,7 +141,7 @@ def main(argv=None):
     if a.detail:
         print("## Every question\n\n| id | kind | type | search | shown / keyword / meaning rank | Ask | path | answer |\n|---|---|---|---|---|---|---|---|")
         for r in rows:
-            ranks = "tasks: not searchable" if r.get("tasks_only") else (
+            ranks = (f"Tasks group {r['shown']}" if r.get("shown") else "not in Tasks group") if r.get("tasks_only") else (
                 "/".join(str(r.get(k) or "–") for k in ("shown", "kw", "mn")) if "shown" in r else "")
             ans = (r.get("answer") or "").replace("\n", " ").replace("|", "/")[:160]
             g = r.get("grade", "")

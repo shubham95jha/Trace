@@ -153,4 +153,36 @@ class TaskListsTest {
         val t = CodeAnswers.answer(k, QuestionFilters.parse(k, day), emptyList(), zone, date, AnswerStyle.of(k).language, today = day, planned = planned)!!
         assertEquals("Tasks se:\n• Call bank", t.text)
     }
+
+    // ---- ticks and lists by name (decisions 733-734) ----
+
+    private val packing = RetrievalNote(20, "[x] sunscreen\n[ ] swimsuit\n[ ] charger\n\nTitle: Goa packing", at(15, 21), "text")
+    private val books = RetrievalNote(21, "Books to read 2027\n[ ] Sapiens\n[x] Atomic Habits", at(1, 22), "text")
+    private val named = notes + packing + books
+
+    @Test fun `Gemma reads ticks as words`() {
+        val left = "Did I pack the sunscreen?"
+        assertEquals("sunscreen (done);\nswimsuit (not done);\ncharger (not done);\n\nTitle: Goa packing", TaskLists.ticksForModel(packing.text, left))
+        assertEquals("a … milk (done);\neggs (not done);", TaskLists.ticksForModel("a … - [x] milk\n* [] eggs", left))
+        // Not ticks: transcript times, citations, an empty box.
+        for (t in listOf("[0:12] Papa: haan", "see [x] later", "[ ]", "no boxes")) assertEquals(t, TaskLists.ticksForModel(t, left))
+        // A question about something else leaves the lists in its prompt as they are.
+        assertEquals(packing.text, TaskLists.ticksForModel(packing.text, "Where is the hotel?"))
+    }
+
+    @Test fun `what is left on a named list is answered from its boxes`() {
+        val day = LocalDate.of(2026, 12, 23)
+        val a = ask("Goa packing mein kya baaki hai?", day, named)!!
+        assertEquals("Abhi baaki, “Goa packing” (15 Dec) [1]:\n• swimsuit\n• charger\n(1 ho gaye, tick lage hain.)", a.text)
+        assertEquals(listOf(20L), a.sources.map { it.noteId })
+        assertEquals("Still open, “Books to read 2027” (1 Dec) [1]:\n• Sapiens\n(1 ticked off as done.)", ask("Which books do I still want to read?", day, named)!!.text)
+    }
+
+    @Test fun `other questions about left are not a named list`() {
+        val day = LocalDate.of(2026, 12, 23)
+        assertNull(ask("Goa packing ke liye kitne din baaki hain?", day, named))
+        assertNull(ask("How many days are left until Goa?", day, named))
+        assertNull(ask("What's left for the wedding?", day, named)) // no checklist with that title
+        assertNull(ask("Did I pack the sunscreen?", day, named))
+    }
 }

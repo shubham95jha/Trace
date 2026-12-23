@@ -121,7 +121,7 @@ object QuestionFilters {
      */
     fun parse(question: String, today: LocalDate, people: List<PersonName> = emptyList(), romanize: ((String) -> String)? = null): AskFilter {
         val q = AskDates.normalize(question)
-        val date = AskDates.find(question, today)
+        val date = AskDates.find(question, today)?.takeUnless { monthIsTopic(q, question, it) }
         val kinds = KIND_WORDS.filter { (regex, _) -> regex.containsMatchIn(q) }.map { it.second }.toSet()
         val roman = romanize?.takeIf { q.any { c -> c in 'ऀ'..'ॿ' } }?.invoke(question)
         return AskFilter(
@@ -130,6 +130,27 @@ object QuestionFilters {
             kinds = kinds,
             people = peopleIn(question, roman, people),
         )
+    }
+
+    /** "What did Papa say in November": something recorded then, so the month still filters. */
+    private val SAID = Regex("$B0(?:say|said|tell|told|talk|talked|discuss|discussed|mention|mentioned|bola|boli|bole|kaha|kahi|बोला|बोली|कहा)$B1")
+    /** Words that leave a month as the only thing asked about: "what happened in November". */
+    private val NO_TOPIC = setOf(
+        "happen", "happened", "hua", "hui", "hue", "kiya", "kiye", "do", "done", "did", "going", "important", "special", "everything", "anything",
+        "something", "things", "summary", "summarize", "summarise", "sab", "kaam", "हुआ", "किया", "सब", "in", "during",
+    )
+
+    /**
+     * A month alone ("in November") usually says what the thing is, not when the note was made: the November bill's
+     * note is from December (decision 732). So it filters only when the question counts, lists, adds up or asks for
+     * tasks, says made / wrote / said, or has nothing else to search for. Otherwise it stays a search word.
+     * Days and relative dates ("11 Dec", "last week") are not touched.
+     */
+    private fun monthIsTopic(q: String, question: String, date: QuestionDate): Boolean {
+        if (date.specificDay || date.words.takeWhile { it.isLetter() || it.category == CharCategory.NON_SPACING_MARK || it.category == CharCategory.COMBINING_SPACING_MARK } !in AskDates.MONTHS) return false
+        if (CodeAnswers.countsNotes(question) || CodeAnswers.isSum(question) || TaskLists.asksForTasks(question)) return false
+        if (MADE.containsMatchIn(q) || SAID.containsMatchIn(q) || KIND_WORDS.any { (r, _) -> r.containsMatchIn(q) }) return false
+        return (AskRetrieval.keywords(question) - AskRetrieval.keywords(date.words).toSet() - NO_TOPIC).isNotEmpty()
     }
 
     /** Names on the People list that the question mentions; a longer name wins over one inside it ("Vivek Bhaiya" over "Vivek"). */

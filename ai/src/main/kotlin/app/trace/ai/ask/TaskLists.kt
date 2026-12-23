@@ -2,6 +2,7 @@ package app.trace.ai.ask
 
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -13,7 +14,11 @@ data class TaskItem(val text: String, val done: Boolean, val range: IntRange)
  * A task from the app's Tasks (decision 670): its title, day, whether it's done, and the note line it was made from
  * (so that line isn't listed a second time).
  */
-data class PlannedTask(val title: String, val day: LocalDate?, val done: Boolean, val noteId: Long? = null, val lineText: String? = null)
+data class PlannedTask(
+    val title: String, val day: LocalDate?, val done: Boolean, val noteId: Long? = null, val lineText: String? = null,
+    /** When its reminder rings, or null (decision 735). */
+    val remindAt: LocalDateTime? = null,
+)
 
 /**
  * A text note that is a task list (decision 560): a checklist ("[ ] hang clothes", "[x] cut nails"), or a note
@@ -64,6 +69,22 @@ object TaskLists {
     /** A list written this soon after midnight is "the night before" (decision 561). */
     private const val NIGHT_ENDS_HOUR = 5
 
+    /** "[x] sunscreen" at the start of a line, or of an excerpt after " … ". */
+    private val BOX_LINE = Regex("(^|\\n|… )[ \\t]*(?:[-*•][ \\t]*)?\\[([ xX✓✔]?)][ \\t]*([^\\n…]*[^\\s…])")
+
+    /**
+     * A checklist as Gemma reads it (decision 733): "[x] sunscreen" → "sunscreen (done);", "[ ] charger" →
+     * "charger (not done);". Gemma took both boxes for the same kind of item. Only the prompt changes, never the
+     * note; empty boxes and transcript times ("[0:12]") stay as they are.
+     *
+     * Only when [question] is about what is done or left: rewriting the lists in every prompt changed answers that had
+     * nothing to do with them, and one right answer lost an item.
+     */
+    fun ticksForModel(text: String, question: String): String =
+        if ('[' !in text || !asksAboutTicks(question)) text else BOX_LINE.replace(text) { m ->
+            m.groupValues[1] + m.groupValues[3] + if (m.groupValues[2].isBlank()) " (not done);" else " (done);"
+        }
+
     /**
      * True when a note's first line says the note holds tasks ("task for tomorrow", "todo list", "aaj ke kaam").
      * Also used by the app's "Make checklist" suggestion (decision 665), so both agree on what a task list is.
@@ -81,7 +102,9 @@ object TaskLists {
         val first = lines.indexOfFirst { it.text.isNotBlank() }.takeIf { it >= 0 } ?: return null
         val rawTitle = lines[first].text.trim()
         if (rawTitle.startsWith("#task", ignoreCase = true)) return null
-        val title = rawTitle.replace(Regex("^[#*>\\-\\s]+"), "").replace(Regex("[*:\\-\\s]+$"), "").ifBlank { rawTitle }
+        // A titled checklist (decision 734): its Title names it, not its first box ("Goa packing", not "[x] sunscreen").
+        val ownTitle = CodeAnswers.titleLine(note.text)?.takeIf { lines.any { l -> CHECK.containsMatchIn(l.text) } }
+        val title = ownTitle ?: rawTitle.replace(Regex("^[#*>\\-\\s]+"), "").replace(Regex("[*:\\-\\s]+$"), "").ifBlank { rawTitle }
 
         fun item(line: Line, text: String, done: Boolean): TaskItem? {
             val t = text.trim().replace(Regex("^\\*\\*|\\*\\*$"), "").trim()
@@ -145,6 +168,8 @@ object TaskLists {
         data object All : Ask
         /** "Tasks this week", "11 Dec ke tasks": the lists for those days. */
         data class Days(val days: DayRange) : Ask
+        /** "What's left on the grocery list", "Goa packing mein kya baaki hai": the checklists with these words in their title. */
+        data class Named(val words: List<List<String>>) : Ask
     }
 
     private val TASK_WORDS = Regex(
@@ -161,6 +186,10 @@ object TaskLists {
     private val ALL = Regex("$B0(?:all|every|saare|sare|sab|saari|sari|सारे|सब)$B1")
     private val TOMORROW = Regex("$B0(?:tomorrow|tmrw|kal|कल)$B1")
     private val PAST = Regex("$B0(?:tha|thi|the|kiya|kiye|hua|hui|did|was|were|had|था|थी|थे|किया)$B1")
+
+    /** Whether [question] has a word for tasks at all (AskFilter keeps a month filter for those). */
+    internal fun asksForTasks(question: String): Boolean =
+        AskDates.normalize(question).replace('’', '\'').let { TASK_WORDS.containsMatchIn(it) || TO_DO_PHRASES.containsMatchIn(it) }
 
     /** Words a task question is made of; any other word ("Preeti", "wedding") makes it a question for Gemma. */
     private val QUESTION_WORDS = setOf(
@@ -197,6 +226,39 @@ object TaskLists {
         }
     }
 
+    /** "What's (still) left / kya baaki hai": asks for the open lines of a list (decision 734). */
+    private val LEFT = Regex(
+        "$B0(?:left|remaining|pending|unfinished|undone|unticked|unchecked|not\\s+done|still\\s+(?:to|need|have|want|open|do)|" +
+            "(?:do|must|should)\\s+(?:i|we)\\s+still|yet\\s+to|baaki|baki|bacha|bache|bachi|bacha|बाकी|बाक़ी|बचा|बचे|बची)$B1",
+    )
+    /** "Did I pack the sunscreen?", "doodh le liya kya?": whether something on a list is done. */
+    private val DONE = Regex(
+        "$B0(?:(?:did|have|has)\\s+(?:i|we)|done|finished|completed?|already|ticked|checked|packed|checklist|" +
+            "ho\\s+(?:gaya|gayi|gaye|gya)|(?:kar|le|de|kha|bhej|mangwa)\\s+(?:liya|liye|li|diya|diye|di)|हो\\s+(?:गया|गई|गए)|(?:कर|ले)\\s+(?:लिया|दिया))$B1",
+    )
+    internal fun asksAboutTicks(question: String): Boolean =
+        AskDates.normalize(question).let { LEFT.containsMatchIn(it) || DONE.containsMatchIn(it) || TASK_WORDS.containsMatchIn(it) }
+
+    /** "How many days are left", "kitne paise baaki hain": about time or money, not a list. */
+    private val LEFT_OF_WHAT = Regex(
+        "$B0(?:(?:how\\s+(?:many|much|long)|kitne|kitna|kitni|कितने|कितना|कितनी)\\s+(?:more\\s+|aur\\s+)?" +
+            "(?:time|days?|weeks?|months?|hours?|minutes?|money|din|hafte|mahine|ghante|paise|paisa|rupaye|samay|दिन|पैसे|समय|महीने|हफ्ते)|who|kaun|kisne|कौन)$B1",
+    )
+    /** Words of such a question that don't name the list. */
+    private val LIST_FILLER = setOf(
+        "want", "wanted", "buy", "get", "bring", "pack", "packed", "kharidna", "lena", "laana", "lana", "kaunse", "kaunsa", "kaunsi", "konse", "kon", "kaun",
+        "item", "items", "stuff", "cheez", "cheezein", "cheeze", "saaman", "saman", "unticked", "unchecked", "my", "on", "our", "se", "kitna", "kitne", "kitni", "kitne",
+        "how", "many", "much", "कौनसे", "खरीदना", "लेना", "लाना", "सामान", "कितने", "कितना",
+    )
+
+    /** The list a "what's left on …" question names, or null (decision 734). [people]: names count as title words. */
+    private fun named(question: String, filter: AskFilter, keywordGroups: List<List<String>>): Ask.Named? {
+        val q = AskDates.normalize(question).replace('’', '\'')
+        if (filter.date != null || filter.kinds.isNotEmpty() || !LEFT.containsMatchIn(q) || LEFT_OF_WHAT.containsMatchIn(q)) return null
+        val words = keywordGroups.filter { g -> g.none { it in LIST_FILLER || it in QUESTION_WORDS } } + filter.people.flatMap { AskRetrieval.keywords(it.name) }.map(::listOf)
+        return if (words.isEmpty()) null else Ask.Named(words)
+    }
+
     // ---- the answer ----
 
     private val SHORT = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
@@ -217,14 +279,22 @@ object TaskLists {
         keywordGroups: List<List<String>>,
         planned: List<PlannedTask> = emptyList(),
     ): CodeAnswer? {
-        val ask = ask(question, filter, keywordGroups, today) ?: return null
         val en = language == QuestionLanguage.ENGLISH
+        // A list named by its title; its lines that tasks were made from are listed too: this is about that list.
+        named(question, filter, keywordGroups)?.let { n -> listAnswer(n, notes, zone, today, formatDate, en, emptySet())?.let { return it } }
+        val ask = ask(question, filter, keywordGroups, today) ?: return null
         // Decision 670: tasks from Tasks first, then the lists' lines that no task was made from.
         val block = plannedBlock(ask, planned, today, en)
         val fromLists = listAnswer(ask, notes, zone, today, formatDate, en, linkedLines(planned))
         if (block.isEmpty()) return fromLists
         val text = if (fromLists == null) block.joinToString("\n") else block.joinToString("\n") + "\n\n" + fromLists.text
         return CodeAnswer(text, fromLists?.sources.orEmpty(), CodeAnswer.Kind.TASKS)
+    }
+
+    /** [word] starts a word of [title]; "books" also finds "book", "groceries" doesn't find "grocery" (kept simple). */
+    private fun titleHas(title: String, word: String): Boolean {
+        val stem = if (word.length > 3 && word.endsWith("s")) word.dropLast(1) else word
+        return Regex("$B0${Regex.escape(stem)}").containsMatchIn(AskDates.normalize(title))
     }
 
     private fun norm(text: String) = text.trim().trimStart('[', ' ', 'x', 'X', ']', '-', '*', '•').trim().lowercase()
@@ -243,6 +313,7 @@ object TaskLists {
             Ask.Tomorrow -> open.filter { it.day == tomorrow }
             Ask.Newest, Ask.All -> open
             is Ask.Days -> open.filter { it.day != null && it.day in ask.days }
+            is Ask.Named -> emptyList()
         }.sortedWith(compareBy<PlannedTask> { it.day == null }.thenBy { it.day })
         if (matching.isEmpty()) return emptyList()
         return buildList {
@@ -304,6 +375,12 @@ object TaskLists {
                 val inRange = lists.filter { it.day in ask.days }
                 if (inRange.isEmpty()) return null
                 (if (en) "Your task lists for ${CodeAnswers.rangeText(ask.days)}" else "${CodeAnswers.rangeText(ask.days)} ki task lists") to inRange
+            }
+            is Ask.Named -> {
+                // Only real checklists: without boxes nothing says what is done. Every word must be in the title.
+                val matching = lists.filter { l -> l.checklist && ask.words.all { g -> g.any { w -> titleHas(l.title, w) } } }
+                if (matching.isEmpty()) return null
+                (if (en) "Still open" else "Abhi baaki") to matching
             }
         }
         // In "all" and "days" answers a list with nothing open is left out (it's done), unless all are done.

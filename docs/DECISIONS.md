@@ -7603,3 +7603,104 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   - the speech-to-text and OCR steps themselves: the set starts from clean text;
   - "Ask this note";
   - the People filter. The bench has no People list.
+
+## 730. "Milake", "jod ke", "kul", "together" add amounts up (decided while you were away; review)
+- **Chose:** these words, next to a "how much" word (kitna, how much, total), make a question a sum that code answers.
+- **Over:** the words alone. "Who is going to Goa together?" isn't a sum.
+- **Result:** "Electricity aur water bill milake kitna hua?" now says ₹3,850. Before, it gave the two amounts with no
+  total.
+- **Revisit if:** you add amounts up in words it doesn't know. Then Gemma answers, as before.
+
+## 731. A sum adds only amounts whose note has every topic word (decided while you were away; review)
+- **Chose:**
+  - Every topic word must be in the amount's note, and at least one in the amount's own line. "Goa wale hotel ka
+    kharcha" no longer totals the Jaipur note.
+  - "And" / "aur" splits a question into topics. If one topic has no amount, Gemma answers instead of a total that
+    silently leaves something out.
+  - A note's Title counts when all the words are in it and the note holds exactly one amount ("Electricity bill
+    November").
+  - "Ride", "bill", "order" and "trip" don't have to be in the note when there is a more exact word.
+- **Over:** the old rule, any one word in the line.
+- **Why:** a confident wrong total is the worst kind of miss. The price is that a few more questions go to Gemma.
+- **Revisit if:** a sum you expected stops coming as "Total: …".
+
+## 732. A month filters notes only when the question is about when they were made (decided while you were away; review)
+- **Chose:** a month on its own ("in November") filters only for counts, lists, sums, task questions, "made / wrote /
+  said", or when nothing else is asked ("what happened in November"). Otherwise it is an ordinary search word.
+  Days and relative dates ("11 Dec", "last week") work as before.
+- **Over:** limiting every date this way. The real test set has right answers that use "this month" and days.
+- **Result, honestly:** the right note is now found and shown first for "How many units of electricity did we use in
+  November?" (before: nothing found). Gemma E2B still says "couldn't find", so that answer is **still wrong**.
+  In the held-out check (738), "How much was the November electricity bill?" went from nothing found to right.
+  The likely reason is that the note's title, the only place that says "electricity", comes after its text.
+- **Revisit if:** the title is put before the text in the prompt (not tried; see 739).
+
+## 733. Gemma reads "(done)" / "(not done)", only when the question is about that (decided while you were away; review)
+- **Chose:** "[x] sunscreen" is shown to Gemma as "sunscreen (done);" and "[ ] charger" as "charger (not done);", for
+  questions with words like left, pending, done, did I, baaki, ho gaya. The note itself never changes.
+- **Over:** rewriting the lists in every prompt. Measured: it changed the wording of about a dozen unrelated answers, and one
+  right answer (gift ideas for Papa) lost an item.
+- **Why keep it when code answers the list questions:** alone, without decision 734, it gets 3 of the 4 checklist
+  questions right (0 of 4 before). It catches the wordings the code doesn't.
+- **Revisit if:** a bigger model reads boxes correctly by itself.
+
+## 734. "What's left on <list>" is answered by code (decided while you were away; review)
+- **Chose:** a question with a "left" word (left, still, pending, baaki, bacha) whose other words are all in a
+  checklist's title gets that list's open lines and how many are ticked. A titled note's Title is the list's name.
+- **Over:** leaving it to Gemma with the new ticks (3 of 4 right).
+- **Limits:** only lists with real tick boxes. "How many days are left" and "who" questions stay with Gemma.
+- **Side effect:** the Tasks screen and morning card are unchanged; they read the note's text without its Title.
+
+## 735. Matching tasks are one more source for Ask (decided while you were away; review)
+- **Chose:** up to 4 matching tasks and reminders go in as one extra numbered source, after the notes, so no note loses
+  its place. Tapping it opens the Tasks screen. Not used in "Ask this note", "Ask about these" or with an image.
+- **Match:** by words, with plurals and loose spelling: at least two of the question's words and half of them, or one
+  word if it says "reminder" or "task".
+- **Only for questions about doing or being reminded** ("need to", "did I", "remind", "karna hai"). Without this rule,
+  "When is my dentist appointment?" was answered with 3:30, the time the phone rings, instead of 4:30, the
+  appointment. Rewording the reminder made it worse, so the rule decides, not the wording.
+- **Over:** matching titles by meaning (embeddings). Words found all 6, and a meaning match would bring in loosely
+  related tasks.
+- **Revisit if:** you ask about a task in other words than its title and Ask misses it. Then try meaning.
+
+## 736. Search shows a "Tasks" group above the notes (decided while you were away; review)
+- **Chose:** tasks with every search word in the title, open ones first, at most 5, above the notes. A tap opens the
+  Tasks screen. The words "task" and "reminder" needn't be in the title. Hidden while a filter chip is on.
+- **Over:** mixing tasks into the note list. They are different things, and the list's selecting, sharing and
+  scrolling all work on notes.
+- **Not checked on the phone:** how the group looks. This session doesn't install.
+
+## 737. The numbers, before and after (decided while you were away; review)
+- **Capture test, Ask (102 questions, right / partly / wrong):**
+
+| step | right | partly | wrong |
+|---|---|---|---|
+| before | 86 | 6 | 10 |
+| + routing (730-732) | 88 | 5 | 9 |
+| + checklist ticks (733-734) | 92 | 1 | 9 |
+| + tasks as a source (735) | 98 | 0 | 4 |
+
+- No answer that was right got worse. The 4 left: Papa's gift budget, Mom's diabetes medicine and November's
+  electricity units (Gemma has the note and says "couldn't find"), and "aadat wali kitab" (retrieval).
+- **Capture test, search (93):** top 3 86 → 91. Tasks and reminders 1/6 → 6/6. Note results are identical.
+- **Your real questions (45): 29 / 6 / 10, unchanged at every step.** Every prompt and code answer is identical to the
+  baseline's. That copy of your notes has no titles and no tasks, so it shows the fixes do no harm there, not that
+  they help.
+
+## 738. A held-out check, because the rules were tuned on the capture test (decided while you were away; review)
+- **Chose:** 16 more questions in other words (`scripts/capture-test/heldout.json`), written after the rules and not
+  used to change them.
+- **Result (right / partly / wrong, graded by hand):** 7 / 3 / 6 before, **12 / 2 / 2 after.**
+  - Better: two "what's left" questions, three about tasks and reminders, and "How much was the November electricity bill?".
+  - **One got worse:** "Did I already pay the electricity bill?" The note says paid, but the task is still open. Ask
+    used to say yes. Now it starts with "No, the task is not done" and then mentions the paid note.
+  - Still wrong: "What haven't I bought for the party yet?" and "Do I have to give anything back to Vikas?" (words
+    that aren't in the list's or the task's title).
+- **Why:** 98 of 102 is flattering, since the fixes were built from those very misses.
+
+## 739. The bench asks Gemma only when the prompt changed (decided while you were away; review)
+- **Chose:** `ASK_REUSE=<earlier output files>` reuses an earlier answer when the whole prompt is the same. Checked:
+  5 questions re-run from scratch gave the same answers letter for letter. A run now takes about a minute, not 20.
+- **Over:** running several Gemmas at once. The PC had about 2 GB of memory free.
+- **Next, not built:** try putting a note's title before its text in the prompt. 3 of the 4 remaining misses are
+  Gemma not finding a fact in a note it was given.

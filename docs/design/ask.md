@@ -369,3 +369,13 @@ are answered by `TaskLists` (in `:ai`, after counts and sums in `CodeAnswers.ans
   newest. "All" / "this week": the older lists too. Ticked lines are left out and counted.
 - A question that names a person, a time or a topic stays with Gemma.
 - Bench: `local-audio/tasks-2026-12-22/` (private); `ASK_TASKS=0` gives the old behaviour.
+
+## Routing, ticks and tasks (decisions 730–739, 23 Dec 2026)
+- **Sums:** every topic word must be in the amount's note, "aur" / "and" separates topics, and a topic with no amount
+  sends the question to Gemma. "Milake", "jod ke", "kul" and "together" add up.
+- **Month alone** ("in November"): a filter only for counts, lists, sums, tasks and "made / said"; otherwise a search word.
+- **Checklists:** "what's left on <list>" is answered from the boxes. For questions about what's done or left, Gemma reads
+  "(done)" / "(not done)" instead of boxes.
+- **Tasks:** for questions about doing or being reminded, matching tasks are one extra source after the notes
+  (`TaskSources`; its note id is 0, and a tap opens Tasks).
+- **Measured:** capture test 86 → 98 of 102 right; the 45 real questions unchanged at 29 / 6 / 10.
