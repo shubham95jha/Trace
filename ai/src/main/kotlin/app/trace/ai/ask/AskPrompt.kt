@@ -99,6 +99,7 @@ object AskPrompt {
         question: String,
         language: QuestionLanguage? = null,
         imageText: String? = null,
+        hint: String? = null,
     ): String = buildString {
         val image = imageText?.trim()?.takeIf { it.isNotEmpty() }
         append("<notes>\n")
@@ -106,8 +107,12 @@ object AskPrompt {
             // A note can't close the <notes> block early: any tag-like text inside it is defused.
             // Square brackets are kept for citations only: a transcript's "[12:34]" timestamps
             // become "(12:34)", so the model can't mix them up with [1], [2]… (phone QA saw "111 AM").
-            val body = defuse(s.text).replace('\n', ' ').trim()
-            append("[${s.number}] (${s.date}, ${s.kind}) $body\n")
+            // The note's own title goes in the label, before the text (decision 741). In the text it is last ("… Title:
+            // Electricity bill November"), and Gemma then didn't see that "Units 412" was about electricity.
+            val title = CodeAnswers.titleLine(s.text)
+            val text = if (title == null) s.text else TITLE_LINE.replace(s.text) { if (it.groupValues[1].trim() == title) "" else it.value }
+            val label = listOfNotNull(s.date, s.kind, title?.let { "\"${defuse(it)}\"" }).joinToString(", ")
+            append("[${s.number}] ($label) ${defuse(text).replace('\n', ' ').trim()}\n")
         }
         // With a picture, Gemma may answer from it alone: there is no gate then (decision 432).
         if (sources.isEmpty() && image != null) append("(no note matched this question)\n")
@@ -118,11 +123,14 @@ object AskPrompt {
             append(defuse(image)).append("\n</image>\n\n")
         }
         append("Question: ").append(question.trim())
+        if (hint != null) append("\n\n").append(hint) // for one kind of question only, e.g. [TaskSources.STATE_HINT]
         if (language != null) append("\n\n").append(language.instruction)
     }
 
     /** The first line of the <image> block (decision 432). */
     const val IMAGE_HEADER = "Text the phone read in the picture attached to this question (not a note; cite it as (image)):"
+
+    private val TITLE_LINE = Regex("(?:^|\\n\\n)Title: ([^\\n]+)")
 
     /** Tags can't end a block early, and square brackets stay for citations only. */
     private fun defuse(text: String) = text.replace("<", "‹").replace(">", "›").replace('[', '(').replace(']', ')')

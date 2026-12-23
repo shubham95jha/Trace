@@ -15,9 +15,10 @@ search and Ask code on the PC (in `tools/summary-bench`, like `scripts/ask-lab`)
 | `labels-grown.json` | Hand grades where the key-fact check misjudged an Ask answer (each one has a reason). |
 | `labels-fixes.json` | The same for the runs after the three fixes (decisions 730-739). |
 | `heldout.json` | 16 questions in other words, written after the fixes and not used to tune them (decision 738). |
+| `heldout-2.json` | 12 more, written before the results of decisions 740-745 were known and scored once at the end. |
 
 To measure a change in about a minute, set `ASK_REUSE` to the earlier `ask-app.jsonl` files, comma-separated: a
-question whose prompt didn't change keeps its earlier answer (decision 739). `ASK_TASK_SOURCE=0` leaves out the tasks
+question whose prompt didn't change keeps its earlier answer (decisions 739, 744; `ask-lab/README.md` has the details). `ASK_TASK_SOURCE=0` leaves out the tasks
 source.
 
 ## Run (Git Bash, repo root)

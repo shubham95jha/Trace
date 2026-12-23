@@ -1,7 +1,9 @@
 package app.trace.ai.ask
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
@@ -53,5 +55,29 @@ class TaskSourcesTest {
         assertEquals(3, s.number)
         assertEquals(TaskSources.SOURCE_ID, s.noteId)
         assertEquals("Task: Buy cake for Asha, due Sun 3 Jan 2027 (not done);\nTask: Return Kabir's drill (not done);", s.text)
+    }
+
+    @Test fun `asked whether it is done, the note's answer and the task's state are both shown`() {
+        val pay = PlannedTask("Pay electricity bill", LocalDate.of(2026, 12, 23), done = false)
+        assertTrue(TaskSources.stateByCode("Did I already pay the electricity bill?", listOf(pay)))
+        assertFalse(TaskSources.stateByCode("Did I already pay the electricity bill?", emptyList()))
+        assertFalse(TaskSources.stateByCode("When do I need to pay the electricity bill?", listOf(pay)))
+        assertFalse(TaskSources.stateByCode("Which bills are still left to pay?", listOf(pay)))
+        assertEquals(
+            "Yes, it was paid by card [1].\nIn Tasks, “Pay electricity bill” is still open, not ticked (due Wed 23 Dec 2026) [3].",
+            TaskSources.withState("Yes, it was paid by card [1]. ", listOf(pay), 3, QuestionLanguage.ENGLISH),
+        )
+    }
+
+    @Test fun `the task's state alone when the notes have no answer`() {
+        assertEquals("In Tasks, “Book train tickets” is ticked as done [2].", TaskSources.withState(AskPrompt.NOT_FOUND, listOf(tickets), 2, QuestionLanguage.ENGLISH))
+        assertEquals("Tasks mein “Return Kabir's drill” par abhi tick nahi laga hai [1].", TaskSources.withState("", listOf(drill), 1, QuestionLanguage.HINGLISH))
+    }
+
+    @Test fun `Gemma doesn't read the tasks when code adds their state`() {
+        val note = AskSource(1, 5, "1 Dec 2026", "text", "paid")
+        val both = listOf(note, TaskSources.source(2, listOf(drill))!!)
+        assertEquals(listOf(note), TaskSources.forGemma(both, stateByCode = true))
+        assertEquals(both, TaskSources.forGemma(both, stateByCode = false))
     }
 }

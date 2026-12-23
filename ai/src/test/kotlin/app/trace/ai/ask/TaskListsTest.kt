@@ -144,14 +144,17 @@ class TaskListsTest {
         )
         val q = "what are my tasks for today"
         val a = CodeAnswers.answer(q, QuestionFilters.parse(q, day), notes, zone, date, AnswerStyle.of(q).language, today = day, planned = planned)!!
-        assertTrue(a.text, a.text.startsWith("From Tasks:\n• Pay rent (overdue, Sat 19 Dec)\n• hang the clothes\n\n"))
+        assertTrue(a.text, a.text.startsWith("From Tasks [2]:\n• Pay rent (overdue, Sat 19 Dec)\n• hang the clothes\n\n"))
         assertFalse(a.text, a.text.contains("Call bank") || a.text.contains("Done one"))
         assertEquals("the list's line isn't listed again", 1, Regex("hang the clothes").findAll(a.text).count())
         assertTrue(a.text, a.text.contains("• draft a message"))
         // Only tasks, no list for that question: still answered.
         val k = "kal kya karna hai"
         val t = CodeAnswers.answer(k, QuestionFilters.parse(k, day), emptyList(), zone, date, AnswerStyle.of(k).language, today = day, planned = planned)!!
-        assertEquals("Tasks se:\n• Call bank", t.text)
+        assertEquals("Tasks se [1]:\n• Call bank", t.text)
+        // A tap on the number opens Tasks (decision 745); the list's note keeps its own number.
+        assertEquals(listOf(2L, TaskSources.SOURCE_ID), a.sources.map { it.noteId })
+        assertEquals(listOf(TaskSources.SOURCE_ID), t.sources.map { it.noteId })
     }
 
     // ---- ticks and lists by name (decisions 733-734) ----

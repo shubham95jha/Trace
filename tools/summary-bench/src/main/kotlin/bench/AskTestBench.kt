@@ -33,6 +33,7 @@ import app.trace.ai.ask.Citations
 import app.trace.ai.ask.CodeAnswers
 import app.trace.ai.ask.MoneyLines
 import app.trace.ai.ask.NumberCheck
+import app.trace.ai.ask.PersonName
 import app.trace.ai.ask.PlannedTask
 import app.trace.ai.ask.PromptTokens
 import app.trace.ai.ask.QuestionFilters
@@ -256,6 +257,8 @@ fun askTestBench(args: List<String>) {
         // earlier answer. The bench is deterministic, so only changed prompts need Gemma. Any of the files may have it.
         val earlier = System.getenv("ASK_REUSE")?.split(',')?.flatMap { f -> File(f).readLines().filter { it.isNotBlank() } }
             ?.map { JsonParser.parseString(it).asJsonObject }?.filter { it.has("raw") && !it.has("error") }?.groupBy { it["id"].asString }.orEmpty()
+        // ASK_PEOPLE=Papa,Mummy: the app's People list, which the export doesn't hold (speaker-name experiment, decision 743).
+        val people = System.getenv("ASK_PEOPLE")?.split(',')?.mapIndexed { i, n -> PersonName(i + 1L, n.trim()) }.orEmpty()
         val scoped = variant == "oracle" || variant == "retrieve-oracle"
         val generate = !variant.startsWith("retrieve")
         (if (generate) PcGemma(gemmaFile, cache) else null).use { gemma ->
@@ -278,11 +281,13 @@ fun askTestBench(args: List<String>) {
                     record.addProperty("detailed", style.detailed)
                     val system = AskPrompt.systemInstruction(today, style)
                     fun modelText(text: String) = TaskLists.ticksForModel(text, question).let { t -> if (t.any { it in 'ऀ'..'ॿ' }) Romanizer.romanize(t) else t }
-                    fun userMessage(sources: List<AskSource>) = AskPrompt.userMessage(sources.map { it.copy(text = modelText(it.text)) }, question, style.language)
+                    var stateTasks = emptyList<PlannedTask>() // decision 742, as AskViewModel
+                    fun stateHint() = if (stateTasks.isEmpty()) null else System.getenv("HINT") ?: TaskSources.STATE_HINT
+                    fun userMessage(sources: List<AskSource>) = AskPrompt.userMessage(TaskSources.forGemma(sources, stateTasks.isNotEmpty()).map { it.copy(text = modelText(it.text)) }, question, style.language, hint = stateHint())
                     // AskViewModel.answer since decisions 520–525: the question's filter (no People list in this DB copy),
                     // then counts and sums by code, then retrieval in the filtered notes with the prompt-size guard.
                     val candidates = export.notes.filter { !it.transcriptPending }.map { RetrievalNote(it.id, it.textWithImage, it.createdAt, it.kind, it.summaryForAsk) }
-                    val filter = QuestionFilters.parse(question, now.toLocalDate(), emptyList(), Romanizer::romanize)
+                    val filter = QuestionFilters.parse(question, now.toLocalDate(), people, Romanizer::romanize)
                     if (filter.active) record.add("filter", gson.toJsonTree(filter.chips().map { it.second }))
                     val code = if (scoped) null else CodeAnswers.answer(question, filter, candidates, zone, retrieval::formatDate, style.language, Romanizer::romanize, now.toLocalDate(), tasks = System.getenv("ASK_TASKS") != "0", planned = export.tasks)
                     if (code != null) {
@@ -304,6 +309,7 @@ fun askTestBench(args: List<String>) {
                     record.add("keywords", gson.toJsonTree(words))
                     val queryVector = deck?.let { embedder.query(question) }
                     val matchingTasks = if (scoped || System.getenv("ASK_TASK_SOURCE") == "0") emptyList() else TaskSources.match(question, export.tasks, Romanizer::romanize) { LooseRoman.key(it).key }
+                    if (TaskSources.stateByCode(question, matchingTasks)) stateTasks = matchingTasks
                     val (sources, hits) = PromptTokens.fit<Pair<List<AskSource>, List<ChunkHit>>>(style.noteBudget, system, style.maxAnswerTokens, { userMessage(it.first) }) { b ->
                         when {
                             deck == null -> retrieval.retrieve(question, b, allowed, words).let { (s, h) -> (s + listOfNotNull(TaskSources.source(s.size + 1, matchingTasks))) to h }
@@ -340,18 +346,24 @@ fun askTestBench(args: List<String>) {
                         println("[$id] gate: no sources")
                         continue
                     }
+                    val forModel = TaskSources.forGemma(sources, stateTasks.isNotEmpty()).map { it.copy(text = modelText(it.text)) }
+                    if (forModel.isEmpty()) {
+                        record.addProperty("code", "TASK_STATE")
+                        record.addProperty("shown", TaskSources.withState("", stateTasks, sources.last().number, style.language))
+                        out.write(gson.toJson(record)); out.newLine(); out.flush()
+                        println("[$id] task state only")
+                        continue
+                    }
                     val userNow = userMessage(sources)
+                    // Records from before decision 744 don't hold the instruction: ASK_REUSE_SYSTEM=old says it hasn't changed since.
+                    val oldSystem = if (System.getenv("ASK_REUSE_SYSTEM") == "old") system else null
                     val before = earlier[id]?.firstOrNull { e ->
-                        // Records from before decision 739 don't hold the prompt; it's rebuilt from their sources.
-                        val user = e["user"]?.asString ?: AskPrompt.userMessage(
-                            e.getAsJsonArray("sources").map { it.asJsonObject }.map { s ->
-                                val t = s["text"].asString
-                                AskSource(s["n"].asInt, s["noteId"].asLong, s["date"].asString, s["kind"].asString, if (t.any { it in 'ऀ'..'ॿ' }) Romanizer.romanize(t) else t)
-                            }, question, style.language,
-                        )
-                        e["question"].asString == question && user == userNow
+                        // A record without its prompt (before decision 739) is never reused: rebuilding it with today's
+                        // AskPrompt would hide exactly the changes being measured (decision 744).
+                        e["question"].asString == question && e["user"]?.asString == userNow && (e["system"]?.asString ?: oldSystem) == system
                     }
                     record.addProperty("user", userNow)
+                    record.addProperty("system", system)
                     if (earlier.isNotEmpty()) record.addProperty("prompt_changed", before == null)
                     if (gemma == null) {
                         if (before != null) record.addProperty("shown", before["shown"].asString)
@@ -359,15 +371,14 @@ fun askTestBench(args: List<String>) {
                         println("[$id] sources ${sources.size} (expected found ${expected.count { e -> sources.any { it.noteId == e } }}/${expected.size})")
                         continue
                     }
-                    val forModel = sources.map { it.copy(text = modelText(it.text)) }
-                    val user = AskPrompt.userMessage(forModel, question, style.language)
+                    val user = AskPrompt.userMessage(forModel, question, style.language, hint = stateHint())
                     record.addProperty("estimate_tokens", PromptTokens.prompt(system, user))
                     val result = before?.let { PcGemma.Result(it["raw"].asString, it["prefill_tokens"]?.asInt, it["decode_tokens"]?.asInt, 0) }
                         ?: gemma.generate(system, user, style.maxAnswerTokens)
                     val shown = AnswerStyle.displayText(result.text, Romanizer::romanize)
                     val bySource = sources.zip(forModel).associate { (s, m) -> s.number to listOf(s.text, m.text, s.date) }
                     val numbers = NumberCheck.check(shown, bySource, listOf(today, question))
-                    val checked = Citations.check(numbers.text, sources.size)
+                    val checked = Citations.check(if (stateTasks.isEmpty()) numbers.text else TaskSources.withState(numbers.text, stateTasks, sources.last().number, style.language), sources.size)
                     record.addProperty("gate", false)
                     record.addProperty("raw", result.text)
                     record.addProperty("shown", checked.text)
