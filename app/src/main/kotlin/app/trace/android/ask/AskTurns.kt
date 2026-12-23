@@ -129,7 +129,7 @@ object AskTurns {
     fun progressLine(turn: AskTurn, gemmaLoading: Boolean): String? = when {
         turn.phase == TurnPhase.FINDING -> "Looking through your notes…"
         turn.phase != TurnPhase.ANSWERING || turn.answer.isNotEmpty() -> null
-        gemmaLoading -> "Waiting for Gemma to load (the first time on this phone takes about 30 s)…"
+        gemmaLoading -> "Waiting for Gemma to load (the first time after an update can take 2 minutes)…"
         turn.image != null && turn.sources.isEmpty() -> "Reading the image's text…"
         turn.image != null -> "Reading the image's text and ${notes(turn.sources.size)}…"
         else -> "Reading ${notes(turn.sources.size)}…"
@@ -174,7 +174,7 @@ object AskTurns {
 
     /** The line above the input while Gemma loads, e.g. after 12 s (decision 294). */
     fun loadingLine(seconds: Long): String =
-        "Loading Gemma… $seconds s. The first time on this phone takes about 30 s, after that about 3 s. You can type meanwhile."
+        "Loading Gemma… $seconds s. The first time after an update can take 2 minutes, after that about 10 s. You can type meanwhile."
 
     /** Spoken words go after anything already typed, with one space between. */
     fun appendSpoken(draft: String, heard: String): String =

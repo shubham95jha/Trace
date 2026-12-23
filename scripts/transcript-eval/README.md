@@ -88,3 +88,14 @@ Other engines in `replay.py`: `nemotron` (decision 509) and `qwen3-0.6b` (Qwen3-
 It transcribes the clean `speech-test/` clips (read-only) with base and each variant, then counts the words that
 differ. No clip has a Hindi reference, so a difference isn't by itself an error. Compare against the null runs: a
 variant that changes far more words than they do on clean speech needs a person to read its diffs.
+
+## 5. Language model and word boosting (`lm_cache.py`, `lm_decode.py`; decision 780)
+
+    python -I scripts/transcript-eval/lm_cache.py <eval dir> <work dir>/cache/car.npz      # once, 1-2 min
+    python -I scripts/transcript-eval/lm_decode.py <work dir> <db copy dir> <car eval dir> beam=16 lm=own,a=0.1,b=5
+
+The first runs the speech model once and keeps its scores; the second tries decoders on them (settings are listed at
+the top of the file). `<work dir>` must be under `local-audio/`: it holds family speech. Copy the database (with -wal
+and -shm) first. `LM_SETS=car` skips the talk, `LM_PROCS` sets the processes, `LM_FULL=1` decodes the pieces that
+aren't scored too (for timing). A language model never sees the conversation it's scored on, except `block` and
+`cheat`, which are ceilings.

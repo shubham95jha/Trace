@@ -36,7 +36,7 @@ sealed interface TranscriptStatus {
 }
 
 /** One-off things to tell the user, shown as a snackbar. */
-enum class VoiceMessage { TOO_SHORT, MIC_FAILED, PERMISSION_NEEDED, PERMISSION_BLOCKED, SAVED_NEEDS_MODEL }
+enum class VoiceMessage { TOO_SHORT, NOT_SAVED_YET, MIC_FAILED, PERMISSION_NEEDED, PERMISSION_BLOCKED, SAVED_NEEDS_MODEL }
 
 /**
  * Drives recording on the notes screen: start, stop, cancel, and the status of
@@ -100,6 +100,8 @@ class VoiceViewModel(
                 } else {
                     val note = voiceNotes.finish(file, durationMs)
                     when {
+                        // Long enough, but the note couldn't be saved: the recording is kept (decision 802).
+                        note == null && durationMs >= VoiceNotes.MIN_DURATION_MS -> _message.value = VoiceMessage.NOT_SAVED_YET
                         note == null -> _message.value = VoiceMessage.TOO_SHORT
                         models.missingForNoteMode().isNotEmpty() ->
                             _message.value = VoiceMessage.SAVED_NEEDS_MODEL

@@ -54,3 +54,4 @@ local-models/
 
 # read-only test data, never commit
 speech-test/
+__pycache__/

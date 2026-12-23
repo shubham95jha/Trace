@@ -2,6 +2,7 @@ package app.trace.ai
 
 import android.os.SystemClock
 import android.util.Log
+import com.google.ai.edge.litertlm.ActivationDataType
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.BenchmarkInfo
 import com.google.ai.edge.litertlm.Content
@@ -117,13 +118,27 @@ class LiteRtLlm(
 
     private fun newEngine(backend: Backend): Engine {
         if (countTokens) com.google.ai.edge.litertlm.ExperimentalFlags.enableBenchmark = true
+        val gpu = backend is Backend.GPU
         val config = EngineConfig(
             modelPath = modelFile.absolutePath,
             backend = backend,
             maxNumTokens = maxTokens,
-            cacheDir = cacheDir?.absolutePath,
+            cacheDir = (if (gpu) gpuCache() else cacheDir)?.absolutePath,
+            // Full precision on the GPU: its default (half precision) garbles digits in long prompts, "Rs 6,8,5000"
+            // for 6,850 (decision 805). On the CPU the library's default is right.
+            activationDataType = if (gpu) ActivationDataType.FLOAT32 else null,
         )
         return Engine(config).also { it.initialize() }
+    }
+
+    /**
+     * The GPU's compiled files, in a folder of their own: files made for half precision must not be reused. Those
+     * (about 800 MB, made by Trace before decision 805) are deleted.
+     */
+    private fun gpuCache(): File? {
+        val dir = cacheDir ?: return null
+        dir.listFiles().orEmpty().filter { it.isFile && it.name.startsWith(modelFile.name) && "_mldrift_" in it.name }.forEach { it.delete() }
+        return File(dir, "gpu-f32").apply { mkdirs() }
     }
 
     /**

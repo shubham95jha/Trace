@@ -121,7 +121,7 @@ fun NoteEditorScreen(
     note: Note,
     // Text, then the title to save (DetailText.titleToSave: null = no title of your own).
     onClose: (String, String?) -> Unit,
-    onDelete: () -> Unit,
+    onDelete: (String, String?) -> Unit,
     onAsk: ((String) -> Unit)? = null,
     // Trace left the screen (home, another app, an app shortcut): save the text, keep the note open (decision 320).
     onLeaveScreen: (String, String?) -> Unit = { _, _ -> },
@@ -133,6 +133,16 @@ fun NoteEditorScreen(
     // deleting the note.)
     var draft by rememberSaveable(note.id, note.transcriptPending, stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(note.text))
+    }
+    // The saved text the draft started from. When the note changes underneath (a task ticked on the widget or the
+    // Tasks screen ticks its line here) and nothing was typed, the draft follows it; otherwise going back would
+    // save the old text over that tick (decision 800).
+    var savedText by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf(note.text) }
+    LaunchedEffect(note.id, note.transcriptPending, note.text) {
+        OpenNoteText.follow(base = savedText, draft = draft.text, saved = note.text)?.let { new ->
+            draft = TextFieldValue(new, TextRange(draft.selection.start.coerceAtMost(new.length)))
+        }
+        savedText = note.text
     }
     // The Title line (decision 620), like Google Keep's. A screenshot without a title of yours starts with
     // Gemma's (decision 622), so you can change it; left as it is, nothing is saved.
@@ -195,7 +205,12 @@ fun NoteEditorScreen(
     SaveBeforeNewCapture { onClose(text, title) }
     // Leaving Trace with an edit not yet saved: an app shortcut (which restarts Trace's screens) or swiping
     // Trace away from Recents would otherwise lose it (decision 320). ON_STOP = no longer on screen.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onLeaveScreen(text, title) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        onLeaveScreen(text, title)
+        // What's typed is now the saved text (an emptied note isn't saved), so a tick made on the widget
+        // meanwhile counts as a change underneath, and the draft follows it (decision 800).
+        if (text.isNotBlank()) savedText = text
+    }
 
     val context = LocalContext.current
     // Voice notes: one player for both views. movableContentOf lets the same player (and what it's
@@ -241,7 +256,7 @@ fun NoteEditorScreen(
             EditorTopBar(
                 editing = editing,
                 onBack = { onClose(text, title) },
-                onDelete = onDelete,
+                onDelete = { onDelete(text, title) },
                 onShare = onShare,
                 // While reading, Ask and the image button live in the bottom toolbar; while editing (keyboard up), here.
                 onAsk = onAskNote.takeIf { editing },

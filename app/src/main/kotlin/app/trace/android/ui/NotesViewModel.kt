@@ -258,6 +258,11 @@ class NotesViewModel(
         }
     }
 
+    /** The bin on an open note: Undo also brings back what was typed (decision 804). */
+    fun deleteOpen(note: Note, text: String, title: String?) {
+        viewModelScope.launch { _message.value = UserMessage.Deleted(repository.deleteOpen(note, text, title)) }
+    }
+
     fun undoDelete(note: Note) {
         viewModelScope.launch { repository.restore(note) }
     }

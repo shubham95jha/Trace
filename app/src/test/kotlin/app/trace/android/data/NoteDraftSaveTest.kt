@@ -46,6 +46,33 @@ class NoteDraftSaveTest {
         assertEquals(listOf(note.id), deleted)
     }
 
+    // ---- Nothing gets lost (decisions 803-804) ----
+
+    @Test
+    fun emptyingAVoiceNotesText_keepsTheNoteAndItsRecording() = runBlocking {
+        val voice = repo.addVoice("voice-1.wav", 5_000, createdAt = 1)
+        repo.setTranscript(voice.id, "kal doodh lana hai")
+        assertEquals(NoteRepository.EditResult.SAVED, repo.saveEdit(dao.notes.getValue(voice.id), ""))
+        assertEquals("voice-1.wav", dao.notes.getValue(voice.id).audioFile)
+        assertTrue(deleted.isEmpty())
+    }
+
+    @Test
+    fun binWhileEditing_thenUndo_bringsBackWhatYouTyped() = runBlocking {
+        val note = repo.addText("Buy milk")!!
+        val gone = repo.deleteOpen(note, "Buy milk and eggs", null)
+        assertTrue(note.id !in dao.notes)
+        repo.restore(gone)
+        assertEquals("Buy milk and eggs", dao.notes.getValue(note.id).text)
+    }
+
+    @Test
+    fun binAfterEmptyingTheText_thenUndo_bringsBackTheOldText() = runBlocking {
+        val note = repo.addText("Buy milk")!!
+        repo.restore(repo.deleteOpen(note, "", null))
+        assertEquals("Buy milk", dao.notes.getValue(note.id).text)
+    }
+
     // ---- Titles (decision 620) ----
 
     @Test

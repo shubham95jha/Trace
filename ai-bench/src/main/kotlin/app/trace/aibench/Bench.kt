@@ -16,10 +16,22 @@ import app.trace.ai.LiteRtLlm
 import app.trace.ai.Rrf
 import app.trace.ai.VectorIndex
 import app.trace.ai.Vectors
+import app.trace.ai.GemmaText
+import app.trace.ai.ask.AnswerStyle
 import app.trace.ai.ask.AskPrompt
 import app.trace.ai.ask.AskRetrieval
 import app.trace.ai.ask.Citations
+import app.trace.ai.ask.QuestionLanguage
 import app.trace.ai.ask.RetrievalNote
+import com.google.ai.edge.litertlm.ActivationDataType
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Content
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.ThinkingConfig
 import java.io.File
 import java.io.FileInputStream
 import java.security.MessageDigest
@@ -28,6 +40,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
+import org.json.JSONObject
 
 /**
  * The measurements (semantic-search.md / ask.md "What to measure"). Everything is
@@ -216,6 +229,72 @@ class Bench(private val context: Context, private val scope: CoroutineScope, pri
         }
         llm.close()
         log("after close: ${mem()}")
+    }
+
+    /**
+     * Replays prompts saved by the PC bench on this phone, to compare the phone's answers with the PC's.
+     * In: <external files>/prompts.jsonl, one {"id","today","language","detailed","user"} per line.
+     * Out: answers-<config>.jsonl. [config] = "gpu" (how Trace runs Gemma) or "cpu", plus any of "-f32" / "-f16"
+     * (how precisely it calculates; without it, the library's default) and "-greedy" (always the likeliest word).
+     */
+    @OptIn(com.google.ai.edge.litertlm.ExperimentalApi::class)
+    suspend fun prompts(config: String, limit: Int) {
+        val dir = context.getExternalFilesDir(null)!!
+        val lines = File(dir, "prompts.jsonl").readLines().filter { it.isNotBlank() }.take(limit)
+        val parts = config.split('-')
+        val type = when {
+            "f32" in parts -> ActivationDataType.FLOAT32
+            "f16" in parts -> ActivationDataType.FLOAT16
+            else -> null
+        }
+        val sampler = if ("greedy" in parts) SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0) else SamplerConfig(topK = 10, topP = 0.95, temperature = 0.2)
+        log("== ${lines.size} prompts · $config · ${mem()} · thermal ${thermal()}")
+        com.google.ai.edge.litertlm.ExperimentalFlags.enableBenchmark = true
+        val started = SystemClock.elapsedRealtime()
+        // Its own compiled-shader cache per config, so one precision never reads the other's files.
+        val cache = File(context.cacheDir, "litertlm-$config").apply { mkdirs() }
+        val engine = Engine(
+            EngineConfig(
+                modelPath = install(AiModels.gemma4E2B).absolutePath,
+                backend = if ("gpu" in parts) Backend.GPU() else Backend.CPU(),
+                maxNumTokens = 4096,
+                cacheDir = cache.absolutePath,
+                activationDataType = type,
+            ),
+        )
+        engine.initialize()
+        log("loaded in ${SystemClock.elapsedRealtime() - started} ms · ${mem()}")
+        val out = File(dir, "answers-$config.jsonl").apply { delete() }
+        for (line in lines) {
+            val q = JSONObject(line)
+            val style = AnswerStyle(QuestionLanguage.valueOf(q.getString("language")), q.getBoolean("detailed"))
+            val system = GemmaText.forPrompt(AskPrompt.systemInstruction(q.getString("today"), style))
+            val conversation = engine.createConversation(
+                ConversationConfig(
+                    systemInstruction = Contents.of(system),
+                    samplerConfig = sampler,
+                    thinkingConfig = ThinkingConfig(enableThinking = false),
+                    maxOutputToken = style.maxAnswerTokens,
+                ),
+            )
+            val t = SystemClock.elapsedRealtime()
+            val answer = StringBuilder()
+            try {
+                conversation.sendMessageAsync(GemmaText.forPrompt(q.getString("user"))).collect { m ->
+                    answer.append(m.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text })
+                }
+                val b = runCatching { conversation.getBenchmarkInfo() }.getOrNull()
+                out.appendText(
+                    JSONObject().put("id", q.getString("id")).put("raw", answer.toString()).put("ms", SystemClock.elapsedRealtime() - t)
+                        .put("prefill_tokens", b?.lastPrefillTokenCount).put("decode_tokens", b?.lastDecodeTokenCount)
+                        .put("decode_tps", b?.lastDecodeTokensPerSecond).put("thermal", thermal()).toString() + "\n",
+                )
+            } finally {
+                conversation.close()
+            }
+        }
+        log("all in ${(SystemClock.elapsedRealtime() - started) / 1000} s · ${mem()} · thermal ${thermal()}")
+        engine.close()
     }
 
     private fun mem(): String {

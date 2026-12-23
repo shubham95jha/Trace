@@ -55,6 +55,22 @@ interface ConversationDao {
         insertSegments(segments.map { it.copy(id = 0, noteId = noteId) })
     }
 
+    @Query("SELECT COUNT(*) FROM conversation_segments WHERE noteId = :noteId")
+    suspend fun segmentCount(noteId: Long): Int
+
+    /** Takes a conversation out of the queue and leaves its text and lines as they are. */
+    @Query("UPDATE notes SET transcriptPending = 0 WHERE id = :noteId AND transcriptPending = 1")
+    suspend fun stopWaiting(noteId: Long)
+
+    /**
+     * A transcription failed. If the conversation already had lines ("Transcribe again"), they stay, with your
+     * corrections; only a first transcription stores [message] as the note's text (decision 801).
+     */
+    @Transaction
+    suspend fun failed(noteId: Long, message: String) {
+        if (segmentCount(noteId) > 0) stopWaiting(noteId) else finish(noteId, message, emptyList())
+    }
+
     /**
      * Queues a finished conversation to be transcribed again. Its summary goes
      * too: it would describe the old transcript (a new one is written after).

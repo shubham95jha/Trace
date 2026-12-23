@@ -7706,3 +7706,139 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** running several Gemmas at once. The PC had about 2 GB of memory free.
 - **Next, not built:** try putting a note's title before its text in the prompt. 3 of the 4 remaining misses are
   Gemma not finding a fact in a note it was given.
+
+## 800. An open note follows a tick made elsewhere, unless you typed something (decided while you were away; review)
+- **Found (24 Dec, reading the 22-23 Dec changes; then reproduced on the phone):** a note screen works on its own copy of the text. If a task was
+  ticked on the widget, the Tasks screen, the morning card or a reminder while its note was still open, the tick was
+  written to the note, and then going back saved the old copy over it. The task stayed done, the box came back open.
+- **Chose:** the note screen remembers the saved text its copy started from. When the saved text changes and you
+  haven't typed anything, the screen shows the new text. The rule is `OpenNoteText.follow`, with unit tests.
+- **Over:** merging both changes line by line (more code for a rare case), or locking a note's tasks while it's open.
+- **Limit:** if you typed in the note and ticked its task elsewhere before leaving it, your typed text wins and the box
+  shows as open again. Leaving Trace saves the note first and the tick is then followed, so this needs a tick from
+  the notification shade while the note stays on screen.
+- **Phone check:** open a note with a linked task, tap its "tasks from this note" chip, tick the task, go back twice,
+  reopen the note: the box is still ticked.
+- **Revisit if:** notes get edited from more places at once.
+
+## 801. A failed "Transcribe again" keeps the lines there were (decided while you were away; review)
+- **Found (24 Dec, by the improvement-plan chat, from the code):** when a second transcription failed, Trace stored an
+  empty list of lines. The old lines went, and with them the speakers you had set by hand. Your typed corrections
+  survived in the history, but each had to be put back by hand.
+- **Chose:** if the conversation already has lines, a failure only takes it out of the queue. The lines, names and
+  corrections stay, and the reason goes to the error log. A first transcription that fails still says so in the note.
+- **Also:** a second run that finishes but hears no speech keeps the old lines too.
+- **Over:** also showing a message on the page. That belongs with "say when it's ready, and when it went wrong".
+- **Limit:** its summary is still deleted when you start, and is written again from the old lines. After a failed
+  "Transcribe again as English", the recording type stays changed.
+- **Revisit if:** failures happen often enough that a silent one confuses you.
+
+## 802. A recording whose note can't be saved is tried again at the next start (decided while you were away; review)
+- **Found:** the audio got its final name first and its note second. If saving the note failed (storage full), the next
+  start-up clean-up saw audio without a note and deleted it.
+- **Chose:** if the note can't be saved, the file gets its ".part" name back, and the next start recovers it
+  (`RecordingFile.keep`, for voice notes and conversations). The error log records it, and a voice note says the
+  recording is kept.
+- **Over:** saving the note first. A crash in between would leave a note without its audio.
+- **Limit:** Trace being killed in the instant between the two steps can still lose it.
+- **Revisit if:** the error log ever shows this happening.
+
+## 803. Emptying a voice note's text keeps the note (decided while you were away; review)
+- **Chose:** a note with a recording stays when its text is emptied, as a note with an image already does. The bin still
+  deletes it. Before, clearing a bad transcript also deleted the audio.
+- **Revisit if:** empty voice notes pile up.
+
+## 804. Bin while editing, then Undo, brings back what you had typed (decided while you were away; review)
+- **Chose:** the bin saves what's typed before deleting, and Undo restores that. An emptied text isn't saved, so Undo
+  then gives the old text.
+- **Revisit if:** Undo should also bring back the open editor.
+
+## 805. Gemma runs in full precision on the phone's GPU: half precision garbled numbers (decided while you were away; review)
+- **Found (24 Dec):** every Ask score so far was measured on the PC's processor (CPU). The phone uses its graphics chip
+  (GPU), which by default calculates in half precision (16-bit numbers instead of 32-bit). With long prompts it then
+  garbles digits: "Rs 6,8,5000" for 6,850, "249990.00" for 24,990.00, "6:440 PM" for 6:40.
+- **Measured on the Pixel 9** with invented notes, same model and prompts (right / partly / wrong):
+
+  | | Score | Answers with a number that isn't in the prompt | Typical time |
+  |---|---|---|---|
+  | 88 short prompts (about 625 tokens), half precision | 83 / 1 / 4 (PC: 84 / 0 / 4) | 0 | 2.6 s |
+  | 30 long prompts (about 2,350 tokens), half precision | 20 / 2 / 8 | **17** | 7.7 s |
+  | The same 30, **full precision** | **29 / 0 / 1** | **0** | 11.8 s |
+
+- **Why it matters:** your real questions make prompts of about 2,500 tokens, so they were in the bad range. This
+  explains the "111 AM" that Decision 180 suspected but couldn't prove on the PC.
+- **Chose:** full precision (`ActivationDataType.FLOAT32`) whenever Gemma runs on the GPU: Ask, chat, summaries and
+  the message filter.
+- **Cost:** long answers take up to half as long again (the phone was also hotter in that run), about 0.7 GB more
+  memory while loaded, and one slow first load of about 2 minutes while the GPU prepares its files (then about
+  10 s on a hot phone). The loading texts say so.
+- **Over:**
+  - *Repairing numbers afterwards* (`NumberCheck`, Decisions 159 and 180): it stays as a safety net, but can't know
+    the right number when several digits are wrong.
+  - *Shorter prompts:* fewer notes to answer from, and the limit where it starts isn't known.
+  - *The CPU:* not measured with long prompts on the phone.
+- **Limit:** the 30 questions were ones the PC got right with short prompts, so this measures garbling, not Ask overall.
+- **Also:** summaries written on the phone before this may contain garbled numbers, and Ask reads summaries. Four of
+  nine have three-digit or longer numbers their transcript lacks ("111", "112", "13625"); those are to be redone.
+- **Revisit if:** Ask feels too slow, or a newer LiteRT-LM fixes half precision.
+
+## 780. A language-aware decoder for Hindi conversations: measured, not built (decided while you were away; review)
+- **The question:** Trace has its own decoder now (Decision 540), so it could pick words with a small language model
+  built from your own text, or favour names and words from "My fixes". Does that lower the word error rate (WER)?
+- **Chose:** keep today's decoder, which takes the most likely sound at each moment ("greedy"). No app code changed.
+- **The bar, fixed beforehand:** at least 1.5 points lower overall, no conversation more than 0.7 worse, at most
+  about 1.5× the time. **Nothing met it.** The best overall result is 0.05 points better, which is chance (±0.7).
+- **Measured on:** the car conversation (60 corrected lines, 3,360 words; and 00:00–07:00, 1,165 words) and the 7 Dec
+  talk (2 corrected lines, 100 words). "Overall" is all corrected lines together. The greedy baseline came out
+  exactly as recorded in Decision 504: 26.9 / 34.2. Fixed / broke are your words compared with greedy, car lines.
+
+  | Decoder | Overall | Car, corrected lines | Wrong / extra / dropped | Fixed / broke | Car 0–7 min | Talk |
+  |---|---|---|---|---|---|---|
+  | Greedy (today) | 27.1 | 26.9 | 563 / 82 / 259 | – | 34.2 | 32 |
+  | Beam search alone (16 candidates) | 27.0 | 26.9 | 567 / 86 / 249 | 12 / 6 | 34.0 | 32 |
+  | (a) Your corrected lines + notes, best of 26 settings | 27.3 | 27.2 | 572 / 73 / 269 | 36 / 55 | 34.3 | 32 |
+  | (a) The same + uncorrected transcripts of other conversations, best of 27 | 27.1 | 26.9 | 556 / 89 / 260 | 46 / 40 | 33.6 | 33 |
+  | Same text, the setting that did best on 0–7 min | 28.5 | 28.4 | 607 / 130 / 217 | 92 / 94 | 33.0 | 33 |
+  | (b) Names and fix-list words favoured | 27.1 | 26.9 | 566 / 87 / 250 | 13 / 7 | 34.1 | 33 |
+  | (a) + (b) together | 27.3 | 27.0 | 568 / 108 / 230 | 69 / 45 | 33.7 | 37 |
+  | *Ceiling: the model has read the answers* | *21.7* | *21.6* | *421 / 83 / 223* | *199 / 21* | *28.4* | *25* |
+
+  These are the best of 61 settings, picked on the test itself, so they flatter the idea. It still fails.
+- **No leakage:** each conversation was scored with a model that never saw it. The two imports of the 42-minute
+  recording were left out together, and so was one note that quoted the talk. Fixes were traced to their conversation
+  by save time (all match within 2 s): 143 of 158 came from the car, so scoring the car leaves 15.
+- **Why it doesn't help:**
+  - **Too little text:** without the car there are about 2,200 words of yours. Most words in a new conversation were
+    never seen, so the model pulls right words towards wrong ones it knows.
+  - **The same conversation doesn't help either:** adding the other four fifths of the car's corrected lines gave
+    27.4 at best on the car, still worse than greedy.
+  - **The fix list is worse than nothing when it's strong:** even with every fix, including the car's own, favouring
+    those words gave 28.5 on the car. They get heard where they weren't said.
+  - **Limited headroom:** a model that has read the answers still gets 21.6. Most errors are misheard sounds, as
+    Decision 245 found.
+- **Time:** for the 42 minutes on the PC, the speech model takes 81 s, and beam search with a language model adds
+  33 s in Python (1.4×). Speed isn't what rules it out.
+- **What this can't tell:** nearly all the evidence is one recording. The audio of the three December recordings
+  isn't on the PC. The talk's 100 words are too few to judge: one word is a whole point.
+- **Over:** switching on the setting that gave −1.2 on the first 7 minutes. It's 1.5 worse on your corrected lines.
+- **A public Hindi model, not downloaded:** the only candidate noted so far is vakyansh's `lm.binary` (1.5 GB,
+  Apache-2.0 according to Decision 504; not rechecked). I wouldn't fetch it now. It's too big for the phone as it is,
+  it's Devanagari only while your talk mixes in English, and even knowing the answers gains only about 5 points.
+- **Revisit if:** there are several fully corrected conversations, or a small Hinglish conversation model appears.
+  `lm_cache.py` and `lm_decode.py` in `scripts/transcript-eval/` rerun a setting in under a minute.
+
+## 781. Corrected audio so far: 19 minutes of the 2 hours wanted for fine-tuning (decided while you were away; review)
+- **Counted** in the backup of 23 Dec 23:22 (length of the lines you corrected):
+
+  | Conversation | At Decision 508 | Now |
+  |---|---|---|
+  | Car, 5 Dec | 15.6 min | 15.6 min |
+  | Talk, 7 Dec | not counted there (0.6) | 0.6 min |
+  | Recordings of 12 Dec (two) | not counted there (0.5) | 1.4 min |
+  | Recording of 15 Dec | – | 1.4 min |
+  | **Total** | **15.6 min** | **19.1 min** |
+
+- **So:** 3.5 minutes more than Decision 508's figure, 2.4 of them corrected since. That's 16 % of the way, with about
+  101 minutes to go. At 8.5 minutes of work per minute of audio, that's roughly 14 hours of correcting.
+- **Chose:** Decision 508 stands, no fine-tuning yet.
+- **Revisit if:** the total passes an hour, or correcting gets much faster ("unsure words", Decision 506).

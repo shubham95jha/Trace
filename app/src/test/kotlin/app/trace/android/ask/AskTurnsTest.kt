@@ -111,7 +111,7 @@ class AskTurnsTest {
     fun loadingLineCountsSecondsAndSetsExpectations() {
         val line = AskTurns.loadingLine(12)
         assertTrue(line, line.startsWith("Loading Gemma… 12 s."))
-        assertTrue(line, "about 30 s" in line)
+        assertTrue(line, "2 minutes" in line)
     }
 
     @Test
