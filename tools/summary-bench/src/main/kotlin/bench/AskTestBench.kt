@@ -33,6 +33,7 @@ import app.trace.ai.ask.Citations
 import app.trace.ai.ask.CodeAnswers
 import app.trace.ai.ask.MoneyLines
 import app.trace.ai.ask.NumberCheck
+import app.trace.ai.ask.PlannedTask
 import app.trace.ai.ask.PromptTokens
 import app.trace.ai.ask.QuestionFilters
 import app.trace.ai.ask.RetrievalNote
@@ -63,16 +64,19 @@ import java.util.Base64
 import java.util.Locale
 import kotlinx.coroutines.runBlocking
 
-/** A note from export_db.py, with the app's Note.textWithImage rule (decision 370). */
+/** A note from export_db.py, with the app's Note.textWithImage and searchableText rules (decisions 370, 621). */
 data class ExportedNote(
     val id: Long, val text: String, val createdAt: Long, val type: String, val summary: String?,
-    val imageText: String?, val transcriptPending: Boolean, val language: String?,
+    val imageText: String?, val transcriptPending: Boolean, val language: String?, val title: String? = null,
 ) {
-    val textWithImage: String get() = when {
-        imageText.isNullOrBlank() -> text
-        text.isBlank() -> "Text in the attached image: $imageText"
-        else -> "$text\n\nText in the attached image: $imageText"
-    }
+    /** Note.textWithImage: the text, then "Title: …", then the attached images' text (decision 621). */
+    val textWithImage: String get() = listOfNotNull(
+        text.takeIf { it.isNotBlank() },
+        title?.trim()?.takeIf { it.isNotEmpty() }?.let { "Title: $it" },
+        imageText?.takeIf { it.isNotBlank() }?.let { "Text in the attached image: $it" },
+    ).joinToString("\n\n")
+    /** Note.searchableText: what the search vectors are made from. */
+    val searchableText: String get() = if (summary.isNullOrBlank()) textWithImage else "$textWithImage\n\nSummary: $summary"
     /** AskViewModel.kindOf. */
     val kind: String get() = when (type) {
         "TEXT" -> "text"; "VOICE" -> "voice note"; "CONVERSATION" -> "conversation"; else -> type.lowercase()
@@ -81,7 +85,8 @@ data class ExportedNote(
     val summaryForAsk: String? get() = summary.takeIf { type == "CONVERSATION" }
 }
 
-class NotesExport(val notes: List<ExportedNote>, val index: VectorIndex) {
+/** [tasks]: the app's Tasks (DB v15, decision 670) as AskViewModel hands them to CodeAnswers; empty in older exports. */
+class NotesExport(val notes: List<ExportedNote>, val index: VectorIndex, val tasks: List<PlannedTask> = emptyList()) {
     companion object {
         fun read(file: File): NotesExport {
             val root = JsonParser.parseString(file.readText()).asJsonObject
@@ -90,7 +95,7 @@ class NotesExport(val notes: List<ExportedNote>, val index: VectorIndex) {
                 val o = e.asJsonObject
                 ExportedNote(
                     o["id"].asLong, o.str("text").orEmpty(), o["createdAt"].asLong, o.str("type") ?: "TEXT",
-                    o.str("summary"), o.str("imageText"), o["transcriptPending"]?.asBoolean ?: false, o.str("language"),
+                    o.str("summary"), o.str("imageText"), o["transcriptPending"]?.asBoolean ?: false, o.str("language"), o.str("title"),
                 )
             }
             val index = VectorIndex()
@@ -99,7 +104,13 @@ class NotesExport(val notes: List<ExportedNote>, val index: VectorIndex) {
                     IndexedChunk(id, c["ordinal"].asInt, c["start"].asInt, c["end"].asInt, Vectors.fromBytes(Base64.getDecoder().decode(c["vector"].asString)))
                 })
             }
-            return NotesExport(notes, index)
+            val tasks = root.getAsJsonArray("tasks")?.map { it.asJsonObject }?.map { t ->
+                PlannedTask(
+                    t.str("title").orEmpty(), t.str("dueDay")?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() },
+                    t["done"]?.asBoolean ?: false, t["noteId"]?.takeIf { !it.isJsonNull }?.asLong, t.str("lineText"),
+                )
+            }.orEmpty()
+            return NotesExport(notes, index, tasks)
         }
     }
 }
@@ -216,7 +227,8 @@ fun askTestBench(args: List<String>) {
     val only = args.getOrNull(6)?.split(',')?.map { it.trim() }?.toSet()
     val zone = ZoneId.of("Asia/Kolkata")
     val test = JsonParser.parseString(testFile.readText()).asJsonObject
-    val now = ZonedDateTime.parse(test["now"].asString).withZoneSameInstant(zone)
+    // A test set from feedback_to_testset.py has no top-level "now", only each question's own (decision 714).
+    val now = test["now"]?.asString?.let { ZonedDateTime.parse(it).withZoneSameInstant(zone) } ?: ZonedDateTime.now(zone)
     val today = now.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH))
     val export = NotesExport.read(exportFile)
     val cache = File(System.getProperty("java.io.tmpdir"), "sumbench-cache").apply { mkdirs() }
@@ -228,7 +240,7 @@ fun askTestBench(args: List<String>) {
         val probe = export.notes.firstOrNull { export.index.chunksOf(it.id).isNotEmpty() && it.summaryForAsk == null && it.textWithImage.length in 40..2000 }
         if (probe != null) {
             val c = export.index.chunksOf(probe.id).first()
-            val sim = Vectors.dot(embedder.document(probe.textWithImage.substring(c.start, c.end)), c.vector)
+            val sim = Vectors.dot(embedder.document(probe.searchableText.substring(c.start, c.end)), c.vector)
             println("Vector check: note ${probe.id} chunk 0, PC vs phone cosine = ${"%.4f".format(Locale.ENGLISH, sim)}")
         }
         val retrieval = PcAskRetrieval(export, embedder, zone)
@@ -265,7 +277,7 @@ fun askTestBench(args: List<String>) {
                     val candidates = export.notes.filter { !it.transcriptPending }.map { RetrievalNote(it.id, it.textWithImage, it.createdAt, it.kind, it.summaryForAsk) }
                     val filter = QuestionFilters.parse(question, now.toLocalDate(), emptyList(), Romanizer::romanize)
                     if (filter.active) record.add("filter", gson.toJsonTree(filter.chips().map { it.second }))
-                    val code = if (scoped) null else CodeAnswers.answer(question, filter, candidates, zone, retrieval::formatDate, style.language, Romanizer::romanize, now.toLocalDate(), tasks = System.getenv("ASK_TASKS") != "0")
+                    val code = if (scoped) null else CodeAnswers.answer(question, filter, candidates, zone, retrieval::formatDate, style.language, Romanizer::romanize, now.toLocalDate(), tasks = System.getenv("ASK_TASKS") != "0", planned = export.tasks)
                     if (code != null) {
                         val checked = Citations.check(code.text, code.sources.size)
                         record.addProperty("code", code.kind.name)

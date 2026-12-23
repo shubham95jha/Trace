@@ -10,6 +10,7 @@ these scripts prepare its input and score its output. Standard-library Python on
 | `score_ask.py` | `table`: each Ask answer next to its expected answer and notes; `counts`: graded misses by cause. |
 | `score_assistant.py` | Commands (right action / fields / dates), routing (vs a no-model keyword router), general knowledge. |
 | `when.py` | Dates, times and repeats read from a command by rules (decision 494); scores them on the commands, and Gemma's commands with these dates. |
+| `../capture-test/` | The capture test (decisions 710-719): a synthetic set of every capture kind, 102 questions, search + Ask per kind. Its own README. |
 | `feedback_to_testset.py` | Your 👎 ratings with a right answer (pulled by `review-sync.py`) -> new questions in the test-set format, each with its own `now` (decision 585). |
 | `when-heldout.json` | 32 date phrases written after the rules, to check them on wording they weren't built from. |
 | `test_score_assistant.py`, `test_when.py`, `test_feedback_to_testset.py` | Unit tests: `python -m unittest discover -s scripts/ask-lab` |
