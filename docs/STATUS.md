@@ -3,9 +3,22 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-22 21:50, main at 49ec1f9 (DB v13). **Installed on Trace dev 22 Dec 21:37** (backup
-`trace-dev-db-backup-2026-12-22`, 70 notes): everything below. Since 21:45 Trace dev runs a **test build with
-"unsure words" switched on** (not committed; the next normal install turns it off again). Plan: `docs/design/roadmap-100x.md`.
+Last updated: 2026-12-23 23:50, main at 5354622 plus this file (DB v15). **Installed on Trace dev 23 Dec 23:22**
+(backup `trace-dev-db-backup-2026-12-23-2322`, 33 notes, checks ok): everything below. It is a **test build with
+"unsure words" switched on** (not committed; main has it off). Plan: `docs/design/roadmap-100x.md`.
+
+**Merged since 22 Dec 22:00 (phone checks still open for all of it):**
+- Actions on ticked search results, combined Share, "Ask about these" (640-646).
+- Corrections written "name:- ..." split into one line per speaker (630-638).
+- Editable note titles and several images per note, DB v14 (620-629). Home as a grid of cards (690-697).
+- Tasks as their own thing, DB v15: Tasks screen, widget, reminders, "Make checklist" (660-679), then the app shortcut,
+  "Make task" in more places and the widget's midnight change (722-727).
+- AI filter for the notification watcher, off by default (680-689): 90 % precision, 96 % recall on 165 made-up messages.
+- Morning card on Home, 5 am to noon (700-709).
+- Emoji guard on every Gemma prompt (720-721): the crash was reproduced and fixed on the PC, not yet tried on the phone.
+- Capture test (710-719) and the Ask fixes it led to (730-739): Ask 86 -> 98 of 102 made-up questions, search top 3
+  91 of 93; the user's 45 real questions unchanged at 29 right / 6 partly / 10 wrong.
+- **Measured, not used:** Qwen3-ASR 0.6B (650): 57.5 % WER against 30.0 % for IndicConformer, and 18x slower.
 
 **Merged 22 Dec:** Ask freeze + native abort fixes (550–556); task lists in Ask + Always-fix dialog (560–566);
 offline General chat, ⋮ → "Chat with Gemma (no notes)" (570–576); 👍/👎 answer ratings, ⋮ → Answer ratings, pulled
@@ -133,12 +146,14 @@ Material 3 Expressive, dynamic colour + optional "Trace ink" (610–619). **Meas
   Google recognizer test; not adopted).
 
 ## On branches (not merged yet)
-Nothing (22 Dec 21:50). Older results (16 Dec): Ask 31/45 on the user's questions, E4B ties E2B at 2–3× the time
-(keep E2B); no processing change beats today's transcript pipeline; Nemotron 3.5 worse. New Ask baseline after the
-user deleted 30 notes: 29/6/10 (Decision 590).
+Nothing finished is waiting (23 Dec 23:50). Three sessions are working overnight, each on its own branch:
+- `ask-real-misses` (740-759): the 16 real questions Ask doesn't get right yet.
+- `memory-profile` (760-779): memories proposed from typed notes, approved by the user. Measured first; the only
+  session allowed to change the schema (v16).
+- `decode-own-words` (780-799): Hindi beam search with the user's own words and names. Measured first.
 
-**Next:** unsure words phone test (phone note "One Transcribe again for the unsure-words test"), then decide whether
-to switch it on. Then the roadmap order: capture test, tasks → checklists, morning card.
+**Next:** the unsure-words phone test (pinned note; no line has word scores yet, so it hasn't been run), then decide
+whether to switch it on.
 
 ## Needs testing on the phone
 Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and AI checklists.
@@ -180,9 +195,6 @@ Detailed steps: shared notes folder `QA-overnight-report.md`, plus the A–G and
      answer (the LiteRT-LM rule, #95).
 
 ## Needs the user
-- **Trace dev's automatic backups stopped on 7 Dec:** their folder (Download/TraceDevQA) was deleted, and no file
-  has been written since. Pick a new folder: Trace dev → ⋮ → Automatic backups. (PC-side DB copies before each
-  install are the safety net meanwhile.)
 - **Real Trace stays on its current build** until the phone tests pass and the app is usable day to day (user, 6 Dec:
   "we can first make the app usable then make the push"). Only then upgrade `app.trace.android`, with their OK.
 - **Back up the release key** `%USERPROFILE%\.android\trace-release.jks` and its password somewhere off this PC

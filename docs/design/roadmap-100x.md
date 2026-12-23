@@ -95,14 +95,22 @@ Today the weakest link is "hear":
 - **Later / no:** people intelligence (needs named speakers plus commitments), chapters (feasible), decisions and
   "what changed" from raw Hinglish (too unreliable today), knowledge graph (no, Decision 480).
 
-## Order for the next two to three weeks
-1. Unsure words (merged; switch off, phone test 22 Dec) and General chat (done).
-2. 👍 / 👎 feedback (done), and a bench of about 100 questions.
-3. Unified timeline (on Trace dev 22 Dec). Memory cards failed (590–592) → approve-first memory profile from
-   typed notes only, later → "Waiting for".
-4. Capture test.
-5. Tasks → checklists; morning card.
-6. Notification triage.
-7. Fine-tuning, once about 2 h of corrections exist.
+## Order for the next two to three weeks (updated 23 Dec)
+Done:
+- General chat, 👍 / 👎 ratings, unified timeline, new look.
+- Capture test, meaning "does a saved note come back?" (710-719), and its fixes (730-739).
+- Tasks → checklists, plus tasks as their own thing (660-679, 720-727). Morning card (700-709).
+- Notification AI filter (680-689), off by default.
+- Unsure words: merged with the switch off, waiting for the phone test.
+
+In progress, overnight 23-24 Dec:
+1. Ask: the misses on the user's real questions (740-759).
+2. Approve-first memory profile from typed notes, measured first (760-779).
+3. Hindi decoding with the user's own words, measured first (780-799).
+
+After that:
+4. The microphone and phone-placement test from 1.2 above. The capture test that was done is a different one.
+5. "Waiting for", if the memory profile works.
+6. Fine-tuning, once about 2 h of corrections exist.
 
 Each step is kept only if its bench says it helps and nothing that was right breaks.
