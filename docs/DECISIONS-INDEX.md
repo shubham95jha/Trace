@@ -516,3 +516,21 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 707 | One dialog, ⋮ → "Morning & digest" | review |
 | 708 | No database change: state lives in preferences | review |
 | 709 | Phone checks for 700–708 | chosen |
+| 720 | Every Gemma prompt goes through one emoji guard | review |
+| 721 | Phone check for the emoji guard | chosen |
+| 722 | A "Tasks" app shortcut, fourth after Record, Ask and New note | review |
+| 723 | "Make task" on the "Task found" banner | review |
+| 724 | "Make task" on suggested reminders makes a task, not a #todo note | review |
+| 725 | The tasks widget turns the day at midnight with a non-waking alarm | review |
+| 726 | "Line changed in note" on the Tasks screen | review |
+| 727 | Phone checks for 722–726 | chosen |
+| 710 | "Capture test" = does a capture come back through search and Ask | review |
+| 711 | A synthetic capture set: 59 captures, 102 questions, committed | review |
+| 712 | Search measured twice, Ask once on the grown set | review |
+| 713 | The Ask bench reads titles and Tasks like the app | review |
+| 714 | `asktest` runs a test set with no top-level "now" | review |
+| 715 | How the answers were graded | review |
+| 716 | Search measured with the app's own code | review |
+| 717 | Your 👎 ratings: a private set of 1 question | review |
+| 718 | Top 3 weaknesses, fixes proposed, not built | review |
+| 719 | Overall verdict, and what the capture test does not cover | chosen |
