@@ -36,6 +36,9 @@ class Tasks(
 
     fun observeRecentTextNotes(sinceMs: Long): Flow<List<TaskNoteRow>> = dao.observeTextNotesSince(sinceMs)
 
+    /** Linked notes (id, text, creation time), for "Line changed in note" (decision 726). */
+    fun observeLinkedNotes(): Flow<List<TaskNoteRow>> = dao.observeLinkedNotes()
+
     suspend fun get(id: Long): Task? = dao.get(id)
 
     suspend fun open(): List<Task> = dao.open()

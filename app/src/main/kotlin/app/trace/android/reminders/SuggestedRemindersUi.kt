@@ -38,6 +38,8 @@ import kotlinx.coroutines.withContext
  * found in the summary, each with "No thanks" (remembered) and "Remind me" (the usual choices). Nothing
  * is ever set on its own.
  *
+ * "Make task" (decision 724) puts it on the Tasks screen instead, linked to the conversation.
+ *
  * "Remind me" saves the task as a small text note ("Pay for Diwali", the conversation's name and date, and
  * #todo) and sets the reminder on that note (decision 383). So the notification names the task, not just
  * the conversation; one conversation can have several; and the task is searchable like any note.
@@ -125,7 +127,16 @@ fun SuggestedReminders(conversation: Note, modifier: Modifier = Modifier) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Spacer(Modifier.weight(1f))
                         TextButton(onClick = { app.suggestedTodos.dismiss(conversation.id, task) }) { Text("No thanks") }
-                        Spacer(Modifier.width(4.dp))
+                        // Decision 724: a task (no note made), linked to this conversation so Tasks can open it.
+                        TextButton(onClick = {
+                            app.appScope.launch {
+                                val made = app.tasks.add(task, noteId = conversation.id, noteCreatedAt = conversation.createdAt)
+                                if (made != null) app.suggestedTodos.added(conversation.id, task)
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(context, if (made != null) "Made a task. It's in Tasks." else "Couldn't make that task", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }) { Text("Make task") }
                         TextButton(onClick = { choosing = task }) { Text("Remind me") }
                     }
                 }

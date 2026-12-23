@@ -7457,3 +7457,60 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 1. Write a note "Good night beta 😂🙏🏽 👨‍👩‍👧 🇮🇳". In Ask: "what did I write about good night?" → an answer, no
    crash; the note itself still shows the emoji.
 2. ⋮ → Chat with Gemma: send "hi 👍😂" → a reply.
+
+## 722. A "Tasks" app shortcut, fourth after Record, Ask and New note (decided while you were away; review)
+- **Chose:** long-press the Trace icon → "Tasks" opens the notes list with Tasks on top (Back goes to your notes),
+  like Ask. Fixed in `res/xml/shortcuts.xml`; the icon is the app colour with a white ticked box. Behind the app
+  lock as usual; TasksActivity stays closed to other apps (a shortcut starts it as Trace itself).
+- **Over:** replacing "New note" (still useful) or a dynamic shortcut made in code (more code, same result).
+- **Revisit if:** your launcher shows only three: Android shows them in file order, so Tasks would be the one cut;
+  tell me which one to drop.
+
+## 723. "Make task" on the "Task found" banner (decided while you were away; review)
+- **Chose:** the banner's buttons are now "No thanks · Make task · Remind me" (the "Add reminder?" words went to
+  make room). Make task links the task to that very line, like ⋮ → Make tasks: its day is the note's task-list day
+  if it has one, ticking one ticks the other if the line has a box. Once a task is linked to the line, the banner
+  goes for good; a toast says "Made a task. It's in Tasks."
+- **Over:** a dialog to choose a day first (one more tap; the task's dialog on the Tasks screen sets a day).
+
+## 724. "Make task" on suggested reminders makes a task, not a #todo note (decided while you were away; review)
+- **Chose:** next to "Remind me", "Make task" puts the suggestion on the Tasks screen, with no day, linked to the
+  conversation (the task's dialog has "Open its note"). The suggestion then leaves the list, as after Remind me.
+  "Remind me" still makes a #todo note with a reminder (decision 383).
+- **Over:** changing "Remind me" to make a task with a reminder too. It would be tidier, but it changes what you
+  already know; worth asking you first.
+- **Revisit if:** you'd like both to make tasks (one line to change).
+
+## 725. The tasks widget turns the day at midnight with a non-waking alarm (decided while you were away; review)
+- **Chose:** every widget draw books one `AlarmManager` alarm (type RTC, inexact) for 00:01; it sends the widget
+  its own "update" message, which redraws it with the new day's tasks and books the next one. Removing the last
+  widget cancels it.
+- **Why this one:** a non-waking alarm never wakes a sleeping phone; it rings when the screen next comes on, which
+  is the only time anyone can see the widget. No permission (exact alarms need one), no job, no database work at
+  night. The launcher redraws widgets after a reboot, which books it again.
+- **Over:** WorkManager (what reminders use): it would wake the phone in the night for a job, and its 15-minute
+  minimum or delayed one-off work adds a job queue for something one alarm does; `updatePeriodMillis` (at least
+  30 minutes, wakes the phone every time, and not at midnight).
+- **While Trace runs** it still redraws itself every 10 minutes as before (decision 668).
+- **Revisit if:** the widget shows yesterday after you unlock in the morning.
+
+## 726. "Line changed in note" on the Tasks screen (decided while you were away; review)
+- **Chose:** a task made from a note line whose line was later edited or deleted shows "Line changed in note ·
+  Open" under it in blue; a tap opens the note. It's the "loose link" of decision 663: ticking the task no longer
+  ticks the line, and now you can see that. Worked out on the screen from the linked notes (a new read-only query,
+  no database change).
+- **Not shown:** when the note itself is gone (the task's dialog already hides "Open its note" then), or for tasks
+  without a line (typed in Tasks, or from a suggested reminder).
+- **Over:** re-linking the task to the new line by guessing (a wrong guess would tick the wrong line), or a
+  "Re-link" button (more to build; wait until you see how often it happens).
+
+## 727. Phone checks for 722–726
+1. Long-press the Trace dev icon → "Tasks" is there with a ticked-box icon → opens Tasks; Back → notes.
+2. A note "Phone stuff\n- check Pixel 9 RAM" → banner "Task found…" → Make task → toast, banner gone, Tasks shows
+   "check Pixel 9 RAM · from a note".
+3. A conversation with suggested reminders → Make task on one → it's in Tasks under "No date"; tap it → Open its note
+   opens the conversation.
+4. Make a task from a note's box line, then edit that line in the note → Tasks shows "Line changed in note · Open".
+5. Widget: add a task for tomorrow, close Trace from Recents, leave the phone overnight. In the morning the widget
+   shows it under Today without opening Trace. (`adb shell dumpsys alarm | grep -A3 app.trace.android.debug` shows
+   the 00:01 alarm.)

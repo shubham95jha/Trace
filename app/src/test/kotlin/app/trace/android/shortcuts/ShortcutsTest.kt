@@ -57,7 +57,7 @@ class ShortcutsTest {
     fun everyShortcutHasItsWordsAndIcon() {
         val strings = parse("src/main/res/values/shortcuts.xml").all("string").map { it.getAttribute("name") }.toSet()
         val shortcuts = parse("src/main/res/xml/shortcuts.xml").all("shortcut")
-        assertEquals(listOf("record_conversation", "ask_notes", "new_note"), shortcuts.map { it.android("shortcutId") })
+        assertEquals(listOf("record_conversation", "ask_notes", "new_note", "tasks"), shortcuts.map { it.android("shortcutId") })
         for (shortcut in shortcuts) {
             for (attr in listOf("shortcutShortLabel", "shortcutLongLabel")) {
                 val ref = shortcut.android(attr)

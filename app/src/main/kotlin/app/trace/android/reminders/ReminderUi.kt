@@ -46,12 +46,15 @@ import app.trace.android.R
 import app.trace.android.TraceApplication
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
+import app.trace.android.tasks.TaskRules
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /*
  * "Remind me" on screen (decision 313): the ⋮ button with "Remind me" for the note screen, the dialog with
@@ -207,6 +210,7 @@ fun ReminderChip(noteId: Long, modifier: Modifier = Modifier) {
  * The mockup's "Task found: check Pixel 9 RAM. Add reminder?" (decision 314), under a note's title: shown when
  * a line of the note reads like a task (the message watcher's own offline rules, [TaskFinder]), the note has no
  * reminder yet, and you haven't closed the banner for this note. Text and voice notes only.
+ * "Make task" (decision 723) makes a task linked to that line; once one is linked, the banner goes.
  * Call it always: its dialog lives here.
  */
 @Composable
@@ -218,7 +222,13 @@ fun TaskFoundBanner(note: Note, text: String, modifier: Modifier = Modifier, hid
     if (hidden) return
     if (note.type != NoteType.TEXT && note.type != NoteType.VOICE) return
     if (note.id in state.reminders || note.id in state.dismissedTasks) return
+    val line = remember(text) { TaskFinder.findLine(text) } ?: return
     val task = remember(text) { TaskFinder.find(text) } ?: return
+    // A task already made from this line (here or with ⋮ → Make tasks): the banner has done its job.
+    val app = context.applicationContext as TraceApplication
+    val linked by remember(note.id) { app.tasks.observeForNote(note.id) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val title = TaskRules.titleFromLine(line)
+    if (linked.any { it.lineText != null && TaskRules.titleFromLine(it.lineText) == title }) return
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
         shape = MaterialTheme.shapes.medium,
@@ -227,10 +237,17 @@ fun TaskFoundBanner(note: Note, text: String, modifier: Modifier = Modifier, hid
         Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 2.dp)) {
             Text("Task found: $task", style = MaterialTheme.typography.bodyMedium)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Add reminder?", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { reminders(context).dismissTask(note.id) }) { Text("No thanks") }
-                Spacer(Modifier.width(4.dp))
+                // Decision 723: a task linked to this line, with the note's task-list day if it has one.
+                TextButton(onClick = {
+                    app.appScope.launch {
+                        val made = app.tasks.makeFromLine(note.id, text, note.createdAt, line)
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(context, if (made != null) "Made a task. It's in Tasks." else "Couldn't make a task from that line", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }) { Text("Make task") }
                 TextButton(onClick = { choosing = true }) { Text("Remind me") }
             }
         }

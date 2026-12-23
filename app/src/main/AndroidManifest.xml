@@ -220,7 +220,7 @@
             android:name=".tasks.TaskDoneReceiver"
             android:exported="false" />
 
-        <!-- Tasks (decisions 660-667). Only opened from inside Trace (toolbar, "+" menu, widget, reminders). -->
+        <!-- Tasks (decisions 660-667). Only opened from inside Trace (toolbar, "+" menu, widget, reminders) and its app shortcut (722). -->
         <activity
             android:name=".tasks.TasksActivity"
             android:exported="false"

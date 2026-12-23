@@ -58,4 +58,25 @@ class TaskRulesTest {
         assertEquals(listOf("milk"), lines.map { it.line })
         assertEquals("Aaj ke kaam", lines.single().noteTitle)
     }
+
+    /** Decision 726: "Line changed in note" when the linked line no longer reads the same. */
+    @Test
+    fun changedLines_onlyEditedOrDeletedLinesOfNotesStillThere() {
+        fun t(id: Long, note: Long?, line: String?, created: Long? = 100) =
+            Task(id = id, title = "t$id", noteId = note, noteCreatedAt = created, lineText = line, createdAt = 0, updatedAt = 0)
+        val notes = mapOf(
+            1L to ("Task for kal\n[ ] milk\n[x] get the drive" to 100L),
+            2L to ("Restored copy\n[ ] gas" to 999L),
+        )
+        val tasks = listOf(
+            t(10, 1, "milk"), // same line: fine
+            t(11, 1, "get drive"), // edited to "get the drive"
+            t(12, 1, "call bank"), // deleted
+            t(13, 2, "pay gas", created = 100), // a different note now has id 2: not this task's note
+            t(14, 3, "anything"), // note gone: the task's dialog says so, not this
+            t(15, 1, null), // no line (made from a suggested reminder)
+            t(16, null, "milk"),
+        )
+        assertEquals(setOf(11L, 12L), TaskRules.changedLines(tasks, notes))
+    }
 }
