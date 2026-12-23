@@ -792,7 +792,7 @@ private fun GroupLabel(text: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * The row above the notes: the "On this day" and "Today" cards, the empty-list hint, or "No notes contain
+ * The row above the notes: the morning card, the "On this day" and "Today" cards, the empty-list hint, or "No notes contain
  * all of …" while searching. Tapping the Today card shows its related notes right under it ([row] draws
  * them), tapping again hides them.
  */
@@ -819,6 +819,8 @@ private fun ListTop(
             modifier = modifier,
         )
         else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+            // The morning card (decisions 700-709): 5 am to noon, today's tasks, reminders and list; hides itself otherwise.
+            app.trace.android.morning.MorningCard(notes)
             // A week, a month, a year ago today (decision 385); hides itself when there's nothing.
             val now = remember(notes) { ZonedDateTime.now() }
             OnThisDayCard(notes, now, row = row)

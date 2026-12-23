@@ -168,6 +168,8 @@ class TraceApplication : Application() {
         appScope.launch { screenshots.recoverAndClean() }
         // Task reminders still ahead are booked (WorkManager keeps them, but a restore adds new ones; decision 672).
         appScope.launch { taskReminders.rebookAll() }
+        // The morning notification, if it's on and somehow not booked (decision 706).
+        appScope.launch { app.trace.android.morning.MorningNotice.ensureBooked(this@TraceApplication) }
         // The tasks widget, if there is one, follows open tasks, the day and the app lock (decisions 668-669).
         appScope.launch { app.trace.android.tasks.TasksWidget.follow(this@TraceApplication) }
         // The home-screen widget, if there is one, follows the newest notes and the app lock (decision 413).
