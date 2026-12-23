@@ -1,8 +1,9 @@
 # Make what we have good: the improvement plan (24 Dec 2026)
 
 **Your ask:** improve the functionality Trace already has, rather than add features.
-**Status:** a plan only. Nothing in it is built. If you agree, it goes ahead of the new features in
-`roadmap-100x.md`; the measured dead ends listed there still stand.
+**Status (24 Dec):** a plan. The lead chat is making five of step 1's fixes tonight, as part of its overnight
+work. Nothing else in it is built. If you agree, it goes ahead of the new features in `roadmap-100x.md`; the measured
+dead ends listed there still stand.
 
 ## In short
 
@@ -10,7 +11,8 @@ Trace has grown faster than it has been tested: about 44,000 lines of app code a
 bugs you reported came from screens, speed and timing, which the PC tests can't see. Four things hold it back:
 
 1. **Your work can quietly disappear.** Reading the code turned up 9 ways to lose a tick, a recording, a transcript or
-   typed text. Most need bad luck. One of them (ticks undone in notes) can happen on a normal day.
+   typed text. Most need bad luck. One of them (ticks undone in notes) can happen on a normal day. Five are being
+   fixed tonight.
 2. **The app you use every day is the slow, experimental build,** and new versions get tried out on it: 11 installs
    in 71 minutes on the night of 22 Dec, one of which crashed it.
 3. **Finding things stops one step short.** Search and Ask find the right 40-minute conversation, then open it at the
@@ -24,7 +26,7 @@ bugs you reported came from screens, speed and timing, which the PC tests can't 
 
 | # | Step | What you'd notice | Size |
 |---|---|---|---|
-| 1 | Nothing you make can quietly disappear | Ticks stay ticked; a failed "Transcribe again" keeps your lines | 10 small fixes |
+| 1 | Nothing you make can quietly disappear | Ticks stay ticked; a failed "Transcribe again" keeps your lines | 10 small fixes, 5 under way |
 | 2 | A fast daily app that is tested before it reaches you | Quicker opening and scrolling; far fewer "please check this" notes | medium |
 | 3 | Evening Requests: sorted before you look | The list is ready at 21:00; a request becomes a task in one tap | small |
 | 4 | Search and Ask land on the exact line | A result opens where the words are; Back returns to where you were | large |
@@ -43,13 +45,16 @@ Time with the phone and your feedback will set the pace, not the coding.
 
 ### 1. Nothing you make can quietly disappear
 
-Nine ways to lose something, and the crash of 22 Dec. I confirmed all ten by reading the code; none has been tried on
-the phone.
+Nine ways to lose something, and the crash of 22 Dec. I confirmed all ten by reading the code. The lead chat tried the
+first one on the phone, and it happens; the others haven't been tried there.
+
+**Under way:** the lead chat is fixing the first five in this table tonight, with tests (decisions 800–804). The other
+five wait for your yes, and so does the free-space check in the third row.
 
 | What happens today | The fix |
 |---|---|
 | You tick a task in the widget, from its reminder, or in Tasks, while its note is still open in Trace. Leaving the note unticks the box again. | The note screen saves only what you typed, and picks up changes made elsewhere |
-| "Transcribe again" fails, for example because the recording is missing. Every line of that conversation is deleted, with your corrections. | The old lines stay until the new transcript is complete |
+| "Transcribe again" fails, for example because the recording is missing. Every line of that conversation is deleted, and with it who you said was speaking. The words you typed survive in a separate history, but you'd have to put them back one by one. | The old lines stay until the new transcript is complete |
 | The phone's storage is full when a recording ends. No note is made, and a later start of Trace deletes the audio. | The recording is kept and gets its note at the next start; Trace checks free space before recording |
 | You empty a voice note's text. The note and its recording are deleted (Undo for 10 seconds). | A note with a recording stays, as notes with an image already do |
 | You press the bin while editing, then Undo. What you had just typed is gone. | Undo brings back the typed text too |
@@ -236,7 +241,7 @@ minutes of audio (8.5 minutes of work each), 8 going by your 73 seconds a line. 
 
 | | Today | Goal |
 |---|---|---|
-| Known ways to lose your work | 9 | 0, each with a test |
+| Known ways to lose your work | 9 (5 being fixed) | 0, each with a test |
 | Days in a row without a crash or freeze | 1 (last crash 22 Dec) | 14 |
 | Phone checks waiting for you | 53 | 8 or fewer |
 | Requests you act on | 2 of the last 10 | at least half |
@@ -259,10 +264,10 @@ The last row is the real test. The others only matter if they make you use Trace
 
 ## How sure I am
 
-- **Checked twice, not reproduced:** the ten problems in step 1, and those named in steps 3–7. A code check found each
-  one and I re-read the code, except where the appendix says otherwise. None was tried on the phone. Three of the ten
-  (storage full, a failed save, a damaged database) also need something to go wrong first, and I haven't seen that
-  happen.
+- **Checked twice in the code:** the ten problems in step 1, and those named in steps 3–7. A code check found each
+  one and I re-read the code, except where the appendix says otherwise. Only the unticked box has been tried on the
+  phone. Three of the ten (storage full, a failed save, a damaged database) also need something to go wrong first, and
+  I haven't seen that happen.
 - **Not measured:** how much faster a production build is on your phone; how much the new correcting flow saves.
 - **Estimates:** 1.8 s for the first search, 90 s to sort 60 messages, all the correcting times.
 - **Small numbers:** 10 requests are too few for a percentage.
@@ -272,16 +277,17 @@ The last row is the real test. The others only matter if they make you use Trace
 
 ## Appendix: the problems, with their place in the code
 
-For whoever builds this. Paths are under `app/src/main/kotlin/app/trace/android/`, unless they start with `ai:`
-(`ai/src/main/kotlin/app/trace/ai/`) or `speech:` (`speech/src/main/kotlin/app/trace/speech/`). Sizes: S = small,
-M = medium, L = large. "(not re-read)" = only the code check saw it.
+For whoever builds this. Use decision numbers from 820; 800–819 belong to the lead chat. Line numbers are those of
+main at 1ab34e5, before the lead chat's fixes. Paths are under `app/src/main/kotlin/app/trace/android/`, unless they
+start with `ai:` (`ai/src/main/kotlin/app/trace/ai/`) or `speech:` (`speech/src/main/kotlin/app/trace/speech/`).
+Sizes: S = small, M = medium, L = large. "(not re-read)" = only the code check saw it.
 
-**Losing work (step 1)**
+**Losing work (step 1).** The lead chat is fixing 1–5.
 
 | | Problem | Where | Size |
 |---|---|---|---|
-| 1 | Open note saves its old text over a tick made elsewhere; breaks Decision 663 | `ui/NoteEditorScreen.kt:134,191,198`, `tasks/Tasks.kt:97-105`, `data/NoteRepository.kt:141` | S–M |
-| 2 | Failed "Transcribe again" stores an empty list of lines | `conversation/Conversations.kt:345-348`, `data/ConversationDao.kt:51-56` | S |
+| 1 | Open note saves its old text over a tick made elsewhere; breaks Decision 663. Test it too with text typed, Home, and a tick on the widget within 5 s: leaving saves the text, so the note screen's starting text must move along | `ui/NoteEditorScreen.kt:134,191,198`, `tasks/Tasks.kt:97-105`, `data/NoteRepository.kt:141` | S–M |
+| 2 | Failed "Transcribe again" stores an empty list of lines, and so does a second run that hears nothing. `correction_events` keeps the typed words; `correctedSpeaker` is only on the lines | `conversation/Conversations.kt:340,345-348`, `data/ConversationDao.kt:51-56` | S |
 | 3 | `.part` renamed before the note is inserted; the start-up clean-up then deletes it | `conversation/Conversations.kt:233-255`, `voice/VoiceNotes.kt:45-75` | S |
 | 4 | Emptying the text deletes a note that has audio | `data/NoteRepository.kt:154` | S |
 | 5 | Delete while editing doesn't pass on the draft | `ui/NoteEditorScreen.kt:244`, `ui/NotesScreen.kt:289-291` | S |
