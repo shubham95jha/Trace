@@ -311,13 +311,15 @@ class Conversations(
      * summaries, a conversation that started waiting meanwhile (a new recording,
      * "Transcribe again") is transcribed first. Speech models and Gemma are never
      * loaded at the same time by this (DECISIONS.md #111).
+     *
+     * [onTranscript] and [onModelsFailed] hear how it went, for the notices (decision 863).
      */
-    suspend fun transcribePending() {
-        transcribeWaiting()
+    suspend fun transcribePending(onModelsFailed: () -> Unit = {}, onTranscript: (Note, TranscriptOutcome) -> Unit = { _, _ -> }) {
+        transcribeWaiting(onModelsFailed, onTranscript)
         var waiting = dao.pendingCount() // left after transcribing = models missing or failed
         while (summarizeNext()) {
             val now = dao.pendingCount()
-            if (now > waiting) transcribeWaiting()
+            if (now > waiting) transcribeWaiting(onModelsFailed, onTranscript)
             waiting = dao.pendingCount()
         }
     }
@@ -329,8 +331,12 @@ class Conversations(
      * when the next conversation is of the other type. Conversations of a type
      * whose model is missing are skipped and keep waiting (DECISIONS.md #148).
      */
-    private suspend fun transcribeWaiting() {
+    private suspend fun transcribeWaiting(onModelsFailed: () -> Unit, onTranscript: (Note, TranscriptOutcome) -> Unit) {
         if (dao.pendingCount() == 0) return
+        // Not for a conversation deleted meanwhile.
+        suspend fun tell(note: Note, outcome: TranscriptOutcome) {
+            if (dao.observeNote(note.id).first() != null) onTranscript(note, outcome)
+        }
         val usable = ConversationLanguage.entries.filterNot { modelsMissing(it) }.map { it.code }
         if (usable.isEmpty() || dao.oldestPendingIn(usable) == null) {
             _work.value = ConversationWork(ConversationWork.Phase.MODELS_MISSING)
@@ -359,11 +365,13 @@ class Conversations(
                         Log.e(TAG, "Loading the conversation models ($language) failed", e)
                         ErrorLog.caught(ErrorLog.Feature.CONVERSATION_MODEL_LOAD, e)
                         _work.value = ConversationWork(ConversationWork.Phase.MODEL_FAILED)
+                        onModelsFailed()
                         return
                     }
                 }
                 val current = checkNotNull(engine)
                 _work.value = ConversationWork(ConversationWork.Phase.TRANSCRIBING, 0f, note.id)
+                var saved = false
                 try {
                     val file = File(audioDir, checkNotNull(note.audioFile) { "Conversation without audio" })
                     val result = current.transcribe(file, me, keep = kept.fileFor(note.id), pause = ::pauseForRecording) { p ->
@@ -378,6 +386,7 @@ class Conversations(
                         Log.w(TAG, "Conversation ${note.id}: the new run heard no speech; keeping the ${old.size} old lines")
                         dao.stopWaiting(note.id)
                         kept.delete(note.id)
+                        tell(note, TranscriptOutcome.KEPT_EARLIER)
                         continue
                     }
                     // Named speakers' new numbers, so a line you gave to someone ("Who said this?", a "name:-" split)
@@ -392,7 +401,9 @@ class Conversations(
                     val speakers = carriedSpeakers(note.id, old, rows)
                     val names = speakers.mapNotNull { r -> r.personId?.let { id -> people?.person(id)?.let { r.speaker to it.name } } }.toMap()
                     dao.finish(note.id, ConversationText.noteText(rows, names), rows) // the summary comes after all transcripts
+                    saved = true
                     kept.delete(note.id)
+                    tell(note, if (rows.isEmpty()) TranscriptOutcome.NOTHING_HEARD else TranscriptOutcome.READY)
                     people?.replaceSpeakers(note.id, speakers)
                     storeSpeakerPrints(note.id, rows) { lines -> current.speakerPrints(file, lines) }
                 } catch (e: CancellationException) {
@@ -406,7 +417,9 @@ class Conversations(
                     ErrorLog.caught(ErrorLog.Feature.CONVERSATION_TRANSCRIPTION, e)
                     // The lines of an earlier transcript stay (decision 801). So do the parts that worked: "Transcribe
                     // again" goes on after them (decision 860).
+                    val hadLines = dao.segments(note.id).isNotEmpty()
                     dao.failed(note.id, "${ConversationText.FAILED_PREFIX} ${e.message ?: e.javaClass.simpleName})")
+                    if (!saved) tell(note, if (hadLines) TranscriptOutcome.KEPT_EARLIER else TranscriptOutcome.FAILED)
                 }
             }
             // Some may still wait for a model that isn't imported (the other recording type).
@@ -1263,6 +1276,7 @@ class Conversations(
     suspend fun delete(noteId: Long) = write {
         dao.deleteNote(noteId)
         kept.delete(noteId)
+        TranscriptNotices.cancel(context, noteId)
         (context.applicationContext as TraceApplication).reminders.noteDeleted(noteId) // its reminder goes too
     }
 

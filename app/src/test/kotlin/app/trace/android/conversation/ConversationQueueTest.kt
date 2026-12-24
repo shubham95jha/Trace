@@ -122,7 +122,7 @@ class ConversationQueueTest {
     @Before
     fun modelsAreImported() = models.missingForConversationMode().forEach { it.parentFile!!.mkdirs(); it.writeText("x") }
 
-    private fun conversations(hold: Long = 60_000, summaries: Boolean = false) = Conversations(
+    private fun conversations(hold: Long = 60_000, summaries: Boolean = false, load: (ConversationLanguage) -> ConversationEngine = { Engine(it) }) = Conversations(
         context = object : ContextWrapper(null) {
             override fun getNoBackupFilesDir() = File(folder.root, "no_backup")
         },
@@ -131,9 +131,12 @@ class ConversationQueueTest {
         models = models,
         voiceprint = VoiceprintStore(File(folder.root, "speaker")),
         summarizer = Summaries(summaries),
-        loadEngine = { log += "models loaded"; Engine(it) },
+        loadEngine = { log += "models loaded"; load(it) },
         holdModelsMs = hold,
     )
+
+    private suspend fun Conversations.work() =
+        transcribePending(onModelsFailed = { log += "notice: models" }) { note, outcome -> log += "notice ${note.id}: $outcome" }
 
     private val kept get() = File(folder.root, "no_backup/transcribing").list().orEmpty().toList()
 
@@ -215,6 +218,42 @@ class ConversationQueueTest {
         }
         assertEquals(listOf("saved 1", "summarising", "saved 2", "summarising", "summary 2", "summarising", "summary 1"), log.filter { it.startsWith("s") })
         assertEquals(ConversationWork.Phase.IDLE, conversations.work.value.phase)
+    }
+
+    private val told get() = log.filter { it.startsWith("notice") }
+
+    @Test
+    fun `you are told how each transcription ended`() = test {
+        (1L..5L).forEach(notes::waiting)
+        val earlier = ConversationSegment(id = 1, noteId = 4, startMs = 0, endMs = 5, speaker = 1, text = "the earlier line")
+        notes.lines[4] = listOf(earlier)
+        notes.lines[5] = listOf(earlier.copy(noteId = 5))
+        hears = { it != "2" && it != "5" }
+        atPiece = { note, _ -> if (note == "3" || note == "4") error("broken audio") }
+        conversations().work()
+        assertEquals(
+            listOf("notice 1: READY", "notice 2: NOTHING_HEARD", "notice 3: FAILED", "notice 4: KEPT_EARLIER", "notice 5: KEPT_EARLIER"),
+            told,
+        )
+        assertEquals(listOf(earlier), notes.lines[4])
+        assertEquals("what worked of the failed ones stays", listOf("3.windows", "4.windows"), kept.sorted())
+    }
+
+    @Test
+    fun `no notice for a conversation deleted meanwhile`() = test {
+        notes.waiting(1)
+        atPiece = { _, piece -> if (piece == 4) notes.notes.value = emptyMap() }
+        conversations().work()
+        assertEquals(emptyList<String>(), told)
+    }
+
+    @Test
+    fun `models that don't load are told once, and the conversation waits`() = test {
+        notes.waiting(1)
+        notes.waiting(2)
+        conversations(load = { error("broken model") }).work()
+        assertEquals(listOf("notice: models"), told)
+        assertEquals(2, notes.pendingCount())
     }
 
     private companion object {

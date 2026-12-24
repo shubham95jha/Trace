@@ -8178,3 +8178,15 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   shrinker renamed it. A keep rule protects it, and Trace checks on the phone before using it; without it, it
   transcribes as before, only without this progress. The words and speakers come from the same native code either way.
 - **Revisit if:** the number crawls in one part and races in the other: change the shares in `TranscriptionProgress`.
+
+## 863. A notice when a transcript is ready, or didn't work (decided while you were away; review)
+- **Chose:** one notification per conversation: "Transcript ready", "No speech heard in a recording", "Couldn't
+  transcribe a recording", or "Transcribe again didn't work" (the earlier transcript is still there, 801). Tapping it
+  opens that conversation, after the app lock. Also when a recording stops by itself, and when the speech models don't
+  load while Trace isn't open.
+- **On the lock screen:** only when it was recorded and how long it is. Not even the title: it can be a line of the talk.
+- **Sound:** the normal notification sound, in its own channel "Transcripts" that you can mute in Android's settings.
+  No sound while Trace is open in front of you.
+- **Over:** a silent notice like the recording's own (you would find it only by looking, as before); a notice for the
+  summary too (it follows a few minutes later, two for one conversation is too many).
+- **Revisit if:** they come at a bad time, for example at night after a late recording.
