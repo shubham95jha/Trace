@@ -48,6 +48,7 @@ data class AnswerFeedback(
         const val TASKS = "tasks"
         const val SUM = "sum"
         const val COUNT = "count"
+        const val REMINDERS = "reminders"
         const val CHAT = "chat"
         const val MESSAGE = "message"
     }

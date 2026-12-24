@@ -263,7 +263,7 @@ internal fun AnswerBlock(
                 )
             } else {
                 AnswerText(checked, MaterialTheme.colorScheme.primary, onOpenSource)
-                if (checked.uncited) {
+                if (checked.uncited && !turn.byCode) { // code that counted none has nothing to cite
                     Text("No note cited: double-check this answer.", style = MaterialTheme.typography.bodySmall, color = error)
                 }
             }

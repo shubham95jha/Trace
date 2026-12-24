@@ -29,6 +29,7 @@ import app.trace.ai.ask.Citations
 import app.trace.ai.ask.CodeAnswers
 import app.trace.ai.ask.FilterPart
 import app.trace.ai.ask.MoneyLines
+import app.trace.ai.ask.NoteReminder
 import app.trace.ai.ask.NumberCheck
 import app.trace.ai.ask.PersonName
 import app.trace.ai.ask.PromptTokens
@@ -141,6 +142,8 @@ class AskViewModel(
     private val appVersion: String = "",
     /** Every task, for "tasks for today" answers (decision 670) and as a source (735); none in tests. */
     private val tasks: suspend () -> List<PlannedTask> = { emptyList() },
+    /** The reminders set on notes, for "What reminders do I have?" (decision 897); none in tests. */
+    private val noteReminders: (List<Note>) -> List<NoteReminder> = { emptyList() },
     /** What Gemma is writing in the background (GemmaWork). */
     private val gemmaBusy: Flow<String?> = flowOf(null),
 ) : ViewModel() {
@@ -421,13 +424,14 @@ class AskViewModel(
                 // attached image: then the question is about the image.
                 // Tasks aren't notes: only for questions about everything, never in a scope or with an image.
                 val planned = if (scope == null && image == null) tasks() else emptyList()
+                val reminders = if (scope == null && image == null) noteReminders(ai.allNotes.value.orEmpty()) else emptyList()
                 val code = if (image == null) {
                     withContext(Dispatchers.Default) {
-                        CodeAnswers.answer(question, filter, candidates, zone, ::formatDate, style.language, Romanizer::romanize, planned = planned)
+                        CodeAnswers.answer(question, filter, candidates, zone, ::formatDate, style.language, Romanizer::romanize, planned = planned, reminders = reminders)
                     }
                 } else null
                 if (code != null) {
-                    val notesById = askable.associateBy { it.id }
+                    val notesById = ai.allNotes.value.orEmpty().associateBy { it.id } // a reminder may be on a note without a transcript yet
                     val seconds = (System.currentTimeMillis() - started) / 1000.0
                     updateTurn(id) {
                         it.copy(
@@ -724,6 +728,7 @@ class AskViewModel(
                     feedback = app.feedback,
                     appVersion = app.versionText,
                     gemmaBusy = GemmaWork.follow(app),
+                    noteReminders = { notes -> AskReminders.of(app.reminders.state.value, notes, ZoneId.systemDefault()) },
                     tasks = {
                         app.tasks.all().map { t ->
                             PlannedTask(

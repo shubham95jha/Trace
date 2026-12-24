@@ -3,6 +3,7 @@ package app.trace.ai.ask
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -14,7 +15,7 @@ import java.util.Locale
  * Gemma's answers, so every number can be checked with a tap.
  */
 data class CodeAnswer(val text: String, val sources: List<AskSource>, val kind: Kind) {
-    enum class Kind { COUNT, SUM, TASKS }
+    enum class Kind { COUNT, SUM, TASKS, REMINDERS }
 }
 
 /** Pure Kotlin: CodeAnswersTest. */
@@ -43,6 +44,9 @@ object CodeAnswers {
         tasks: Boolean = true,
         /** The app's Tasks (decision 670), answered with the task lists. */
         planned: List<PlannedTask> = emptyList(),
+        /** Reminders set on notes, those that rang too (decision 897); tasks carry their own. */
+        reminders: List<NoteReminder> = emptyList(),
+        now: LocalDateTime = if (today == LocalDate.now(zone)) LocalDateTime.now(zone) else today.atStartOfDay(),
     ): CodeAnswer? {
         val skip = QuestionFilters.filterWords(question, filter) + filter.people.flatMap { AskRetrieval.keywords(it.name) }
         val groups = AskRetrieval.keywordGroups(question, romanize).filter { it.first() !in skip }
@@ -50,7 +54,16 @@ object CodeAnswers {
         val topics = AskDates.normalize(question).split(JOINER)
             .map { part -> AskRetrieval.keywordGroups(part, romanize).filter { it.first() !in skip && it.first() !in SUM_WORDS } }
             .filter { it.isNotEmpty() }
+        fun reminders(): CodeAnswer? {
+            val found = ReminderAnswers.answer(question, filter, notes, planned, reminders, now, formatDate, language, groups) ?: return null
+            if (!tasks || !ReminderAnswers.asksForTasksToo(question)) return found
+            val others = groups.filterNot { ReminderAnswers.isQuestionWord(it) }
+            val list = TaskLists.answer(question, filter, notes, zone, today, formatDate, language, others, planned) ?: return found
+            return ReminderAnswers.join(list, found)
+        }
         return count(question, filter, notes, zone, formatDate, language, groups) ?: sum(question, filter, notes, zone, formatDate, language, topics)
+            // "What reminders do I have?" (decision 897).
+            ?: reminders()
             // "My tasks for today", "aaj kya karna hai": the newest task list's open items (decisions 560–563).
             ?: if (!tasks) null else TaskLists.answer(question, filter, notes, zone, today, formatDate, language, groups, planned)
     }
