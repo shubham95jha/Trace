@@ -3,7 +3,7 @@
 Only "now" belongs here, in at most 5 KB: at every merge the lead chat replaces lines and removes finished ones, and never
 adds a log. How each part works: `docs/map/`. Merging, night routine, review inbox: `docs/COORDINATOR.md`.
 
-**Last updated:** 25 Dec 2026, after the first holiday merges. Database version 15.
+**Last updated:** 25 Dec 2026, 03:00. Database version 15.
 
 **Installed on Trace dev:** the fast "daily" build (829) of main a118dcd plus the self-check fix, since 25 Dec 00:14, build
 number 1502 (backup `trace-dev-db-backup-2026-12-25-0014`, 36 notes, checks ok). Built with **unsure words on** (one
@@ -43,10 +43,8 @@ How to test: `docs/PHONE.md`. Steps per feature: decisions 295, 384, 533, 556, 5
 - [ ] Merged since 22 Dec: Tasks (widget, reminders, "Make task"), titles and several images per note, card grid, actions on
   search results, "name:- …" lines split per speaker, morning card, timeline, General chat, ratings, AI filter.
 - [ ] Emoji guard: ask Gemma about a note full of emoji.
-- [ ] A 10-minute unsure-words run ("Transcribe again"): no conversation of the user's has word scores yet.
 - [ ] The lock-screen note. Never try a full phone or a damaged database on Trace dev.
-- [ ] **840–866 on Trace test first**, starting with a 2–5 minute transcription: the progress display (862) uses a native call
-  that never ran on a phone. Only then on Trace dev.
+- [ ] 840–866, on Trace test first: `docs/design/holiday-phone-checks.md`. Section 1 passed (862 works). Then Trace dev.
 - [ ] In the fast build, not tried yet: microphone recording, OCR, widgets, notifications, a long real conversation.
 - [ ] App lock checklist, 16 points, also Ask while locked. **user**
 - [ ] Ask: rotate while an answer streams. Screenshots: zoom, auto-import, 10 images at once. **user**
@@ -64,7 +62,7 @@ How to test: `docs/PHONE.md`. Steps per feature: decisions 295, 384, 533, 556, 5
 
 ## Next
 1. The phone steps above, then what's under "On branches", then the improvement plan if the user says yes.
-2. Decide whether to switch unsure words on.
+2. Unsure words passed on the phone (25 Dec); the user decides if main gets it.
 3. A test of microphone and phone placement: many Hindi errors sit in quiet, short turns.
 4. "Waiting for" lists, if the memory profile works.
 5. Fine-tuning the Hindi model once there are about 2 hours of corrected audio (Decision 508; 19 minutes so far).
