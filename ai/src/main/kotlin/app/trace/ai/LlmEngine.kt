@@ -16,6 +16,7 @@ import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -89,12 +90,16 @@ class LiteRtLlm(
      * Loads the model if it isn't yet: GPU first, CPU if the GPU backend fails
      * ([preferGpu] false = CPU only). Takes seconds; call it early (when the Ask
      * screen opens) so the wait overlaps with typing.
+     *
+     * [stillWanted] is asked once it's this load's turn, which can be long after the call (another model was working).
+     * If not, the load is cancelled instead of taking 3 GB for nobody.
      */
-    suspend fun load(preferGpu: Boolean = true): LlmBackend = withContext(Dispatchers.Default) {
+    suspend fun load(preferGpu: Boolean = true, stillWanted: () -> Boolean = { true }): LlmBackend = withContext(Dispatchers.Default) {
         mutex.withLock { engine?.let { return@withContext _backend.value!! } }
         // Loading is native work that must not overlap the search model's (decision 552).
         NativeModels.heavy.withLock { mutex.withLock {
             engine?.let { return@withLock _backend.value!! }
+            if (!stillWanted()) throw CancellationException("Nobody waits for Gemma any more")
             val started = SystemClock.elapsedRealtime()
             var chosen = LlmBackend.CPU
             val e = if (preferGpu) {

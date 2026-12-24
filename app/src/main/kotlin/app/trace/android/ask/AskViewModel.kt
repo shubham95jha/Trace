@@ -157,7 +157,7 @@ class AskViewModel(
     val state: StateFlow<AskState> = _state.asStateFlow()
 
     private var answerJob: Job? = null
-    private val loader = GemmaLoader(appScope, { ai.llm.isLoaded }, { ai.llm.load() }, SystemClock::elapsedRealtime) { t ->
+    private val loader = GemmaLoader(appScope, { ai.llm.isLoaded }, { ai.loadGemma() }, SystemClock::elapsedRealtime) { t ->
         Log.e(TAG, "Gemma failed to load", t)
         ErrorLog.caught(ErrorLog.Feature.GEMMA_LOAD, t)
     }

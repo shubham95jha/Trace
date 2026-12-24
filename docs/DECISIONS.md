@@ -8433,3 +8433,13 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Limits:** a follow-up that names one new thing ("which floor?") is searched on its own. Two things in one line are joined as
   they stand, so the searched text isn't a neat sentence; Gemma sees your own words.
 - **Revisit if:** "Goes on from your last question." shows up under questions that don't.
+
+## 899. Gemma's minute also ends when the phone runs low on memory (decided while you were away; review)
+- **Chose:** the minute of Decision 891 ends at once on any memory warning from Android, and doesn't start while the phone is
+  low. Since Android 14 an app on screen no longer gets that warning, so Trace also looks itself, every 5 seconds of that minute.
+  A load that still waits for its turn is dropped when you have left the screen; before, it loaded 3 GB for nobody.
+- **Not:** an answer or a summary being written is still finished first (855).
+- **Why:** on 25 Dec at 02:19 Android closed Trace dev while Gemma was loading in the background. The minute isn't in that
+  version and never loads anything. What does load Gemma at night by design: the digest (`DigestWorker`) and the watcher's
+  sorting (`AiFilterWorker`), both only on the charger with the phone idle. Which of them it was isn't confirmed.
+- **Revisit if:** the review finds that night work should check the free memory first; this change doesn't touch it.

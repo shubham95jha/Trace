@@ -1,5 +1,6 @@
 package app.trace.android.ai
 
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -10,6 +11,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** When Gemma's memory is given back (decisions 111, 891). A "minute" is [SHORT] here, or one that never ends. */
@@ -79,6 +82,46 @@ class GemmaUsersTest {
         gemma.acquire() // a screenshot's title, a moment later
         gemma.release()
         assertEquals("you may still come back to Ask", 1, closed.get())
+    }
+
+    // ---- The phone is short of memory (decision 899) ----
+
+    @Test
+    fun `low memory ends the minute at once, but not an answer`() = runBlocking {
+        val gemma = users(NEVER)
+        gemma.acquire()
+        gemma.release(keep = true)
+        gemma.onLowMemory()
+        untilClosed()
+        gemma.acquire()
+        gemma.onLowMemory()
+        delay(50)
+        assertEquals("still answering", 1, closed.get())
+    }
+
+    @Test
+    fun `no minute while memory is low, and it ends when memory gets low`() = runBlocking {
+        val low = AtomicBoolean(true)
+        val gemma = GemmaUsers(scope, NEVER, checkMs = 10, isLow = low::get) { closed.incrementAndGet() }.also { it.setMayKeep(true) }
+        gemma.acquire()
+        gemma.release(keep = true)
+        assertEquals("low already: closed at once", 1, closed.get())
+        low.set(false)
+        gemma.acquire()
+        gemma.release(keep = true)
+        delay(60)
+        assertEquals("room enough: stays", 1, closed.get())
+        low.set(true)
+        withTimeout(5_000) { while (closed.get() == 1) delay(5) }
+    }
+
+    @Test
+    fun `a load whose turn comes after you left is not wanted`() = runBlocking {
+        val gemma = users(NEVER)
+        gemma.acquire()
+        assertTrue(gemma.inUse())
+        gemma.release(keep = true)
+        assertFalse(gemma.inUse())
     }
 
     private companion object {

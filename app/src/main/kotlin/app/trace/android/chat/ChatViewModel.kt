@@ -112,7 +112,7 @@ class ChatViewModel(
 
     private var holdingGemma = false
     private var screenOn = false
-    private val loader = GemmaLoader(appScope, { ai.llm.isLoaded }, { ai.llm.load() }, SystemClock::elapsedRealtime) { ErrorLog.caught(ErrorLog.Feature.GEMMA_LOAD, it) }
+    private val loader = GemmaLoader(appScope, { ai.llm.isLoaded }, { ai.loadGemma() }, SystemClock::elapsedRealtime) { ErrorLog.caught(ErrorLog.Feature.GEMMA_LOAD, it) }
     private var answerJob: Job? = null
     private var nextId = 1
     private var peopleNames: List<String>? = null

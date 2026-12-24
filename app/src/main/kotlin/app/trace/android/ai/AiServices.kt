@@ -1,6 +1,9 @@
 package app.trace.android.ai
 
+import android.app.ActivityManager
+import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.res.Configuration
 import android.util.Log
 import app.trace.ai.AiModelFiles
 import app.trace.ai.AiModels
@@ -90,7 +93,14 @@ class AiServices(
     val summarizing = MutableStateFlow(false)
 
     /** Who holds Gemma (the Ask screen, a summary being written); see [acquireGemma]. */
-    private val gemmaUsers = GemmaUsers(appScope) { llm.close() }
+    private val gemmaUsers = GemmaUsers(appScope, isLow = ::memoryLow) { llm.close() }
+
+    /** Android's own bar for "low": it is about to close apps in the background. */
+    private fun memoryLow(): Boolean = context.getSystemService(ActivityManager::class.java)
+        ?.let { m -> ActivityManager.MemoryInfo().also(m::getMemoryInfo).lowMemory } == true
+
+    /** Loads Gemma for a screen that holds it. Not when the screen was left while the load still waited for its turn (decision 899). */
+    suspend fun loadGemma() = llm.load(stillWanted = gemmaUsers::inUse)
 
     /**
      * Says "I need Gemma": it stays loaded until every holder has called
@@ -106,6 +116,12 @@ class AiServices(
     /** Gemma's minute after Ask: only while Trace is visible, and never beside a recording or the speech models. */
     private fun followRoomForGemma(app: TraceApplication) {
         val onScreen = OnScreen().also(app::registerActivityLifecycleCallbacks)
+        app.registerComponentCallbacks(object : ComponentCallbacks2 {
+            // Every level counts: "screen hidden" too, Gemma has nothing to do there.
+            override fun onTrimMemory(level: Int) = gemmaUsers.onLowMemory()
+            @Deprecated("Android calls onTrimMemory now") override fun onLowMemory() = gemmaUsers.onLowMemory()
+            override fun onConfigurationChanged(newConfig: Configuration) = Unit
+        })
         appScope.launch {
             combine(onScreen.visible, app.conversations.recording, app.conversations.work, app.transcription.status) { visible, recording, work, voice ->
                 visible && recording !is ConversationRecording.Active && work.phase !in SPEECH_WORK && voice != TranscriptionQueue.Status.WORKING
