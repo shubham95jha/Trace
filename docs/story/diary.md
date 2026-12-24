@@ -6,8 +6,7 @@ Decision numbers point to `docs/DECISIONS.md`. Nothing from your notes or record
 
 ## Fri 25 Dec 2026, night
 
-**In one line:** three improvements built and merged, the first of them tried on the phone, and a new order of work:
-transcription first.
+**In one line:** three improvements merged, Ask and the chat improved, and a new order of work: transcription first.
 
 ### What we did
 - **A holiday plan.** Usage counts half until 4 Jan, so we planned nine pieces of work, and you said yes. Three were built
@@ -16,7 +15,12 @@ transcription first.
 - **Checked together:** all 1,166 automatic tests pass with the three merged.
 - **First try on the phone,** in Trace test, the copy with made-up notes: a 3½-minute recording was transcribed without a
   crash. "Unsure words" also works: it underlined 48 of 347 words in one real conversation.
-- **Images in the chat with Gemma:** you missed the button there. It is being added.
+- **Ask without dead ends** (890–899). When your notes don't have the answer, one tap asks Gemma without them. Gemma stays
+  ready for a minute, the screen stays on while it writes, search shows word matches at once, and answers can be copied.
+- **Images in the chat with Gemma** (930–933): you missed the button there, so it was built the same night. Gemma gets the
+  text the phone reads in the picture, and remembers it for the next questions.
+- **The story so far:** nine chapters next to this file, written from the decisions and the history of the code.
+- **You said yes to 26 GB of downloads** for the Hindi test and the training.
 - **You set a new order:** transcription first, then the summaries, and less testing for you.
 
 ### Why this and not that
@@ -47,8 +51,13 @@ transcription first.
 - **Android closed Trace dev at 02:19.** The phone ran out of memory while Trace loaded Gemma in the background. Nothing was
   lost. Which job did it isn't known yet; the code review at the end of the plan looks for it. Until then, the new Ask
   code gives Gemma's memory back as soon as you leave Trace.
-- **Ask gave a wrong amount.** The summary of a real conversation had mixed up two payments, and Ask repeated it. Writing the
-  summary again made the same mistake.
+- **Ask gave a wrong amount, and we first blamed the wrong step.** It looked like a mistake of the summary. In fact it began in
+  the transcript: a short reply with a second amount was misheard. The summary then gave the first amount to both things,
+  and Ask repeated it. You had said that transcription has to be right first; this is the proof.
+- **Android no longer warns an app about low memory while it's on screen** (since Android 14). So Trace now looks at the free
+  memory itself, every 5 seconds, while Gemma waits unused.
+- **Gemma took a name in a picture's text for a person in the picture.** It only gets the text and can't see anything. Code
+  now recognises such questions and reminds Gemma of that.
 - **My budget guess was far off:** 35–50 % of a week for the plan. After the first three pieces it looked more like 15 %.
 
 ### What we learned
@@ -58,4 +67,5 @@ transcription first.
 
 ### Still open
 - The microphone test needs a daytime hour, because it plays clips out loud.
-- How much may be downloaded for the test and the training is your call.
+- The Ask work and the chat images are tested on the PC only, not on a phone yet.
+- Whether training really helps. The test with public conversations will tell.
