@@ -9,10 +9,11 @@ package app.trace.android.ai
  */
 object GemmaRoom {
     /**
-     * What Gemma takes: 3,472 MB with it answering, 587 MB after it was freed (Pixel 9). Not much more: the phone, lying
-     * idle without Gemma, has about 3,100 MB, and a stricter limit would mean never.
+     * Less than Gemma takes (about 2,900 MB): Android also closes other apps and swaps while it loads. What the phone had
+     * free in the background was 2,570 to 3,125 MB, and a limit inside that range would hold summaries back at random.
+     * Change it here once there are readings of a load that went wrong.
      */
-    const val NEEDED_BYTES = 3_000L * 1024 * 1024
+    const val NEEDED_BYTES = 2_500L * 1024 * 1024
 
     /**
      * [free]: what Android could hand out now. [low]: Android's own alarm. [visible]: Trace is on screen, so Android
