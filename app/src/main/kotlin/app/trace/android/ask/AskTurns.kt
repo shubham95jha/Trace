@@ -3,6 +3,7 @@ package app.trace.android.ask
 import app.trace.ai.ask.AskFilter
 import app.trace.ai.ask.AskImage
 import app.trace.ai.ask.AskSource
+import app.trace.ai.ask.AskedBefore
 import app.trace.ai.ask.TaskSources
 import app.trace.ai.ask.CheckedAnswer
 import app.trace.android.ai.GemmaWork
@@ -62,6 +63,9 @@ data class AskTurn(
     val filterChosen: Boolean = false,
     /** The question's filter matched no note, so all notes were read; says so under the chips. */
     val filterDropped: Boolean = false,
+    /** Taken as going on from the question before (decision 898); [full] is what it was searched as. */
+    val followUp: Boolean = false,
+    val full: String? = null,
     /** The search model is there but failed: the notes were found by their words only (decision 893). */
     val wordsOnly: Boolean = false,
     /** Counted or added up by Trace's code, not written by Gemma (decisions 522–523). */
@@ -102,7 +106,7 @@ object AskTurns {
             if (said.isEmpty()) c.text else said.distinct().joinToString(" ")
         }
         // Without the [1] marks: a "1" in the note would look like a match.
-        return OpenAt(passages = passages, about = listOfNotNull(turn.question, answer).joinToString(" ").replace(CITATION, " "))
+        return OpenAt(passages = passages, about = listOfNotNull(turn.full ?: turn.question, answer).joinToString(" ").replace(CITATION, " "))
     }
 
     private val CITATION = Regex("\\[\\d+]")
@@ -123,7 +127,7 @@ object AskTurns {
             id = id,
             time = now,
             screen = FeedbackScreen.ASK,
-            question = turn.question,
+            question = turn.full ?: turn.question, // "and tomorrow?" alone would mean nothing in the log
             answer = answer,
             citedNoteIds = cited,
             readNoteIds = turn.sources.map { it.noteId }.filter { it != TaskSources.SOURCE_ID }.distinct(),
@@ -179,6 +183,18 @@ object AskTurns {
     /** What "Copy" takes (decision 895): the finished answer without its [1] marks, which mean nothing outside Trace. */
     fun copyText(turn: AskTurn): String? = turn.checked?.text
         ?.replace(Regex(" ?\\[\\d+]"), "")?.trim()?.takeIf { it.isNotEmpty() && turn.phase == TurnPhase.DONE }
+
+    /** A finished answer as the next question may go on from it (decision 898), or null when there is none. */
+    fun askedBefore(turn: AskTurn): AskedBefore? {
+        val checked = turn.checked?.takeIf { turn.phase == TurnPhase.DONE && turn.image == null } ?: return null
+        val used = turn.sources.filter { checked.cited.isEmpty() || it.number in checked.cited }.map { it.noteId }.filter { it != TaskSources.SOURCE_ID }
+        val counted = turn.path == AnswerFeedback.Path.COUNT || turn.path == AnswerFeedback.Path.SUM
+        return AskedBefore(turn.question, turn.full ?: turn.question, checked.text, used, counted)
+    }
+
+    /** What a question after [turns] may go on from. Nothing when the last one was stopped or failed: "it" would then mean an older one. */
+    fun askedBefore(turns: List<AskTurn>): List<AskedBefore> =
+        if (turns.lastOrNull()?.let(::askedBefore) == null) emptyList() else turns.mapNotNull(::askedBefore)
 
     /** Stop pressed: an unfinished turn keeps what it has so far and is marked stopped. */
     fun stop(turn: AskTurn): AskTurn = if (turn.inProgress) turn.copy(phase = TurnPhase.STOPPED) else turn

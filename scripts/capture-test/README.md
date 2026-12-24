@@ -16,6 +16,7 @@ search and Ask code on the PC (in `tools/summary-bench`, like `scripts/ask-lab`)
 | `labels-fixes.json` | The same for the runs after the three fixes (decisions 730-739). |
 | `heldout.json` | 16 questions in other words, written after the fixes and not used to tune them (decision 738). |
 | `heldout-2.json` | 12 more, written before the results of decisions 740-745 were known and scored once at the end. |
+| `followups.json` | 20 short follow-ups ("and tomorrow?"), each with the question and answer before it in `after`; 8 are held out (decision 898). Run it as the test set of `asktest`; `ASK_FOLLOW=0` asks them on their own. |
 
 To measure a change in about a minute, set `ASK_REUSE` to the earlier `ask-app.jsonl` files, comma-separated: a
 question whose prompt didn't change keeps its earlier answer (decisions 739, 744; `ask-lab/README.md` has the details). `ASK_TASK_SOURCE=0` leaves out the tasks

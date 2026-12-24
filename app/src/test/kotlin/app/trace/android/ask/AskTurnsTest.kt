@@ -9,6 +9,7 @@ import app.trace.android.chat.ChatPhase
 import app.trace.ai.ask.AskFilter
 import app.trace.ai.ask.AskSource
 import app.trace.ai.ask.CheckedAnswer
+import app.trace.ai.ask.Citations
 import app.trace.ai.ask.CitationMark
 import app.trace.ai.ask.FilterPart
 import app.trace.ai.ask.NoteKind
@@ -347,5 +348,24 @@ class AskTurnsTest {
         assertTrue(chatWaitingLine(chat, false, summary).contains("a conversation summary"))
         assertEquals("Thinking…", chatWaitingLine(chat.copy(reading = true), false, summary))
         assertEquals("Loading Gemma…", chatWaitingLine(chat, true, null))
+    }
+
+    // ---- Short follow-ups (decision 898) ----
+
+    @Test
+    fun `a follow-up goes on from finished answers only`() {
+        val done = AskTurn(
+            1, "When is the dentist?", phase = TurnPhase.DONE, sources = listOf(source(1), source(2)),
+            checked = Citations.check("On 26 Dec [2].", 2),
+        )
+        val before = AskTurns.askedBefore(done)!!
+        assertEquals(listOf(done.sources[1].noteId), before.noteIds)
+        assertEquals("When is the dentist?", before.full)
+        assertEquals("the whole question behind a follow-up", "When is the dentist what time?", AskTurns.askedBefore(done.copy(question = "what time?", full = "When is the dentist what time?"))!!.full)
+        assertNull("still being written", AskTurns.askedBefore(done.copy(phase = TurnPhase.ANSWERING)))
+        assertEquals(1, AskTurns.askedBefore(listOf(done)).size)
+        // "It" would mean the stopped question, not the one before it.
+        assertTrue(AskTurns.askedBefore(listOf(done, AskTurn(2, "And the bill?", phase = TurnPhase.STOPPED))).isEmpty())
+        assertTrue(AskTurns.askedBefore(emptyList()).isEmpty())
     }
 }

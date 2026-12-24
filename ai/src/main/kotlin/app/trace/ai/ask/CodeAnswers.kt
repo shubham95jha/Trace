@@ -210,6 +210,9 @@ object CodeAnswers {
         "कितना", "कितने", "खर्च", "खर्चा", "पैसे", "रुपये", "हुआ", "हुए",
     )
 
+    /** A word that says to count or add up, not what (for [FollowUps]). */
+    internal fun isCountingWord(word: String): Boolean = word in SUM_WORDS || word in COUNT_WORDS
+
     fun isSum(question: String): Boolean = AskDates.normalize(question).let { q ->
         SUM.any { it.containsMatchIn(q) } || (ADD_UP.containsMatchIn(q) && HOW_MUCH.containsMatchIn(q))
     }

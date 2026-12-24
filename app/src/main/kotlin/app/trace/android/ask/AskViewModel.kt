@@ -28,6 +28,8 @@ import app.trace.ai.ask.AskSource
 import app.trace.ai.ask.Citations
 import app.trace.ai.ask.CodeAnswers
 import app.trace.ai.ask.FilterPart
+import app.trace.ai.ask.FollowUp
+import app.trace.ai.ask.FollowUps
 import app.trace.ai.ask.MoneyLines
 import app.trace.ai.ask.NoteReminder
 import app.trace.ai.ask.NumberCheck
@@ -126,8 +128,8 @@ data class AskState(
 /**
  * "Ask your notes" (ask.md, decisions 54, 106, 107): retrieve → gate → prompt →
  * streamed answer → checked citations. Since decision 291 the screen keeps a list of
- * this visit's questions; each one is still answered on its own (Gemma never sees the
- * earlier ones), exactly as before.
+ * this visit's questions; each one is answered on its own (Gemma never sees the
+ * earlier ones), except a short follow-up such as "and tomorrow?" (decision 898).
  */
 class AskViewModel(
     private val ai: AiServices,
@@ -273,28 +275,37 @@ class AskViewModel(
 
     /** "Ask again" under a stopped or failed answer: the same question, with the image it had (and a filter chosen with ×). */
     fun askAgain(turnId: Int) {
-        _state.value.turns.firstOrNull { it.id == turnId }?.let { startTurn(it.question, it.image, it.filter?.takeIf { _ -> it.filterChosen }) }
+        _state.value.turns.firstOrNull { it.id == turnId }?.let { startTurn(it.question, it.image, it.filter?.takeIf { _ -> it.filterChosen }, goesOnFrom(it)) }
     }
+
+    /** "Ask it on its own" under a follow-up (decision 898): the same question, without the ones before it. */
+    fun askAlone(turnId: Int) {
+        _state.value.turns.firstOrNull { it.id == turnId }?.let { startTurn(it.question, it.image, before = emptyList()) }
+    }
+
+    /** Asked again, a follow-up goes on from the questions it had before it, and any other question from none. */
+    private fun goesOnFrom(turn: AskTurn): List<AskTurn> = if (turn.followUp) _state.value.turns.takeWhile { it.id != turn.id } else emptyList()
 
     /** The × on a filter chip (decision 520): the same question again, as a new turn, without that part of the filter. */
     fun removeFilterPart(turnId: Int, part: FilterPart) {
         val turn = _state.value.turns.firstOrNull { it.id == turnId } ?: return
         val filter = turn.filter ?: return
-        startTurn(turn.question, turn.image, filter.without(part))
+        startTurn(turn.question, turn.image, filter.without(part), goesOnFrom(turn))
     }
 
     /**
      * Adds [question] to the chat and answers it. False if it can't be asked now. The image above the box
      * goes with it while one is attached and read (decision 431); [image] is for "Ask again".
      */
-    private fun startTurn(question: String, image: TurnImage? = currentTurnImage(), filter: AskFilter? = null): Boolean {
+    private fun startTurn(question: String, image: TurnImage? = currentTurnImage(), filter: AskFilter? = null, before: List<AskTurn> = _state.value.turns): Boolean {
         val current = _state.value
         if (question.isEmpty() || current.busy || !current.llmInstalled) return false
         val id = nextTurnId++
         _state.update { it.copy(turns = AskTurns.start(it.turns, id, question, image, filter), inputNote = null) }
         val noteOnly = current.noteOnly
         val scope = current.scope
-        answerJob = viewModelScope.launch { answer(id, question, noteOnly, image, scope, filter) }
+        val follow = if (image == null) FollowUps.of(question, AskTurns.askedBefore(before)) else null
+        answerJob = viewModelScope.launch { answer(id, question, noteOnly, image, scope, filter, follow) }
         return true
     }
 
@@ -380,16 +391,19 @@ class AskViewModel(
         else -> "Couldn't read the text in this image (${(t.message ?: t.javaClass.simpleName).take(80)})."
     }
 
-    private suspend fun answer(id: Int, question: String, noteOnly: Long?, image: TurnImage?, scope: AskScope? = null, chosenFilter: AskFilter? = null) {
+    private suspend fun answer(id: Int, question: String, noteOnly: Long?, image: TurnImage?, scope: AskScope? = null, chosenFilter: AskFilter? = null, follow: FollowUp? = null) {
         val started = System.currentTimeMillis()
         try {
             // Language, script and length of the answer follow the question (decisions 140-142).
             val style = AnswerStyle.of(question)
+            // A follow-up is searched, dated and counted as the whole question it stands for (decision 898).
+            val full = follow?.full ?: question
+            if (follow != null) updateTurn(id) { it.copy(full = full, followUp = true) }
             // The image's text as Gemma reads it (decision 432): cut to size, in a-z letters like the notes.
             val imageForModel = image?.let { AskImage.forModel(it.text).text }?.let(::romanizedIfDevanagari)
             // It shares the notes' budget, and its start helps find related notes (decision 433).
             val budget = AskImage.noteBudget(if (noteOnly != null) AskRetrieval.NOTE_ONLY_BUDGET else style.noteBudget, imageForModel)
-            val searchText = AskImage.searchText(question, image?.text)
+            val searchText = AskImage.searchText(full, image?.text)
             val meaning = QuestionVector(ai.embedder.value?.let { e -> { e.embed(searchText, EmbedKind.QUERY) } }) { t ->
                 Log.e(TAG, "The search model failed; words only", t)
                 ErrorLog.caught(ErrorLog.Feature.EMBEDDING, t)
@@ -402,10 +416,10 @@ class AskViewModel(
             var stateTasks = emptyList<PlannedTask>()
             fun stateHint() = TaskSources.STATE_HINT.takeIf { stateTasks.isNotEmpty() }
             fun userMessage(sources: List<AskSource>) =
-                AskPrompt.userMessage(TaskSources.forGemma(sources, stateTasks.isNotEmpty()).map { s -> s.copy(text = modelText(s.text, question)) }, question, style.language, imageForModel, stateHint())
+                AskPrompt.userMessage(TaskSources.forGemma(sources, stateTasks.isNotEmpty()).map { s -> s.copy(text = modelText(s.text, full)) }, question, style.language, imageForModel, stateHint(), follow?.earlier.orEmpty())
             val (sources, byId) = if (noteOnly != null) {
                 PromptTokens.fit<Pair<List<AskSource>, Map<Long, Note>>>(budget, system, style.maxAnswerTokens, { userMessage(it.first) }) { b ->
-                    retrieveInNote(noteOnly, question, meaning, b)
+                    retrieveInNote(noteOnly, full, meaning, b)
                 }
             } else {
                 // With a scope only its notes are read, so only they can be cited (decision 467).
@@ -417,7 +431,7 @@ class AskViewModel(
                 }
                 // What the question says about which notes (decisions 520–521): a date, kinds, people.
                 val zone = ZoneId.systemDefault()
-                val filter = chosenFilter ?: QuestionFilters.parse(question, LocalDate.now(zone), loadPeople(), Romanizer::romanize)
+                val filter = chosenFilter ?: QuestionFilters.parse(full, LocalDate.now(zone), loadPeople(), Romanizer::romanize)
                 val candidates = askable.filter { allowed == null || it.id in allowed }.map(::retrievalNote)
                 updateTurn(id) { it.copy(filter = filter.takeIf { f -> f.active }) }
                 // Counting notes and adding up amounts are done by code, not Gemma (decisions 522–523). Not with an
@@ -427,7 +441,7 @@ class AskViewModel(
                 val reminders = if (scope == null && image == null) noteReminders(ai.allNotes.value.orEmpty()) else emptyList()
                 val code = if (image == null) {
                     withContext(Dispatchers.Default) {
-                        CodeAnswers.answer(question, filter, candidates, zone, ::formatDate, style.language, Romanizer::romanize, planned = planned, reminders = reminders)
+                        CodeAnswers.answer(full, filter, candidates, zone, ::formatDate, style.language, Romanizer::romanize, planned = planned, reminders = reminders)
                     }
                 } else null
                 if (code != null) {
@@ -456,12 +470,12 @@ class AskViewModel(
                 val dropped = matching != null && matching.isEmpty()
                 if (dropped) updateTurn(id) { it.copy(filterDropped = true) }
                 val narrowed = if (matching == null || dropped) allowed else matching
-                val words = AskRetrieval.keywords(question, Romanizer::romanize) - QuestionFilters.filterWords(question, filter)
+                val words = AskRetrieval.keywords(full, Romanizer::romanize) - QuestionFilters.filterWords(full, filter)
                 // Matching tasks are one more source after the notes (decision 735).
-                val matchingTasks = withContext(Dispatchers.Default) { TaskSources.match(question, planned, Romanizer::romanize) { LooseRoman.key(it).key } }
-                if (TaskSources.stateByCode(question, matchingTasks)) stateTasks = matchingTasks
+                val matchingTasks = withContext(Dispatchers.Default) { TaskSources.match(full, planned, Romanizer::romanize) { LooseRoman.key(it).key } }
+                if (TaskSources.stateByCode(full, matchingTasks)) stateTasks = matchingTasks
                 PromptTokens.fit<Pair<List<AskSource>, Map<Long, Note>>>(budget, system, style.maxAnswerTokens, { userMessage(it.first) }) { b ->
-                    val (found, notesById) = retrieve(meaning, b, narrowed, words)
+                    val (found, notesById) = retrieve(meaning, b, narrowed, words, follow?.noteIds.orEmpty())
                     (found + listOfNotNull(TaskSources.source(found.size + 1, matchingTasks))) to notesById
                 }
             }
@@ -487,8 +501,8 @@ class AskViewModel(
             // Gemma reads every note in a-z letters (decision 156): a Devanagari note ("किताबें वापस
             // करनी हैं") next to a Roman question ("kitaabon…") and a "never Devanagari" rule was
             // answered "couldn't find". The screen still shows the notes as written.
-            val forModel = TaskSources.forGemma(sources, stateTasks.isNotEmpty()).map { s -> s.copy(text = modelText(s.text, question)) }
-            val user = AskPrompt.userMessage(forModel, question, style.language, imageForModel, stateHint())
+            val forModel = TaskSources.forGemma(sources, stateTasks.isNotEmpty()).map { s -> s.copy(text = modelText(s.text, full)) }
+            val user = AskPrompt.userMessage(forModel, question, style.language, imageForModel, stateHint(), follow?.earlier.orEmpty())
             if (forModel.isEmpty() && stateTasks.isNotEmpty() && imageForModel == null) {
                 // No note matched, only a task: its state is the whole answer, no Gemma needed.
                 val text = TaskSources.withState("", stateTasks, sources.last().number, style.language)
@@ -629,7 +643,7 @@ class AskViewModel(
      * Hybrid retrieval over every note (AskRetrieval); the embedding model is optional. [words]: the question's
      * keywords, romanized too and without the words a filter used (decision 524).
      */
-    private suspend fun retrieve(meaning: QuestionVector, tokenBudget: Int, allowed: Set<Long>?, words: List<String>): Pair<List<AskSource>, Map<Long, Note>> = withContext(Dispatchers.Default) {
+    private suspend fun retrieve(meaning: QuestionVector, tokenBudget: Int, allowed: Set<Long>?, words: List<String>, first: List<Long>): Pair<List<AskSource>, Map<Long, Note>> = withContext(Dispatchers.Default) {
         // Off the main thread: scanning every note's text for the keywords takes a moment with thousands of notes.
         // [allowed]: "Ask about these" (decision 467): the other notes aren't even candidates.
         val notes = (ai.allNotes.value ?: emptyList()).filter { !it.transcriptPending && it.textWithImage.isNotBlank() && (allowed == null || it.id in allowed) }
@@ -652,7 +666,7 @@ class AskViewModel(
         val sources = AskRetrieval.select(
             notes = retrievalNotes.associateBy { it.id },
             vectorHits = hits,
-            keywordRanking = AskRetrieval.keywordRanking(retrievalNotes, words),
+            keywordRanking = FollowUps.first(first, AskRetrieval.keywordRanking(retrievalNotes, words), byId.keys),
             keywords = words,
             formatDate = ::formatDate,
             tokenBudget = tokenBudget,

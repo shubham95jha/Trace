@@ -156,6 +156,7 @@ class AskActivity : ComponentActivity() {
                         onSaveImage = viewModel::saveImage,
                         onRate = viewModel::rate,
                         onOpenSource = ::openSource,
+                        onAskAlone = viewModel::askAlone,
                         onAskWithoutNotes = { question -> openChatWith(context, question) },
                     ),
                 )
@@ -237,6 +238,8 @@ class AskActions(
     /** 👍 / 👎 under an answer (decision 582). */
     val onRate: (turnId: Int, rating: Rating, rightAnswer: String?) -> Unit = { _, _, _ -> },
     val onOpenSource: (turn: AskTurn, number: Int) -> Unit,
+    /** "Ask it on its own" under a follow-up (decision 898). */
+    val onAskAlone: (turnId: Int) -> Unit = {},
     /** "Ask Gemma without your notes" (decision 890): the question goes on in the chat. */
     val onAskWithoutNotes: (question: String) -> Unit = {},
 )
@@ -297,7 +300,8 @@ private fun AskScreen(state: AskState, indexingLine: String?, actions: AskAction
                             onAskAgain = { actions.onAskAgain(row.turn.id) },
                             canAskAgain = !state.busy && state.llmInstalled,
                             onRemoveFilter = { part -> actions.onRemoveFilter(row.turn.id, part) },
-                            onAskWithoutNotes = { actions.onAskWithoutNotes(row.turn.question) },
+                            onAskAlone = { actions.onAskAlone(row.turn.id) },
+                            onAskWithoutNotes = { actions.onAskWithoutNotes(row.turn.full ?: row.turn.question) },
                             onRate = { rating, right -> actions.onRate(row.turn.id, rating, right) },
                         )
                         is AskRow.Sources -> SourceList(

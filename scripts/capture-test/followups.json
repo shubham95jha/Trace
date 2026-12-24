@@ -1,0 +1,26 @@
+{
+ "about": "Short follow-ups (decision 898) over the captures of captures.json. f01-f12: used while building. g01-g08: held out, written before the first run and not used to tune. The answers in \"after\" are written by hand, as Ask gives them. key_facts: every one must be in the answer; a|b means either.",
+ "now": "2026-12-23T09:00:00+05:30",
+ "questions": [
+  {"id": "f01", "question": "And what should I bring?", "expected_notes": [1], "key_facts": ["x-ray"], "after": [{"question": "When is my dentist appointment?", "answer": "Your appointment with Dr. Mehta is on Friday, 26 December at 4:30 pm [1].", "notes": [1]}]},
+  {"id": "f02", "question": "when is the next one?", "expected_notes": [2], "key_facts": ["45,000|45000"], "after": [{"question": "How much was the car service?", "answer": "The car service cost Rs 6,850 [1].", "notes": [2]}]},
+  {"id": "f03", "question": "aur agla kab hai?", "expected_notes": [3], "key_facts": ["feb"], "after": [{"question": "Riya ke PTM mein teacher ne kya bola?", "answer": "Mrs. Kapoor ne bola ki Riya fractions mein weak hai [1].", "notes": [3]}]},
+  {"id": "f04", "question": "And tomorrow?", "expected_notes": [], "key_facts": ["expense report"], "after": [{"question": "What tasks do I have today?", "answer": "You have 2 open tasks due today: Pay electricity bill, Call insurance agent about car policy [1].", "notes": []}]},
+  {"id": "f05", "question": "How much is it?", "expected_notes": [5], "key_facts": ["3,240|3240"], "after": [{"question": "When is the electricity bill due?", "answer": "The November electricity bill is due on 28 December [1].", "notes": [5]}]},
+  {"id": "f06", "question": "What time?", "expected_notes": [8], "key_facts": ["10:15"], "after": [{"question": "When is my passport appointment?", "answer": "It's on 8 January 2027 at the PSK in Lucknow [1].", "notes": [8]}]},
+  {"id": "f07", "question": "and how much per person?", "expected_notes": [10], "key_facts": ["9,000|9000"], "after": [{"question": "Where is the Q1 offsite?", "answer": "The Q1 offsite is in Jaipur, 14 to 16 January [1].", "notes": [10]}]},
+  {"id": "f08", "question": "kitne hafte tak?", "expected_notes": [33], "key_facts": ["8|aath|eight"], "after": [{"question": "Papa ko vitamin D ki goli kab leni hai?", "answer": "Papa ko goli hafte mein ek baar leni hai [1].", "notes": [33]}]},
+  {"id": "f09", "question": "aur uska venue?", "expected_notes": [40], "key_facts": ["indore"], "after": [{"question": "Karan ki shaadi kab hai?", "answer": "Karan ki shaadi 15 February ko hai [1].", "notes": [40]}]},
+  {"id": "f10", "question": "How much will he charge?", "expected_notes": [39], "key_facts": ["850"], "after": [{"question": "When is the plumber coming?", "answer": "The plumber is coming on Saturday at 10 am [1].", "notes": [39]}]},
+  {"id": "f11", "question": "what about the cake?", "expected_notes": [41], "key_facts": ["theobroma|chocolate"], "after": [{"question": "When is Riya's birthday party?", "answer": "Riya's birthday party is on 4 January at home [1].", "notes": [41]}]},
+  {"id": "f12", "question": "and at Sharma Kirana?", "expected_notes": [22], "key_facts": ["1,250|1250"], "after": [{"question": "How much did I spend on Swiggy?", "answer": "₹486 in 1 note [1].", "notes": [21], "counted": true}]},
+  {"id": "g01", "question": "and which seat?", "expected_notes": [27], "key_facts": ["37"], "after": [{"question": "What is my train PNR?", "answer": "The PNR is 2451187790 [1].", "notes": [27]}]},
+  {"id": "g02", "question": "what time?", "expected_notes": [42], "key_facts": ["3 pm|3:00 pm|3pm"], "after": [{"question": "When is the client demo?", "answer": "The demo with Mr. Rao is on 9 January [1].", "notes": [42]}]},
+  {"id": "g03", "question": "how much does it cost?", "expected_notes": [37], "key_facts": ["18,000|18000"], "after": [{"question": "Which hotel did Priya pick for Goa?", "answer": "Priya picked Sea Breeze [1].", "notes": [37]}]},
+  {"id": "g04", "question": "aur fees kitni hai?", "expected_notes": [34], "key_facts": ["1800|1,800"], "after": [{"question": "Riya ki dance class kab hoti hai?", "answer": "Dance class har Tuesday aur Thursday ko shaam 5 baje hoti hai [1].", "notes": [34]}]},
+  {"id": "g05", "question": "what about this week?", "expected_notes": [], "key_facts": ["expense report"], "after": [{"question": "Which tasks are due today?", "answer": "You have 2 open tasks due today: Pay electricity bill, Call insurance agent about car policy [1].", "notes": []}]},
+  {"id": "g06", "question": "When will he return it?", "expected_notes": [13], "key_facts": ["1 jan|january 1|jan 1|1st jan"], "after": [{"question": "How much did I lend to Vikas?", "answer": "You lent Vikas Rs 2,000 on 18 December for his bike repair [1].", "notes": [13]}]},
+  {"id": "g07", "question": "which floor?", "expected_notes": [30], "key_facts": ["fifth|5th|5"], "after": [{"question": "Where is Vikas's new office?", "answer": "It's in DLF Cyber City, building 10B [1].", "notes": [30]}]},
+  {"id": "g08", "question": "and on Saturday?", "expected_notes": [1], "key_facts": ["dentist"], "after": [{"question": "What reminders do I have today?", "answer": "You have 2 reminders today: Mummy's Telma tablet at 8:00 am and Pick Riya from dance class at 5:00 pm [1].", "notes": []}]}
+ ]
+}

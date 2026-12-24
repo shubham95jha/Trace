@@ -8357,3 +8357,79 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Limit:** the note opens as it is now. If you changed it after asking, the line Gemma read may be gone; then it opens at
   the top. After an answer is done, coming back loads Gemma again for the next question, as before with conversations.
 - **Revisit if:** you miss seeing all the parts Gemma read at once.
+
+## 890. "Ask Gemma without your notes" under "couldn't find" (decided while you were away; review)
+- **Chose:** the button under every "I couldn't find that", also in "Ask this note". It opens the chat and asks the same
+  question there. The chat then leaves out its "Ask your notes instead" hint for that question: that is where it came from.
+- **Over:** answering from Gemma's own knowledge inside Ask: then you couldn't tell what came from your notes.
+- **Not** with an attached image: the chat can't read it.
+- **Revisit if:** the button is in the way under questions that are clearly about you.
+
+## 891. Gemma stays loaded for one minute after Ask and the chat (decided while you were away; review)
+- **Chose:** only while a Trace screen is visible. It is freed at once when you leave Trace, when a conversation is recorded,
+  and when a recording is written down. A summary that runs in that minute doesn't shorten it. Replaces the limit in 855.
+- **Exception:** an answer still being written while you look at a source is finished first, also if you then leave Trace
+  (855); Gemma is freed right after.
+- **Over:** keeping it as long as Trace is open: 3 GB for nothing most of the time.
+- **Revisit if:** Android closes Trace or other apps more often, or a minute is too short.
+
+## 892. The screen stays on while Gemma loads or writes (decided while you were away; review)
+- **Chose:** Ask and the chat hold the screen on during a load and an answer, not while you read or type. The phone's 60 s
+  time-out counted as leaving the screen, which cancelled the answer.
+- **Over:** letting the answer go on with the screen off: it needs a permanent notification to be safe from Android.
+
+## 893. Search shows the word matches first, "Related" when it's ready (decided while you were away; review)
+- **Chose:** if the meaning model takes longer than 0.2 s (the first search after a pause: about 1.8 s), the word matches are
+  shown at once. They then keep their order for this search, and "Related" comes in below, so nothing moves under your finger.
+  With the model loaded (about 0.05 s) the list comes once, in the measured order (135).
+- **Price:** in such a first search the word matches are ordered by words only, not by words and meaning together.
+- **Also:** a new search no longer waits for the model to finish with the old one. If the meaning model fails, Ask goes on
+  with word matches and says so; before, every question failed.
+- **Over:** sorting again when the meaning is ready: better order, but you tap the wrong note.
+
+## 894. Ask and the chat say what they wait for (decided while you were away; review)
+- **Chose:** "Gemma is still writing a conversation summary (40 % done). Your question comes next…". It really does come next:
+  Gemma takes a question between two parts of a summary. Digests and screenshot titles are named together, as one line.
+- **Over:** stopping the summary for a question: the part being written would be lost each time.
+- **Not done:** a length limit for one part of a summary. It is only bounded by Gemma's window.
+
+## 895. "Copy" under an answer (decided while you were away; review)
+- **Chose:** a button that copies the whole answer without its [1] marks.
+- **Over:** selecting text as in the chat: here a tap on the answer opens a source, and selectable text would hide the answer
+  from the phone checks (296).
+
+## 896. Ask says what it read, and a failed load can be tried again (decided while you were away; review)
+- **Chose:** for one long note: "Gemma read about 15 % of this conversation: its summary and the parts closest to your
+  question", and after "couldn't find" the tip to ask with a word that was used there. "These notes only" for a tag or a
+  search. A recording without a transcript says so instead of "no text".
+- **Load:** "Try again" and the next question both load again; the red line goes as soon as Gemma is loaded.
+- **Over:** reading a long talk in several rounds: 5-8 times the waiting for each question.
+
+## 897. "What reminders do I have?" is answered by code from the reminders (decided while you were away; review)
+- **Chose:** the reminders on tasks and on notes, soonest first, each with a tap to its note or to Tasks. A day in the question
+  ("today", "kal", "Friday", "this week" up to Sunday) also shows what already rang. "Tasks and reminders" gives both lists.
+- **One thing** ("the reminder for the passport"): by code only when a *note's* reminder is about it, because Gemma never saw
+  those. For a task's reminder Gemma answers as measured (735).
+- **Over:** giving Gemma the list: it miscounts, and mixes up dates (522).
+- **Bar and result:** none of the 45 real, 102 made-up and 16 held-out questions may get worse. All 163 kept exactly the same prompt and
+  answer (real: 29 right, 6 partly, 10 wrong; made-up: 101 of 102). None of the real ones asks about reminders.
+
+## 898. Short follow-ups in Ask: "and tomorrow?" goes on from the last question (decided while you were away; review)
+- **Chose:** the way of Decision 497, all in code, with no extra Gemma call. A question of at most 8 words that starts by
+  going on ("and …", "what about …", "aur …"), points back ("uska", "when will he …") or names nothing at all ("what
+  time?") is searched, dated and counted as the last question plus this one. The notes behind the last answer come
+  first, and Gemma sees the last two questions and answers, a line each. A new day replaces the old one ("my tasks for
+  today" + "and tomorrow?"); after a sum or count, a new thing replaces the old one. The answer says "Goes on from your
+  last question." with "Ask it on its own" next to it. After a stopped or failed question nothing is borrowed.
+- **Over:** (a) Gemma rewriting the question first: 2-4 s more each time. (b) Sending the earlier questions along with
+  every question: it would change prompts that are measured and work. (c) Guessing silently: a wrong guess needs a way out.
+- **Bar, written before the first run:** (1) `scripts/capture-test/followups.json`: at least 10 of the 12 building
+  questions and 6 of the 8 held-out ones right, and more than the same questions get without this. (2) None of the 45
+  real, 102 made-up and 16 held-out questions is taken for a follow-up, and all their prompts and answers stay identical.
+- **Result:** (1) building questions 12 of 12 (first run 11; words such as "next" and "hafte" were added after it), held-out ones
+  7 of 8, the same before and after that change. Without this: 6 and 4. (2) Held: none of the 163 is taken for one, prompts and
+  answers identical. The held-out miss: "Which tasks are due this week?" isn't understood by the task list code, also when it is
+  asked in full.
+- **Limits:** a follow-up that names one new thing ("which floor?") is searched on its own. Two things in one line are joined as
+  they stand, so the searched text isn't a neat sentence; Gemma sees your own words.
+- **Revisit if:** "Goes on from your last question." shows up under questions that don't.

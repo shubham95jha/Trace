@@ -177,8 +177,8 @@ internal fun EmptyHint(oneNote: Boolean, several: Boolean = false) {
             style = MaterialTheme.typography.bodyLarge,
         )
         Text(
-            "English, Hindi or Hinglish. Each question is answered on its own, so say what it's about: " +
-                "\"What did I decide about the job offer?\" works better than \"what about that?\".",
+            "English, Hindi or Hinglish. Say what it's about: \"What did I decide about the job offer?\". " +
+                "After an answer you can go on briefly: \"and tomorrow?\", \"what time?\".",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -233,6 +233,7 @@ internal fun AnswerBlock(
     canAskAgain: Boolean,
     onRemoveFilter: (FilterPart) -> Unit = {},
     onAskWithoutNotes: () -> Unit = {},
+    onAskAlone: () -> Unit = {},
     onRate: (Rating, String?) -> Unit = { _, _ -> },
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -241,6 +242,12 @@ internal fun AnswerBlock(
         // No bubble around the answer (new look): Trace's burst and name, then the text like a page.
         AnswerByline()
         FilterChips(turn, onRemoveFilter, enabled = canAskAgain)
+        if (turn.followUp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Goes on from your last question.", style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.weight(1f))
+                TextButton(onClick = onAskAlone, enabled = canAskAgain, shapes = ButtonDefaults.shapes()) { Text("Ask it on its own") }
+            }
+        }
         AskTurns.progressLine(turn, gemmaLoading, gemmaBusy)?.let { line ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Before any words: the big morphing shape in its circle; while words stream: a small one.
