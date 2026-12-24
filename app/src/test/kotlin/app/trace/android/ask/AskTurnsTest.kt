@@ -8,6 +8,7 @@ import app.trace.ai.ask.FilterPart
 import app.trace.ai.ask.NoteKind
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
+import app.trace.android.feedback.AnswerFeedback
 import java.io.FileNotFoundException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -257,4 +258,20 @@ class AskTurnsTest {
 
     @Test
     fun `a source without its note has no place to open at`() = assertEquals(null, AskTurns.openAt(AskTurn(1, "q"), source(1)))
+
+    // ---- After "couldn't find" (decision 890) ----
+
+    @Test
+    fun `a question the notes can't answer can go on in the chat`() {
+        val notFound = CheckedAnswer("I couldn't find that in your notes.", emptyList(), emptyList(), notFound = true)
+        val gemma = AskTurn(1, "capital of India?", phase = TurnPhase.DONE, checked = notFound)
+        assertTrue(AskTurns.offersChat(gemma))
+        // No note matched at all: no Gemma call was made, only a message.
+        assertTrue(AskTurns.offersChat(AskTurn(1, "q", phase = TurnPhase.DONE, message = "nothing", path = AnswerFeedback.Path.NOT_FOUND)))
+        assertFalse("an answer", AskTurns.offersChat(gemma.copy(checked = checked(1))))
+        assertFalse("half an answer", AskTurns.offersChat(gemma.copy(checked = notFound.copy(cited = listOf(1)))))
+        assertFalse("the chat can't read the image", AskTurns.offersChat(gemma.copy(image = TurnImage("Total 490", null))))
+        assertFalse("still writing", AskTurns.offersChat(gemma.copy(phase = TurnPhase.ANSWERING)))
+        assertFalse("an empty note", AskTurns.offersChat(AskTurn(1, "q", phase = TurnPhase.DONE, message = "x", path = AnswerFeedback.Path.MESSAGE)))
+    }
 }

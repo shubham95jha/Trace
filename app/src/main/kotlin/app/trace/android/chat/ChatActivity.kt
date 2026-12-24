@@ -74,6 +74,13 @@ fun openChat(context: Context) {
     context.startActivity(Intent(context, ChatActivity::class.java))
 }
 
+/** Opens the chat and asks [question] at once: Ask's "Ask Gemma without your notes" (decision 890). */
+fun openChatWith(context: Context, question: String) {
+    context.startActivity(Intent(context, ChatActivity::class.java).putExtra(EXTRA_QUESTION, question))
+}
+
+private const val EXTRA_QUESTION = "question"
+
 /**
  * The general chat (decisions 570–575): ask Gemma about anything, offline, with follow-ups. Not about notes:
  * that's Ask, one tap away when a question looks like it's about them.
@@ -84,6 +91,10 @@ class ChatActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // From Ask's "Ask Gemma without your notes": ask it once, not again after a rotation.
+        if (savedInstanceState == null) {
+            intent.getStringExtra(EXTRA_QUESTION)?.takeIf { it.isNotBlank() }?.let(viewModel::askCarried)
+        }
         setLockedContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
             val context = LocalContext.current

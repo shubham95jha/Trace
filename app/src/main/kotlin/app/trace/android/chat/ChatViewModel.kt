@@ -144,7 +144,18 @@ class ChatViewModel(
 
     override fun onCleared() = release()
 
-    fun send() {
+    fun send() = send(notesHint = true)
+
+    /**
+     * A question that Ask couldn't answer from the notes (decision 890). Without the "Ask your notes instead" hint:
+     * that's where it came from. Without Gemma it stays in the box.
+     */
+    fun askCarried(question: String) {
+        setDraft(question)
+        send(notesHint = false)
+    }
+
+    private fun send(notesHint: Boolean) {
         val s = _state.value
         val question = s.draft.trim()
         if (question.isEmpty() || s.busy || !s.llmInstalled) return
@@ -152,7 +163,7 @@ class ChatViewModel(
         val history = s.turns.filter { it.phase == ChatPhase.DONE && it.answer.isNotBlank() }.map { ChatTurn(it.question, it.answer) }
         val id = nextId++
         _state.update { it.copy(draft = "", turns = it.turns + ChatUiTurn(id, question)) }
-        answerJob = viewModelScope.launch { answer(id, question, history) }
+        answerJob = viewModelScope.launch { answer(id, question, history, notesHint) }
     }
 
     fun stop() {
@@ -181,9 +192,9 @@ class ChatViewModel(
         _state.update { it.copy(turns = emptyList(), draft = "") }
     }
 
-    private suspend fun answer(id: Int, question: String, history: List<ChatTurn>) {
+    private suspend fun answer(id: Int, question: String, history: List<ChatTurn>, notesHint: Boolean) {
         try {
-            if (NotesHint.looksLikeNotes(question, peopleNames())) updateTurn(id) { it.copy(notesHint = true) }
+            if (notesHint && NotesHint.looksLikeNotes(question, peopleNames())) updateTurn(id) { it.copy(notesHint = true) }
             if (!holdingGemma) {
                 holdingGemma = true
                 ai.acquireGemma()

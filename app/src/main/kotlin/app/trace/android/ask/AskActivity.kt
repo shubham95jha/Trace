@@ -51,6 +51,7 @@ import app.trace.ai.ask.FilterPart
 import app.trace.android.feedback.Rating
 import app.trace.android.R
 import app.trace.android.TraceApplication
+import app.trace.android.chat.openChatWith
 import app.trace.android.lock.setLockedContent
 import app.trace.android.models.openSpeechModels
 import app.trace.android.ui.AfterOpenNote
@@ -154,6 +155,7 @@ class AskActivity : ComponentActivity() {
                         onSaveImage = viewModel::saveImage,
                         onRate = viewModel::rate,
                         onOpenSource = ::openSource,
+                        onAskWithoutNotes = { question -> openChatWith(context, question) },
                     ),
                 )
             }
@@ -234,6 +236,8 @@ class AskActions(
     /** 👍 / 👎 under an answer (decision 582). */
     val onRate: (turnId: Int, rating: Rating, rightAnswer: String?) -> Unit = { _, _, _ -> },
     val onOpenSource: (turn: AskTurn, number: Int) -> Unit,
+    /** "Ask Gemma without your notes" (decision 890): the question goes on in the chat. */
+    val onAskWithoutNotes: (question: String) -> Unit = {},
 )
 
 @Composable
@@ -291,6 +295,7 @@ private fun AskScreen(state: AskState, indexingLine: String?, actions: AskAction
                             onAskAgain = { actions.onAskAgain(row.turn.id) },
                             canAskAgain = !state.busy && state.llmInstalled,
                             onRemoveFilter = { part -> actions.onRemoveFilter(row.turn.id, part) },
+                            onAskWithoutNotes = { actions.onAskWithoutNotes(row.turn.question) },
                             onRate = { rating, right -> actions.onRate(row.turn.id, rating, right) },
                         )
                         is AskRow.Sources -> SourceList(

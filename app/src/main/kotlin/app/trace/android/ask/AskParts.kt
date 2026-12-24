@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
@@ -211,6 +212,7 @@ internal fun AnswerBlock(
     onAskAgain: () -> Unit,
     canAskAgain: Boolean,
     onRemoveFilter: (FilterPart) -> Unit = {},
+    onAskWithoutNotes: () -> Unit = {},
     onRate: (Rating, String?) -> Unit = { _, _ -> },
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -274,6 +276,10 @@ internal fun AnswerBlock(
                 TextButton(onClick = onAskAgain, enabled = canAskAgain, shapes = ButtonDefaults.shapes()) { Text("Ask again") }
             }
             else -> Unit
+        }
+        // A dead end gets a next step (decision 890).
+        if (AskTurns.offersChat(turn)) {
+            FilledTonalButton(onClick = onAskWithoutNotes, shapes = ButtonDefaults.shapes()) { Text("Ask Gemma without your notes") }
         }
         // 👍 / 👎 under every finished answer, "couldn't find" included (decision 582).
         if (turn.rateable) RatingRow(turn.rating, turn.rightAnswer, onRate)

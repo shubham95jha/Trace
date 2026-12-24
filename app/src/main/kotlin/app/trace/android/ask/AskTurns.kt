@@ -143,6 +143,13 @@ object AskTurns {
     fun update(turns: List<AskTurn>, id: Int, change: (AskTurn) -> AskTurn): List<AskTurn> =
         turns.map { if (it.id == id) change(it) else it }
 
+    /**
+     * "Ask Gemma without your notes" (decision 890): your notes don't have it, but Gemma may simply know it. Not with an
+     * attached image: the chat can't read that.
+     */
+    fun offersChat(turn: AskTurn): Boolean = turn.phase == TurnPhase.DONE && turn.image == null &&
+        (turn.path == AnswerFeedback.Path.NOT_FOUND || turn.checked?.let { it.notFound && it.cited.isEmpty() } == true)
+
     /** Stop pressed: an unfinished turn keeps what it has so far and is marked stopped. */
     fun stop(turn: AskTurn): AskTurn = if (turn.inProgress) turn.copy(phase = TurnPhase.STOPPED) else turn
 
