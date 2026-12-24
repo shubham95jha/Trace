@@ -352,7 +352,7 @@ def home():
     """Trace test, freshly opened. Also not during a call: it would cover the call's own screen."""
     ready()
     shell(f"am force-stop {PACKAGE}")
-    shell(f"am start -W -n {MAIN}")
+    shell(f"am start -W -f 0x10008000 -n {MAIN}")  # new task, emptied: a Settings page left on top would come back with it
     expect("More options")
 
 
@@ -1075,6 +1075,58 @@ def turning_the_phone():
     return "text and editing stayed, sideways and back"
 
 
+def leave_and_return():
+    """The home key, then the app's icon: Android brings back the screen that was open."""
+    act("input keyevent HOME")
+    time.sleep(1.5)
+    ready()
+    shell(f"am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {MAIN}")
+    time.sleep(1.5)
+
+
+@about("67, 854")
+def app_lock_and_back_to_the_same_screen():
+    """The lock comes down over an open note and over Ask. Unlocked by switching Trace test's lock off, never with a PIN."""
+    seen_locked = []
+    for name, words in (("NoteActivity", "Root canal"), ("AskActivity", f"half a question {STAMP}")):
+        home()
+        if name == "NoteActivity":
+            open_note(note_id("Root canal"))
+        else:
+            tap("Ask")
+            tap("Ask anything")
+            write(words)
+        on_top(name)
+        helper("lock")
+        try:
+            leave_and_return()
+            locked = moving_nodes()  # Trace's own window: Android's fingerprint sheet lies on top
+            seen_locked.append(bool(find("is locked", locked)) and not find(words, locked))
+        finally:
+            helper("notices")  # any question switches the lock off
+        time.sleep(1)
+        if "iometric" in shell("dumpsys window | grep mCurrentFocus"):
+            back()  # closes Android's sheet
+        on_top(name)
+        expect(words)
+    must(all(seen_locked), f"the lock hid the note / Ask: {seen_locked}")
+    return "locked over a note and over Ask, nothing of them showing; after it the same screen, with the half question"
+
+
+@about("416, 417")
+def note_from_the_lock_screen():
+    """The card itself, over the unlocked phone; the tile and the real lock screen aren't tried."""
+    home()
+    helper("lock-note")
+    on_top("LockScreenNoteActivity")
+    text = f"Bus ticket {STAMP}"
+    write(text)
+    tap("Save")
+    wait_for(lambda: rows(f"SELECT 1 FROM notes WHERE text = '{text}'"), 8, "the note in the database", every=1)
+    must("LockScreenNoteActivity" not in top(), "the card stayed open")
+    return "written, saved, the card closed"
+
+
 def picture_is_black(raw):
     """`screencap`'s answer (width, height, format, colours, then 4 bytes a pixel): is the middle of it all black?"""
     if len(raw) < 1000:
@@ -1214,6 +1266,44 @@ def answer_goes_on_behind_a_source():
     seen = nodes()
     must(not find("Stopped.", seen), "the answer was stopped")
     return f"the answer went on; memory {highest} -> {now} MB after {freed:.0f} s in the note"
+
+
+@about("295, 556")
+def turning_while_it_answers():
+    open_ask()
+    tap("Ask anything")
+    write("tell me everything about the Goa trip, the party and the wedding")
+    tap("Ask")
+    time.sleep(4)
+    must(find("Stop answering", moving_nodes()), "the answer was done before the phone turned: run it again")
+    shell("settings put system user_rotation 1")
+    try:
+        time.sleep(3)
+        on_top("AskActivity")
+        h, w = screen_size()  # lying on its side
+        act(f"input swipe {w // 2} {int(h * .7)} {w // 2} {int(h * .4)} 300")
+    finally:
+        shell("settings put system user_rotation 0")
+    wait_for(lambda: not find("Stop answering", moving_nodes()), 150, "the end of the answer")
+    seen = nodes()
+    must(find("Good answer", seen) and not find("Stopped.", seen), f"no finished answer: {[n[0][:40] for n in seen][:12]}")
+    return "turned sideways and back and scrolled while Gemma wrote; the answer was finished"
+
+
+@about("576")
+def stop_in_the_chat():
+    home()
+    menu("Chat with Gemma")
+    on_top("ChatActivity")
+    tap("Ask Gemma anything")
+    write("Write a very long story about a lighthouse")
+    tap("Send")
+    wait_for(lambda: find("Stop", moving_nodes()), 40, "the Stop button", every=1)
+    time.sleep(3)
+    tap("Stop", seen=moving_nodes())
+    wait_for(lambda: find("Send", moving_nodes()), 15, "the Send button back", every=1)
+    asked("What is the capital of Australia", "Canberra")
+    return "stopped in the middle; the next question is answered"
 
 
 @about("854, 855")
@@ -1499,6 +1589,24 @@ def text_in_an_attached_image():
     tap(f"Shop sign {STAMP}")
     expect("Hide text in image", "KETTLE")
     return "attached (without Android's picker), read, found by its text"
+
+
+@about("624, 854")
+def ten_images_on_one_note():
+    home()
+    note = new_note(f"Shelf photos {STAMP}")
+    for i in range(10):
+        said = helper("picture", timeout=90, note=note, text=f"JAR {i + 1}|SPICES")
+        must(said in ("ATTACHED", "NO_TEXT"), f"attaching image {i + 1} said {said}")  # reading text is another check's job
+    count = rows(f"SELECT COUNT(*) FROM note_images WHERE noteId = {note}")[0][0]
+    must(count == 10, f"{count} images in the database")
+    open_note(note)
+    seen = scroll_to("Tap to zoom")
+    tap("Tap to zoom", seen=seen)
+    expect("zoomable")
+    back()
+    on_top("NoteActivity")
+    return "ten attached (without Android's picker), one opened full screen and closed with Back"
 
 
 @about("829, 87")
@@ -1869,15 +1977,16 @@ GROUPS = {
     "search": [typing_survives_a_forced_close, far_line_of_a_conversation, far_line_of_a_note, results_keep_their_place,
                words_in_an_image, find_in_a_conversation, searched_note_stays_open, found_task_opens_tasks],
     "back": [from_tasks, from_the_timeline, from_a_person, from_a_related_note, bin_from_tasks, turning_the_phone,
-             screenshots_are_black, opened_from_outside],
-    "ask": [source_opens_at_its_line, answer_goes_on_behind_a_source, bin_from_ask, leaving_mid_answer_then_summarizing, emoji_note, rating_an_answer, tasks_from_ask],
-    "chat": [chat_follows_up],
+             screenshots_are_black, opened_from_outside, app_lock_and_back_to_the_same_screen, note_from_the_lock_screen],
+    "ask": [source_opens_at_its_line, answer_goes_on_behind_a_source, bin_from_ask, leaving_mid_answer_then_summarizing, turning_while_it_answers,
+            emoji_note, rating_an_answer, tasks_from_ask],
+    "chat": [chat_follows_up, stop_in_the_chat],
     "record": [microphone_refused, voice_note, one_minute_during_a_transcription, redo_summary_keeps_the_old_one],
     "record-long": [six_minutes_during_a_transcription],
     "resume": [goes_on_after_a_forced_close],
     "resume-end": [and_ends_complete],
     "fixes": [fix_reaches_a_voice_note],
-    "images": [text_in_an_attached_image, text_in_a_screenshot],
+    "images": [text_in_an_attached_image, text_in_a_screenshot, ten_images_on_one_note],
     "widgets": [tasks_widget, note_widget],
     "reminders": [task_reminder, note_reminder_during_an_edit],
     "requests": [only_allowed_apps_are_read, three_buttons_on_one_line, not_for_me_without_the_filter, make_task_with_its_day,
@@ -1885,6 +1994,12 @@ GROUPS = {
     "evening": [only_allowed_apps_are_read, filter_turned_on, sorted_before_the_reminder, low_battery_reminds_without_sorting],
     "features": [make_a_checklist, add_a_task, ticking_a_task_ticks_its_box, own_title, select_in_the_search, timeline_filter],
 }
+
+
+def restore(_):
+    done = put_back()
+    helper("notices")  # any question switches Trace test's app lock and screenshot block off
+    return 0 if done else 1
 
 
 def compare(_):
@@ -1913,7 +2028,7 @@ def main():
     sub.add_parser("check").set_defaults(run=check)
     sub.add_parser("models").set_defaults(run=models)
     sub.add_parser("try-models").set_defaults(run=try_models)
-    sub.add_parser("restore").set_defaults(run=lambda _: 0 if put_back() else 1)
+    sub.add_parser("restore").set_defaults(run=restore)
     for name, steps in GROUPS.items():
         p = sub.add_parser(name)
         p.add_argument("checks", nargs="*", metavar="check", help=", ".join(step.__name__ for step in steps))

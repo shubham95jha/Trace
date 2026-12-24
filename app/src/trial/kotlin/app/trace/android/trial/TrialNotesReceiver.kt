@@ -27,6 +27,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import app.trace.android.TraceApplication
 import app.trace.android.data.NoteType
+import app.trace.android.capture.LockScreenNoteActivity
+import app.trace.android.lock.LockTimeout
 import app.trace.android.shortcuts.QuickCaptureWidget
 import app.trace.android.tasks.TasksWidget
 import app.trace.android.watcher.Watcher
@@ -50,8 +52,11 @@ import org.json.JSONObject
 class TrialNotesReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as TraceApplication
-        app.appLock.setEnabled(false) // on the main thread, like the settings screen
-        app.appLock.setBlockScreenshots(false)
+        // On the main thread, like the settings screen. Not for "screen": it reads what the lock shows.
+        if (intent.getStringExtra("do") != "screen") {
+            app.appLock.setEnabled(false)
+            app.appLock.setBlockScreenshots(false)
+        }
         val pending = goAsync()
         app.appScope.launch {
             // "audio" = a WAV already in the app's voice folder: add it as a conversation waiting for its transcript.
@@ -100,6 +105,13 @@ class TrialNotesReceiver : BroadcastReceiver() {
             "remind-note" -> app.reminders.set(checkNotNull(app.database.noteDao().getAllOldestFirst().firstOrNull { it.id == note }), at)
             "remind-task" -> app.tasks.update(checkNotNull(app.tasks.get(intent.getIntExtra("task", 0).toLong())).copy(remindAt = at))
             "block-screenshots" -> withContext(Dispatchers.Main) { app.appLock.setBlockScreenshots(true) }
+            // Until the next request, which switches it off again: so no check ever needs a PIN (decision 886).
+            "lock" -> withContext(Dispatchers.Main) {
+                app.appLock.setTimeout(LockTimeout.IMMEDIATELY)
+                app.appLock.setEnabled(true)
+            }
+            // The card the lock-screen tile opens. Works only while Trace test is on screen (Android's rule).
+            "lock-note" -> app.startActivity(Intent(app, LockScreenNoteActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             "widgets" -> withContext(Dispatchers.Main) { showWidgetsOnNextScreen(app) }
             "watch" -> watch(app)
             "review-in" -> {
