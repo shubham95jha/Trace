@@ -13,6 +13,7 @@ import app.trace.android.data.NoteImages
 import app.trace.android.data.NoteType
 import app.trace.android.data.Person
 import app.trace.android.data.Task
+import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -119,16 +120,24 @@ class TrialNotes(private val app: TraceApplication) {
         )
     }
 
-    /** A tall picture with [text] on it, the size of a real screenshot: decoding it is part of what scrolling costs. */
+    private var firstPicture: File? = null
+
+    /**
+     * A tall picture, the size of a real screenshot: decoding it is part of what scrolling costs. Drawn once (with the
+     * first [text]) and copied for the rest: drawing 30 took longer than the 10 seconds Android gives a broadcast.
+     */
     private fun picture(name: String, text: String): String {
+        val store = app.screenshots.store
+        firstPicture?.let { it.copyTo(store.file(name), overwrite = true); return name }
         val bitmap = Bitmap.createBitmap(1080, 2400, Bitmap.Config.ARGB_8888)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 44f; color = Color.DKGRAY }
         Canvas(bitmap).apply {
             drawColor(Color.rgb(240, 236, 228))
             text.split('\n').flatMap { it.chunked(42) }.forEachIndexed { i, line -> drawText(line, 60f, 160f + i * 70, paint) }
         }
-        app.screenshots.store.save(bitmap, name)
+        store.save(bitmap, name)
         bitmap.recycle()
+        firstPicture = store.file(name)
         return name
     }
 

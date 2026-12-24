@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -111,14 +112,14 @@ def copy_databases(folder):
     folder.mkdir(parents=True)
     problem = None
     for _ in range(3):
-        for name in DATABASES:
-            for suffix in ("", "-wal", "-shm"):
-                data = devfiles.read(f"databases/{name}{suffix}")
-                target = folder / (name + suffix)
-                if data is not None:
-                    target.write_bytes(data)
-                else:
-                    target.unlink(missing_ok=True)
+        names = [name + suffix for name in DATABASES for suffix in ("", "-wal", "-shm")]
+        with ThreadPoolExecutor(len(names)) as pool:  # all at once: quicker, and a database and its -wal belong together
+            copies = list(pool.map(lambda n: devfiles.read(f"databases/{n}"), names))
+        for name, data in zip(names, copies):
+            if data is not None:
+                (folder / name).write_bytes(data)
+            else:
+                (folder / name).unlink(missing_ok=True)
         if (folder / "trace.db").exists():
             try:
                 return count(folder)
@@ -193,11 +194,10 @@ def main():
         stop("Android refused it: " + out.strip()[-300:])
     # The fast build only (decision 829): prepare its most-used code now, not some night while charging. A debug build
     # says no to this, which is fine. Its crash reports use shortened names: mapping.txt turns them back.
-    adb("shell", f"cmd package compile -m speed-profile -f {PACKAGE}", timeout=300)
+    print("5. installed;", "its most-used code is prepared" if devfiles.prepare_code(PACKAGE) else "code not prepared (normal for a debug build)")
     mapping = apk.parents[2] / "mapping" / apk.parent.name / "mapping.txt"
     if mapping.exists():
         shutil.copy(mapping, folder / "mapping-of-the-build-installed-next.txt")
-    print("5. installed")
 
     since = adb("shell", "date '+%m-%d %H:%M:%S.000'").strip()
     adb("shell", f"am start -n {PACKAGE}/app.trace.android.MainActivity")

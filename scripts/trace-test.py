@@ -26,6 +26,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import devfiles  # noqa: E402  (scripts/devfiles.py)
+
 PACKAGE = "app.trace.android.trial"
 MAIN = f"{PACKAGE}/app.trace.android.MainActivity"
 FILLER = f"{PACKAGE}/app.trace.android.trial.TrialNotesReceiver"
@@ -81,8 +84,7 @@ def install(args):
     if not apk.exists():
         sys.exit(f"No {apk}. Build it: ./gradlew :app:assembleTrial")
     print(adb("install", "-r", str(apk), timeout=300).strip())
-    # What Android does by itself overnight: prepare the most-used code in advance. (Not possible for a debuggable build.)
-    print("prepare code:", shell(f"cmd package compile -m speed-profile -f {PACKAGE}", timeout=300).strip())
+    print("most-used code prepared:", devfiles.prepare_code(PACKAGE), "(never for the slow build)")
     print(re.search(r"versionCode=\d+", shell(f"dumpsys package {PACKAGE}")).group())
 
 
@@ -90,13 +92,14 @@ def fill(_):
     print("clear:", shell(f"pm clear {PACKAGE}").strip())
     # Without this the first start would show Android's "send you notifications?" box in the middle of a measurement.
     shell(f"pm grant {PACKAGE} android.permission.POST_NOTIFICATIONS", check=False)
-    out = shell(f"am broadcast --include-stopped-packages --receiver-foreground -n {FILLER}", timeout=120)
+    out = shell(f"am broadcast --include-stopped-packages -n {FILLER}", timeout=120)
     done = re.search(r'data="ok (\d+)"', out)
     if not done:
         sys.exit("Not filled: " + out.strip()[-300:])
     STATE.parent.mkdir(exist_ok=True)
     STATE.write_text(done.group(1))
-    print("filled; the long conversation is note", done.group(1))
+    # Clearing the app also threw away what install() prepared.
+    print("filled; the long conversation is note", done.group(1), "- most-used code prepared:", devfiles.prepare_code(PACKAGE))
 
 
 def frames():
