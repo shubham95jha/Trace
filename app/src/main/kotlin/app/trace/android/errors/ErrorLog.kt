@@ -3,7 +3,6 @@ package app.trace.android.errors
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
-import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.Debug
 import android.os.Handler
@@ -128,11 +127,12 @@ object ErrorLog {
     fun install(app: TraceApplication) {
         if (state != null) return
         try {
-            val debuggable = (app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+            // By name, not by the debuggable flag: Trace dev's fast build isn't debuggable (decision 829).
+            val dev = app.packageName.endsWith(".debug")
             val info = app.packageManager.getPackageInfo(app.packageName, 0)
             val device = ErrorEntry.DeviceInfo(
                 app = "${info.versionName} (${info.longVersionCode})",
-                build = if (debuggable) "dev" else "release",
+                build = if (dev) "dev" else "release",
                 android = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
             )
             // A daemon thread: it never keeps the process alive on its own.

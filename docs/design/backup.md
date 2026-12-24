@@ -1,8 +1,7 @@
 # Encrypted backup and restore
 
-Status: built (manual backup, restore, nightly automatic backups, voice recordings included).
-Not yet tried on the phone;
-see the phone checklist in the session notes. Decisions #38–#43 in `docs/DECISIONS.md`.
+Status: built and tried on the phone (manual backup, restore, nightly automatic backups, recordings and images).
+Overview and the rules for a schema change: `docs/map/data-and-backup.md`. Decisions 38–43.
 
 Why this exists: Trace turns off Android's cloud backup and phone-to-phone transfer (#12), so a
 Trace backup file is the only way your notes survive a broken phone, an uninstall, a bad update,

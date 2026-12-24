@@ -1,5 +1,7 @@
 # UI refresh (8 Dec 2026)
 
+**Replaced by `new-look.md` on 22 Dec.** Kept only for history.
+
 The user liked the mockup shown during planning on 2 Dec: `docs/design/ui-mockup-2026-12-02.html` (three phone
 screens drawn in HTML; open it in a browser, colours there are placeholders). Trace's screens move toward it,
 keeping every feature that exists today. Three chats work in parallel, one per area, on their own branches.

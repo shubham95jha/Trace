@@ -1410,7 +1410,9 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** a new ⋮ menu in the editor just for Share; Claude- or ChatGPT-specific buttons (they would depend on other
   apps' package names, and the share sheet already lists those apps, with your recent targets first).
 
-## 117. What a conversation share contains (decided while you were away; review)
+## 117. What a conversation share contains (replaced by 210 and 211) (decided while you were away; review)
+- **Replaced:** the heading became a "Context:" block (210), and the text is always your corrected one, whatever the
+  screen shows (211). The 200,000-character limit still holds.
 - **Chose:**
   - A heading: "Conversation · date · length · speakers".
   - When there is a summary: "Summary (English, written on my phone by Gemma):" and the summary.
@@ -3603,7 +3605,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
     - "Later today (in 3 hours)": 3 hours from now, to the minute.
     - "This evening (7 pm)": today at 7 pm. From 7 pm on, it's tomorrow at 7 pm.
     - "Tomorrow morning (9 am)": tomorrow at 9 am. Before 4 am it means today at 9 am, because you haven't slept
-      yet and "tomorrow morning" is the one coming.
+      yet and "tomorrow morning" is the one coming. (Replaced by 327: until 9 am.)
     - "Pick a time": Android's date dialog, then its clock dialog. A time that has already passed is refused.
   - Under each choice the dialog shows when that actually is ("Tomorrow 7:00 pm"), so the rules above are never a
     surprise.
@@ -7931,6 +7933,13 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** one source per task. The Tasks screen shows them all anyway.
 - **Revisit if:** a tap should open that one task.
 
+## 807. "Ask" stays in its place, greyed out, while an open note is empty (decided while you were away; review)
+- **Found (24 Dec, trying Undo on the phone):** "Ask" was hidden while a note had no text. After deleting everything,
+  the buttons slid to the right, so Undo moved to where Redo had been, just when you need it.
+- **Chose:** while editing, "Ask" is always there and is greyed out when there is nothing to ask about.
+- **Over:** moving Undo and Redo to the left side of the bar (they would sit next to the back arrow, easy to mistap).
+- **Revisit if:** the bar gets too full on a smaller phone.
+
 ## 820. An older build can't be installed over newer data (24 Dec: you said yes to the fix; the numbering is mine)
 - **Chose:** the build number is made of the two database versions: trace.db 15 and inbox.db 2 give 1502. Gradle reads
   them from the code, so nobody can forget to raise it. Android refuses a lower number over a higher one.
@@ -7993,6 +8002,102 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Tested on the PC only:** moving the files, the clean-up pause and the handler. A really damaged database has not been
   tried on a phone; that needs a test app, never Trace dev.
 - **Revisit if:** the card ever shows up.
+
+## 826. "Trace test": a third app on the phone, for trying new versions (24 Dec: you said yes to installing it; the details are mine)
+- **Chose:** a third app, `app.trace.android.trial`, with a purple icon. It's built like the release app, holds only
+  made-up notes (48 from the capture test, their 11 tasks, and one 345-line conversation), has no app lock and allows
+  screenshots. New versions go there first. It may be cleared or broken at any time.
+- **Over:** trying new versions on Trace dev (your work is in there), or an emulator (a big download, no real microphone,
+  and its speed says nothing about your phone).
+- **Safety:** the code that fills it and turns the lock off is in `src/trial`, which no other app is built from; a test
+  checks that. Only the PC can start it over USB.
+- **How:** `scripts/trace-test.py install`, `fill`, `measure <label>`, `compare`. Before each round of swipes it checks
+  that no call is on, the phone is unlocked and Trace test is in front. It refuses to measure a warm phone.
+- **For CLAUDE.md** (the chat that is shortening it should add this under "apps on the phone"): *"Trace test"
+  (`app.trace.android.trial`): made-up notes only; install, clear and break it freely; try every new version here first.*
+- **Revisit if:** the real Trace becomes the daily app (step 8 of the plan).
+
+## 827. The PC reads Trace dev's files through a small read-only door, not `run-as` (decided while you were away; review)
+- **Why:** the backup before each install, your answers and the error log are copied with `run-as`, which Android allows
+  only for debuggable (slow) builds. A fast Trace dev needs another way.
+- **Chose:** a door in Trace dev that hands out a fixed list of files, read-only: the three databases, conversation
+  recordings, the error log and your answer ratings. It asks for the permission DUMP, which a USB connection has and
+  apps on the phone can't get. That is the same guard the review inbox already uses.
+- **Over:** staying on slow builds; or a door for any file (settings and your voice profile have no business there).
+- **No new exposure:** whoever can use the door already needed your unlocked phone and a trusted PC, and could then use
+  `run-as`. The real Trace has no such door; a test checks that.
+- **How:** `scripts/devfiles.py`, used by all four PC scripts. On a Trace dev without the door it falls back to `run-as`.
+- **Revisit if:** the real Trace becomes the daily app.
+
+## 828. One script puts new versions on Trace dev (decided while you were away; review)
+- **Chose:** `scripts/install-dev.py`. In order: the build is Trace dev's and not older than the installed one; no call,
+  no recording or transcription; at most one install a day; answers pulled; databases copied, and the copy opened and
+  counted; upgrade; open; watch 10 seconds for a crash; count the notes again. It stops at the first problem.
+- **Over:** the same steps by hand from written rules. On 22 Dec that was 11 installs in 71 minutes, one of which crashed.
+- **`--again`** allows a second install on a day, for a fix that can't wait. `--check` does everything except installing.
+- **Revisit if:** it refuses something it should allow.
+
+## 829. Trace dev becomes a production-style build, once Gemma and speech have run in one (waiting for your yes)
+- **Measured** (24 Dec 23:12-23:16, Trace test, same notes, builds taken in turn, two runs each, phone at 39.5-39.8 °C
+  with light throttling):
+
+  | | Slow build (Trace dev today) | Fast build |
+  |---|---|---|
+  | Opening Trace (cold start, middle of 8) | 577 and 551 ms | 186 and 180 ms |
+  | Scrolling home: frames that came late | 4.4 and 4.7 % | 0.2 and 0.2 % |
+  | Scrolling the 345-line conversation: late frames | 2.8 and 2.6 % | 0.1 and 0.1 % |
+  | Slowest 1 in 100 frames, home / conversation | 35 / 28 ms | 12 / 10 ms |
+
+  The bar was 30 % better. Opening takes about a third of the time.
+- **Proposed:** `./gradlew :app:assembleDaily`, a build of Trace dev made like the release app. Same app id, key, notes,
+  models and PC doors; it installs as a normal update, and the debug build installs over it to switch back. On Trace test
+  both directions kept every note.
+- **Over:** staying on the debug build; or moving to the real Trace now (step 8 of the plan).
+- **First:** import the models into Trace test (about 3 GB, copied from this PC) and run one answer and one transcription.
+  The shrinker can break exactly that code. The rules against it exist, but no such build has run a model on the phone.
+- **Changes for the PC:** `run-as` stops working on Trace dev, so anything not using `scripts/devfiles.py` breaks:
+  `scripts/push-speech-models.sh` and the instrumented tests need the debug build. Crash reports show shortened names;
+  `install-dev.py` keeps each build's `mapping.txt` next to the backup.
+- **Watch out:** "unsure words" is on in today's Trace dev through an uncommitted change. A build from main turns it off.
+- **Limits:** Trace test had 49 notes and no models loaded, so your own Trace dev will be somewhat slower in both builds.
+- **Revisit if:** the fast build crashes where the debug build doesn't.
+
+## 810. New chats read one small map, not the project's history (decided while you were away; review)
+- **Your ask:** new chats and sub-chats shouldn't use up their context just to understand the project.
+- **Measured first, on 41 earlier chats that changed something:** they started at about 77,000 tokens (the app's own
+  instructions, tools and connectors, which these files can't change) and were at about 152,000 at their first edit. Before
+  it they had read a median of 23,000 characters of docs and 91,000 of code.
+- **Chose:**
+  - `CLAUDE.md` (8 KB, loads by itself) is all the background a chat needs. A table sends it to one map.
+  - `docs/map/`: 11 maps of at most 5 KB, one per part of the app: which file does what, how it flows, common jobs, what
+    you'd break by accident, tests, dead ends, decision numbers.
+  - "Read just in time": list a file's functions, read only the lines you change, start editing.
+  - `docs/STATUS.md` says only what is true now (5 KB, was 26). The old one is kept word for word in `docs/history/`.
+  - `docs/PHONE.md` for sessions that may touch the phone, `docs/COORDINATOR.md` for the lead chat.
+  - `scripts/check-docs.py` finds a map that is too big or names a file, class or decision that doesn't exist.
+- **Tried it:** the same two small jobs (a "Pinned" search filter, a "Tomorrow morning" button on a reminder), planned by
+  fresh agents that got either the old docs or the new ones. One run each, patches written but not built.
+
+  | Job | Docs | Characters read, docs and code | Context used by reading | Time |
+  |---|---|---|---|---|
+  | Pinned filter | old | 224,000 | 121,000 tokens | 9 min |
+  | | first version | 134,000 | 91,000 | |
+  | | final | 76,000 | 41,000 | 2 min |
+  | Reminder button | old | 230,000 | 170,000 tokens | 11 min |
+  | | first version | 191,000 | 149,000 | 10 min |
+  | | final | 73,000 | 38,000 | 2 min |
+
+  The maps alone helped little with the reminder job; "read just in time" made the bigger difference.
+- **What less reading costs:** the "old" agent on the filter noticed that unpinning an open note would close it and lose
+  typing. The final one missed that. It is now a warning in the search map, but the next such trap may be missed too.
+- **Mistakes in my maps:** rehearsals and a claim-by-claim check against the code found over 60, most of them half-true
+  sentences. The ones that could mislead are fixed. Two of them were rules the code itself doesn't follow (see "write"
+  in the conversations map).
+- **Over:** a `CLAUDE.md` in each code folder (loads only through one of the reading tools, so chats using the shell would miss it);
+  one big architecture document (read whole for every small job); reading STATUS and the decisions first, as before.
+- **Limits:** two small jobs, one run each. A big job still needs more code. The 77,000 tokens at the start stay.
+- **Revisit if:** maps go stale (the check finds wrong names, not wrong sentences), or new chats still read for long before
+  their first edit.
 
 ## 830. Corrections in a conversation finish even if you leave the screen (24 Dec, decided while you were away; review)
 - **Before:** taking a correction off, "Always fix this", "Only here" and Delete in My fixes are several database steps,

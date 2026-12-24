@@ -1,7 +1,6 @@
 # Android's own speech recognizer (Google's on-device engine): can Trace use it?
 
-Status: measured with a probe app on the Pixel 9 (Android 17), 6 Dec 2026. Proposed decisions #75–#79 in
-`docs/DECISIONS.md`. No change to Trace yet.
+Status: **measured, not used.** Probe app on the Pixel 9 (Android 17), 6 Dec 2026. Decisions 75–79.
 
 Why this exists: Pixel Recorder transcribes Hindi + English on the phone very well. Recorder has no API, but Android's
 `SpeechRecognizer` lets any app use Google's on-device engine. The question was whether Trace could use that engine

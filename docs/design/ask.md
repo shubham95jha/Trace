@@ -1,7 +1,8 @@
 # Ask: design (proposed, 2026-12-05)
 
-Status: **built on 2026-12-06** (session AI, decisions #95–#104). The "Built" section below records what was
-measured and what changed; the original proposal follows it unchanged. Where they disagree, the built section wins.
+**How Ask works today: `docs/map/ask.md`. Start there.** In this file, only "Built" (6 Dec, decisions 95–104) and the last
+three sections (filters and sums, task lists, routing) describe the app. Sections 1–5 and "Build order" are the first
+proposal, kept for its reasons and measurements.
 
 ## Built: measured on the Pixel 9, and what changed (2026-12-06)
 

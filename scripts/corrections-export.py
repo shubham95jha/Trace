@@ -17,7 +17,7 @@ Then score them, e.g. (Git Bash, repo root, Windows-style paths):
 Steps:
   1. Copy the database off the phone (read-only on the phone; needs the phone plugged in and USB debugging):
        python scripts/corrections-export.py pull
-     It runs `adb exec-out run-as app.trace.android.debug cat databases/trace.db` (and the -wal/-shm files)
+     It copies databases/trace.db (and the -wal/-shm files) with scripts/devfiles.py
      into local-audio/trace-dev-db/. Nothing on the phone is changed. Never clear or uninstall Trace dev:
      it holds your corrections.
   2. See which conversation is which:
@@ -30,12 +30,13 @@ Standard library only.
 """
 import argparse
 import datetime
-import os
 import shutil
 import sqlite3
-import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import devfiles  # noqa: E402  (scripts/devfiles.py)
 
 REPO = Path(__file__).resolve().parent.parent
 LOCAL = REPO / "local-audio"
@@ -46,30 +47,25 @@ if not LOCAL.exists():  # a worktree: the private folder lives in the main check
             break
 DEFAULT_DB_DIR = LOCAL / "trace-dev-db"
 PACKAGE = "app.trace.android.debug"  # Trace dev only, never the real Trace
-ADB_DIR = Path(os.environ.get("LOCALAPPDATA", "")) / "Android" / "Sdk" / "platform-tools"
 BY_YOU, BY_FIX_LIST = 1, 2
-
-
-def adb():
-    exe = ADB_DIR / ("adb.exe" if os.name == "nt" else "adb")
-    return str(exe) if exe.exists() else (shutil.which("adb") or "adb")
 
 
 def pull(args):
     out = Path(args.dir)
     out.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, MSYS_NO_PATHCONV="1")
     for name in ("trace.db", "trace.db-wal", "trace.db-shm"):
         target = out / name
-        result = subprocess.run([adb(), "exec-out", "run-as", PACKAGE, "cat", f"databases/{name}"],
-                                capture_output=True, env=env)
-        if result.returncode != 0 or result.stdout.startswith(b"cat:") or result.stdout.startswith(b"run-as:"):
+        try:
+            data = devfiles.read(f"databases/{name}")
+        except devfiles.PhoneError as e:
+            sys.exit(f"Couldn't read {name} from {PACKAGE}: {e}")
+        if data is None:
             if name == "trace.db":
-                sys.exit(f"Couldn't read {name} from {PACKAGE}: {(result.stderr or result.stdout)[:200]!r}")
+                sys.exit(f"There is no {name} in {PACKAGE}")
             target.unlink(missing_ok=True)  # no WAL file on the phone: an old copy here would be wrong
             continue
-        target.write_bytes(result.stdout)
-        print(f"{name}: {len(result.stdout):,} bytes")
+        target.write_bytes(data)
+        print(f"{name}: {len(data):,} bytes")
     print(f"-> {out}")
     return 0
 

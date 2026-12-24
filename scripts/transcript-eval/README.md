@@ -22,7 +22,7 @@ main checkout; it has sherpa-onnx 2.0.3 and numpy). `ffmpeg` must be on PATH for
   reappear (the car recording: 320 samples).
 - `--from/--to`: the stretch you went through line by line (lines you left alone in it count as right). Leave
   them out for a conversation you corrected from start to end.
-- `pull-audio --db … --note N --out file.wav` copies a conversation's WAV off the phone with `adb run-as cat`
+- `pull-audio --db … --note N --out file.wav` copies a conversation's WAV off the phone with `scripts/devfiles.py`
   (read-only). Only when it's agreed that this session may use the phone.
 
 Writes `audio.wav`, `lines.json`, `reference.md` (the checked stretch), `reference-yours.md` (every line you
