@@ -17,7 +17,7 @@ Transcript quality and correcting: `docs/map/transcripts.md`.
 - **`:speech` module:** `ConversationTranscriber` (the pipeline; the app sees `ConversationEngine`), `KeptWindows`
   (finished windows on disk), `TranscriptionProgress`, `SpeakerLabels` (linking, "Me", folding), `Voiceprints` (CAM++),
   `ModelCatalog`, `Transcriber` (voice notes).
-- **Voice notes:** `voice/`: `VoiceCapture` (UI), `VoiceViewModel`, `VoiceRecorder`, `RecordingSpace` (824), `TranscriptionQueue`,
+- **Voice notes:** `voice/`: `VoiceCapture`, `VoiceViewModel`, `VoiceRecorder` (875), `RecordingSpace` (824), `TranscriptionQueue`,
   `Playback`, `Wav`.
 - **Summaries:** `ai/…/summary/ConversationSummaryWriter`, `TodoFinder` (suggested reminders), glue in
   `app/…/ai/GemmaSummarizer.kt`.

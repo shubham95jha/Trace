@@ -28,5 +28,12 @@
             android:authorities="${applicationId}.pcfiles"
             android:exported="true"
             android:permission="android.permission.DUMP" />
+
+        <!-- Records with a chosen microphone setting, for scripts/mic-test.py (decision 873). Only adb can start it. -->
+        <activity
+            android:name="app.trace.android.trial.MicTestActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:permission="android.permission.DUMP" />
     </application>
 </manifest>
