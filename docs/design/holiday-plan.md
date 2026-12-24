@@ -131,4 +131,8 @@ Paths are under `app/…/` unless they say otherwise.
 **Left over from 1:** taps on Requests are kept for only 2 days, so "at least half gets a task or a Done" can't be measured
 over a week. A few weekly counters in the watcher's settings file would do it (numbers only, no database change).
 
+**Found on the way, for 9:** on 25 Dec at 02:19 Android closed Trace dev for low memory while a background job was loading
+Gemma on the GPU (2.1 GB in use then). Which job isn't confirmed; the nightly one is a guess. Worth looking at: checking
+for free memory before any background work with Gemma.
+
 `Conversations.kt` goes from 3 to 8, and `NotesScreen.kt` from 2 to 7: the later chat starts from main after the merge.
