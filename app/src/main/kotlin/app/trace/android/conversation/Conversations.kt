@@ -421,7 +421,7 @@ class Conversations(
                     // stays theirs when the new run numbers them differently (decision 635).
                     val fresh = withFixes(ConversationText.toRows(result.segments))
                     val named = people?.speakers(note.id).orEmpty().filter { it.personId != null }.map { it.speaker }.toSet()
-                    val speakerMap = if (named.isEmpty()) emptyMap() else SpeakerNames.carryOver(old, fresh, named)
+                    val speakerMap = if (named.isEmpty()) emptyMap() else SpeakerNames.numbers(old, fresh, named)
                     val (rows, notPlaced) = LineCorrection.carryOver(old, fresh, ConversationText::romanLine, speakerMap)
                     if (notPlaced > 0) Log.i(TAG, "Conversation ${note.id}: $notPlaced corrections didn't match a new line (shown as not placed)")
                     Log.i(TAG, "Conversation ${note.id}: ${result.audioSeconds.toInt()} s in ${result.processingMillis} ms, ${result.speakers} speakers")
@@ -926,6 +926,8 @@ class Conversations(
      */
     suspend fun undoSplit(undo: SplitUndo) = write {
         val dao = corrections ?: return@write
+        // Transcribed again meanwhile: these pieces are gone, and the old lines would come beside the new ones.
+        if (!dao.segments(undo.noteId).map { it.id }.containsAll(undo.pieceIds)) return@write
         val now = System.currentTimeMillis()
         for (o in undo.originals) {
             val marked = undo.marked[o.id] ?: continue

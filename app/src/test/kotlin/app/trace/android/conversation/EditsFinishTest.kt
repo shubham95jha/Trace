@@ -183,6 +183,14 @@ class EditsFinishTest {
 
     /** The "Learned" card needs it: the edit runs elsewhere now, but its result still comes back to the screen. */
     @Test
+    fun `undo of a split after transcribing again leaves the new lines alone`() = runBlocking {
+        val tables = Tables(line(11, "naya ek"), line(12, "naya do"))
+        val undo = Conversations.SplitUndo(1, "", originals = listOf(line(1, "purana")), pieceIds = listOf(2, 3), speakers = emptyMap(), marked = emptyMap())
+        conversations(tables).undoSplit(undo)
+        assertEquals(listOf(11L, 12L), tables.lines.keys.toList())
+    }
+
+    @Test
     fun `an open screen still gets what the correction taught`() = runBlocking {
         val tables = Tables(line(1, "ek mobaail"))
         val learned = conversations(tables).correctLine(tables.lines.getValue(1), "ek mobile")
