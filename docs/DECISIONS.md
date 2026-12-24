@@ -8357,3 +8357,40 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Limit:** the note opens as it is now. If you changed it after asking, the line Gemma read may be gone; then it opens at
   the top. After an answer is done, coming back loads Gemma again for the next question, as before with conversations.
 - **Revisit if:** you miss seeing all the parts Gemma read at once.
+
+## 880. The phone checks tap only inside Trace test; a helper in it does the rest (decided while you were away; review)
+- **Chose:** a helper that exists only in Trace test and answers only the PC. It presses Trace test's own notifications, shows its two
+  widgets in a box, makes sound files and pictures, and sets a reminder to the second.
+- **Over:** tapping in the notification shade, the home screen or the file picker: your real messages and files are there.
+- **Limit:** Android's own part of those steps isn't tried, for example the photo picker.
+- **Revisit if:** something fails only when started from the home screen or the shade.
+
+## 881. The made-up notes for the checks are part of `fill` (decided while you were away; review)
+- **Chose:** a typed note of 70 lines, "Weekend jobs" with a task made from it, a note full of emoji, and one word far down in the
+  long conversation that is nowhere else. Long recordings are the app's own Hindi test sentence, repeated.
+- **Over:** writing them by tapping each time (minutes, and one more thing that can fail).
+- **Limit:** speeds measured before have 3 notes fewer. One voice with one sentence says nothing about transcript quality.
+- **Revisit if:** `measure` is compared with numbers from before 25 Dec.
+
+## 882. No message app is allowed before the watcher gets access (decided while you were away; review)
+- **Chose:** Trace test's watcher starts with no app allowed, and only then gets Android's notification access. If a message from
+  another app is found anyway, it is deleted, everything stops, and its text isn't printed. Afterwards access is taken back.
+- **Over:** switching WhatsApp off on the screen after turning the watcher on: a message could come in between.
+- **Revisit if:** never.
+
+## 883. `first` has to pass before the other checks run (decided while you were away; review)
+- **Chose:** after every install of Trace test, the 3-minute transcription comes first. If it crashes, the other commands refuse.
+  A wrong percentage or notice doesn't block them.
+- **Over:** only writing the order down.
+- **Revisit if:** the call of 862 has run well for a while.
+
+## 884. Pop-up messages are off while the checks run (decided while you were away; review)
+- **Chose:** Android's pop-ups at the top of the screen are switched off during a run, and back on afterwards, together with battery,
+  stay-on, time-out and rotation. A message sliding in over a button would get the tap.
+- **Limit:** you see messages later than usual during a run; sounds stay. If the cable is pulled out, `restore` puts it back.
+- **Revisit if:** a call was missed because of it.
+
+## 885. Which checks are left for you (decided while you were away; review)
+- **Chose:** 8, where your voice, your PIN, real messages, a night or your eye is needed. The rest goes to the script or to the PC tests.
+- **Dropped:** a few small ones that neither does, listed as "not tried" in `docs/design/holiday-phone-checks.md`.
+- **Revisit if:** one of those breaks in daily use.

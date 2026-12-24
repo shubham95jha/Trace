@@ -42,6 +42,9 @@ Trace test may be in use by another chat: ask before installing over it. By hand
 - Private text can show up in dumps and logs. Keep them in the scratchpad or `local-audio/`, and quote no note text in chat.
 - For a long test: `adb shell settings put global stay_on_while_plugged_in 3`. **At the end put back**
   `stay_on_while_plugged_in 0` (global) and `screen_off_timeout 60000` (system).
+- **In Trace test, `scripts/trace-test.py` does the tapping** (order: `docs/design/holiday-phone-checks.md`). It checks call, lock,
+  shade and app together with each tap, and puts battery, stay-on, time-out, pop-ups and rotation back. Cut off? Run its `restore`.
+- Before posting test messages: no app allowed in the watcher, only then notification access (882). `requests` does it.
 - On-phone tests: never `connectedAndroidTest` without `-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true`.
 - After a test, read the error log: `python scripts/review-sync.py errors`.
 

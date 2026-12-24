@@ -49,8 +49,8 @@ entry (speech: also `SpeechModels` and the mode lists), the text in `ModelsActiv
 - Trace dev = `daily` build: made like the release, `.debug` suffix, not debuggable (829); `debug` still installs over it.
   Trace = `release`, signed with the user's key. `trial` = Trace test, made-up notes
   from `app/src/trial/` (826). R8 renames classes: load resources by full path.
-- `scripts/trace-test.py` drives Trace test: `install`, `fill`, `check` (its screens), `measure`, `models` (copies them in; slow
-  build only) and `try-models` (a real transcription and answer).
+- `scripts/trace-test.py` drives Trace test: `install`, `fill`, `measure`, `models` (slow build only) and the phone checks
+  (`docs/design/holiday-phone-checks.md`). Changed a text on a screen? `scripts/test_trace_test.py` says if they look for it (880-885).
 - `libsherpa-onnx-jni.so` isn't in git (`scripts/get-sherpa-onnx.sh` downloads it: ask first, or copy it, see `CLAUDE.md`).
 
 ## Tests

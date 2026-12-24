@@ -1198,6 +1198,25 @@ def emoji_note():
     return "an answer about the note full of emoji, no crash"
 
 
+@about("556, 102")
+def leaving_mid_answer_then_summarizing():
+    """Gemma is let go while it writes, and wanted again at once: this once closed Trace (signal 6)."""
+    open_ask()
+    tap("Ask anything")
+    write("tell me everything about the Goa trip, the party and the wedding")
+    tap("Ask")
+    wait_for(lambda: find("Stop answering", moving_nodes()), 60, "an answer being written", every=1)
+    hide_keyboard()
+    back()
+    on_top("MainActivity")
+    open_note(rows("SELECT id FROM notes WHERE title = 'Goa trip planning'")[0][0])
+    tap("More options")
+    tap("Redo summary")
+    time.sleep(25)
+    must(shell(f"pidof {PACKAGE}", check=False).strip(), "Trace test isn't running any more")
+    return "left Ask in the middle, asked for a summary at once, no crash"
+
+
 @about("585, 586")
 def rating_an_answer():
     if "AskActivity" not in top():
@@ -1804,7 +1823,7 @@ GROUPS = {
                words_in_an_image, find_in_a_conversation, searched_note_stays_open, found_task_opens_tasks],
     "back": [from_tasks, from_the_timeline, from_a_person, from_a_related_note, bin_from_tasks, turning_the_phone,
              screenshots_are_black, opened_from_outside],
-    "ask": [source_opens_at_its_line, answer_goes_on_behind_a_source, bin_from_ask, emoji_note, rating_an_answer, tasks_from_ask],
+    "ask": [source_opens_at_its_line, answer_goes_on_behind_a_source, bin_from_ask, leaving_mid_answer_then_summarizing, emoji_note, rating_an_answer, tasks_from_ask],
     "chat": [chat_follows_up],
     "record": [microphone_refused, voice_note, one_minute_during_a_transcription, redo_summary_keeps_the_old_one],
     "record-long": [six_minutes_during_a_transcription],

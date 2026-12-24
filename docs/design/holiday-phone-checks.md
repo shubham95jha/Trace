@@ -1,61 +1,74 @@
-# Phone checks for the holiday work
+# Phone checks: what the script does, and the 8 that are left for the user
 
-What was built in the holiday and has never run on a phone. Read `docs/PHONE.md` first. **Only in Trace test**, never first
-in Trace dev; `mCallState` must be 0 before any tap. Tick a line when it passed, and delete the file when all are done.
+Every check that was waiting on 25 Dec (holiday work: Decisions 840-844, 850-855, 860-866; older: 295-727). **Only in Trace
+test.** Read `docs/PHONE.md` first. The script was written without a phone: a first FAILED can be the script's mistake.
+Tick a line when it passed; delete this file when all are done.
 
-**Needed in Trace test:** the models (`python scripts/trace-test.py models`), a conversation of 100+ lines, a typed note of 3+
-screens, a voice note, a note with an image that has text in it, two open tasks (one made from a note).
+## Before
+Phone unlocked, on USB, next to the PC with its speaker on: the recordings use a Hindi sentence the PC plays aloud.
+`fill` empties Trace test, its models too, so it comes before `models`. Versions from the branch the lead chat chose:
+1. `./gradlew --offline :app:assembleTrial -Ptrial.slow`, then `python scripts/trace-test.py install`
+2. `python scripts/trace-test.py fill`, then `python scripts/trace-test.py models` (3 GB)
+3. `./gradlew --offline :app:assembleTrial`, then `python scripts/trace-test.py install` (the fast build: this is the one to test)
 
-## 1. First of all
-- [ ] Transcribe one recording of 2–5 minutes. The percentage climbs steadily and the transcript appears. The progress
-  display uses a native call that has never run on a phone (Decision 862); if this crashes, stop and install nothing.
-- [ ] `python scripts/trace-test.py check`. Its "Edit note" step now opens the new note screen.
+## The commands, in this order
+`python scripts/trace-test.py <command>`; add a check's name to repeat only that one. Times are estimates.
 
-## 2. Transcribing never starts over (Decisions 860–866)
-- [ ] Import 25 minutes or more, wait until it's past 50 %, force-stop Trace test and open it again. It goes on from about
-  40 % or higher, not from 0 %.
-- [ ] During a transcription, record for 1 minute, then stop. The recording's notification keeps its Stop button. The first
-  transcription goes on, then the new one starts.
-- [ ] The same with a 6-minute recording. Both transcripts arrive.
-- [ ] Lock the phone before a transcription ends. The notice shows only date and length; tapping it opens that conversation
-  after unlocking.
-- [ ] "Redo summary": the old summary stays until the new one is there.
-- [ ] Refuse the microphone twice, then tap Start recording. A message appears, and "Open settings" opens Trace's page.
-- [ ] Correct a word in a conversation with "Always fix this", then say that word in a voice note. The note has the
-  corrected word.
+| | Command | Minutes | What it checks |
+|---|---|---|---|
+| [ ] | `first` | 3 | 3 minutes transcribed, the percentage climbs, the notice opens it (860, 862, 863). **Crash: stop, install nothing.** The others refuse to run until it passed |
+| [ ] | `check` | 2 | menu screens, write, undo, find, delete |
+| [ ] | `search` | 4 | results open at the line, find box, image text, task, saving (850-853) |
+| [ ] | `back` | 4 | Back to the same place, bin, rotation, black screenshot, opening from outside (854) |
+| [ ] | `images` | 2 | text recognition, attached and as a screenshot |
+| [ ] | `widgets` | 2 | both real widgets, in a box inside Trace test |
+| [ ] | `reminders` | 2 | task and note reminder, Done, a reminder during an edit |
+| [ ] | `features` | 3 | checklist, tasks, titles, selecting, timeline filter |
+| [ ] | `ask` | 8 | sources, answer goes on, memory freed, bin, emoji, ratings, leaving mid-answer (855, 721, 556) |
+| [ ] | `chat` | 2 | follow-up question, "Ask your notes instead" |
+| [ ] | `requests` | 3 | the three buttons, day, Undo, filter off (841-843) |
+| [ ] | `evening` | 10-25 | sorted before the reminder at 60 %, only reminded at 20 % (840) |
+| [ ] | `fixes` | 2 | "Always fix this" reaches a voice note (865) |
+| [ ] | `record` | 7 | microphone refused, voice note, 1 minute during a transcription, redo summary (861, 864, 866) |
+| [ ] | `record-long` | 14 | the same with 6 minutes: the models leave memory |
+| [ ] | `resume` | 8 | import 25 minutes, force-stop past half, goes on (860) |
+| [ ] | `resume-end` | 8 | its transcript is complete |
 
-## 3. Search and Ask open at the exact line (Decisions 850–855)
-- [ ] **Saving:** in a typed note, type " test", wait 2 seconds, force-stop, open again. " test" is there.
-- [ ] **Search:** search a word far down in the long conversation, scroll down the results, tap that one. The line is on
-  screen and outlined, the word marked. Back shows the same results at the same place. Again with the long typed note.
-- [ ] **Image:** search a word that is only in the image's text. The note opens with that text unfolded and on screen.
-- [ ] **Find:** magnifying glass in the conversation, a word with several hits. The arrows give "2 of N"; Back closes it.
-- [ ] **Searched note:** open a result, delete the searched word, wait 2 seconds. The note stays open.
-- [ ] **Task:** search a task's word and tap it. Tasks opens with that row tinted; Back returns to the search.
-- [ ] **Back:** from Tasks, Timeline, a person's page and a related note: scroll down, open a note, go back. Same screen,
-  same place.
-- [ ] **Ask:** tap a source, then the [1]. The note opens at that line and can be edited; Back shows the answer. Again while
-  the answer is being written: after Back it has gone on, not "stopped". Then stay in the note and check with `dumpsys
-  meminfo` that Gemma's memory is freed after about a minute.
-- [ ] **Bin:** delete a note opened from Tasks, and one opened from Ask. "Note deleted · Undo" shows there, and Undo works.
-- [ ] **Rotation and lock:** rotate while editing: text, editing and place stay. With app lock on, come back after the lock
-  time: the lock, then the same note. A screenshot of an open note is black or refused.
-- [ ] **From outside:** with a note half edited, tap the widget's note, the "New note" tile and a reminder. Each opens its own
-  thing, and the edit is saved.
+A run cut off (cable, PC)? `python scripts/trace-test.py restore`. The test messages stay in the notification shade under
+"Shell": swipe them away. Trace dev's watcher, if on, may list "Shell" under Apps; it stays off there.
 
-## 4. Evening Requests (Decisions 840–844)
-Nobody has tried these commands yet. **Switch WhatsApp and Messages off first** in Requests → Settings, so that no real message
-gets in. Then turn the watcher on, give notification access and turn on the AI filter.
-- [ ] Post a message; "Shell" then appears under Apps in Settings, allow it. Then 5 or 6 more with new tags (t2, t3 …), with
-  chatter ("nice photo") and one without a day ("send me the photos"):
-  `adb shell "cmd notification post -S messaging --conversation Rohit --message 'Rohit:kal call karna' t1 x"`
-- [ ] **Sorting on battery:** `adb shell dumpsys battery unplug`, `adb shell dumpsys battery set level 60`, reminder 3 minutes
-  ahead, leave the app. "N requests to review" without "not sorted yet"; logcat (`TraceWatcher`) says "Before the
-  reminder: SORTED". Note how late it came and how long sorting took.
-- [ ] **Low battery:** new messages, level 20, reminder 3 minutes ahead. The reminder counts the unsorted ones, the log says
-  BUSY. **Then `adb shell dumpsys battery reset`.**
-- [ ] **Make task** on "kal call karna": "Task made", with Tomorrow selected. Tap Today, look in Tasks. Undo: the request is
-  back and the task is gone.
-- [ ] **Done, then Not for me,** on two requests. Both lines stay with Undo; undo the first one last.
-- [ ] **Filter off, then Not for me:** the request goes, and Undo brings it back.
-- [ ] The three buttons fit on one line at the user's font size.
+## For the user: 8, each at most 2 minutes
+- [ ] **App lock.** Turn it on, open a note, leave for longer than the lock time, come back: first the lock, then the same
+  note. The same with Ask open. (Your PIN: the script never types one.)
+- [ ] **Transcript on a locked phone.** Lock the phone while Trace transcribes. The notice shows only date and length; tap it
+  and unlock: that conversation opens.
+- [ ] **Note from the lock screen.** Phone locked: pull down, "New note", write a word, save. It's in Trace after unlocking.
+- [ ] **Talk with someone for 1-2 minutes** in Conversation mode. Later: are the speakers right, is the summary true, and does a
+  suggested reminder make sense?
+- [ ] **Ask by voice.** Tap the microphone, ask something, send. While the answer comes, scroll and turn the phone. Then tap a [1]
+  in the text: the note opens at that line, which has an outline.
+- [ ] **Photos.** In a note, pick 10 images at once and zoom into one. Turn on auto-import, take a screenshot: it appears in Trace.
+- [ ] **One evening with real messages.** Go through the list at 9 pm. Were the right ones "For you"?
+- [ ] **Next morning.** The evening before: Tasks widget on the home screen, a task for tomorrow. In the morning it's on the widget
+  without opening Trace, and the morning card is on top of Home. Do the cards look good, light and dark?
+
+## Older checks: where each one went
+| Decisions | Now |
+|---|---|
+| 295, 556 | `ask`; voice, turning and scrolling: user. Not tried: a photo in Ask |
+| 384 | user (talk with someone) |
+| 533, 566 | right answers from real notes: measured on the PC; tasks in Ask: `ask`; "Always fix this": `fixes` |
+| 576, 586, 721 | `chat`, `ask`. Not tried: Stop in the chat, 👎 with a right answer |
+| 600-607 | `back`, `features`. Not tried: filters by person and date |
+| 620-629, 640-646 | `features`; many images: user; backup: PC tests. Not tried: moving images, Share to another app |
+| 660-679, 722-727 | `features`, `widgets`, `reminders`; overnight: user. Not tried: long press on the app icon, "Line changed in note" |
+| 680-689 | `requests`, `evening`; real messages: user |
+| 690-709 | look and morning card: user; its rules: PC tests |
+| Damaged backup, wrong file | PC tests; choosing a file needs Android's own screen |
+| 10-minute unsure words | not in Trace test: a build from main has unsure words off. For the lead chat, on Trace dev |
+
+## What the script can't see
+- Colours: the outline of a found line, the marked word, a tinted task.
+- Android's own screens: file and photo picker, notification shade, home screen, quick tiles. Trace test's helper
+  (`app/src/trial/`) does what a tap there would send (Decision 880).
+- One voice saying one sentence is easier than a real talk: `resume` proves nothing about quality.
