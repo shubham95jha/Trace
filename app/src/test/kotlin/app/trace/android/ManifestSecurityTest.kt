@@ -31,6 +31,7 @@ class ManifestSecurityTest {
 
     private val mainManifest = File("src/main/AndroidManifest.xml")
     private val debugManifest = File("src/debug/AndroidManifest.xml")
+    private val trialManifest = File("src/trial/AndroidManifest.xml") // "Trace test", made-up notes (decision 826)
     private val sourceRoots = listOf(File("src/main/kotlin"), File("src/debug/kotlin"))
 
     private fun parse(file: File): Element {
@@ -103,6 +104,8 @@ class ManifestSecurityTest {
         "app.trace.android.speechlab.SpeechLabActivity" to null,
         // only `adb shell` (or a system app) holds DUMP (#175)
         "app.trace.android.review.ReviewSyncReceiver" to "android.permission.DUMP",
+        // read-only copies of a fixed list of files, for the PC scripts (decision 827)
+        "app.trace.android.review.PcFilesProvider" to "android.permission.DUMP",
     )
 
     private fun exported(manifest: Element): Map<String, String?> =
@@ -147,6 +150,27 @@ class ManifestSecurityTest {
     }
 
     @Test
+    fun traceTestAddsOnlyDumpGuardedDoorsAndItsNoteFillerStaysOutOfTheOtherApps() {
+        val trial = parse(trialManifest)
+        assertTrue("Trace test asks for no permission", trial.children("uses-permission").isEmpty())
+        val doors = components(trial)
+        assertEquals(
+            setOf(
+                "app.trace.android.trial.TrialNotesReceiver",
+                "app.trace.android.review.ReviewSyncReceiver", "app.trace.android.review.PcFilesProvider", // Trace dev's
+            ),
+            doors.map { className(it) }.toSet(),
+        )
+        for (door in doors) {
+            assertEquals("android.permission.DUMP", door.android("permission"))
+            assertTrue(door.children("intent-filter").isEmpty())
+        }
+        // It turns the app lock off: its code must not be anywhere the real apps are built from.
+        assertFalse("trial" in mainManifest.readText() || "trial" in debugManifest.readText())
+        assertTrue(sourceRoots.flatMap { it.walk() }.none { it.isFile && "TrialNotes" in it.readText() })
+    }
+
+    @Test
     fun reviewInboxDoorIsDumpOnlyAndHasNoIntentFilter() {
         val receiver = components(parse(debugManifest)).single { className(it).endsWith(".ReviewSyncReceiver") }
         assertEquals("android.permission.DUMP", receiver.android("permission"))
@@ -157,11 +181,12 @@ class ManifestSecurityTest {
     fun debugOnlyCodeIsNotInTheReleaseApp() {
         val main = mainManifest.readText()
         assertFalse("ReviewSyncReceiver" in main)
+        assertFalse("PcFiles" in main)
         assertFalse("SpeechLab" in main)
         // The classes themselves live only in src/debug, so the release build can't compile them in.
         val mainSources = File("src/main/kotlin").walk().filter { it.isFile && it.extension == "kt" }.toList()
         assertTrue(mainSources.isNotEmpty())
-        assertTrue(mainSources.none { "class ReviewSyncReceiver" in it.readText() || "class SpeechLabActivity" in it.readText() })
+        assertTrue(mainSources.none { "class ReviewSyncReceiver" in it.readText() || "class PcFiles" in it.readText() || "class SpeechLabActivity" in it.readText() })
     }
 
     @Test

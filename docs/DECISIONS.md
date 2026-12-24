@@ -7993,3 +7993,37 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Tested on the PC only:** moving the files, the clean-up pause and the handler. A really damaged database has not been
   tried on a phone; that needs a test app, never Trace dev.
 - **Revisit if:** the card ever shows up.
+
+## 826. "Trace test": a third app on the phone, for trying new versions (24 Dec: you said yes to installing it; the details are mine)
+- **Chose:** a third app, `app.trace.android.trial`, with a purple icon. It's built like the release app, holds only
+  made-up notes (48 from the capture test, their 11 tasks, and one 345-line conversation), has no app lock and allows
+  screenshots. New versions go there first. It may be cleared or broken at any time.
+- **Over:** trying new versions on Trace dev (your work is in there), or an emulator (a big download, no real microphone,
+  and its speed says nothing about your phone).
+- **Safety:** the code that fills it and turns the lock off is in `src/trial`, which no other app is built from; a test
+  checks that. Only the PC can start it over USB.
+- **How:** `scripts/trace-test.py install`, `fill`, `measure <label>`, `compare`. Before each round of swipes it checks
+  that no call is on, the phone is unlocked and Trace test is in front. It refuses to measure a warm phone.
+- **For CLAUDE.md** (the chat that is shortening it should add this under "apps on the phone"): *"Trace test"
+  (`app.trace.android.trial`): made-up notes only; install, clear and break it freely; try every new version here first.*
+- **Revisit if:** the real Trace becomes the daily app (step 8 of the plan).
+
+## 827. The PC reads Trace dev's files through a small read-only door, not `run-as` (decided while you were away; review)
+- **Why:** the backup before each install, your answers and the error log are copied with `run-as`, which Android allows
+  only for debuggable (slow) builds. A fast Trace dev needs another way.
+- **Chose:** a door in Trace dev that hands out a fixed list of files, read-only: the three databases, conversation
+  recordings, the error log and your answer ratings. It asks for the permission DUMP, which a USB connection has and
+  apps on the phone can't get. That is the same guard the review inbox already uses.
+- **Over:** staying on slow builds; or a door for any file (settings and your voice profile have no business there).
+- **No new exposure:** whoever can use the door already needed your unlocked phone and a trusted PC, and could then use
+  `run-as`. The real Trace has no such door; a test checks that.
+- **How:** `scripts/devfiles.py`, used by all four PC scripts. On a Trace dev without the door it falls back to `run-as`.
+- **Revisit if:** the real Trace becomes the daily app.
+
+## 828. One script puts new versions on Trace dev (decided while you were away; review)
+- **Chose:** `scripts/install-dev.py`. In order: the build is Trace dev's and not older than the installed one; no call,
+  no recording or transcription; at most one install a day; answers pulled; databases copied, and the copy opened and
+  counted; upgrade; open; watch 10 seconds for a crash; count the notes again. It stops at the first problem.
+- **Over:** the same steps by hand from written rules. On 22 Dec that was 11 installs in 71 minutes, one of which crashed.
+- **`--again`** allows a second install on a day, for a fix that can't wait. `--check` does everything except installing.
+- **Revisit if:** it refuses something it should allow.

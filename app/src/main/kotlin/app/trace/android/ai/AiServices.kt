@@ -73,9 +73,9 @@ class AiServices(
 
     /** Gemma (created on first use; loading the model itself happens in [LiteRtLlm.load]). */
     val llm: LiteRtLlm by lazy {
-        // Trace dev (debuggable) logs real token counts for phone QA; the release app doesn't.
-        val debuggable = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        LiteRtLlm(files.fileOf(AiModels.gemma4E2B), cacheDir, countTokens = debuggable)
+        // Trace dev (debug or fast build) logs real token counts for phone QA; the release app doesn't.
+        val dev = context.packageName.endsWith(".debug")
+        LiteRtLlm(files.fileOf(AiModels.gemma4E2B), cacheDir, countTokens = dev)
     }
 
     /**

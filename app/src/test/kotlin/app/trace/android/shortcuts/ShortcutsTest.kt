@@ -72,9 +72,11 @@ class ShortcutsTest {
     fun thePackageMatchesEachBuild() {
         val gradle = File("build.gradle.kts").readText()
         val appId = Regex("""applicationId\s*=\s*"([^"]+)"""").find(gradle)!!.groupValues[1]
-        val suffix = Regex("""applicationIdSuffix\s*=\s*"([^"]+)"""").find(gradle)!!.groupValues[1]
+        // Trace dev's suffix, then Trace test's (decision 826), in the order build.gradle.kts has them.
+        val (suffix, trial) = Regex("""applicationIdSuffix\s*=\s*"([^"]+)"""").findAll(gradle).map { it.groupValues[1] }.toList()
         assertEquals(appId, packageString("src/main/res/values/shortcuts.xml"))
         assertEquals(appId + suffix, packageString("src/debug/res/values/shortcuts.xml"))
+        assertEquals(appId + trial, packageString("src/trial/res/values/trial.xml"))
     }
 
     @Test
