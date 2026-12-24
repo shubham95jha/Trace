@@ -8,3 +8,6 @@
 
 # ONNX Runtime's Java API is called from its native library by name (decisions 540-549).
 -keep class ai.onnxruntime.** { *; }
+
+# sherpa-onnx's native code calls VoicesCallback.invoke(int, int, long) by name (decision 862).
+-keep class app.trace.speech.VoicesCallback { *; }

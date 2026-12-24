@@ -190,6 +190,18 @@ class EditsFinishTest {
         assertEquals(Fix.AUTO, learned.single().mode)
     }
 
+    /** Decision 865: voice notes get the same fix list. */
+    @Test
+    fun `my fixes go into a voice note's text too`() = runBlocking {
+        val tables = Tables(line(1, "ek mobaail"))
+        assertEquals("naya mobaail, kal", conversations(tables).withMyFixes("naya mobaail, kal"))
+        tables.fixes[1] = fix("mobaail", "mobile", Fix.ALWAYS)
+        assertEquals("naya mobile, kal", conversations(tables).withMyFixes("naya mobaail, kal"))
+        assertEquals("nothing to fix", conversations(tables).withMyFixes("nothing to fix"))
+        tables.fixes[1] = fix("mobaail", "mobile", Fix.SUGGEST)
+        assertEquals("only a suggestion: left alone", "naya mobaail", conversations(tables).withMyFixes("naya mobaail"))
+    }
+
     private companion object {
         /** A [T] whose every call fails the test: only what a test expects is implemented. */
         inline fun <reified T> unused(): T = Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, m, _ ->

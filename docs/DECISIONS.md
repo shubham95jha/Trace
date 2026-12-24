@@ -8184,3 +8184,87 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   a test example. So a week can't be added up afterwards; someone has to read `inbox.db` at least every second day.
 - **Chose:** changed nothing, as the task said. The small fix would be a few counters per week in the watcher's settings
   file: numbers only, no words, no database change.
+
+## 860. An interrupted transcription goes on after its last finished 10 minutes (decided while you were away; review)
+- **Chose:** each finished 10-minute window (its pieces of text, speakers and voiceprints) is added at once to a private
+  file, `no_backup/transcribing/<note id>.windows`. The next run starts after the windows in it and links the speakers
+  of all of them at the end, as before. The result is exactly that of one uninterrupted run (`KeptWindowsTest`).
+- **Thrown away when** the recording, the recording type or a model file is a different one, or when `WINDOWS_VERSION`
+  was raised because an update of Trace cuts or recognises differently. Not for every update: installing a build is one
+  of the interruptions this is for.
+- **Deleted when** the transcript is saved and when the conversation is deleted. Deleted from home (with Undo), it goes
+  the next time Trace comes on screen. After a failure it stays, so "Transcribe again" goes on where it failed.
+- **Private:** it holds words and voiceprints. Backups and exports take only files a note names, from other folders;
+  the error log gets nothing from it. Android itself never copies the "no backup" folder.
+- **Damage:** every window has a checksum. Trace closed in the middle of writing costs that one window.
+- **Over:** a database table (a schema change, and it would travel in every backup); keeping every single piece (the
+  slow step, who speaks when, covers a whole window at once, so little would be saved).
+- **Limit:** the window being worked on is lost when Trace is closed, up to about 4½ minutes of work. A recording
+  under 10 minutes is one window, so it still starts over then.
+- **Revisit if:** short recordings are often cut off by a restart.
+
+## 861. A new recording pauses the transcription (decided while you were away; review)
+- **Before:** starting a recording cancelled the work, and all of it was done again afterwards. A running import was
+  cancelled too, and its file was lost without a word.
+- **Chose:** the transcription waits between two pieces while you record, and goes on at the next piece when you stop.
+  An import carries on meanwhile; its transcript waits.
+- **After 5 minutes of recording** the speech models leave memory (about 1 GB), so a long recording isn't what Android
+  closes when memory runs short. Then it goes on after the last finished 10-minute part (860).
+- **A summary** is stopped, as before: Gemma holds 3 GB. It's written again after the recording, and only after the new
+  recording has its transcript.
+- **Over:** keeping the models loaded however long you record (safe on 12 GB most of the time, but the recording is the
+  one thing that can't be done again); always letting them go (a one-minute recording would cost up to 4½ minutes).
+- **Also:** opening Trace or "Transcribe again" during a recording replaced its notification by "Working…", without the
+  Stop button. It keeps the recording's now.
+- **Limit:** finding who speaks when can't stop halfway through a window, so it may use the processor for the first
+  minutes of a recording, as it did before.
+- **Revisit if:** a recording made during a transcription has gaps.
+
+## 862. The percentage moves inside a 10-minute window too (decided while you were away; review)
+- **Found:** about 70 % of the time goes into who speaks when, one call into sherpa-onnx for a whole window. The words
+  take the rest. (Estimated: 42 minutes take up to 19 on the phone, and the words alone run at about 8x real time.)
+- **Chose:** sherpa-onnx's own progress reports for the first step, and the place in the audio for the second. Only its
+  first look at the audio (about 10 % of a window) reports nothing. After an interruption it starts at what was kept.
+- **Over:** counting only the pieces of text: 0 % for the first 3 minutes of every window, then a jump. A guess from
+  the clock: it would go on moving when the work has stopped.
+- **Care:** the native code looks for a method of an exact shape, and Trace would crash if the release build's
+  shrinker renamed it. A keep rule protects it, and Trace checks on the phone before using it; without it, it
+  transcribes as before, only without this progress. The words and speakers come from the same native code either way.
+- **Revisit if:** the number crawls in one part and races in the other: change the shares in `TranscriptionProgress`.
+
+## 863. A notice when a transcript is ready, or didn't work (decided while you were away; review)
+- **Chose:** one notification per conversation: "Transcript ready", "No speech heard in a recording", "Couldn't
+  transcribe a recording", or "Transcribe again didn't work" (the earlier transcript is still there, 801). Tapping it
+  opens that conversation, after the app lock. Also when a recording stops by itself, and when the speech models don't
+  load while Trace isn't open.
+- **On the lock screen:** only when it was recorded and how long it is. Not even the title: it can be a line of the talk.
+- **Sound:** the normal notification sound, in its own channel "Transcripts" that you can mute in Android's settings.
+  No sound while Trace is open in front of you.
+- **Over:** a silent notice like the recording's own (you would find it only by looking, as before); a notice for the
+  summary too (it follows a few minutes later, two for one conversation is too many).
+- **Revisit if:** they come at a bad time, for example at night after a late recording.
+
+## 864. "Redo summary" keeps the old summary until the new one is there (decided while you were away; review)
+- **Before:** the old summary and its suggested reminders went at once. If Gemma failed or was missing, you had none.
+- **Chose:** the request goes on a short list of its own (it survives a restart), and only the finished new summary
+  replaces the old one and its suggestions. A failed one is tried again at the next start. Yours come before summaries
+  of new conversations, because you're waiting for them.
+- **Over:** a "being redone" column in the database (a schema change).
+- **Limit:** the conversation's page doesn't say that a new one is being written; the row on the home list and the
+  notification do. "Transcribe again" still removes the summary at once (801).
+- **Revisit if:** you can't tell whether a redo has happened.
+
+## 865. Voice notes use My fixes too (decided while you were away; review)
+- **Chose:** a new voice note's transcript gets your fix list, by exactly the rules conversations use (paused everyday
+  words, context for real words, 510). If fixing fails, the transcript is saved as the model wrote it.
+- **Over:** only the fixes you confirmed with "Always fix this": safer, but then most of your list would do nothing.
+- **Limit:** only new transcripts, not the notes you have. A voice note keeps no copy of the model's own words, so a
+  wrong fix can only be corrected by hand; the recording is still there.
+- **Also:** applying the list to a conversation no longer runs on the main thread, where it could make the page stutter.
+- **Revisit if:** a fix learned from Hindi talks spoils an English voice note.
+
+## 866. Start says so when the microphone is refused (decided while you were away; review)
+- **Before:** nothing happened. After two refusals Android stops asking and answers "no" itself, so the button seemed dead.
+- **Chose:** a message that nothing was recorded, with "Open settings" (Trace's page in Android's settings). The same
+  for "Enroll my voice".
+- **Over:** a line of text under the button: easy to miss when you start a recording in a hurry.

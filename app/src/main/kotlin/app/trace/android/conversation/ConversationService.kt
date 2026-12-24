@@ -43,7 +43,7 @@ import kotlinx.coroutines.withContext
  * A foreground service is Android's way of saying "the user knows this app is
  * working right now": it must show a notification the whole time, and in
  * return Android keeps it running with the screen off and gives it the faster
- * CPU cores (DECISIONS.md #29). Two jobs, one at a time:
+ * CPU cores (DECISIONS.md #29). Two jobs; the second one pauses while the first runs (decision 861):
  *
  *  - Recording (type "microphone"): Android only lets an app use the microphone
  *    in the background through a microphone-type foreground service, started
@@ -61,11 +61,15 @@ class ConversationService : Service() {
     // needed. The slow parts switch to background threads themselves.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val conversations get() = (application as TraceApplication).conversations
+    private val notices by lazy { TranscriptNotices(this) }
 
     private var recorder: VoiceRecorder? = null
     private var recordingJob: Job? = null
     private var processingJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
+
+    /** Work was asked for while [processingJob] was running. */
+    private var lookAgain = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -122,11 +126,8 @@ class ConversationService : Service() {
             stopIfIdle()
             return
         }
-        // A new recording comes first: a transcription in progress is stopped and
-        // simply runs again afterwards (its note stays waiting).
-        processingJob?.cancel()
-        processingJob = null
-
+        // A new recording comes first: a transcription in progress pauses by itself as long as the state below says
+        // "recording", and goes on afterwards (decision 861).
         conversations.setRecording(ConversationRecording.Active(startedAt, 0, 0f, maxMs))
         if (!ensureForeground(recordingNotification(), microphone = true)) {
             conversations.setRecording(ConversationRecording.Idle)
@@ -147,7 +148,8 @@ class ConversationService : Service() {
                 Log.e(TAG, "Conversation recording failed", e)
                 ErrorLog.caught(ErrorLog.Feature.CONVERSATION_RECORDING, e)
                 // Keep whatever audio reached the file.
-                runCatching { conversations.finish(part, Wav.repair(part), startedAt) }
+                val saved = runCatching { conversations.finish(part, Wav.repair(part), startedAt) }.getOrNull()
+                notices.recordingFailed(saved, kept = part.exists())
             } finally {
                 recorder = null
                 conversations.setRecording(ConversationRecording.Idle)
@@ -207,7 +209,7 @@ class ConversationService : Service() {
     /** If even noting a failure can't be saved (a full phone), the conversation waits; Trace stays open (decision 822). */
     private suspend fun transcribePending() {
         try {
-            conversations.transcribePending()
+            conversations.transcribePending(onModelsFailed = notices::modelsFailed, onTranscript = notices::transcript)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -219,12 +221,23 @@ class ConversationService : Service() {
 
     private fun startProcessing() {
         if (recordingJob != null || processingJob?.isActive == true) {
-            // Already busy; but the service must still be in the foreground for this start.
-            ensureForeground(workNotification("Working…"), microphone = recordingJob != null)
+            // Already busy; but the service must still be in the foreground for this start. After a recording this is
+            // where the paused transcription goes on, and "microphone" becomes "mediaProcessing".
+            lookAgain = true
+            val recording = recordingJob != null
+            val shown = if (recording) recordingNotification() else workNotification(textOf(conversations.work.value) ?: "Working on conversations…")
+            if (!ensureForeground(shown, microphone = recording) && !recording) {
+                // Android refused: as before, the work waits until Trace is next opened.
+                lookAgain = false
+                processingJob?.cancel()
+                processingJob = null
+                stopIfIdle()
+            }
             return
         }
         if (!ensureForeground(workNotification("Working on conversations…"), microphone = false)) return stopIfIdle()
         acquireWakeLock()
+        lookAgain = false
         processingJob = scope.launch { transcribePending() }
             .also { job -> job.invokeOnCompletion { onWorkDone(job) } }
     }
@@ -235,23 +248,26 @@ class ConversationService : Service() {
         scope.launch {
             conversations.work.collect { work ->
                 if (recordingJob != null || processingJob?.isActive != true) return@collect
-                val text = when (work.phase) {
-                    ConversationWork.Phase.IMPORTING -> "Importing audio… ${percent(work.progress)}"
-                    ConversationWork.Phase.LOADING_MODELS -> "Loading the speech models…"
-                    ConversationWork.Phase.TRANSCRIBING -> "Transcribing conversation… ${percent(work.progress)}"
-                    ConversationWork.Phase.SUMMARIZING -> "Writing an English summary… ${percent(work.progress)}"
-                    else -> return@collect
-                }
+                val text = textOf(work) ?: return@collect
                 getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, workNotification(text))
             }
         }
+    }
+
+    private fun textOf(work: ConversationWork): String? = when (work.phase) {
+        ConversationWork.Phase.IMPORTING -> "Importing audio… ${percent(work.progress)}"
+        ConversationWork.Phase.LOADING_MODELS -> "Loading the speech models…"
+        ConversationWork.Phase.TRANSCRIBING -> "Transcribing conversation… ${percent(work.progress)}"
+        ConversationWork.Phase.SUMMARIZING -> "Writing an English summary… ${percent(work.progress)}"
+        else -> null
     }
 
     // Completion handlers can run on any thread: hop back to the main thread.
     private fun onWorkDone(job: Job) {
         scope.launch {
             if (processingJob === job) processingJob = null // a newer job may have replaced it meanwhile
-            stopIfIdle()
+            // Asked to work while the job was just ending: it may not have seen the new conversation. One more look.
+            if (lookAgain && processingJob == null && recordingJob == null) startProcessing() else stopIfIdle()
         }
     }
 
@@ -269,6 +285,7 @@ class ConversationService : Service() {
      */
     override fun onTimeout(startId: Int, fgsType: Int) {
         Log.w(TAG, "Foreground service time limit reached (type $fgsType)")
+        lookAgain = false
         processingJob?.cancel()
         recorder?.stop()
         stopSelf()

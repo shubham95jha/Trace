@@ -14,7 +14,6 @@ import com.k2fsa.sherpa.onnx.OfflineSpeakerSegmentationPyannoteModelConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig
 import com.k2fsa.sherpa.onnx.VadModelConfig
-import java.io.Closeable
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,10 +47,12 @@ class ConversationTranscriber private constructor(
     private val voiceprints: Voiceprints,
     private val vadConfig: VadModelConfig,
     /** Which model writes the words (DECISIONS.md #145). */
-    val language: ConversationLanguage,
+    override val language: ConversationLanguage,
     /** Hindi only, when asked for and loaded: IndicConformer run by Trace, words with scores (decisions 540-549). */
     private val own: OwnIndicConformer? = null,
-) : Closeable {
+    /** The model files behind the words and speakers, so kept windows of other models are never used. */
+    private val modelFiles: List<File> = emptyList(),
+) : ConversationEngine {
     /** True when this transcriber gives word scores (the "unsure words" underlines). */
     val scoresWords: Boolean get() = own != null
 
@@ -60,15 +61,12 @@ class ConversationTranscriber private constructor(
     @Volatile
     private var closed = false
 
-    /**
-     * Transcribes [wav]. [me] = your enrolled voiceprint (null: nobody is "Me").
-     * [onProgress] gets 0..1 after each window. Cancelling the coroutine stops
-     * after the current piece (the work is then simply done again later).
-     */
-    suspend fun transcribe(
+    override suspend fun transcribe(
         wav: File,
         me: FloatArray?,
-        onProgress: (Float) -> Unit = {},
+        keep: File?,
+        pause: suspend () -> Unit,
+        onProgress: (Float) -> Unit,
     ): ConversationTranscript = mutex.withLock {
         check(!closed) { "ConversationTranscriber is closed" }
         withContext(Dispatchers.Default) {
@@ -77,15 +75,19 @@ class ConversationTranscriber private constructor(
             val windowSamples = WINDOW_SECONDS * SR
             val windows = ((data.count + windowSamples - 1) / windowSamples).toInt()
 
-            val pieces = mutableListOf<Piece>()
-            val prints = linkedMapOf<WindowSpeaker, FloatArray>()
-            val firstHeard = hashMapOf<WindowSpeaker, Double>()
-
-            for (w in 0 until windows) {
-                ensureActive()
+            val kept = keep?.let {
+                KeptWindows(it, windowsKey(wav, data.count, language, scoresWords, modelFiles)) { e -> Log.w("Trace", "Couldn't keep or read the finished part of a transcription", e) }
+            }
+            val progress = TranscriptionProgress(data.count, windowSamples, onProgress)
+            val segments = transcribeWindows(windows, kept, me) { w ->
+                progress.begin(w)
+                pause()
+                val pieces = mutableListOf<Piece>()
+                val prints = linkedMapOf<WindowSpeaker, FloatArray>()
+                val firstHeard = hashMapOf<WindowSpeaker, Double>()
                 val samples = WavReader.readRange(wav, data, w.toLong() * windowSamples, windowSamples)
                 val offset = w.toDouble() * WINDOW_SECONDS
-                val turns = diarize(samples).map { Turn(offset + it.start, offset + it.end, WindowSpeaker(w, it.speaker)) }
+                val turns = diarize(samples) { done, total -> progress.voices(w, done, total) }.map { Turn(offset + it.start, offset + it.end, WindowSpeaker(w, it.speaker)) }
 
                 // Voiceprint per window-speaker, from their longest turns (up to 30 s).
                 for ((speaker, theirs) in turns.groupBy { it.speaker }) {
@@ -99,6 +101,8 @@ class ConversationTranscriber private constructor(
 
                 splitAtPauses(samples, vadConfig).forEachIndexed { index, segment ->
                     ensureActive()
+                    pause()
+                    progress.words(w, segment.start.toInt(), samples.size)
                     val start = offset + segment.start.toDouble() / SR
                     val end = start + segment.samples.size.toDouble() / SR
                     val runs = SpeakerLabels.splitAtSpeakerChanges(start, end, turns)
@@ -118,6 +122,7 @@ class ConversationTranscriber private constructor(
                             // Whisper gives no word times: each stretch is recognised on its own.
                             for (run in runs) {
                                 ensureActive()
+                                pause()
                                 val (text, scores) = recognize(slice(segment.samples, run.start - start, run.end - start))
                                 if (text.isNotEmpty()) pieces += Piece(run.start, run.end, run.speaker, text, scores)
                             }
@@ -139,16 +144,9 @@ class ConversationTranscriber private constructor(
                     }
                     pieces += Piece(start, end, speaker ?: SpeakerLabels.nearest(start, end, turns), text, scores)
                 }
-                onProgress((w + 1).toFloat() / windows)
+                progress.end(w)
+                WindowResult(pieces, prints, firstHeard)
             }
-
-            val labels = SpeakerLabels.link(prints, firstHeard, me, knownDifferent = ::separatedByDiarization)
-            val labelled = pieces.map { LabelledSegment(it.start, it.end, it.speaker?.let(labels::get) ?: SpeakerLabels.UNKNOWN, it.text, it.scores) }
-            // Each final speaker's typical voiceprint, for folding the tiny ones into the main ones.
-            val speakerPrints = prints.entries
-                .groupBy({ labels.getValue(it.key) }, { it.value })
-                .mapValues { (_, list) -> SpeakerLabels.centroid(list) }
-            val segments = SpeakerLabels.merge(SpeakerLabels.foldMinor(labelled, speakerPrints))
             ConversationTranscript(
                 segments = segments,
                 speakers = segments.map { it.speaker }.filter { it != SpeakerLabels.UNKNOWN }.distinct().size,
@@ -158,12 +156,7 @@ class ConversationTranscriber private constructor(
         }
     }
 
-    /**
-     * One voiceprint per speaker of a finished transcript (decision 395), for "Sounds like …?":
-     * [lines] = (start s, end s, speaker) as shown, after your corrections. "Me" and "?" are skipped.
-     * Uses this engine's already loaded voiceprint model.
-     */
-    suspend fun speakerPrints(wav: File, lines: List<Triple<Double, Double, Int>>): Map<Int, FloatArray> {
+    override suspend fun speakerPrints(wav: File, lines: List<Triple<Double, Double, Int>>): Map<Int, FloatArray> {
         check(!closed) { "ConversationTranscriber is closed" }
         return lines.filter { it.third != SpeakerLabels.ME && it.third != SpeakerLabels.UNKNOWN }
             .groupBy({ it.third }, { it.first..it.second })
@@ -171,11 +164,11 @@ class ConversationTranscriber private constructor(
             .toMap()
     }
 
-    private class Piece(val start: Double, val end: Double, val speaker: WindowSpeaker?, val text: String, val scores: List<Float>? = null)
-
-    private fun diarize(samples: FloatArray) = try {
+    private fun diarize(samples: FloatArray, onStep: (done: Int, total: Int) -> Unit) = try {
         // Under a second there's nobody to tell apart (and the model needs some audio).
-        if (samples.size < SR) emptyList() else diarizer.process(samples).toList()
+        if (samples.size < SR) emptyList()
+        else if (VoicesCallback.available) diarizer.processWithCallback(samples, VoicesCallback(onStep)).toList()
+        else diarizer.process(samples).toList()
     } catch (e: Exception) {
         Log.w("Trace", "Speaker diarization failed for a window; its pieces get voiceprints of their own", e)
         emptyList()
@@ -248,6 +241,19 @@ class ConversationTranscriber private constructor(
 
         /** Speech used for one window-speaker's voiceprint. More adds time, not accuracy. */
         const val VOICEPRINT_SECONDS = 30.0
+
+        /**
+         * Raise this when a change makes a window come out differently (cutting, recognising, speakers inside it):
+         * an update of Trace then starts a half-done transcription again instead of mixing old and new (decision 860).
+         */
+        private const val WINDOWS_VERSION = 1
+
+        /** What a kept window depends on. Your voiceprint isn't in it: "Me" is only decided at the end. */
+        internal fun windowsKey(wav: File, samples: Long, language: ConversationLanguage, scoresWords: Boolean, modelFiles: List<File>): String =
+            (
+                listOf(WINDOWS_VERSION, WINDOW_SECONDS, DIARIZATION_THRESHOLD, VOICEPRINT_SECONDS, samples, language.code, scoresWords) +
+                    (listOf(wav) + modelFiles).map { "${it.parentFile?.name}/${it.name} ${it.length()} ${it.lastModified()}" }
+                ).joinToString("\n")
 
         /** Window-speaker ids from here on are single pieces diarization didn't cover. */
         private const val OWN_PIECE_BASE = 100_000
@@ -339,6 +345,8 @@ class ConversationTranscriber private constructor(
                     minDurationOff = 0.5f,
                 ),
             )
+            val words = if (language == ConversationLanguage.HINDI) models.indicConformer.files else models.hinglishSwift.files
+            val files = words + models.sileroVad + models.speakerSegmentation + models.speakerEmbedding
             val voiceprints = Voiceprints.load(models.speakerEmbedding, vadModel = null, threads = 2)
             val own = if (ownDecoder && language == ConversationLanguage.HINDI) {
                 try {
@@ -354,7 +362,7 @@ class ConversationTranscriber private constructor(
                     null
                 }
             } else null
-            ConversationTranscriber(recognizer, diarizer, voiceprints, vadConfig(models.sileroVad, maxSpeechSeconds = 20f), language, own)
+            ConversationTranscriber(recognizer, diarizer, voiceprints, vadConfig(models.sileroVad, maxSpeechSeconds = 20f), language, own, files)
         }
     }
 }

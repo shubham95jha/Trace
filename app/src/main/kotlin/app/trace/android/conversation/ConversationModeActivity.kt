@@ -6,7 +6,9 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import app.trace.android.lock.setLockedContent
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -100,12 +103,16 @@ private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationMod
 
     // What to do once the permission dialogs are answered.
     // remember: survives recomposition (the dialog's answer arrives after a redraw).
+    // Refused, now or earlier: after two refusals Android no longer asks and answers "no" by itself, so without
+    // a word from Trace the button would seem dead (decision 866).
+    var micRefused by remember { mutableStateOf(false) }
     var afterPermission by remember { mutableStateOf<(() -> Unit)?>(null) }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         // Notifications are optional (the recording still works, its Stop button
         // just isn't in the shade); the microphone isn't.
-        if (result[Manifest.permission.RECORD_AUDIO] == true || hasMic()) afterPermission?.invoke()
+        if (result[Manifest.permission.RECORD_AUDIO] == true || hasMic()) afterPermission?.invoke() else micRefused = true
     }
+    if (micRefused) MicRefusedDialog(onDismiss = { micRefused = false })
     fun withMic(action: () -> Unit) {
         val needed = buildList {
             if (!hasMic()) add(Manifest.permission.RECORD_AUDIO)
@@ -277,6 +284,23 @@ private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationMod
             }
         }
     }
+}
+
+@Composable
+private fun MicRefusedDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Trace can't use the microphone") },
+        text = { Text("Nothing was recorded. Android's settings have the switch: Permissions, then Microphone. Then come back and start again.") },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+            }) { Text("Open settings") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Not now") } },
+    )
 }
 
 @Composable
