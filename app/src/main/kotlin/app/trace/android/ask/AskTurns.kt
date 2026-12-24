@@ -10,6 +10,8 @@ import app.trace.android.feedback.AnswerFeedback
 import app.trace.android.feedback.FeedbackScreen
 import app.trace.android.feedback.Rating
 import app.trace.android.data.NoteType
+import app.trace.android.data.textWithImage
+import app.trace.android.ui.OpenAt
 import java.io.FileNotFoundException
 
 /**
@@ -81,6 +83,31 @@ data class AskTurn(
  * (AskTurnsTest). Every function returns a new list; nothing is changed in place.
  */
 object AskTurns {
+
+    /**
+     * Where [source]'s note opens (decision 851): in the pieces Gemma read, at the line that has most in common with
+     * the question and what the answer says with this source's number (the whole answer if it never cites it).
+     */
+    fun openAt(turn: AskTurn, source: AskSource): OpenAt? {
+        val text = turn.sourceNotes[source.noteId]?.textWithImage ?: return null
+        val passages = source.ranges.filter { it.first < text.length }.map { text.substring(it.first, minOf(it.last + 1, text.length)) }
+        if (passages.isEmpty()) return null
+        val answer = turn.checked?.let { c ->
+            val said = c.marks.filter { it.number == source.number }.map { sentenceAt(c.text, it.range.first) }
+            if (said.isEmpty()) c.text else said.distinct().joinToString(" ")
+        }
+        // Without the [1] marks: a "1" in the note would look like a match.
+        return OpenAt(passages = passages, about = listOfNotNull(turn.question, answer).joinToString(" ").replace(CITATION, " "))
+    }
+
+    private val CITATION = Regex("\\[\\d+]")
+
+    /** The sentence of [text] around position [at]; a mark after the full stop belongs to the sentence before it. */
+    private fun sentenceAt(text: String, at: Int): String {
+        val before = text.substring(0, at).trimEnd().trimEnd('.', '!', '?', '।')
+        val start = before.lastIndexOfAny(charArrayOf('.', '!', '?', '।', '\n')) + 1
+        return text.substring(start, at).trim()
+    }
 
     /** The feedback entry for a rated [turn] (decision 580), or null when it has nothing to rate. */
     fun feedback(turn: AskTurn, id: String, now: Long, app: String): AnswerFeedback? {

@@ -1,7 +1,7 @@
 # Map: Home, the note screen, checklists, selection, sharing, capture, look
 
-`MainActivity` shows two Compose screens: the list (`NotesScreen`) or one open note (`NoteEditorScreen`). `NotesRoute`
-decides which, and connects them to `NotesViewModel`. Everything else is its own activity.
+`MainActivity` shows the list (`NotesScreen`) or one open note (`NoteEditorScreen`). `NotesRoute` decides which, and
+connects them to `NotesViewModel`. Everything else is its own activity.
 
 ## Where things are (`app/…/ui/` unless noted)
 | What | File |
@@ -14,7 +14,8 @@ decides which, and connects them to `NotesViewModel`. Everything else is its own
 | Ticking several notes, pinned and day groups | `Selection`; sharing them: `SelectionShare` |
 | Text handed to other apps | `ShareText` (pure), `Share` |
 | Half-typed text; Undo and Redo while editing (806) | `Drafts`; `EditHistory` |
-| Open note N from a reminder, a related note or a widget | `OpenNoteRequests`, `detail/RelatedNotes` (`OpenNoteRequest`) |
+| Open note N for a reminder, related note or widget | `OpenNoteRequests`, `detail/RelatedNotes` |
+| Open at the words found: search, Ask, timeline (851) | `OpenAt` |
 | Tick boxes | `app/…/checklist/`: `Checklist` (rules), `ListToChecklist`, `MakeChecklistBanner`; drawing: `ChecklistViews` |
 | Cards above the list | `components/OnThisDayCard`, `components/TodayBanner`, `app/…/morning/MorningCard` |
 | Shared look | `theme/`: `Theme`, `Colours`, `Expressive`; `components/HomeParts` |
@@ -23,7 +24,7 @@ decides which, and connects them to `NotesViewModel`. Everything else is its own
 
 ## Common jobs
 - **New ⋮ entry on Home:** write `XMenuItem(closeMenu)` in your feature's own package, add one line in `NotesRoute`'s
-  `extraMenuItems`. Keep feature code out of `NotesScreen`.
+  `extraMenuItems`. Keep features out of `NotesScreen`.
 - **New ⋮ entry on a note:** pass it in `extraItems` of `ReminderMenuButton` (called in `NoteEditorScreen`). Conversations
   have their own ⋮ menu, in `ConversationActivity`.
 - **New action on ticked notes:** `SelectionActions` in `Selection` (four icons fit, the rest goes in its ⋮: 641), passed
@@ -45,12 +46,11 @@ decides which, and connects them to `NotesViewModel`. Everything else is its own
   Conversations and task ticks write notes through their own DAOs: a hook in `NoteRepository` misses those.
 - **A title is worked out in five places.** Change a rule in all: `NoteLabels` (Home, search), `DetailText.title` (page,
   Related, reminders), `TimelineText.noteTitle`, `Morning.titleOf`, `AskTurns.sourceTitle` (Ask, widget).
-- Read `searchQuery()` only inside the top bar, so typing doesn't redraw the list.
-- Reuse the shared parts in `theme/Expressive.kt` and `components/HomeParts.kt`. New screen: `docs/map/app-and-privacy.md`.
+- Read `searchQuery()` only in the top bar: typing must not redraw the list.
+- Reuse `theme/Expressive.kt` and `components/HomeParts.kt`. New screen: `docs/map/app-and-privacy.md`.
 
 ## Look
-Material 3 Expressive, wallpaper colours or "Trace ink" (610–619). Only things you touch bounce. Home: two-column cards or
-a compact list (690–697). 
+Material 3 Expressive, wallpaper colours or "Trace ink" (610–619). Only what you touch bounces. Home: cards or a list (690–697).
 
 ## Tests
 `:app` `ui/*Test`: `NoteLabelsTest`, `CardTextTest`, `HomeSectionsTest`, `DayGroupsTest`, `SelectionRulesTest`,

@@ -189,6 +189,8 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     // rememberSaveable keeps it through rotation, and even if Android kills
     // the app in the background and restores it later.
     var openNoteId by rememberSaveable { mutableStateOf<Long?>(null) }
+    // The search the open note came from: it opens at those words (decision 851). null = at the top.
+    var openedFrom by rememberSaveable(stateSaver = OpenAt.Saver) { mutableStateOf(null) }
     val openNote = openNoteId?.let { id -> notes?.find { it.id == id } }
 
     // Where the list is scrolled to (decision 234). Created here, not inside NotesScreen: while a note is
@@ -267,7 +269,10 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
         allNotesShown = results?.words?.isEmpty() == true,
         noteOpen = openNote != null,
         clearSearch = { viewModel.setSearchQuery(null) },
-        open = { note -> if (note.type == NoteType.CONVERSATION) openConversation(context, note.id) else openNoteId = note.id },
+        open = { note ->
+            openedFrom = null
+            if (note.type == NoteType.CONVERSATION) openConversation(context, note.id) else openNoteId = note.id
+        },
     )
 
     // The widget, tile or shortcut asks for a new note or voice note while the search or the ticking bar
@@ -292,6 +297,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     if (openNote != null) {
         NoteEditorScreen(
             note = openNote,
+            openAt = openedFrom,
             unsaved = unsaved?.takeIf { it.note.id == openNote.id }?.let { it.text to it.title },
             onClose = { edit ->
                 viewModel.saveEdit(openNote, edit)
@@ -334,7 +340,13 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
             onAddNote = viewModel::addNote, // function reference, like Java's this::method
             // Conversations open their own screen (speakers, times, tap to play).
             onOpenNote = { note ->
-                if (note.type == NoteType.CONVERSATION) openConversation(context, note.id) else openNoteId = note.id
+                val at = results?.openAt(note.id, viewModel.searchText)
+                if (note.type == NoteType.CONVERSATION) {
+                    openConversation(context, note.id, at)
+                } else {
+                    openedFrom = at
+                    openNoteId = note.id
+                }
             },
             // Suggested file name, e.g. "Trace notes 2026-12-04.md"; the user can change it.
             onExport = { askExport = true },

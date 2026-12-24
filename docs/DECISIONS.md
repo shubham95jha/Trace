@@ -8145,3 +8145,20 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   capture box has (a second copy to keep in step with the note, for a note that already has a place).
 - **Limit:** the last second of typing, or a long stretch without any pause, can still be lost.
 - **Revisit if:** typing in a very long note stutters at a pause.
+
+## 851. A result opens at the line that was found (decided while you were away; review)
+- **Before:** only the note's number was passed along, so a conversation of 345 lines opened at the top and you couldn't
+  check where an answer came from.
+- **Chose:** whoever opens a note says what was found (`OpenAt`), and the page works out the line itself:
+  - **Search:** the first line with most of your words. The words are marked in every line, as in the search list.
+  - **A "Related" result** has none of your words: the piece closest in meaning, tinted.
+  - **An Ask source:** inside the pieces Gemma read (often 20 lines), the line that has most in common with the question
+    and with the sentence that cites it. A word that few lines have, such as an amount, counts for more.
+  - **Timeline:** the line corrected last that day.
+- The line found has a thin outline in a conversation. It scrolls there once: after a rotation or the lock screen the page
+  stays where you left it, and your own scrolling wins at once.
+- **Over:** passing a line number (wrong as soon as the note is edited or transcribed again); opening at the start of what
+  Gemma read (the answer can be 20 lines further down); asking Gemma for the line (slow, and it makes mistakes).
+- **Limits:** words that are only in a conversation's summary or a note's title leave the page at the top, where those are.
+  If an answer shares no word with its source, the first line Gemma read is shown.
+- **Revisit if:** a source often opens at the wrong line.

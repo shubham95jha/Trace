@@ -119,7 +119,7 @@ class TimelineActivity : ComponentActivity() {
         if (item.kind == TimelineKind.TASK) {
             app.trace.android.tasks.openTasks(context) // decision 671
         } else if (item.noteType == NoteType.CONVERSATION) {
-            openConversation(context, item.noteId)
+            openConversation(context, item.noteId, item.openAt)
         } else {
             // The notes screen opens it, the same way a tapped reminder does (ui/OpenNoteRequests.kt).
             context.startActivity(Reminders.openIntent(context, item.noteId))

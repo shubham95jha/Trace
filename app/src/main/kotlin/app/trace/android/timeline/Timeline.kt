@@ -3,6 +3,7 @@ package app.trace.android.timeline
 import app.trace.android.data.NoteType
 import app.trace.android.search.DateFilter
 import app.trace.android.search.SearchFilter
+import app.trace.android.ui.OpenAt
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -55,6 +56,8 @@ data class TimelineItem(
     val noteType: NoteType,
     val title: String,
     val detail: String? = null,
+    /** Which part of the note this row is about (decision 851); null = the note as a whole. */
+    val openAt: OpenAt? = null,
 )
 
 /** Newest first; on the same millisecond, the larger key first. The order pages are cut and merged in. */

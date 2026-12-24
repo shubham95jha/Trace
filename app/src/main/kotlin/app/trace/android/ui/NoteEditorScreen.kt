@@ -2,6 +2,7 @@ package app.trace.android.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -46,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -53,14 +57,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
@@ -131,6 +140,8 @@ fun NoteEditorScreen(
     onSave: (NoteEdit) -> Unit = {},
     // Text and title that couldn't be saved a moment ago: the editor starts with them (decision 822).
     unsaved: Pair<String, String?>? = null,
+    // Opened from something that was found: the page opens there, marked (decision 851).
+    openAt: OpenAt? = null,
 ) {
     // The text being edited, with the cursor (TextFieldValue = text + selection). Survives rotation and
     // Trace's lock screen; keyed on note.id so a different note never inherits another one's draft. Also
@@ -386,6 +397,7 @@ fun NoteEditorScreen(
                 onEditTitle = ::startEditingTitle,
                 onToggleBox = ::toggleBox,
                 onReplaceText = ::replaceText,
+                openAt = openAt,
                 onOpenRelated = { other ->
                     // Another text, voice or screenshot note replaces this one: save this one first, as back does.
                     // A conversation opens on top instead, and back returns here.
@@ -393,6 +405,24 @@ fun NoteEditorScreen(
                     openRelatedNote(context, other, fromOutsideMain = false)
                 },
             )
+        }
+    }
+}
+
+/** How often the page scrolls to the words it opened for, 150 ms apart. */
+private const val LANDING_TRIES = 8
+
+/** [text] with the found words marked as in the search list, on a light tint over the whole sentence. */
+@Composable
+private fun rememberLandingMarks(text: String, landing: NoteLanding?): AnnotatedString {
+    val tint = MaterialTheme.colorScheme.surfaceContainerHighest
+    val background = MaterialTheme.colorScheme.tertiaryContainer
+    val foreground = MaterialTheme.colorScheme.onTertiaryContainer
+    return remember(text, landing?.marks, landing?.line, tint, background, foreground) {
+        buildAnnotatedString {
+            append(text)
+            landing?.line?.let { addStyle(SpanStyle(background = tint), it.first, it.last + 1) }
+            for (r in landing?.marks.orEmpty()) addStyle(SpanStyle(background = background, color = foreground), r.first, r.last + 1)
         }
     }
 }
@@ -422,7 +452,15 @@ private fun ReadView(
     onToggleBox: (Int) -> Unit,
     onReplaceText: (String) -> Unit,
     onOpenRelated: (Note) -> Unit,
+    openAt: OpenAt? = null,
 ) {
+    // Where to scroll to, once: not again after a rotation, or when you come back from editing.
+    var landed by rememberSaveable(note.id, openAt) { mutableStateOf(false) }
+    val landing = remember(text, openAt) { openAt?.let { NoteLanding.find(it, text) } }?.let { if (landed) it.copy(scrollTo = null) else it }
+    val words = openAt?.words.orEmpty()
+    val scroll = rememberScrollState()
+    // Your own scrolling wins at once.
+    LaunchedEffect(scroll) { scroll.interactionSource.interactions.collect { if (it is DragInteraction.Start) landed = true } }
     // [note].title is the title being edited (unsaved too). With one, the whole text is the body (decision 620).
     val ownTitle = note.ownTitle
     val split = remember(text) { DetailText.splitTitle(text) }
@@ -436,7 +474,7 @@ private fun ReadView(
         modifier = Modifier
             .fillMaxSize()
             .padding(innerPadding)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             // bottom 112 dp: the last lines can scroll up above the floating toolbar.
             .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 112.dp),
     ) {
@@ -449,6 +487,7 @@ private fun ReadView(
                 ownTitle,
                 detailTitleStyle().copy(color = MaterialTheme.colorScheme.onSurface),
                 onTapAt = { onEditTitle() },
+                landing = NoteLanding(Landing.marks(ownTitle, words), null, null),
             )
             DetailHeader(title = null, meta = meta, tags = tags, showMeta = false)
         } else if (titleIsBox) {
@@ -462,6 +501,8 @@ private fun ReadView(
                 // The same look as DetailHeader's title.
                 detailTitleStyle().copy(color = MaterialTheme.colorScheme.onSurface),
                 onTapAt = { onEditAt(split.titleStart + it) },
+                landing = landing?.within(split.titleStart, split.titleStart + split.title.length),
+                onLanded = { landed = true },
             )
             DetailHeader(title = null, meta = meta, tags = tags, showMeta = false)
         } else {
@@ -486,7 +527,7 @@ private fun ReadView(
         if (details.isNotEmpty()) {
             SectionLabel("Key details (by Gemma)", Modifier.sectionLabelGap())
             for (detail in details) {
-                Text("• $detail", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(highlightMatches("• $detail", words), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             }
         }
 
@@ -525,7 +566,8 @@ private fun ReadView(
                 val (start, body) = if (note.type == NoteType.TEXT && !titleIsBox && ownTitle == null) split.bodyStart to split.body(text) else 0 to text
                 // "[ ] " lines become tappable boxes; other text is as before (decision 332).
                 if (body.isNotEmpty()) {
-                    ChecklistBody(body, bodyStyle, onTapAt = { onEditAt(start + it) }, onToggle = { onToggleBox(start + it) })
+                    ChecklistBody(body, bodyStyle, onTapAt = { onEditAt(start + it) }, onToggle = { onToggleBox(start + it) },
+                        landing = landing?.within(start, text.length), onLanded = { landed = true })
                 }
             }
         }
@@ -632,15 +674,46 @@ private fun TitleField(title: String, onChange: (String) -> Unit, onNext: () -> 
  * so editing can start with the cursor exactly there. TalkBack gets an "Edit" action instead.
  */
 @Composable
-internal fun TappableText(text: String, style: TextStyle, onTapAt: (Int) -> Unit, modifier: Modifier = Modifier) {
+internal fun TappableText(
+    text: String,
+    style: TextStyle,
+    onTapAt: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    // What was found here (decision 851): marked, and scrolled to until [onLanded].
+    landing: NoteLanding? = null,
+    onLanded: () -> Unit = {},
+) {
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val requester = remember { BringIntoViewRequester() }
+    val scrollTo = landing?.scrollTo?.coerceAtMost(text.length)
+    val done by rememberUpdatedState(onLanded)
+    if (scrollTo != null) {
+        val above = with(LocalDensity.current) { 96.dp.toPx() }
+        val below = with(LocalDensity.current) { 200.dp.toPx() } // clear of the floating toolbar
+        LaunchedEffect(scrollTo, layout != null) {
+            if (layout == null) return@LaunchedEffect
+            // For a moment, not once: an image above loads after the text and pushes it down again.
+            repeat(LANDING_TRIES) {
+                layout?.let { l ->
+                    if (scrollTo <= l.layoutInput.text.length) {
+                        val at = l.getCursorRect(scrollTo)
+                        requester.bringIntoView(Rect(0f, at.top - above, 1f, at.bottom + below))
+                    }
+                }
+                delay(150)
+            }
+            done()
+        }
+    }
+    val marked = rememberLandingMarks(text, landing)
     fun at(position: Offset) = layout?.getOffsetForPosition(position) ?: text.length
     Text(
-        text,
+        marked,
         style = style,
         onTextLayout = { layout = it },
         modifier = modifier
             .fillMaxWidth()
+            .bringIntoViewRequester(requester)
             .pointerInput(text) { detectTapGestures(onTap = { onTapAt(at(it)) }, onLongPress = { onTapAt(at(it)) }) }
             .semantics { onClick(label = "Edit") { onTapAt(text.length); true } },
     )

@@ -107,7 +107,7 @@ class TimelineTest {
     @Test fun `corrections are one row per conversation per day`() {
         val notes = mapOf(7L to row(7, at(10, 9), NoteType.CONVERSATION, summary = "Wedding plan. Haldi at 11."), 8L to row(8, at(11, 9), NoteType.CONVERSATION))
         val times = listOf(
-            CorrectionTime(7, at(21, 10)), CorrectionTime(7, at(21, 23, 59)), CorrectionTime(7, at(22, 0, 5)),
+            CorrectionTime(7, at(21, 10), startMs = 90_000), CorrectionTime(7, at(21, 23, 59), startMs = 5_000), CorrectionTime(7, at(22, 0, 5)),
             CorrectionTime(8, at(21, 12)), CorrectionTime(99, at(21, 12)), // 99: note deleted
         )
         val rows = TimelineRows.corrections(times, notes, zone).sortedWith(TIMELINE_ORDER)
@@ -115,6 +115,7 @@ class TimelineTest {
         assertEquals(listOf(7L, 7L, 8L), rows.map { it.noteId })
         assertEquals(at(21, 23, 59), rows[1].at)
         assertEquals("Wedding plan.", rows[0].title)
+        assertEquals("opens at the line corrected last", 5_000L, rows[1].openAt?.atMs)
     }
 
     @Test fun `reminders set, due and rung, and ticks`() {
@@ -129,6 +130,7 @@ class TimelineTest {
         val ticks = TimelineRows.ticks(listOf(Tick(1, "hang clothes", at(21, 13)), Tick(5, "gone", at(21, 13))), notes)
         assertEquals(listOf("hang clothes"), ticks.map { it.title })
         assertEquals("Ticked in “note 1”", ticks.single().detail)
+        assertEquals("opens at that line", listOf("hang clothes"), ticks.single().openAt?.passages)
     }
 
     /** Decision 620: a note's own title leads its timeline row; blank counts as none. */

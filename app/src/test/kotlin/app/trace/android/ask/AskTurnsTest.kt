@@ -238,4 +238,23 @@ class AskTurnsTest {
         assertTrue(AskTurns.imageNotReady(attached = true, reading = true, usable = false)!!.startsWith("Still reading"))
         assertTrue(AskTurns.imageNotReady(attached = true, reading = false, usable = false)!!.contains("Remove the image"))
     }
+
+    /** Decision 851: a source opens where the answer comes from. */
+    @Test
+    fun `a source opens in the pieces Gemma read, looking for the question and its own sentence`() {
+        val note = Note(id = 1, type = NoteType.TEXT, createdAt = 1, text = "Garden\nWater the roses\nPlumber comes Friday")
+        val piece = note.text.indexOf("Water")..note.text.lastIndex
+        val answer = "The plumber comes on Friday [1]. Milk costs 60 [2]."
+        val turn = AskTurn(
+            1, "when is the plumber coming?", phase = TurnPhase.DONE,
+            checked = CheckedAnswer(answer, listOf(CitationMark(1, 28..30), CitationMark(2, 47..49)), cited = listOf(1, 2), notFound = false),
+            sources = listOf(source(1).copy(ranges = listOf(piece))), sourceNotes = mapOf(1L to note),
+        )
+        val at = AskTurns.openAt(turn, turn.sources.single())!!
+        assertEquals(listOf("Water the roses\nPlumber comes Friday"), at.passages)
+        assertEquals("when is the plumber coming? The plumber comes on Friday", at.about)
+    }
+
+    @Test
+    fun `a source without its note has no place to open at`() = assertEquals(null, AskTurns.openAt(AskTurn(1, "q"), source(1)))
 }

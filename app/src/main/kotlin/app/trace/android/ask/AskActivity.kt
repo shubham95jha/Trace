@@ -54,6 +54,7 @@ import app.trace.android.TraceApplication
 import app.trace.android.conversation.openConversation
 import app.trace.android.lock.setLockedContent
 import app.trace.android.models.openSpeechModels
+import app.trace.android.ui.OpenAt
 
 /** Opens "Ask your notes" (from the ⋮ menu). */
 fun openAsk(context: Context) {
@@ -144,7 +145,7 @@ class AskActivity : ComponentActivity() {
                     },
                     onDoneSpeaking = viewModel::stopListening,
                     onCancelSpeaking = viewModel::cancelListening,
-                    onOpenConversation = { noteId -> openConversation(context, noteId) },
+                    onOpenConversation = { noteId, at -> openConversation(context, noteId, at) },
                     onAttach = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     onRemoveImage = viewModel::removeImage,
                     onSaveImage = viewModel::saveImage,
@@ -181,7 +182,7 @@ class AskActions(
     val onMic: () -> Unit,
     val onDoneSpeaking: () -> Unit,
     val onCancelSpeaking: () -> Unit,
-    val onOpenConversation: (noteId: Long) -> Unit,
+    val onOpenConversation: (noteId: Long, at: OpenAt?) -> Unit,
     val onAttach: () -> Unit,
     val onRemoveImage: () -> Unit,
     val onSaveImage: () -> Unit,
@@ -273,7 +274,7 @@ private fun AskScreen(state: AskState, indexingLine: String?, actions: AskAction
     if (source != null && note != null) {
         SourceDialog(source, note, onClose = { openSource = null }, onOpenConversation = {
             openSource = null
-            actions.onOpenConversation(note.id)
+            actions.onOpenConversation(note.id, AskTurns.openAt(turn, source))
         })
     }
 }
