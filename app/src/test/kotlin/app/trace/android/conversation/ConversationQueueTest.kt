@@ -5,6 +5,7 @@ import app.trace.android.data.ConversationDao
 import app.trace.android.data.ConversationSegment
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
+import app.trace.android.reminders.ReminderStore
 import app.trace.speech.ConversationEngine
 import app.trace.speech.ConversationLanguage
 import app.trace.speech.ConversationTranscript
@@ -116,6 +117,12 @@ class ConversationQueueTest {
         }
     }
 
+    private val redoFile = object : ReminderStore.Storage {
+        var text: String? = null
+        override fun read() = text
+        override fun write(text: String) { this.text = text }
+    }
+
     private val notes = Notes()
     private val models by lazy { SpeechModels(File(folder.root, "models")) }
 
@@ -133,6 +140,7 @@ class ConversationQueueTest {
         summarizer = Summaries(summaries),
         loadEngine = { log += "models loaded"; load(it) },
         holdModelsMs = hold,
+        redoStorage = redoFile,
     )
 
     private suspend fun Conversations.work() =
@@ -254,6 +262,55 @@ class ConversationQueueTest {
         conversations(load = { error("broken model") }).work()
         assertEquals(listOf("notice: models"), told)
         assertEquals(2, notes.pendingCount())
+    }
+
+    /** A transcribed conversation with a summary, and the request "Redo summary" waiting (what redoSummary writes). */
+    private fun summarised(id: Long) {
+        notes.waiting(id)
+        notes.change(id) { it.copy(transcriptPending = false, summary = "The old summary.") }
+        notes.lines[id] = listOf(ConversationSegment(noteId = id, startMs = 0, endMs = 5, speaker = 1, text = (1..40).joinToString(" ") { "word" }))
+        SummaryRedos(redoFile).ask(id)
+    }
+
+    private fun summaryOf(id: Long) = notes.notes.value[id]?.summary
+
+    @Test
+    fun `redo summary - the old one stays until the new one is there`() = test {
+        summarised(1)
+        var during: String? = null
+        atSummary = { during = summaryOf(1) }
+        conversations(summaries = true).work()
+        assertEquals("The old summary.", during)
+        assertEquals("They talked.", summaryOf(1))
+        assertEquals("done once", 1, log.count { it == "summarising" })
+        assertEquals("", redoFile.text)
+    }
+
+    @Test
+    fun `redo summary that fails keeps the old one and is tried at the next start`() = test {
+        summarised(1)
+        atSummary = { error("the model failed") }
+        conversations(summaries = true).work()
+        assertEquals("The old summary.", summaryOf(1))
+        atSummary = {}
+        conversations(summaries = true).work() // the next start
+        assertEquals("They talked.", summaryOf(1))
+    }
+
+    @Test
+    fun `asked again while it was being written - written once more`() = test {
+        summarised(1)
+        atSummary = { nr -> if (nr == 1) SummaryRedos(redoFile).ask(1) }
+        conversations(summaries = true).work()
+        assertEquals(2, log.count { it == "summarising" })
+    }
+
+    @Test
+    fun `a request for a deleted conversation is forgotten`() = test {
+        SummaryRedos(redoFile).ask(9)
+        conversations(summaries = true).work()
+        assertEquals("", redoFile.text)
+        assertFalse("summarising" in log)
     }
 
     private companion object {

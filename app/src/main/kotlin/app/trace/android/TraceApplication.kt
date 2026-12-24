@@ -117,7 +117,7 @@ class TraceApplication : Application() {
     private val voiceDir: File by lazy { File(filesDir, "voice") }
 
     /** Background transcription of voice notes, one at a time. */
-    val transcription: TranscriptionQueue by lazy { TranscriptionQueue(appScope, notes, speechModels, voiceDir) }
+    val transcription: TranscriptionQueue by lazy { TranscriptionQueue(appScope, notes, speechModels, voiceDir, myFixes = { conversations.withMyFixes(it) }) }
 
     /** Recording files and their life cycle (see VoiceNotes). */
     val voiceNotes: VoiceNotes by lazy { VoiceNotes(voiceDir, notes, transcription, keepUnused = { damagedDatabase.keepEverything }) }

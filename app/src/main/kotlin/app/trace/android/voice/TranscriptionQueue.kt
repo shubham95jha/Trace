@@ -36,6 +36,8 @@ class TranscriptionQueue(
     private val repository: NoteRepository,
     private val models: SpeechModels,
     private val voiceDir: File,
+    /** Puts "My fixes" into a new transcript (Conversations.withMyFixes, decision 865). */
+    private val myFixes: suspend (String) -> String = { it },
 ) {
     /** What the queue is doing, for the status line on the notes screen. */
     enum class Status { IDLE, WORKING, MODELS_MISSING, MODEL_FAILED }
@@ -105,7 +107,7 @@ class TranscriptionQueue(
                 }
                 val text = try {
                     val file = File(voiceDir, checkNotNull(note.audioFile) { "Voice note without audio" })
-                    engine.transcribeWav(file).text.ifBlank { NO_SPEECH }
+                    engine.transcribeWav(file).text.let { if (it.isBlank()) NO_SPEECH else fixed(it, myFixes) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -139,5 +141,16 @@ class TranscriptionQueue(
         /** Note text when the recording held no speech the model could hear. */
         const val NO_SPEECH = "(No speech heard in this recording)"
         const val FAILED_PREFIX = "(Couldn't transcribe this recording:"
+
+        /** [text] with [myFixes], or as the model wrote it if they fail: the transcript matters more. */
+        internal suspend fun fixed(text: String, myFixes: suspend (String) -> String): String = try {
+            myFixes(text)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "My fixes couldn't be applied to a voice note", e)
+            ErrorLog.caught(ErrorLog.Feature.VOICE_TRANSCRIPTION, e)
+            text
+        }
     }
 }

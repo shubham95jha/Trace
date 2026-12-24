@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import app.trace.android.reminders.ReminderStore
 import app.trace.android.voice.RecordingFile
 import app.trace.speech.SpeakerLabels
 import app.trace.speech.Voiceprints
@@ -111,6 +112,8 @@ class Conversations(
     private val loadEngine: suspend (ConversationLanguage) -> ConversationEngine = { ConversationTranscriber.load(models, it, ownDecoder = UnsureWords.ENABLED) },
     /** How long a paused transcription keeps its models in memory while you record ([HOLD_MODELS_MS]); shorter in tests. */
     private val holdModelsMs: Long = HOLD_MODELS_MS,
+    /** Where "Redo summary" requests wait; null = this class's own settings file. */
+    redoStorage: ReminderStore.Storage? = null,
 ) {
     private val _recording = MutableStateFlow<ConversationRecording>(ConversationRecording.Idle)
     val recording: StateFlow<ConversationRecording> = _recording.asStateFlow()
@@ -128,6 +131,15 @@ class Conversations(
     }
 
     private val prefs by lazy { context.getSharedPreferences("conversations", Context.MODE_PRIVATE) }
+
+    private val redos by lazy {
+        SummaryRedos(
+            redoStorage ?: object : ReminderStore.Storage {
+                override fun read(): String? = prefs.getString("redo_summary", null)
+                override fun write(text: String) = prefs.edit().putString("redo_summary", text).apply()
+            },
+        )
+    }
 
     /** The recording type chosen last on the Conversation mode screen (Hindi until changed). */
     var lastLanguage: ConversationLanguage
@@ -157,9 +169,21 @@ class Conversations(
      */
     private val summaryFailed = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
 
-    /** Transcribed conversations still waiting for a summary that can be written now. */
+    /** Transcribed conversations still waiting for a summary (a first or a new one) that can be written now. */
     private suspend fun summariesWaiting(): Int =
-        if (!summarizer.isAvailable()) 0 else dao.unsummarizedCount(summaryFailed.toList())
+        if (!summarizer.isAvailable()) 0 else dao.unsummarizedCount(summaryFailed.toList()) + redos.all().keys.count { it !in summaryFailed }
+
+    /** The next conversation whose summary you want written again, or null. */
+    private suspend fun nextRedo(): Note? {
+        for ((id, askedAt) in redos.all().entries.sortedBy { it.value }) {
+            if (id in summaryFailed) continue
+            val note = dao.observeNote(id).first()
+            // Without a summary (transcribed again meanwhile), it's in the normal queue already.
+            if (note?.summary != null && !note.transcriptPending) return note
+            redos.done(id, askedAt)
+        }
+        return null
+    }
 
     // ---- Commands from the screens: each starts the service, which does the work ----
 
@@ -442,11 +466,13 @@ class Conversations(
     private suspend fun summarizeNext(): Boolean {
         if (!summarizer.isAvailable()) return false
         if (waitWhileRecording()) return true // first see if the new recording wants its transcript
-        val note = dao.newestUnsummarized(summaryFailed.toList()) ?: return false
+        val note = nextRedo() ?: dao.newestUnsummarized(summaryFailed.toList()) ?: return false // you're waiting for a redo
+        val askedAt = redos.all()[note.id]
         val segments = dao.segments(note.id)
         val names = namesOf(note.id)
         if (!ConversationSummaryWriter.worthSummarizing(ConversationSummaryText.turns(segments, names))) {
             dao.setSummary(note.id, "")
+            redos.done(note.id, askedAt)
             return true
         }
         // Keep a failure message (speech models missing) on screen once the summary is done.
@@ -454,12 +480,12 @@ class Conversations(
         if (_recording.value is ConversationRecording.Active) return true // started meanwhile
         _work.value = ConversationWork(ConversationWork.Phase.SUMMARIZING, 0f, note.id)
         // A job of its own: a new recording stops this summary, not the whole queue.
-        coroutineScope { summarizing = launch { writeSummary(note, segments, names, before) } }
+        coroutineScope { summarizing = launch { writeSummary(note, segments, names, before, askedAt) } }
         summarizing = null
         return true
     }
 
-    private suspend fun writeSummary(note: Note, segments: List<ConversationSegment>, names: Map<Int, String>, before: ConversationWork?) {
+    private suspend fun writeSummary(note: Note, segments: List<ConversationSegment>, names: Map<Int, String>, before: ConversationWork?, askedAt: Long?) {
         try {
             // holding: Gemma stays loaded from the summary through the to-do pass (one load, not two).
             summarizer.holding {
@@ -471,6 +497,8 @@ class Conversations(
                     summaryFailed += note.id
                 } else {
                     dao.setSummary(note.id, summary)
+                    redos.done(note.id, askedAt)
+                    todos?.clearFound(note.id) // the old summary's suggestions; the ones you closed stay closed
                     Log.i(TAG, "Conversation ${note.id}: summary of ${summary.length} chars in ${System.currentTimeMillis() - started} ms")
                     findTodos(note.id, note.createdAt, summary)
                 }
@@ -510,13 +538,12 @@ class Conversations(
 
     /**
      * Writes the summary again from the lines as they are now, with your
-     * corrections (decision 174). The old summary goes at once; the new one is
-     * written in the background by the same queue as new summaries.
+     * corrections (decision 174), in the background by the same queue as new
+     * summaries. The old one and its suggestions stay until it's there (decision 864).
      */
     suspend fun redoSummary(noteId: Long) = write {
-        todos?.clearFound(noteId) // new suggestions come with the new summary; closed ones stay closed
         summaryFailed -= noteId
-        dao.clearSummary(noteId)
+        redos.ask(noteId)
         kick()
     }
 
@@ -965,7 +992,10 @@ class Conversations(
     private suspend fun applyFixes(noteId: Long, context: FixContext? = null) {
         val dao = corrections ?: return
         val fixes = dao.fixes()
-        val changes = LineCorrection.fixListChanges(dao.segments(noteId), fixes, context ?: fixContext(), ::modelRoman)
+        val segments = dao.segments(noteId)
+        val known = context ?: fixContext()
+        // Off the main thread: a long conversation made its page stutter on opening and after each correction.
+        val changes = withContext(Dispatchers.Default) { LineCorrection.fixListChanges(segments, fixes, known, ::modelRoman) }
         if (changes.isNotEmpty()) dao.updateLines(noteId, changes, textOf(noteId))
     }
 
@@ -974,7 +1004,17 @@ class Conversations(
         val fixes = corrections?.fixes().orEmpty()
         if (fixes.none(LineCorrection::applies)) return rows
         val context = fixContext()
-        return rows.map { r -> LineCorrection.applyFixes(modelRoman(r), fixes, context)?.let { r.copy(correctedText = it, correctedBy = ConversationSegment.BY_FIX_LIST) } ?: r }
+        return withContext(Dispatchers.Default) {
+            rows.map { r -> LineCorrection.applyFixes(modelRoman(r), fixes, context)?.let { r.copy(correctedText = it, correctedBy = ConversationSegment.BY_FIX_LIST) } ?: r }
+        }
+    }
+
+    /** A voice note's new transcript with your fix list applied, by the same rules as a conversation's lines (decision 865). */
+    suspend fun withMyFixes(text: String): String {
+        val fixes = corrections?.fixes().orEmpty()
+        if (fixes.none(LineCorrection::applies)) return text
+        val context = fixContext()
+        return withContext(Dispatchers.Default) { LineCorrection.applyFixes(text, fixes, context) ?: text }
     }
 
     private fun modelRoman(s: ConversationSegment) = modelRoman(s.text)

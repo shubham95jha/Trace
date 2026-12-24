@@ -8190,3 +8190,28 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** a silent notice like the recording's own (you would find it only by looking, as before); a notice for the
   summary too (it follows a few minutes later, two for one conversation is too many).
 - **Revisit if:** they come at a bad time, for example at night after a late recording.
+
+## 864. "Redo summary" keeps the old summary until the new one is there (decided while you were away; review)
+- **Before:** the old summary and its suggested reminders went at once. If Gemma failed or was missing, you had none.
+- **Chose:** the request goes on a short list of its own (it survives a restart), and only the finished new summary
+  replaces the old one and its suggestions. A failed one is tried again at the next start. Yours come before summaries
+  of new conversations, because you're waiting for them.
+- **Over:** a "being redone" column in the database (a schema change).
+- **Limit:** the conversation's page doesn't say that a new one is being written; the row on the home list and the
+  notification do. "Transcribe again" still removes the summary at once (801).
+- **Revisit if:** you can't tell whether a redo has happened.
+
+## 865. Voice notes use My fixes too (decided while you were away; review)
+- **Chose:** a new voice note's transcript gets your fix list, by exactly the rules conversations use (paused everyday
+  words, context for real words, 510). If fixing fails, the transcript is saved as the model wrote it.
+- **Over:** only the fixes you confirmed with "Always fix this": safer, but then most of your list would do nothing.
+- **Limit:** only new transcripts, not the notes you have. A voice note keeps no copy of the model's own words, so a
+  wrong fix can only be corrected by hand; the recording is still there.
+- **Also:** applying the list to a conversation no longer runs on the main thread, where it could make the page stutter.
+- **Revisit if:** a fix learned from Hindi talks spoils an English voice note.
+
+## 866. Start says so when the microphone is refused (decided while you were away; review)
+- **Before:** nothing happened. After two refusals Android stops asking and answers "no" itself, so the button seemed dead.
+- **Chose:** a message that nothing was recorded, with "Open settings" (Trace's page in Android's settings). The same
+  for "Enroll my voice".
+- **Over:** a line of text under the button: easy to miss when you start a recording in a hurry.
