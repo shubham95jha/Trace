@@ -277,7 +277,7 @@ class AskTurnsTest {
         assertTrue(AskTurns.offersChat(AskTurn(1, "q", phase = TurnPhase.DONE, message = "nothing", path = AnswerFeedback.Path.NOT_FOUND)))
         assertFalse("an answer", AskTurns.offersChat(gemma.copy(checked = checked(1))))
         assertFalse("half an answer", AskTurns.offersChat(gemma.copy(checked = notFound.copy(cited = listOf(1)))))
-        assertFalse("the chat can't read the image", AskTurns.offersChat(gemma.copy(image = TurnImage("Total 490", null))))
+        assertTrue("its image goes along (decision 931)", AskTurns.offersChat(gemma.copy(image = TurnImage("Total 490", null))))
         assertFalse("still writing", AskTurns.offersChat(gemma.copy(phase = TurnPhase.ANSWERING)))
         assertFalse("an empty note", AskTurns.offersChat(AskTurn(1, "q", phase = TurnPhase.DONE, message = "x", path = AnswerFeedback.Path.MESSAGE)))
     }

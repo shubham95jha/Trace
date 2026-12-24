@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.trace.ai.ask.AskImage
 import app.trace.ai.ask.AskSource
 import app.trace.ai.ask.CheckedAnswer
 import app.trace.ai.ask.FilterPart
@@ -209,7 +210,7 @@ internal fun QuestionBubble(question: String, image: TurnImage?, onTap: () -> Un
                         Thumbnail(image.thumbnail, 32.dp)
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            "With the image's text",
+                            if (image.cut) "With the first part of the image's text" else "With the image's text",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
@@ -632,10 +633,10 @@ private fun TranscribingBox() {
  * × to remove it, and "Save to Trace" to keep it as a screenshot note.
  */
 @Composable
-private fun ImageChip(image: AttachedImage, onRemove: () -> Unit, onSave: () -> Unit) {
+internal fun ImageChip(image: AttachedImage, onRemove: () -> Unit, onSave: () -> Unit, isCut: (String) -> Boolean = { AskImage.forModel(it).cut }) {
     val colors = MaterialTheme.colorScheme
     var expanded by rememberSaveable(image.id) { mutableStateOf(false) }
-    val lines = AskTurns.imageChipLines(image.reading, image.error, image.text, expanded)
+    val lines = AskTurns.imageChipLines(image.reading, image.error, image.text, expanded, remember(image.text) { isCut(image.text) })
     Surface(
         shape = CardShape,
         color = colors.surfaceContainerLow,
@@ -677,7 +678,7 @@ private fun ImageChip(image: AttachedImage, onRemove: () -> Unit, onSave: () -> 
                         .padding(top = 6.dp, end = 8.dp),
                 )
             }
-            if (!image.reading) {
+            if (!image.reading && image.uri != null) {
                 val note = Modifier.padding(vertical = 12.dp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     when (image.save) {

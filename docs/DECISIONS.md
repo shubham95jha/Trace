@@ -8443,3 +8443,40 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   version and never loads anything. What does load Gemma at night by design: the digest (`DigestWorker`) and the watcher's
   sorting (`AiFilterWorker`), both only on the charger with the phone idle. Which of them it was isn't confirmed.
 - **Revisit if:** the review finds that night work should check the free memory first; this change doesn't touch it.
+
+## 930. An image in the chat: Gemma gets the text the phone reads in it (you decided this; the details are ours)
+- **Chose:** Ask's picker, reader and chip, shared. The picture belongs to the message it was sent with, and its text stays in
+  the chat, so "and the date?" works without attaching it again. When Gemma's window is full, older turns go first; the newest
+  picture's text stays, even if the message it came with had to go. Up to 1,800 tokens of a picture (Ask: 600, because of the notes).
+- **Bar, written before the first run:** (1) without a picture the prompt is the same as before, character for character (a
+  test). (2) The 27 questions on the 6 made-up pictures of 373: at least as many right through the chat's prompt as through
+  Ask's prompt with the same text. (3) 5 follow-ups without attaching the picture again, and 4 questions about what only an eye
+  can see (colours, people): reported, all should be right.
+- **Result:** (1) held. (2) 27 of 27 through the chat, 27 of 27 through Ask. (3) Follow-ups 5 of 5. What only an eye can see: 2 of
+  4 at first; Gemma took a name in the text for a person in the picture, and a stricter rule didn't help (4 new questions: 2
+  of 4). Now code recognises such a question and adds one line after it: 11 of 12 say that Gemma can't see the picture, the
+  last one reads out the text instead of guessing. 4 of the 12 were written for this step, 3 of those 4 are right.
+- **Limit:** the pictures' text here is perfect. How well the phone reads a real photo is a check on the phone.
+
+## 931. How the image behaves in the chat, and "Ask Gemma without your notes" takes it along (decided while you were away; review)
+- **Chose:** above the answer: "From the text in the image and Gemma's general knowledge…", as long as a picture's text is in
+  the chat; "Ask your notes instead" then stays away. Tapping an old question puts it back in the box with its picture. While a
+  picture is still being read, or has no text, Send says so and keeps the question (555).
+- **Ask's button** (890) now also shows with an attached image and takes its text along, in memory, without reading it again.
+- **Over:** keeping it attached as in Ask (431): the chat remembers, so it would be sent twice.
+
+## 932. The chat is kept while the photo picker is open (decided while you were away; review)
+- **Chose:** draft, finished turns and picture texts go into the state Android keeps for a screen, only for the time the picker
+  is open, so they come back even if Android closes Trace behind it. Restored pictures show an icon instead of a thumbnail.
+- **Over:** saving the chat always: it's meant to be gone when you close it (570).
+- **Limit:** the newest 60,000 characters; Android allows no more.
+
+## 933. One wrong amount from a summary: cause found, not fixed here (decided while you were away; review)
+- **Cause:** the transcript. Two amounts are asked for in one breath, and the answer with the second one was misheard, so it isn't
+  there as a number. The summary then gave the first amount to both. Ask had the right note and the right lines, but repeated the
+  summary; with the same notes and no summary it says "I couldn't find that". The number check can't catch it: the amount is in
+  the note, only for something else.
+- **Chose:** no change now. Correcting that line and writing the summary again is the fix for this one note.
+- **A real fix** belongs in the summary writer: a rule that an amount goes only with the thing it was said for, or "amount not
+  clear". It changes every summary, so it needs its own bench on real conversations first.
+- **Over:** letting Ask trust the transcript over the summary: it would touch every answer about a conversation, and wasn't measured.

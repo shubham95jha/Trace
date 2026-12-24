@@ -153,10 +153,10 @@ object AskTurns {
         turns.map { if (it.id == id) change(it) else it }
 
     /**
-     * "Ask Gemma without your notes" (decision 890): your notes don't have it, but Gemma may simply know it. Not with an
-     * attached image: the chat can't read that.
+     * "Ask Gemma without your notes" (decision 890): your notes don't have it, but Gemma may simply know it. An attached
+     * image goes along (decision 931).
      */
-    fun offersChat(turn: AskTurn): Boolean = turn.phase == TurnPhase.DONE && turn.image == null &&
+    fun offersChat(turn: AskTurn): Boolean = turn.phase == TurnPhase.DONE &&
         (turn.path == AnswerFeedback.Path.NOT_FOUND || turn.checked?.let { it.notFound && it.cited.isEmpty() } == true)
 
     /**
@@ -227,19 +227,19 @@ object AskTurns {
      * the image is still being read, or Gemma can't use it (no text, or it couldn't be opened). The
      * question stays in the box; removing the image asks the notes instead.
      */
-    fun imageNotReady(attached: Boolean, reading: Boolean, usable: Boolean): String? = when {
+    fun imageNotReady(attached: Boolean, reading: Boolean, usable: Boolean, without: String = "to ask your notes"): String? = when {
         !attached || usable -> null
         reading -> "Still reading the image. Send again in a moment."
-        else -> "Gemma can only use the text in an image, and Trace found none in this one. Remove the image (×) to ask your notes."
+        else -> "Gemma can only use the text in an image, and Trace found none in this one. Remove the image (×) $without."
     }
 
-    fun imageChipLines(reading: Boolean, error: String?, text: String, expanded: Boolean): Pair<String, String> = when {
+    fun imageChipLines(reading: Boolean, error: String?, text: String, expanded: Boolean, isCut: Boolean = AskImage.forModel(text).cut): Pair<String, String> = when {
         reading -> "Reading the text in the image…" to "On this phone, like screenshot notes."
         error != null -> "Couldn't use this image" to error
         text.isBlank() -> "No text found in this image" to "Gemma reads only the text in images for now, so questions won't use this one."
         else -> {
             val words = text.split(Regex("""\s+""")).count { it.isNotEmpty() }
-            val cut = if (AskImage.forModel(text).cut) " · Gemma reads the first part" else ""
+            val cut = if (isCut) " · Gemma reads the first part" else ""
             "Text read from image" to "${if (words == 1) "1 word" else "$words words"}$cut · tap to ${if (expanded) "hide" else "show"}"
         }
     }

@@ -140,5 +140,5 @@ object AskPrompt {
     private val TITLE_LINE = Regex("(?:^|\\n\\n)Title: ([^\\n]+)")
 
     /** Tags can't end a block early, and square brackets stay for citations only. */
-    private fun defuse(text: String) = text.replace("<", "‹").replace(">", "›").replace('[', '(').replace(']', ')')
+    internal fun defuse(text: String) = text.replace("<", "‹").replace(">", "›").replace('[', '(').replace(']', ')')
 }

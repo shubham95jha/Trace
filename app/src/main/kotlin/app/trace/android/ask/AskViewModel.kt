@@ -2,7 +2,6 @@ package app.trace.android.ask
 
 import app.trace.ai.ask.PlannedTask
 import android.Manifest
-import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
@@ -310,40 +309,23 @@ class AskViewModel(
     }
 
     private fun currentTurnImage(): TurnImage? =
-        _state.value.image?.takeIf { it.usable }?.let { TurnImage(it.text, it.thumbnail) }
+        _state.value.image?.takeIf { it.usable }?.let { TurnImage(it.text, it.thumbnail, it.uri) }
 
     private fun updateTurn(id: Int, change: (AskTurn) -> AskTurn) =
         _state.update { it.copy(turns = AskTurns.update(it.turns, id, change)) }
 
     // ---- An attached image (decisions 430–434) ----
 
-    private var nextImageId = 1
-    private var imageJob: Job? = null
+    private val attacher = ImageAttacher(viewModelScope, appScope, images) { f -> _state.update { it.copy(image = f(it.image)) } }
 
-    /** An image came back from the photo picker: read its text in the background. Replaces any earlier one. */
     fun attach(uri: Uri) {
-        imageJob?.cancel()
-        val id = nextImageId++
-        _state.update { it.copy(image = AttachedImage(id, uri), inputNote = null) }
-        imageJob = viewModelScope.launch {
-            val read = try {
-                images.read(uri)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                Log.w(TAG, "Attached image not readable", t)
-                updateImage(id) { it.copy(reading = false, error = imageError(t)) }
-                return@launch
-            }
-            updateImage(id) { it.copy(reading = false, text = read.text, thumbnail = read.thumbnail) }
-        }
+        _state.update { it.copy(inputNote = null) }
+        attacher.attach(uri)
     }
 
-    /** The × on the image chip. Questions already asked keep what they read. */
-    fun removeImage() {
-        imageJob?.cancel()
-        _state.update { it.copy(image = null) }
-    }
+    fun removeImage() = attacher.remove()
+
+    fun saveImage() = attacher.save(_state.value.image)
 
     /**
      * 👍 / 👎 under an answer (decisions 580–582): shown at once, written to the private feedback file off the main
@@ -363,32 +345,6 @@ class AskViewModel(
                 Log.w(TAG, "Saving a rating failed", t)
             }
         }
-    }
-
-    /** "Save to Trace" on the chip: a screenshot note, as "Import images" makes (decision 434). */
-    fun saveImage() {
-        val image = _state.value.image ?: return
-        if (image.save == ImageSave.SAVING || image.save == ImageSave.SAVED || image.save == ImageSave.ALREADY) return
-        updateImage(image.id) { it.copy(save = ImageSave.SAVING) }
-        // On the app's scope: leaving the screen doesn't stop a save half-way.
-        appScope.launch {
-            val result = try {
-                images.save(image.uri)
-            } catch (t: Throwable) {
-                Log.w(TAG, "Saving the attached image failed", t)
-                ImageSave.FAILED
-            }
-            updateImage(image.id) { it.copy(save = result) }
-        }
-    }
-
-    private fun updateImage(id: Int, change: (AttachedImage) -> AttachedImage) =
-        _state.update { s -> if (s.image?.id == id) s.copy(image = change(s.image)) else s }
-
-    private fun imageError(t: Throwable): String = when (t) {
-        is OutOfMemoryError -> "This image is too big for the phone's memory right now. Try a smaller one."
-        is java.io.IOException, is ImageDecoder.DecodeException, is SecurityException -> "Couldn't open this image. Try picking it again."
-        else -> "Couldn't read the text in this image (${(t.message ?: t.javaClass.simpleName).take(80)})."
     }
 
     private suspend fun answer(id: Int, question: String, noteOnly: Long?, image: TurnImage?, scope: AskScope? = null, chosenFilter: AskFilter? = null, follow: FollowUp? = null) {

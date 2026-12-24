@@ -157,7 +157,7 @@ class AskActivity : ComponentActivity() {
                         onRate = viewModel::rate,
                         onOpenSource = ::openSource,
                         onAskAlone = viewModel::askAlone,
-                        onAskWithoutNotes = { question -> openChatWith(context, question) },
+                        onAskWithoutNotes = { question, image -> openChatWith(context, question, image) },
                     ),
                 )
             }
@@ -241,7 +241,7 @@ class AskActions(
     /** "Ask it on its own" under a follow-up (decision 898). */
     val onAskAlone: (turnId: Int) -> Unit = {},
     /** "Ask Gemma without your notes" (decision 890): the question goes on in the chat. */
-    val onAskWithoutNotes: (question: String) -> Unit = {},
+    val onAskWithoutNotes: (question: String, image: TurnImage?) -> Unit = { _, _ -> },
 )
 
 @Composable
@@ -301,7 +301,7 @@ private fun AskScreen(state: AskState, indexingLine: String?, actions: AskAction
                             canAskAgain = !state.busy && state.llmInstalled,
                             onRemoveFilter = { part -> actions.onRemoveFilter(row.turn.id, part) },
                             onAskAlone = { actions.onAskAlone(row.turn.id) },
-                            onAskWithoutNotes = { actions.onAskWithoutNotes(row.turn.full ?: row.turn.question) },
+                            onAskWithoutNotes = { actions.onAskWithoutNotes(row.turn.full ?: row.turn.question, row.turn.image) },
                             onRate = { rating, right -> actions.onRate(row.turn.id, rating, right) },
                         )
                         is AskRow.Sources -> SourceList(
