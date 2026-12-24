@@ -18,11 +18,8 @@ Standard library only.
 """
 import argparse
 import json
-import os
 import re
-import shutil
 import statistics
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -33,7 +30,7 @@ import devfiles  # noqa: E402  (scripts/devfiles.py)
 PACKAGE = "app.trace.android.trial"
 MAIN = f"{PACKAGE}/app.trace.android.MainActivity"
 FILLER = f"{PACKAGE}/app.trace.android.trial.TrialNotesReceiver"
-OPEN_NOTE = "app.trace.android.reminders.OPEN_NOTE"
+LONG = "A long evening at home"  # its title in TrialNotes.kt
 REPO = Path(__file__).resolve().parent.parent
 APK = REPO / "app/build/outputs/apk/trial/app-trial.apk"
 RESULTS = REPO / "build/trace-test-speed.jsonl"
@@ -42,13 +39,11 @@ STARTS = 8
 
 
 def adb(*args, timeout=60, check=True):
-    env = dict(os.environ, MSYS_NO_PATHCONV="1")
-    sdk = Path(os.environ.get("LOCALAPPDATA", "")) / "Android/Sdk/platform-tools/adb.exe"
-    exe = str(sdk) if sdk.exists() else shutil.which("adb") or "adb"
-    done = subprocess.run([exe, *args], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=timeout)
+    done = devfiles.run(*args, timeout=timeout)
+    out, err = (x.decode("utf-8", errors="replace") for x in (done.stdout, done.stderr))
     if check and done.returncode != 0:
-        sys.exit(f"adb {' '.join(args)[:80]} failed: {(done.stderr or done.stdout).strip()[:300]}")
-    return done.stdout
+        sys.exit(f"adb {' '.join(args)[:80]} failed: {(err or out).strip()[:300]}")
+    return out
 
 
 def shell(command, **kw):
@@ -68,8 +63,9 @@ def cool():
     """Stops on a warm phone: it slows itself down, and the numbers would be wrong."""
     status = re.search(r"Thermal Status: (\d)", shell("dumpsys thermalservice"))
     warm = int(re.search(r"temperature: (\d+)", shell("dumpsys battery")).group(1)) / 10
-    if not status or status.group(1) != "0" or warm > 38:
+    if not status or status.group(1) not in "01" or warm > 41:  # 1 = "light": alternate the builds, so it hits both
         sys.exit(f"The phone is too warm to measure ({warm} C, thermal status {status and status.group(1)}): let it cool down.")
+    return int(status.group(1))
 
 
 def in_front():
@@ -127,7 +123,7 @@ def measure(args):
     if not STATE.exists():
         sys.exit("Fill it first: python scripts/trace-test.py fill")
     ready()
-    cool()
+    thermal = cool()
     size = tuple(int(x) for x in re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
     starts = []
     for i in range(STARTS + 1):
@@ -139,22 +135,30 @@ def measure(args):
         time.sleep(0.8)
     time.sleep(1.5)
     home = scroll(2, size)
-    shell(f"am start -W -n {MAIN} --el {OPEN_NOTE} {STATE.read_text()}")
-    time.sleep(2)
-    top = shell("dumpsys activity activities | grep -m1 topResumedActivity")
-    if "ConversationActivity" not in top:
-        sys.exit(f"The long conversation didn't open: {top.strip()}")
+    open_long_conversation()
     conversation = scroll(2, size)
     shell(f"am force-stop {PACKAGE}")
     temperature = re.search(r"temperature: (\d+)", shell("dumpsys battery"))
     row = {
         "label": args.label, "at": time.strftime("%Y-%m-%d %H:%M:%S"), "open_ms": round(statistics.median(starts)),
         "open_all": starts, "home": home, "conversation": conversation,
-        "battery_c": int(temperature.group(1)) / 10 if temperature else None,
+        "battery_c": int(temperature.group(1)) / 10 if temperature else None, "thermal_status": thermal,
     }
     with RESULTS.open("a", encoding="utf-8") as f:
         f.write(json.dumps(row) + "\n")
     print(json.dumps(row, indent=1))
+
+
+def open_long_conversation():
+    """From a fresh Home, by tapping its card (it's the newest note)."""
+    home()
+    tap(LONG)
+    for _ in range(10):
+        if "ConversationActivity" in shell("dumpsys activity activities | grep topResumedActivity"):
+            time.sleep(1.5)
+            return
+        time.sleep(0.5)
+    raise Unexpected("the long conversation didn't open")
 
 
 # ---- check: walks through the screens like a person would ----
@@ -197,8 +201,9 @@ def expect(*labels, seconds=8):
             raise Unexpected(f"not on screen: {missing}. There is: {[n[0][:40] for n in seen][:14]}")
 
 
-def tap(label, hold=False):
-    at = find(label, expect(label))
+def tap(label, hold=False, seen=None):
+    """Presses [label]. [seen] = what a call just before found on screen: reading the screen again takes 2-3 seconds."""
+    at = find(label, seen or []) or find(label, expect(label))
     in_front()
     shell(f"input swipe {at[1]} {at[2]} {at[1]} {at[2]} 800" if hold else f"input tap {at[1]} {at[2]}")
     time.sleep(0.6)
@@ -224,66 +229,75 @@ def home():
 
 def menu_screens():
     """Every ⋮ item that only opens a screen or a window. The ones that open Android's file picker are left out."""
-    seen = []
+    home_page = expect("More options")
+    tap("More options", seen=home_page)
+    menu = nodes()
+    done = []
     for item in ("Timeline", "Models", "My fixes", "Requests to review", "Colours", "Answer ratings", "Chat with Gemma"):
-        home()
-        tap("More options")
-        if not find(item):  # further down the menu
-            in_front()
-            shell("input swipe 800 1800 800 700 300")
-            time.sleep(0.6)
-        tap(item)
-        expect(item.split(" ")[0])
-        seen.append(item)
-    return ", ".join(seen)
+        if done:
+            tap("More options", seen=home_page)
+        tap(item, seen=menu)
+        page = expect(item.split(" ")[0])
+        if len(page) < 2:
+            raise Unexpected(f"{item} opened an empty page")
+        back()
+        done.append(item)
+    return ", ".join(done)
 
 
 def people_and_tasks():
-    home()
-    tap("People")
+    bar = expect("Tasks", "People")
+    tap("People", seen=bar)
     expect("Priya")
-    home()
-    tap("Tasks")
+    back()
+    tap("Tasks", seen=bar)
     expect("Add task")
+    back()
     return "People and Tasks open"
 
 
+NOTE = time.strftime("kite %H%M%S")  # a new one every run, so an old note is never mistaken for it
+
+
 def write_undo_redo():
-    home()
-    tap("New note" if find("New note") else "Add")
-    if find("Text note"):
-        tap("Text note")
-    write("the green kite")
-    expect("the green kite")
-    tap("Undo")
-    if find("the green kite"):
+    tap("New note")
+    tap("Text note")
+    write(NOTE)
+    tap("Save", seen=expect(NOTE))
+    tap(NOTE)
+    tap("Edit note")
+    write(" flies")
+    tap("Undo", seen=expect("flies", "Undo"))
+    if find("flies"):
         raise Unexpected("Undo left the text")
     tap("Redo")
-    expect("the green kite")
-    back(); back()
-    expect("the green kite")
-    return "typed, undone, redone, saved"
+    expect("flies")
+    back()  # leaves writing: this is what saves it
+    back()
+    expect(NOTE + " flies")
+    return "saved, changed, undone, redone"
 
 
 def find_it():
+    home()
     tap("Search notes")
-    write("green kite")
-    expect("the green kite")
-    return "found by search"
+    write(NOTE)
+    expect(NOTE + " flies")
+    return "the changed note is found, after a forced close"
 
 
 def delete_with_undo():
     home()
-    tap("the green kite", hold=True)
+    tap(NOTE, hold=True)
     tap("Delete")
     tap("Undo")
-    expect("the green kite")
+    expect(NOTE)
     return "deleted and brought back"
 
 
 def long_conversation():
-    shell(f"am start -W -n {MAIN} --el {OPEN_NOTE} {STATE.read_text()}")
-    expect("A long evening at home")
+    home()
+    open_long_conversation()
     return "opens"
 
 
@@ -291,12 +305,16 @@ def check(_):
     ready()
     since = shell("date '+%m-%d %H:%M:%S.000'").strip()
     bad = 0
+    home()
     for step in (menu_screens, people_and_tasks, write_undo_redo, find_it, delete_with_undo, long_conversation):
+        began = time.time()
         try:
-            print(f"ok    {step.__name__}: {step()}", flush=True)
+            said = step()
+            print(f"ok    {step.__name__}: {said} ({time.time() - began:.0f} s)", flush=True)
         except Unexpected as e:
             bad += 1
             print(f"WRONG {step.__name__}: {e}", flush=True)
+            home()  # the next step starts clean
     crash = shell(f"logcat -b crash -d -T '{since}'")
     if PACKAGE in crash:
         bad += 1

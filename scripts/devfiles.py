@@ -6,6 +6,7 @@ then, for a Trace dev from before that door, through `run-as` (debuggable builds
 import os
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 PACKAGE = "app.trace.android.debug"
@@ -22,7 +23,12 @@ def adb_path():
 
 def run(*args, timeout=300):
     env = dict(os.environ, MSYS_NO_PATHCONV="1")  # Git Bash would rewrite the phone's paths
-    return subprocess.run([adb_path(), *args], capture_output=True, env=env, timeout=timeout)
+    for attempt in range(3):
+        done = subprocess.run([adb_path(), *args], capture_output=True, env=env, timeout=timeout)
+        if b"cannot connect to daemon" not in done.stderr:
+            break
+        time.sleep(2)  # adb's own helper on the PC was restarting: the command never reached the phone
+    return done
 
 
 def prepare_code(package):

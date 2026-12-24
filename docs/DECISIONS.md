@@ -8034,3 +8034,28 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** the same steps by hand from written rules. On 22 Dec that was 11 installs in 71 minutes, one of which crashed.
 - **`--again`** allows a second install on a day, for a fix that can't wait. `--check` does everything except installing.
 - **Revisit if:** it refuses something it should allow.
+
+## 829. Trace dev becomes a production-style build, once Gemma and speech have run in one (waiting for your yes)
+- **Measured** (24 Dec 23:12-23:16, Trace test, same notes, builds taken in turn, two runs each, phone at 39.5-39.8 °C
+  with light throttling):
+
+  | | Slow build (Trace dev today) | Fast build |
+  |---|---|---|
+  | Opening Trace (cold start, middle of 8) | 577 and 551 ms | 186 and 180 ms |
+  | Scrolling home: frames that came late | 4.4 and 4.7 % | 0.2 and 0.2 % |
+  | Scrolling the 345-line conversation: late frames | 2.8 and 2.6 % | 0.1 and 0.1 % |
+  | Slowest 1 in 100 frames, home / conversation | 35 / 28 ms | 12 / 10 ms |
+
+  The bar was 30 % better. Opening takes about a third of the time.
+- **Proposed:** `./gradlew :app:assembleDaily`, a build of Trace dev made like the release app. Same app id, key, notes,
+  models and PC doors; it installs as a normal update, and the debug build installs over it to switch back. On Trace test
+  both directions kept every note.
+- **Over:** staying on the debug build; or moving to the real Trace now (step 8 of the plan).
+- **First:** import the models into Trace test (about 3 GB, copied from this PC) and run one answer and one transcription.
+  The shrinker can break exactly that code. The rules against it exist, but no such build has run a model on the phone.
+- **Changes for the PC:** `run-as` stops working on Trace dev, so anything not using `scripts/devfiles.py` breaks:
+  `scripts/push-speech-models.sh` and the instrumented tests need the debug build. Crash reports show shortened names;
+  `install-dev.py` keeps each build's `mapping.txt` next to the backup.
+- **Watch out:** "unsure words" is on in today's Trace dev through an uncommitted change. A build from main turns it off.
+- **Limits:** Trace test had 49 notes and no models loaded, so your own Trace dev will be somewhat slower in both builds.
+- **Revisit if:** the fast build crashes where the debug build doesn't.
