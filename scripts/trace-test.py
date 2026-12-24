@@ -413,7 +413,7 @@ def transcribe_clip():
         done = rows(f"SELECT text FROM notes WHERE id > {before} AND type = 'CONVERSATION' AND transcriptPending = 0")
         if done:
             said = done[0][0].replace("\n", " / ")
-            if "स्वाद" not in said:
+            if said.count("svaad accha hai") != 3 and said.count("स्वाद अच्छा है") != 3:
                 raise Unexpected(f"transcribed, but not what was said: {said!r}")
             return said
     raise Unexpected("no transcript after 2 minutes")
@@ -423,10 +423,7 @@ def ask_gemma():
     """One question whose answer is in the made-up notes (a demo at 3 pm)."""
     home()
     tap("Ask")
-    page = expect("Ask", seconds=20)
-    box = max((n for n in page if n[0] not in ("Ask", "Back")), key=lambda n: n[2])  # the question box is lowest
-    in_front()
-    shell(f"input tap {box[1]} {box[2]}")
+    tap("Ask anything", seen=expect("Ask anything", seconds=20))
     write("what time is the demo with Mr Rao")
     tap("Ask")
     began = time.time()

@@ -8055,6 +8055,9 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** staying on the debug build; or moving to the real Trace now (step 8 of the plan).
 - **First:** import the models into Trace test (about 3 GB, copied from this PC) and run one answer and one transcription.
   The shrinker can break exactly that code. The rules against it exist, but no such build has run a model on the phone.
+  **Tried 24 Dec 23:38-23:41 on Trace test, fast build:** the made-up Hindi clip was transcribed word for word, with speaker
+  labels; Gemma loaded on the GPU (70 s the first time) and wrote a title; the meaning-search model loaded. No crash. A
+  whole Ask answer wasn't seen: another chat needed the phone.
 - **Changes for the PC:** `run-as` stops working on Trace dev, so anything not using `scripts/devfiles.py` breaks:
   `scripts/push-speech-models.sh` and the instrumented tests need the debug build. Crash reports show shortened names;
   `install-dev.py` keeps each build's `mapping.txt` next to the backup.
