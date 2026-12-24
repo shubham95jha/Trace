@@ -10,7 +10,7 @@ Transcript quality and correcting: `docs/map/transcripts.md`.
 - **Service:** `ConversationService` (foreground; works with the screen off).
   `TranscriptNotices`: ready or failed, never words from the talk (863).
 - **Screens:** `ConversationModeActivity` (record, import, enrol your voice), `people/PeopleActivity`, `FixListActivity` ("My
-  fixes"), and `ConversationActivity` (read, play, correct; its parts are functions in that file). `FindInConversation`
+  fixes"), and `ConversationActivity` (read, play, correct). `FindInConversation`
   (852). Opens at a found line: `ui/OpenAt` (851).
 - **Pure rules:** `ui/ShareText.kt` (what Share sends, 210–213), `ConversationText`, `SpeakerNames`, `SpeakerSplit`,
   `PersonMatch`, `Moments`, `PeopleText`.
