@@ -27,7 +27,7 @@ What was measured and not used: "Dead ends" in each map. Read that before propos
 ## On branches
 - `claude/app-functionality-improvements-a499bc`: steps 1 and 2 of `docs/design/improve-what-exists.md` are merged
   (820–829).
-- `claude/holiday-work-plan-826843`: a proposal (`docs/design/holiday-plan.md`, includes steps 3–8), waits for the user there.
+- `claude/holiday-work-plan-826843`: the holiday plan, a proposal that includes steps 3–8; waits for the user there.
 - `claude/memory-profile-aa991e` (760–768), waits for the user: memories proposed from typed notes, off by default. It found
   nothing to propose in 16 notes. **It takes database version 16**: the next schema change is 17, after this merge.
 
