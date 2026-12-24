@@ -35,8 +35,15 @@ transcription first.
   learn from, and its makers offer the trainable version without a login. We had missed that link.
 
 ### What went wrong, and how we got around it
-- **The full check failed after 12 seconds.** Not our code: a stored build file on this PC was broken. The lead chat cleared
-  the store and ran everything again.
+- **The full check failed after 12 seconds, and we almost missed it.** The message said "completed", and the results of an
+  older run still showed 0 failures. The cause was a damaged cache of the compiler, not our code. The lead chat cleared it
+  and ran everything again. Lesson: look at the exit code, and check that the result files are new.
+- **The faster build of Trace dev quietly skipped "unsure words".** To make an app small and fast, Android's build tool gives
+  classes short new names. The feature first tests itself with a small sound clip, and looked for that clip next to its
+  class, as `getResource` does in Java. With the new name it found nothing and switched itself off. Trace test showed it
+  before Trace dev got that build. After the fix, all 347 words of a real conversation got a score.
+- **Two chats asked you the same question, and both began the same installation.** Since then only one chat asks you about
+  a thing, and only one chat at a time holds the phone.
 - **Android closed Trace dev at 02:19.** The phone ran out of memory while Trace loaded Gemma in the background. Nothing was
   lost. Which job did it isn't known yet; the code review at the end of the plan looks for it. Until then, the new Ask
   code gives Gemma's memory back as soon as you leave Trace.
