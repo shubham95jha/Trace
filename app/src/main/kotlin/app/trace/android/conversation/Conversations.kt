@@ -112,6 +112,13 @@ class Conversations(
 
     fun observePending(): Flow<Int> = dao.observePending()
 
+    /** Finished parts of transcriptions that aren't done yet (decision 860). */
+    private val kept by lazy { KeptTranscriptions(File(context.noBackupFilesDir, KeptTranscriptions.DIR)) }
+
+    private suspend fun cleanKept() = kept.clean { id ->
+        dao.observeNote(id).first()?.audioFile?.let { File(audioDir, it).isFile } == true
+    }
+
     private val prefs by lazy { context.getSharedPreferences("conversations", Context.MODE_PRIVATE) }
 
     /** The recording type chosen last on the Conversation mode screen (Hindi until changed). */
@@ -186,6 +193,7 @@ class Conversations(
     suspend fun kickIfPending() {
         if (_recording.value is ConversationRecording.Active) return
         if (_work.value.phase in setOf(ConversationWork.Phase.TRANSCRIBING, ConversationWork.Phase.LOADING_MODELS, ConversationWork.Phase.IMPORTING, ConversationWork.Phase.SUMMARIZING)) return
+        cleanKept()
         if (dao.pendingCount() == 0) {
             // Nothing to transcribe; maybe summaries to write (e.g. Gemma was just imported).
             if (summariesWaiting() > 0) kick()
@@ -260,6 +268,7 @@ class Conversations(
             val startedAt = startTimeOf(part.name) ?: part.lastModified()
             finish(part, Wav.repair(part), startedAt)
         }
+        cleanKept()
     }
 
     /**
@@ -318,7 +327,7 @@ class Conversations(
                 _work.value = ConversationWork(ConversationWork.Phase.TRANSCRIBING, 0f, note.id)
                 try {
                     val file = File(audioDir, checkNotNull(note.audioFile) { "Conversation without audio" })
-                    val result = current.transcribe(file, me) { p ->
+                    val result = current.transcribe(file, me, keep = kept.fileFor(note.id)) { p ->
                         _work.value = ConversationWork(ConversationWork.Phase.TRANSCRIBING, wholePercent(p), note.id)
                     }
                     // Your fix list goes into the new transcript right away (decision 164).
@@ -329,6 +338,7 @@ class Conversations(
                         // Heard nothing this time: the earlier lines are better than none (decision 801).
                         Log.w(TAG, "Conversation ${note.id}: the new run heard no speech; keeping the ${old.size} old lines")
                         dao.stopWaiting(note.id)
+                        kept.delete(note.id)
                         continue
                     }
                     // Named speakers' new numbers, so a line you gave to someone ("Who said this?", a "name:-" split)
@@ -343,14 +353,16 @@ class Conversations(
                     val speakers = carriedSpeakers(note.id, old, rows)
                     val names = speakers.mapNotNull { r -> r.personId?.let { id -> people?.person(id)?.let { r.speaker to it.name } } }.toMap()
                     dao.finish(note.id, ConversationText.noteText(rows, names), rows) // the summary comes after all transcripts
+                    kept.delete(note.id)
                     people?.replaceSpeakers(note.id, speakers)
                     storeSpeakerPrints(note.id, rows) { lines -> current.speakerPrints(file, lines) }
                 } catch (e: CancellationException) {
-                    throw e // service stopped (time limit, a new recording): stays pending, done again later
+                    throw e // service stopped (time limit, a new recording): stays pending, goes on after the last kept part
                 } catch (e: Exception) {
                     Log.e(TAG, "Transcribing conversation ${note.id} failed", e)
                     ErrorLog.caught(ErrorLog.Feature.CONVERSATION_TRANSCRIPTION, e)
-                    // The lines of an earlier transcript stay (decision 801).
+                    // The lines of an earlier transcript stay (decision 801). So do the parts that worked: "Transcribe
+                    // again" goes on after them (decision 860).
                     dao.failed(note.id, "${ConversationText.FAILED_PREFIX} ${e.message ?: e.javaClass.simpleName})")
                 }
             }
@@ -1199,6 +1211,7 @@ class Conversations(
     /** Deletes the conversation and (CASCADE) its segments. Its audio file goes at the next start's clean-up. */
     suspend fun delete(noteId: Long) = write {
         dao.deleteNote(noteId)
+        kept.delete(noteId)
         (context.applicationContext as TraceApplication).reminders.noteDeleted(noteId) // its reminder goes too
     }
 

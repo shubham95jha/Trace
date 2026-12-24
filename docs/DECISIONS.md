@@ -8131,3 +8131,21 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Tested on the PC only:** `EditsFinishTest` closes the screen during the first step and checks what was saved.
   `CorrectionsInOneStepTest` breaks a change off before the note's text, on Room's own code and a real database.
 - **Revisit if:** a line and its correction history ever disagree.
+
+## 860. An interrupted transcription goes on after its last finished 10 minutes (decided while you were away; review)
+- **Chose:** each finished 10-minute window (its pieces of text, speakers and voiceprints) is added at once to a private
+  file, `no_backup/transcribing/<note id>.windows`. The next run starts after the windows in it and links the speakers
+  of all of them at the end, as before. The result is exactly that of one uninterrupted run (`KeptWindowsTest`).
+- **Thrown away when** the recording, the recording type or a model file is a different one, or when `WINDOWS_VERSION`
+  was raised because an update of Trace cuts or recognises differently. Not for every update: installing a build is one
+  of the interruptions this is for.
+- **Deleted when** the transcript is saved and when the conversation is deleted. Deleted from home (with Undo), it goes
+  the next time Trace comes on screen. After a failure it stays, so "Transcribe again" goes on where it failed.
+- **Private:** it holds words and voiceprints. Backups and exports take only files a note names, from other folders;
+  the error log gets nothing from it. Android itself never copies the "no backup" folder.
+- **Damage:** every window has a checksum. Trace closed in the middle of writing costs that one window.
+- **Over:** a database table (a schema change, and it would travel in every backup); keeping every single piece (the
+  slow step, who speaks when, covers a whole window at once, so little would be saved).
+- **Limit:** the window being worked on is lost when Trace is closed, up to about 4½ minutes of work. A recording
+  under 10 minutes is one window, so it still starts over then.
+- **Revisit if:** short recordings are often cut off by a restart.

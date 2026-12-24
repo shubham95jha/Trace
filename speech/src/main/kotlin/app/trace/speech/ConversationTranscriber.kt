@@ -51,6 +51,8 @@ class ConversationTranscriber private constructor(
     val language: ConversationLanguage,
     /** Hindi only, when asked for and loaded: IndicConformer run by Trace, words with scores (decisions 540-549). */
     private val own: OwnIndicConformer? = null,
+    /** The model files behind the words and speakers, so kept windows of other models are never used. */
+    private val modelFiles: List<File> = emptyList(),
 ) : Closeable {
     /** True when this transcriber gives word scores (the "unsure words" underlines). */
     val scoresWords: Boolean get() = own != null
@@ -63,11 +65,15 @@ class ConversationTranscriber private constructor(
     /**
      * Transcribes [wav]. [me] = your enrolled voiceprint (null: nobody is "Me").
      * [onProgress] gets 0..1 after each window. Cancelling the coroutine stops
-     * after the current piece (the work is then simply done again later).
+     * after the current piece.
+     *
+     * [keep]: a private file for the windows finished so far. If it holds some of this same recording from an
+     * interrupted run, this one goes on after them (decision 860). The caller deletes it once the transcript is saved.
      */
     suspend fun transcribe(
         wav: File,
         me: FloatArray?,
+        keep: File? = null,
         onProgress: (Float) -> Unit = {},
     ): ConversationTranscript = mutex.withLock {
         check(!closed) { "ConversationTranscriber is closed" }
@@ -77,12 +83,13 @@ class ConversationTranscriber private constructor(
             val windowSamples = WINDOW_SECONDS * SR
             val windows = ((data.count + windowSamples - 1) / windowSamples).toInt()
 
-            val pieces = mutableListOf<Piece>()
-            val prints = linkedMapOf<WindowSpeaker, FloatArray>()
-            val firstHeard = hashMapOf<WindowSpeaker, Double>()
-
-            for (w in 0 until windows) {
-                ensureActive()
+            val kept = keep?.let {
+                KeptWindows(it, windowsKey(wav, data.count, language, scoresWords, modelFiles)) { e -> Log.w("Trace", "Couldn't keep or read the finished part of a transcription", e) }
+            }
+            val segments = transcribeWindows(windows, kept, me) { w ->
+                val pieces = mutableListOf<Piece>()
+                val prints = linkedMapOf<WindowSpeaker, FloatArray>()
+                val firstHeard = hashMapOf<WindowSpeaker, Double>()
                 val samples = WavReader.readRange(wav, data, w.toLong() * windowSamples, windowSamples)
                 val offset = w.toDouble() * WINDOW_SECONDS
                 val turns = diarize(samples).map { Turn(offset + it.start, offset + it.end, WindowSpeaker(w, it.speaker)) }
@@ -140,15 +147,8 @@ class ConversationTranscriber private constructor(
                     pieces += Piece(start, end, speaker ?: SpeakerLabels.nearest(start, end, turns), text, scores)
                 }
                 onProgress((w + 1).toFloat() / windows)
+                WindowResult(pieces, prints, firstHeard)
             }
-
-            val labels = SpeakerLabels.link(prints, firstHeard, me, knownDifferent = ::separatedByDiarization)
-            val labelled = pieces.map { LabelledSegment(it.start, it.end, it.speaker?.let(labels::get) ?: SpeakerLabels.UNKNOWN, it.text, it.scores) }
-            // Each final speaker's typical voiceprint, for folding the tiny ones into the main ones.
-            val speakerPrints = prints.entries
-                .groupBy({ labels.getValue(it.key) }, { it.value })
-                .mapValues { (_, list) -> SpeakerLabels.centroid(list) }
-            val segments = SpeakerLabels.merge(SpeakerLabels.foldMinor(labelled, speakerPrints))
             ConversationTranscript(
                 segments = segments,
                 speakers = segments.map { it.speaker }.filter { it != SpeakerLabels.UNKNOWN }.distinct().size,
@@ -170,8 +170,6 @@ class ConversationTranscriber private constructor(
             .mapNotNull { (speaker, theirs) -> voiceprints.ofLines(wav, theirs)?.let { speaker to it } }
             .toMap()
     }
-
-    private class Piece(val start: Double, val end: Double, val speaker: WindowSpeaker?, val text: String, val scores: List<Float>? = null)
 
     private fun diarize(samples: FloatArray) = try {
         // Under a second there's nobody to tell apart (and the model needs some audio).
@@ -248,6 +246,19 @@ class ConversationTranscriber private constructor(
 
         /** Speech used for one window-speaker's voiceprint. More adds time, not accuracy. */
         const val VOICEPRINT_SECONDS = 30.0
+
+        /**
+         * Raise this when a change makes a window come out differently (cutting, recognising, speakers inside it):
+         * an update of Trace then starts a half-done transcription again instead of mixing old and new (decision 860).
+         */
+        private const val WINDOWS_VERSION = 1
+
+        /** What a kept window depends on. Your voiceprint isn't in it: "Me" is only decided at the end. */
+        internal fun windowsKey(wav: File, samples: Long, language: ConversationLanguage, scoresWords: Boolean, modelFiles: List<File>): String =
+            (
+                listOf(WINDOWS_VERSION, WINDOW_SECONDS, DIARIZATION_THRESHOLD, VOICEPRINT_SECONDS, samples, language.code, scoresWords) +
+                    (listOf(wav) + modelFiles).map { "${it.parentFile?.name}/${it.name} ${it.length()} ${it.lastModified()}" }
+                ).joinToString("\n")
 
         /** Window-speaker ids from here on are single pieces diarization didn't cover. */
         private const val OWN_PIECE_BASE = 100_000
@@ -339,6 +350,8 @@ class ConversationTranscriber private constructor(
                     minDurationOff = 0.5f,
                 ),
             )
+            val words = if (language == ConversationLanguage.HINDI) models.indicConformer.files else models.hinglishSwift.files
+            val files = words + models.sileroVad + models.speakerSegmentation + models.speakerEmbedding
             val voiceprints = Voiceprints.load(models.speakerEmbedding, vadModel = null, threads = 2)
             val own = if (ownDecoder && language == ConversationLanguage.HINDI) {
                 try {
@@ -354,7 +367,7 @@ class ConversationTranscriber private constructor(
                     null
                 }
             } else null
-            ConversationTranscriber(recognizer, diarizer, voiceprints, vadConfig(models.sileroVad, maxSpeechSeconds = 20f), language, own)
+            ConversationTranscriber(recognizer, diarizer, voiceprints, vadConfig(models.sileroVad, maxSpeechSeconds = 20f), language, own, files)
         }
     }
 }
