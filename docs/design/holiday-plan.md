@@ -1,8 +1,9 @@
 # Holiday plan: 25 Dec 2026 to 4 Jan 2027
 
 **Your ask:** a work plan for the holiday, while your Claude limit counts double. All times are yours (IST).
-**Status:** you said yes on 25 Dec ("Start all three"). Rows 1, 2 and 3 are built (01:21) and with the
-lead chat for merging; nothing has run on a phone yet: [the checks](holiday-phone-checks.md). Next: 4, 5 and 6.
+**Status:** you said yes on 25 Dec ("Start all three"). Rows 1, 2 and 3 are merged, and the full check
+of all three passed. You used the reset on 25 Dec, about 02:30. Rows 4, 5 and 6 are being built since 02:37. The phone is
+connected tonight, so [the phone checks](holiday-phone-checks.md) start now. Next: 7 and 8.
 
 ## In short
 
