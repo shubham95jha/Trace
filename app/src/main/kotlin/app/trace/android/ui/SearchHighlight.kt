@@ -6,8 +6,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import app.trace.android.search.KeywordSearch
-import app.trace.android.search.LooseRoman
 
 /**
  * [text] with every occurrence of [words] highlighted, for the notes list
@@ -19,17 +17,20 @@ import app.trace.android.search.LooseRoman
  * not at every redraw.
  */
 @Composable
-fun highlightMatches(text: String, words: List<String>): AnnotatedString {
+fun highlightMatches(text: String, words: List<String>): AnnotatedString = highlightMatches(AnnotatedString(text), words)
+
+/** The same for a text that has styles or links already; they stay. */
+@Composable
+fun highlightMatches(text: AnnotatedString, words: List<String>): AnnotatedString {
     val background = MaterialTheme.colorScheme.tertiaryContainer
     val foreground = MaterialTheme.colorScheme.onTertiaryContainer
     return remember(text, words, background, foreground) {
-        if (words.isEmpty()) return@remember AnnotatedString(text) // return@remember: leave only this lambda
+        if (words.isEmpty()) return@remember text // return@remember: leave only this lambda
         val style = SpanStyle(background = background, color = foreground)
         buildAnnotatedString {
             append(text)
             // Exact matches plus loose ones (टमाटर for "tamatar", decision 150), merged.
-            val ranges = KeywordSearch.mergeRanges(KeywordSearch.matchRanges(text, words) + LooseRoman.matchRanges(text, words))
-            for (range in ranges) {
+            for (range in Landing.marks(text.text, words)) {
                 addStyle(style, start = range.first, end = range.last + 1) // end is exclusive here
             }
         }

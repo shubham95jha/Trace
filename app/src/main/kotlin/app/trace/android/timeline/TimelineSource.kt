@@ -3,6 +3,7 @@ package app.trace.android.timeline
 import app.trace.android.data.NoteType
 import app.trace.android.reminders.Reminder
 import app.trace.android.reminders.ReminderStore
+import app.trace.android.ui.OpenAt
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -109,11 +110,11 @@ object TimelineRows {
 
     /**
      * Task rows (decision 671): "Done" when ticked, "Task added" for one made in Tasks (not from a note, which shows
-     * with its note), "Task reminder" once its reminder time has passed. A tap opens Tasks.
+     * with its note), "Task reminder" once its reminder time has passed. A tap opens Tasks at the task.
      */
     fun tasks(tasks: List<app.trace.android.data.Task>, range: LongRange, now: Long): List<TimelineItem> = tasks.flatMap { t ->
         fun row(kind: String, at: Long, detail: String) =
-            TimelineItem("k:${t.id}:$kind", at, TimelineKind.TASK, t.noteId ?: -1, NoteType.TEXT, t.title, detail)
+            TimelineItem("k:${t.id}:$kind", at, TimelineKind.TASK, t.noteId ?: -1, NoteType.TEXT, t.title, detail, taskId = t.id)
         buildList {
             t.doneAt?.takeIf { t.done && it in range }?.let { add(row("done", it, "Task done")) }
             if (t.noteId == null && t.noteCreatedAt == null && t.createdAt in range) add(row("new", t.createdAt, "Task added"))
@@ -123,10 +124,10 @@ object TimelineRows {
 
     fun ticks(ticks: List<Tick>, notes: Map<Long, TimelineNoteRow>): List<TimelineItem> = ticks.mapNotNull { t ->
         val n = notes[t.noteId] ?: return@mapNotNull null
-        TimelineItem("t:${t.noteId}:${t.at}:${t.item.hashCode()}", t.at, TimelineKind.TICK, t.noteId, n.type, t.item, "Ticked in “${titleOf(n)}”")
+        TimelineItem("t:${t.noteId}:${t.at}:${t.item.hashCode()}", t.at, TimelineKind.TICK, t.noteId, n.type, t.item, "Ticked in “${titleOf(n)}”", OpenAt(passages = listOf(t.item)))
     }
 
-    /** One row per conversation per day: "Corrected 5 lines", at the last correction that day (decision 606). */
+    /** One row per conversation per day: "Corrected 5 lines", at the last correction that day (decision 606); opens there. */
     fun corrections(times: List<CorrectionTime>, notes: Map<Long, TimelineNoteRow>, zone: ZoneId): List<TimelineItem> =
         times.groupBy { it.noteId to TimelineDays.dayOf(it.createdAt, zone) }.mapNotNull { (key, lines) ->
             val (noteId, day: LocalDate) = key
@@ -135,6 +136,7 @@ object TimelineRows {
             TimelineItem(
                 "c:$noteId:$day", lines.maxOf { it.createdAt }, TimelineKind.CORRECTIONS, noteId, n.type,
                 titleOf(n), if (count == 1) "Corrected 1 line" else "Corrected $count lines",
+                OpenAt(atMs = lines.maxBy { it.createdAt }.startMs), // the last line you corrected
             )
         }
 }

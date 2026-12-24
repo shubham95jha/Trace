@@ -53,7 +53,7 @@ it into the label, before the text (741). Search counts positions in that text, 
 - Designed but not built: actions through tool calls and one-word routing (492–496, `docs/design/assistant.md`).
 
 ## Decisions
-Basics 53–56, 100–103 · language and length 140–144, 155–158 · number check 159, 180 · one note 236 · screen 290–296 ·
+Basics 53–56, 100–103 · language and length 140–144, 155–158 · number check 159, 180 · one note 236 · screen 290–296, 855 ·
 image 430–434 · scope 465–467 · assistant lab 490–499 · filters, sums, prompt size 520–533 · freeze and crash fixes
 550–556 · tasks 560–563 · General chat 570–576 · ratings 580–586 · emoji guard 685, 720–721 · tasks, months, ticks 730–739 · titles,
 "did I?" 740–745 · precision 805. Design: `docs/design/ask.md`, last four sections.

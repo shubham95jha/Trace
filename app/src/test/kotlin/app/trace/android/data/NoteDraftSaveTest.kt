@@ -128,4 +128,24 @@ class NoteDraftSaveTest {
         repo.saveEdit(dao.notes.getValue(shot.id), "Paid 450 cash")
         assertEquals(null, dao.notes.getValue(shot.id).summary)
     }
+
+    // ---- Saving while you type (decision 850) ----
+
+    @Test
+    fun binAfterASaveInAPauseOfDeleting_thenUndo_bringsBackTheTextFromBefore() = runBlocking {
+        val note = repo.addText("Buy milk")!!
+        repo.saveDraft(note, "Bu") // the pause, halfway through deleting the text
+        val halfway = dao.notes.getValue(note.id)
+        repo.restore(repo.deleteOpen(halfway, "", null, before = note))
+        assertEquals("Buy milk", dao.notes.getValue(note.id).text)
+    }
+
+    @Test
+    fun aSaveTheScreenHasntSeenYet_doesntHideTheNextOne() = runBlocking {
+        val note = repo.addText("Buy milk")!!
+        repo.saveDraft(note, "Buy milk and eggs")
+        // The screen still holds the old note, and the typing was undone: without force this looks unchanged.
+        repo.saveEdit(note, "Buy milk", force = true)
+        assertEquals("Buy milk", dao.notes.getValue(note.id).text)
+    }
 }

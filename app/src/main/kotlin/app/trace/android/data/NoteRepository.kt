@@ -138,12 +138,12 @@ class NoteRepository(
      * the default keeps the title it has). Emptying a note's text deletes the note, unless it still has a
      * title, an image or a recording (the caller offers Undo, which puts the original back).
      */
-    suspend fun saveEdit(note: Note, newText: String, newTitle: String? = note.title): EditResult {
+    suspend fun saveEdit(note: Note, newText: String, newTitle: String? = note.title, force: Boolean = false): EditResult {
         val trimmed = newText.trim()
         // "" stays "" (a screenshot whose Gemma title you cleared, decision 622); anything else is cleaned.
         val title = if (newTitle == "") "" else NoteTitle.clean(newTitle)
-        val textChanged = trimmed != note.text
-        val titleChanged = title != note.title
+        val textChanged = force || trimmed != note.text
+        val titleChanged = force || title != note.title
         // `when` without a subject = an if / else-if chain that returns a value.
         return when {
             // A voice note without its transcript yet can't be edited (the editor
@@ -173,11 +173,12 @@ class NoteRepository(
 
     /**
      * Saves what's typed in a note that stays open: Trace left the screen (decision 320). Like [saveEdit],
-     * except an emptied note is left as it was instead of deleted; only going back decides that.
+     * except an emptied note is left as it was instead of deleted; only going back decides that. [force]: write it
+     * even if [note] already says the same (an earlier save may not be visible in it yet, decision 850).
      */
-    suspend fun saveDraft(note: Note, newText: String, newTitle: String? = note.title): EditResult =
-        if (newText.isBlank() && note.imageFile == null && newTitle.isNullOrBlank()) EditResult.UNCHANGED
-        else saveEdit(note, newText, newTitle)
+    suspend fun saveDraft(note: Note, newText: String, newTitle: String? = note.title, force: Boolean = false): EditResult =
+        if (!keepsDraft(note, newText, newTitle)) EditResult.UNCHANGED
+        else saveEdit(note, newText, newTitle, force)
 
     /**
      * A deleted note's images, kept for its Undo (decision 624): deleting the note deletes their rows
@@ -198,11 +199,12 @@ class NoteRepository(
      * The bin on an open note: what you had typed is saved first, so Undo brings that back too (decision 804).
      * Returns the note as it was deleted, for [restore].
      */
-    suspend fun deleteOpen(note: Note, text: String, title: String?): Note {
-        saveDraft(note, text, title)
+    suspend fun deleteOpen(note: Note, text: String, title: String?, before: Note = note, force: Boolean = false): Note {
+        saveDraft(note, text, title, force)
         val latest = dao.notesByIds(listOf(note.id)).firstOrNull() ?: note
         delete(latest)
-        return latest
+        // Emptied first: what's saved may be a half-deleted text from a pause, so Undo gives the text from before.
+        return if (keepsDraft(note, text, title)) latest else latest.copy(text = before.text, title = before.title)
     }
 
     /** Undo for delete: puts the note back with its original id and dates. */
@@ -248,4 +250,10 @@ class NoteRepository(
      * write itself carries on to the end.
      */
     private suspend fun <T> write(block: suspend () -> T): T = appScope.async { block() }.await()
+
+    companion object {
+        /** Does [saveDraft] write this? Not when nothing would be left of the note. */
+        fun keepsDraft(note: Note, text: String, title: String?): Boolean =
+            text.isNotBlank() || note.imageFile != null || !title.isNullOrBlank()
+    }
 }

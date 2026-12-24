@@ -253,35 +253,6 @@ class NotesViewModel(
         }
     }
 
-    /** An edit that couldn't be saved. The editor opens again with it, so nothing typed is lost (decision 822). */
-    data class UnsavedEdit(val note: Note, val text: String, val title: String?)
-
-    var unsavedEdit by mutableStateOf<UnsavedEdit?>(null)
-        private set
-
-    /**
-     * Called when the editor closes. An emptied note is deleted, with Undo. [newTitle]: the editor's Title line
-     * (decision 620); the default keeps the note's title.
-     */
-    fun saveEdit(note: Note, newText: String, newTitle: String? = note.title) {
-        unsavedEdit = null
-        change(onFailed = { unsavedEdit = UnsavedEdit(note, newText, newTitle) }) {
-            if (repository.saveEdit(note, newText, newTitle) == NoteRepository.EditResult.DELETED) {
-                _message.value = UserMessage.Deleted(note)
-            }
-        }
-    }
-
-    /**
-     * Trace left the screen with a note open: keep what's typed, without closing or deleting it (decision 320).
-     * An app shortcut restarts Trace's screens, and swiping Trace away from Recents ends them: both used to
-     * throw away an edit that was only saved on back.
-     */
-    fun saveDraft(note: Note, text: String, title: String? = note.title) {
-        // If it fails, the text is still in the open note, and going back tries again (and says so).
-        change(onFailed = {}) { repository.saveDraft(note, text, title) }
-    }
-
     fun delete(note: Note) {
         change(onFailed = { failed("Couldn't delete the note") }) {
             repository.delete(note)
@@ -289,12 +260,9 @@ class NotesViewModel(
         }
     }
 
-    /** The bin on an open note: Undo also brings back what was typed (decision 804). */
-    fun deleteOpen(note: Note, text: String, title: String?) {
-        unsavedEdit = null
-        change(onFailed = { unsavedEdit = UnsavedEdit(note, text, title) }) {
-            _message.value = UserMessage.Deleted(repository.deleteOpen(note, text, title))
-        }
+    /** An open note was deleted (OpenNotes): say so here, with Undo. */
+    fun noteDeleted(note: Note, undoFailed: Boolean = false) {
+        _message.value = UserMessage.Deleted(note, undoFailed)
     }
 
     fun undoDelete(note: Note) {

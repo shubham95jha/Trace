@@ -142,6 +142,12 @@
             android:exported="false" />
 
         <!-- Conversation mode: record, import, enroll your voice. Only opened from inside Trace. -->
+        <!-- One open note (decision 854). Opened only from inside Trace. -->
+        <activity
+            android:name=".ui.NoteActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <activity
             android:name=".conversation.ConversationModeActivity"
             android:exported="false"

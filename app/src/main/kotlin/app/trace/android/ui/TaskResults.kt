@@ -23,7 +23,7 @@ import java.time.ZoneId
 
 /**
  * The search's "Tasks" group (decision 736): the first [TaskMatcher.MAX_SHOWN] tasks with your words, above the
- * notes. A tap opens the Tasks screen, where they can be ticked and changed.
+ * notes. A tap opens the Tasks screen at that task (decision 853), where it can be ticked and changed.
  */
 @Composable
 fun TaskResults(tasks: List<Task>) {
@@ -34,7 +34,7 @@ fun TaskResults(tasks: List<Task>) {
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         SectionLabel("Tasks", Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp))
         shown.forEachIndexed { i, task ->
-            GroupedRow(i, shown.size, onClick = { openTasks(context) }, onClickLabel = "Open Tasks", modifier = Modifier.padding(horizontal = 16.dp)) {
+            GroupedRow(i, shown.size, onClick = { openTasks(context, show = task.id) }, onClickLabel = "Show in Tasks", modifier = Modifier.padding(horizontal = 16.dp)) {
                 Column(Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 10.dp)) {
                     Text(
                         task.title,

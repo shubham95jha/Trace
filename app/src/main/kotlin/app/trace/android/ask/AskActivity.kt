@@ -37,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,13 +46,18 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import app.trace.ai.ask.FilterPart
 import app.trace.android.feedback.Rating
 import app.trace.android.R
 import app.trace.android.TraceApplication
-import app.trace.android.conversation.openConversation
 import app.trace.android.lock.setLockedContent
 import app.trace.android.models.openSpeechModels
+import app.trace.android.ui.AfterOpenNote
+import app.trace.android.ui.openNote
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /** Opens "Ask your notes" (from the ⋮ menu). */
 fun openAsk(context: Context) {
@@ -122,47 +126,90 @@ class AskActivity : ComponentActivity() {
                 }
             }
 
-            AskScreen(
-                state = state,
-                indexingLine = indexing,
-                actions = AskActions(
-                    onBack = ::finish,
-                    onDraftChange = viewModel::setDraft,
-                    onAsk = viewModel::ask,
-                    onStop = viewModel::stop,
-                    onAskAgain = viewModel::askAgain,
-                    onRemoveFilter = viewModel::removeFilterPart,
-                    onEditQuestion = viewModel::editQuestion,
-                    onRetryLoad = viewModel::retryLoad,
-                    onOpenModels = { openSpeechModels(context) },
-                    onMic = {
-                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                            viewModel.listen()
-                        } else {
-                            micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                        }
-                    },
-                    onDoneSpeaking = viewModel::stopListening,
-                    onCancelSpeaking = viewModel::cancelListening,
-                    onOpenConversation = { noteId -> openConversation(context, noteId) },
-                    onAttach = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    onRemoveImage = viewModel::removeImage,
-                    onSaveImage = viewModel::saveImage,
-                    onRate = viewModel::rate,
-                ),
-            )
+            AfterOpenNote {
+                AskScreen(
+                    state = state,
+                    indexingLine = indexing,
+                    actions = AskActions(
+                        onBack = ::finish,
+                        onDraftChange = viewModel::setDraft,
+                        onAsk = viewModel::ask,
+                        onStop = viewModel::stop,
+                        onAskAgain = viewModel::askAgain,
+                        onRemoveFilter = viewModel::removeFilterPart,
+                        onEditQuestion = viewModel::editQuestion,
+                        onRetryLoad = viewModel::retryLoad,
+                        onOpenModels = { openSpeechModels(context) },
+                        onMic = {
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                viewModel.listen()
+                            } else {
+                                micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        },
+                        onDoneSpeaking = viewModel::stopListening,
+                        onCancelSpeaking = viewModel::cancelListening,
+                        onAttach = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        onRemoveImage = viewModel::removeImage,
+                        onSaveImage = viewModel::saveImage,
+                        onRate = viewModel::rate,
+                        onOpenSource = ::openSource,
+                    ),
+                )
+            }
+        }
+    }
+
+    /** A source is being opened on top of this screen. */
+    private var sourceOpened = false
+
+    /** Gemma's memory is freed when the running answer is done, not yet. */
+    private var releaseLater: Job? = null
+
+    /**
+     * Every source opens on its own screen, at the line the answer comes from (decisions 851, 855); Back returns here.
+     * The tasks source has no note to show: it opens the Tasks screen (decision 735).
+     */
+    private fun openSource(turn: AskTurn, number: Int) {
+        val source = turn.sources.firstOrNull { it.number == number } ?: return
+        if (source.noteId == TaskSources.SOURCE_ID) {
+            sourceOpened = true
+            openTasks(this)
+        } else {
+            val note = turn.sourceNotes[source.noteId] ?: return
+            sourceOpened = true
+            openNote(this, note, AskTurns.openAt(turn, source))
         }
     }
 
     override fun onStart() {
         super.onStart()
+        sourceOpened = false
+        releaseLater?.cancel()
+        releaseLater = null
         viewModel.preload()
     }
 
     override fun onStop() {
         super.onStop()
         // A rotation recreates the screen within a moment: keep the model loaded then.
-        if (!isChangingConfigurations) viewModel.release()
+        if (isChangingConfigurations) return
+        if (sourceOpened && viewModel.state.value.busy) {
+            // Looking at a source must not cut off the answer that is still being written (decision 855).
+            releaseLater = lifecycleScope.launch {
+                viewModel.state.first { !it.busy }
+                releaseLater = null
+                viewModel.release()
+            }
+        } else {
+            viewModel.release()
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        // Closed for good while the answer was still running: nothing waits for it any more.
+        if (releaseLater != null && !isChangingConfigurations) viewModel.release()
     }
 }
 
@@ -181,23 +228,16 @@ class AskActions(
     val onMic: () -> Unit,
     val onDoneSpeaking: () -> Unit,
     val onCancelSpeaking: () -> Unit,
-    val onOpenConversation: (noteId: Long) -> Unit,
     val onAttach: () -> Unit,
     val onRemoveImage: () -> Unit,
     val onSaveImage: () -> Unit,
     /** 👍 / 👎 under an answer (decision 582). */
     val onRate: (turnId: Int, rating: Rating, rightAnswer: String?) -> Unit = { _, _, _ -> },
+    val onOpenSource: (turn: AskTurn, number: Int) -> Unit,
 )
 
 @Composable
 private fun AskScreen(state: AskState, indexingLine: String?, actions: AskActions) {
-    // Which source is open in the dialog: (turn id, source number). Saveable: survives rotation.
-    var openSource by rememberSaveable { mutableStateOf<Pair<Int, Int>?>(null) }
-    val context = LocalContext.current
-    // The tasks source has no note to show: it opens the Tasks screen (decision 735).
-    val open: (AskTurn, Int) -> Unit = { turn, number ->
-        if (turn.sources.firstOrNull { it.number == number }?.noteId == TaskSources.SOURCE_ID) openTasks(context) else openSource = turn.id to number
-    }
     val listState = rememberLazyListState()
     val rows = askRows(state, indexingLine)
 
@@ -247,7 +287,7 @@ private fun AskScreen(state: AskState, indexingLine: String?, actions: AskAction
                             turn = row.turn,
                             gemmaLoading = state.loadingModel,
                             oneNote = state.noteOnly != null,
-                            onOpenSource = { number -> open(row.turn, number) },
+                            onOpenSource = { number -> actions.onOpenSource(row.turn, number) },
                             onAskAgain = { actions.onAskAgain(row.turn.id) },
                             canAskAgain = !state.busy && state.llmInstalled,
                             onRemoveFilter = { part -> actions.onRemoveFilter(row.turn.id, part) },
@@ -256,7 +296,7 @@ private fun AskScreen(state: AskState, indexingLine: String?, actions: AskAction
                         is AskRow.Sources -> SourceList(
                             turn = row.turn,
                             oneNote = state.noteOnly != null,
-                            onOpen = { number -> open(row.turn, number) },
+                            onOpen = { number -> actions.onOpenSource(row.turn, number) },
                         )
                     }
                 }
@@ -264,16 +304,5 @@ private fun AskScreen(state: AskState, indexingLine: String?, actions: AskAction
 
             InputArea(state, actions)
         }
-    }
-
-    val (turnId, number) = openSource ?: (-1 to -1)
-    val turn = state.turns.firstOrNull { it.id == turnId }
-    val source = turn?.sources?.firstOrNull { it.number == number }
-    val note = source?.let { turn.sourceNotes[it.noteId] }
-    if (source != null && note != null) {
-        SourceDialog(source, note, onClose = { openSource = null }, onOpenConversation = {
-            openSource = null
-            actions.onOpenConversation(note.id)
-        })
     }
 }

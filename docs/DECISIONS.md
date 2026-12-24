@@ -8268,3 +8268,92 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Chose:** a message that nothing was recorded, with "Open settings" (Trace's page in Android's settings). The same
   for "Enroll my voice".
 - **Over:** a line of text under the button: easy to miss when you start a recording in a hurry.
+
+## 850. An open note saves itself a second after you stop typing (decided while you were away; review)
+- **Found (24 Dec, on Trace test):** what you typed into an open note was only saved when you left the note or Trace. A
+  crash or a force-close while the note was open lost it.
+- **Chose:** one second after the last letter the text and title are saved; the note stays open and nothing on the screen
+  changes. An emptied note isn't saved then and never deleted: only going back does that, with Undo.
+- **Undo after emptying a note gives the text from before you started editing.** Otherwise it could give "Bu", saved in a
+  pause while you were deleting "Buy milk".
+- **How:** each save comes back from the database a moment later as "the note changed". The screen remembers its own
+  saves (`OwnSaves`, unit tested), so a late one can't undo what you typed since, and a tick made elsewhere still shows.
+- **Over:** saving each letter (far more writes, and each makes search read the note again); a separate draft file as the
+  capture box has (a second copy to keep in step with the note, for a note that already has a place).
+- **Limit:** the last second of typing, or a long stretch without any pause, can still be lost.
+- **Revisit if:** typing in a very long note stutters at a pause.
+
+## 851. A result opens at the line that was found (decided while you were away; review)
+- **Before:** only the note's number was passed along, so a conversation of 345 lines opened at the top and you couldn't
+  check where an answer came from.
+- **Chose:** whoever opens a note says what was found (`OpenAt`), and the page works out the line itself:
+  - **Search:** the first line with most of your words. The words are marked in every line, as in the search list.
+  - **A "Related" result** has none of your words: the piece closest in meaning, tinted.
+  - **An Ask source:** inside the pieces Gemma read (often 20 lines), the line that has most in common with the question
+    and with the sentence that cites it. A word that few lines have, such as an amount, counts for more.
+  - **Timeline:** the line corrected last that day.
+- The line found has a thin outline in a conversation. It scrolls there once: after a rotation or the lock screen the page
+  stays where you left it, and your own scrolling wins at once.
+- **Over:** passing a line number (wrong as soon as the note is edited or transcribed again); opening at the start of what
+  Gemma read (the answer can be 20 lines further down); asking Gemma for the line (slow, and it makes mistakes).
+- **Limits:** words that are only in a conversation's summary or a note's title leave the page at the top, where those are.
+  If an answer shares no word with its source, the first line Gemma read is shown.
+- **Revisit if:** a source often opens at the wrong line.
+
+## 852. Find inside a conversation: a magnifying glass in its top bar (decided while you were away; review)
+- **Chose:** the magnifying glass opens a box in place of the title bar, with "2 of 7" and arrows to the line before and
+  after. It counts lines, not words. The match is outlined and scrolled to; Enter goes to the next one; after the last
+  comes the first again. Back closes it.
+- **It matches like the search on home:** "tamatar" finds टमाटर, and with two words a line must have both.
+- Opened from a search result, it starts with those words, so the arrows walk through the other lines at once.
+- **Over:** an entry in the ⋮ menu (two taps, and easy to miss); hiding the lines that don't match (you'd lose what was
+  said before and after).
+- **Limit:** it looks in the lines, not in the summary. Long typed notes don't have it.
+- **Revisit if:** you want the same in long notes.
+
+## 853. A note opened from the search stays open while you edit it, and a found task is shown in Tasks (decided while you were away; review)
+- **Found:** the open note was looked up in the search results. Taking the searched word out of it took the note off that
+  list, and it closed while you were still in it.
+- **Chose:** the open note is read by itself. When you go back, the search shows what matches now.
+- **A task** in the search results or the timeline opens Tasks at that task, tinted, ready to tick or tap. A done one opens
+  the "Done" group; one done too long ago for the screen opens in its own box.
+- **Over:** opening the task's edit box straight away: Back would first close the box and then Tasks, and ticking, the most
+  likely wish, isn't in it.
+- **Revisit if:** you mostly want to change the task, not tick it.
+
+## 854. An open note is a screen of its own, so Back returns to where you were (decided while you were away; review)
+- **Before:** the note page was drawn inside the home screen. Tasks, Timeline and a person's page could only show a note by
+  closing themselves and asking home for it, so Back ended on home. A note you had open was replaced the same way.
+- **Chose:** a small activity, `NoteActivity`, holds the note page. Everything inside Trace opens it on top (`openNote`),
+  and Android's own stack does the rest: Back shows Tasks, the timeline, the search or the related note you came from,
+  scrolled as you left it. The page itself (`NoteEditorScreen`) is the same code as before.
+- **Saving, deleting and Undo** moved out of home's ViewModel into `OpenNotes`, which lives as long as Trace: a note that
+  closes can't cut its own save short. "Note deleted · Undo" shows on whichever screen you come back to, and an edit that
+  couldn't be saved opens the note again with your text (822).
+- **From outside** (reminder, widget, tile, "New note"): as before, through home, which then opens the note or the capture
+  box (312, 411, 418). Android closes an open note for that, and it saves itself as it goes. So the two "save before…"
+  helpers in the page are gone.
+- **App lock and screenshots:** `setLockedContent`, like every screen; not exported. `ManifestSecurityTest` checks both.
+- **Over:**
+  - *Drawing the note page inside Tasks, Timeline, People and Ask too:* no new activity, but five copies of "which note is
+    open", and Back and rotation handled five times.
+  - *One activity for all of Trace with a navigation library:* the modern way, and it would move every screen at once, for
+    the same result.
+  - *Remembering "came from Tasks" and reopening Tasks on Back:* its scroll position and open boxes would be lost.
+- **Changes 284:** a related note opens on top of the one you're in, instead of replacing it.
+- **Limit:** a note you have emptied, and then leave through the widget or a reminder instead of Back, keeps its old text
+  instead of being deleted.
+- **Revisit if:** opening a note feels slower than before.
+
+## 855. Every Ask source opens on its own screen (decided while you were away; review)
+- **Before:** a source opened a pop-up with the note's text, from its top, that you could only close. It left out the
+  title, the images and the recording. Only a conversation could be opened from there.
+- **Chose:** a tap on a source, or on its [1] in the answer, opens the note itself at the line the answer comes from (851),
+  to edit, tick or play. Back returns to the answer (854). The pop-up is gone, also for conversations: one tap less.
+- **Text found only in an attached image** is unfolded and scrolled to, from Ask and from the search.
+- **An answer that is still being written goes on** while you look at a source; Gemma's memory is freed when it is done
+  (102 stopped the answer as soon as another screen came on top).
+- **Over:** keeping the pop-up with an "Open" button: two taps, and it showed less than the note does.
+- **Limit:** the note opens as it is now. If you changed it after asking, the line Gemma read may be gone; then it opens at
+  the top. After an answer is done, coming back loads Gemma again for the next question, as before with conversations.
+- **Revisit if:** you miss seeing all the parts Gemma read at once.

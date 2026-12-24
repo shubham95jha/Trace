@@ -17,8 +17,8 @@ data class TimelineNoteRow(
     val title: String? = null,
 )
 
-/** One corrected line: which conversation, when (decision 606). */
-data class CorrectionTime(val noteId: Long, val createdAt: Long)
+/** One corrected line: which conversation, when (decision 606), and where it is in the recording. */
+data class CorrectionTime(val noteId: Long, val createdAt: Long, val startMs: Long = 0)
 
 /**
  * The timeline's queries (decisions 605–606). Read-only, on tables that exist: no schema change. Each one is
@@ -75,7 +75,7 @@ interface TimelineDao {
         """
 
         const val CORRECTIONS = """
-        SELECT noteId, createdAt FROM correction_events
+        SELECT noteId, createdAt, startMs FROM correction_events
         WHERE createdAt >= :fromMs AND createdAt < :toMs
           AND (:personId IS NULL OR noteId IN (SELECT noteId FROM conversation_speakers WHERE personId = :personId))
         """

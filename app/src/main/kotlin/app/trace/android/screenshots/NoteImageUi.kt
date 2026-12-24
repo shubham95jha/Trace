@@ -1,5 +1,10 @@
 package app.trace.android.screenshots
 
+import androidx.compose.ui.text.TextLayoutResult
+import app.trace.android.ui.NoteLanding
+import app.trace.android.ui.OpenAt
+import app.trace.android.ui.landAt
+import app.trace.android.ui.landingMarks
 import app.trace.android.ui.theme.TraceLoading
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -114,21 +119,32 @@ fun AttachingImageLine(modifier: Modifier = Modifier) {
  * text), and ⋮ with Move up / Move down (decision 626) and Remove image (asks first; your text stays).
  */
 @Composable
-fun AttachedImages(note: Note, modifier: Modifier = Modifier) {
+fun AttachedImages(
+    note: Note,
+    modifier: Modifier = Modifier,
+    // What the note was opened for, when it isn't in what you typed (decision 851); [landed]: already scrolled there.
+    openAt: OpenAt? = null,
+    landed: Boolean = true,
+    onLanded: () -> Unit = {},
+) {
     val repository = (LocalContext.current.applicationContext as TraceApplication).notes
     val images by remember(note.id) { repository.observeImages(note.id) }.collectAsState(initial = emptyList())
     Column(modifier.fillMaxWidth()) {
+        val found = remember(openAt, images) { images.map { image -> openAt?.let { NoteLanding.find(it, image.text.orEmpty()) } } }
+        val first = found.indexOfFirst { it != null }
         images.forEachIndexed { index, image ->
-            AttachedImage(note.id, image, number = index + 1, count = images.size)
+            // Every image's words are marked; the page scrolls to the first.
+            val shown = if (landed || index != first) found[index]?.copy(scrollTo = null) else found[index]
+            AttachedImage(note.id, image, number = index + 1, count = images.size, shown, onLanded)
         }
     }
 }
 
 @Composable
-private fun AttachedImage(noteId: Long, image: NoteImage, number: Int, count: Int) {
+private fun AttachedImage(noteId: Long, image: NoteImage, number: Int, count: Int, found: NoteLanding?, onLanded: () -> Unit) {
     val repository = (LocalContext.current.applicationContext as TraceApplication).notes
     val scope = rememberCoroutineScope()
-    var showText by rememberSaveable(image.id) { mutableStateOf(false) }
+    var showText by rememberSaveable(image.id) { mutableStateOf(found != null) }
     var confirmRemove by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val imageText = image.text
@@ -176,11 +192,13 @@ private fun AttachedImage(noteId: Long, image: NoteImage, number: Int, count: In
         }
         if (showText && !imageText.isNullOrBlank()) {
             SelectionContainer {
+                var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
                 Text(
-                    imageText,
+                    landingMarks(imageText, found),
+                    onTextLayout = { layout = it },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
+                    modifier = Modifier.padding(bottom = 8.dp).landAt(found, layout, onLanded),
                 )
             }
         }

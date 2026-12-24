@@ -10,13 +10,15 @@ Transcript quality and correcting: `docs/map/transcripts.md`.
 - **Service:** `ConversationService` (foreground; works with the screen off).
   `TranscriptNotices`: ready or failed, never words from the talk (863).
 - **Screens:** `ConversationModeActivity` (record, import, enrol your voice), `people/PeopleActivity`, `FixListActivity` ("My
-  fixes"), and `ConversationActivity` (read, play, correct).
-- **Pure rules:** `ui/ShareText.kt` (what Share sends, 210–213), `ConversationText`, `SpeakerNames`, `SpeakerSplit`, `PersonMatch`,
-  `Moments`, `PeopleText`.
+  fixes"), and `ConversationActivity` (read, play, correct): `SegmentRow`, `SpeakerChips`, `MomentsSection`, `SummarySection`,
+  `PlayerBar`, `SpeakerDialog`, `CorrectDialog`; `FindInConversation` (852). Opens at a found line: `ui/OpenAt` (851).
+- **Pure rules:** `ui/ShareText.kt` (what Share sends, 210–213), `ConversationText`, `SpeakerNames`, `SpeakerSplit`,
+  `PersonMatch`, `Moments`, `PeopleText`.
 - **`:speech` module:** `ConversationTranscriber` (the pipeline; the app sees `ConversationEngine`), `KeptWindows`
-  (finished windows on disk), `TranscriptionProgress`, `SpeakerLabels` (linking, "Me", folding),
-  `Voiceprints` (CAM++), `ModelCatalog`, `Transcriber` (voice notes).
-- **Voice notes:** `voice/`: `VoiceCapture` (UI), `VoiceViewModel`, `VoiceRecorder`, `RecordingSpace` (824), `TranscriptionQueue`, `Playback`, `Wav`.
+  (finished windows on disk), `TranscriptionProgress`, `SpeakerLabels` (linking, "Me", folding), `Voiceprints` (CAM++),
+  `ModelCatalog`, `Transcriber` (voice notes).
+- **Voice notes:** `voice/`: `VoiceCapture` (UI), `VoiceViewModel`, `VoiceRecorder`, `RecordingSpace` (824), `TranscriptionQueue`,
+  `Playback`, `Wav`.
 - **Summaries:** `ai/…/summary/ConversationSummaryWriter`, `TodoFinder` (suggested reminders), glue in
   `app/…/ai/GemmaSummarizer.kt`.
 

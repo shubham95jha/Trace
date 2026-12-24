@@ -2,6 +2,7 @@ package app.trace.android.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -69,9 +70,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.trace.android.R
 import app.trace.android.checklist.Checklist
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import app.trace.android.checklist.MakeChecklistBanner
 import app.trace.android.data.Note
+import app.trace.android.data.NoteRepository
 import app.trace.android.data.NoteType
 import app.trace.android.reminders.ReminderChip
 import app.trace.android.reminders.ReminderMenuButton
@@ -93,7 +96,6 @@ import app.trace.android.screenshots.rememberImageAttacher
 import app.trace.android.ui.detail.DetailHeader
 import app.trace.android.ui.detail.DetailText
 import app.trace.android.ui.detail.RelatedSection
-import app.trace.android.ui.detail.openRelatedNote
 import app.trace.android.ui.detail.rememberRelatedNotes
 import app.trace.android.ui.components.SectionLabel
 import app.trace.android.ui.components.sectionLabelGap
@@ -121,14 +123,16 @@ import java.io.File
 @Composable
 fun NoteEditorScreen(
     note: Note,
-    // Text, then the title to save (DetailText.titleToSave: null = no title of your own).
-    onClose: (String, String?) -> Unit,
-    onDelete: (String, String?) -> Unit,
-    onAsk: ((String) -> Unit)? = null,
-    // Trace left the screen (home, another app, an app shortcut): save the text, keep the note open (decision 320).
-    onLeaveScreen: (String, String?) -> Unit = { _, _ -> },
+    onClose: (NoteEdit) -> Unit,
+    onDelete: (NoteEdit) -> Unit,
+    onAsk: ((NoteEdit) -> Unit)? = null,
+    // You paused typing, or Trace left the screen (home, another app, an app shortcut): save the text, keep the
+    // note open (decisions 320, 850).
+    onSave: (NoteEdit) -> Unit = {},
     // Text and title that couldn't be saved a moment ago: the editor starts with them (decision 822).
     unsaved: Pair<String, String?>? = null,
+    // Opened from something that was found: the page opens there, marked (decision 851).
+    openAt: OpenAt? = null,
 ) {
     // The text being edited, with the cursor (TextFieldValue = text + selection). Survives rotation and
     // Trace's lock screen; keyed on note.id so a different note never inherits another one's draft. Also
@@ -145,8 +149,20 @@ fun NoteEditorScreen(
     // Tasks screen ticks its line here) and nothing was typed, the draft follows it; otherwise going back would
     // save the old text over that tick (decision 800).
     var savedText by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf(note.text) }
-    LaunchedEffect(note.id, note.transcriptPending, note.text) {
+    // This screen's own saves on their way through the database: not a change underneath (decision 850).
+    var ownSaves by rememberSaveable(note.id, note.transcriptPending, stateSaver = OwnSavesSaver) { mutableStateOf(OwnSaves()) }
+    // The text and title when editing started, for the Undo of a note you emptied; null = not edited yet.
+    var textBefore by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf<String?>(null) }
+    var titleBefore by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf<String?>(null) }
+    LaunchedEffect(note.id, note.transcriptPending, note.text, note.title) {
+        val arrived = ownSaves.arrived(note.text, note.title)
+        if (arrived != null) {
+            ownSaves = arrived
+            return@LaunchedEffect
+        }
+        ownSaves = OwnSaves()
         OpenNoteText.follow(base = savedText, draft = draft.text, saved = note.text)?.let { new ->
+            if (textBefore == draft.text) textBefore = new
             history = history.changedUnderneath(draft.text, new)
             draft = TextFieldValue(new, TextRange(draft.selection.start.coerceAtMost(new.length)))
         }
@@ -192,8 +208,40 @@ fun NoteEditorScreen(
         }
     }
 
+    // What this screen hands over to be saved, closed or deleted.
+    fun edit(newText: String = text) = NoteEdit(
+        newText, title,
+        before = textBefore?.let { note.copy(text = it, title = titleBefore) } ?: note,
+        force = ownSaves.waiting.isNotEmpty(),
+    )
+
+    // Saves and stays open. What's typed is now the saved text, so a tick made elsewhere meanwhile counts as a
+    // change underneath and the draft follows it (decision 800). An emptied note isn't saved: only going back
+    // decides that.
+    fun save(newText: String = text) {
+        if (!canEdit || !NoteRepository.keepsDraft(note, newText, title) || !ownSaves.needed(newText, title, note)) return
+        onSave(edit(newText))
+        ownSaves = ownSaves.plus(newText, title)
+        savedText = newText
+    }
+
+    // Kept a second after you stop typing: if Android or a crash ends Trace while the note is open, the text is
+    // safe (decision 850). Each letter starts the wait again.
+    LaunchedEffect(text, title, editing) {
+        if (!editing) return@LaunchedEffect
+        delay(TYPING_PAUSE_MS)
+        save()
+    }
+
+    fun beforeEditing() {
+        if (editing) return
+        textBefore = draft.text
+        titleBefore = title
+    }
+
     fun startEditing(at: Int) {
         if (!canEdit) return
+        beforeEditing()
         draft = draft.copy(selection = TextRange(at.coerceIn(0, draft.text.length)))
         focusTitle = false
         editing = true
@@ -201,6 +249,7 @@ fun NoteEditorScreen(
 
     fun startEditingTitle() {
         if (!canEdit) return
+        beforeEditing()
         focusTitle = true
         editing = true
     }
@@ -220,30 +269,23 @@ fun NoteEditorScreen(
         traceApp.appScope.launch { traceApp.tasks.noteTextChanged(note.id, before, toggled) }
         history = history.changedUnderneath(before, toggled) // Undo is for typing: it keeps the tick
         draft = draft.copy(text = toggled) // same length, so the cursor position stays valid
-        onLeaveScreen(toggled, title)
+        save(toggled)
     }
 
     // "Make checklist" and its Undo (decision 665): the whole text changes while reading, saved at once like a tick.
     fun replaceText(new: String) {
         if (!canEdit || new == draft.text) return
         changeDraft(TextFieldValue(new, TextRange(new.length)))
-        onLeaveScreen(new, title)
+        save(new)
     }
 
     // While this screen is shown, the system back gesture saves and closes
     // (instead of leaving the app).
-    BackHandler { onClose(text, title) }
-    // A tapped reminder for another note: save this one first, as back does (ui/OpenNoteRequests.kt).
-    SaveBeforeOpeningAnother(note.id) { onClose(text, title) }
-    // The widget's Note or Voice button (or the tile) while this note is open: save it and go to the list (decision 418).
-    SaveBeforeNewCapture { onClose(text, title) }
+    BackHandler { onClose(edit()) }
     // Leaving Trace with an edit not yet saved: an app shortcut (which restarts Trace's screens) or swiping
     // Trace away from Recents would otherwise lose it (decision 320). ON_STOP = no longer on screen.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        onLeaveScreen(text, title)
-        // What's typed is now the saved text (an emptied note isn't saved), so a tick made on the widget
-        // meanwhile counts as a change underneath, and the draft follows it (decision 800).
-        if (text.isNotBlank()) savedText = text
+        save()
     }
 
     val context = LocalContext.current
@@ -276,7 +318,7 @@ fun NoteEditorScreen(
         shareText(context, shared, "Note")
     }.takeIf { text.isNotBlank() }
     // Hidden while there's nothing to ask about (empty, or the transcript is still coming).
-    val onAskNote = onAsk?.let { ask -> { ask(text) } }?.takeIf { text.isNotBlank() && !note.transcriptPending }
+    val onAskNote = onAsk?.let { ask -> { ask(edit()) } }?.takeIf { text.isNotBlank() && !note.transcriptPending }
     // Add images to a text note, as many as you like (decisions 370, 624); "Remove image" sits under each.
     val onAttachImage = attacher.pick.takeIf { note.type == NoteType.TEXT && !attacher.busy }
     // The top bar takes a tint once the page scrolls under it; the bottom toolbar slides away while you
@@ -289,9 +331,9 @@ fun NoteEditorScreen(
         topBar = {
             EditorTopBar(
                 editing = editing,
-                onBack = { onClose(text, title) },
+                onBack = { onClose(edit()) },
                 // While editing, Share and Delete move into ⋮ to make room for Undo and Redo (decision 806).
-                onDelete = { onDelete(text, title) }.takeIf { !editing },
+                onDelete = { onDelete(edit()) }.takeIf { !editing },
                 onShare = onShare.takeIf { !editing },
                 onUndo = { show(history.undo(titleDraft, draft.text)) }.takeIf { editing },
                 onRedo = { show(history.redo(titleDraft, draft.text)) }.takeIf { editing },
@@ -300,7 +342,7 @@ fun NoteEditorScreen(
                 // While reading, Ask and the image button live in the bottom toolbar; while editing (keyboard up), here.
                 // Greyed out, not hidden, while there's no text: hiding it moved Undo away just after you deleted
                 // everything (decision 807).
-                onAsk = onAsk?.let { ask -> { ask(text) } }.takeIf { editing },
+                onAsk = onAsk?.let { ask -> { ask(edit()) } }.takeIf { editing },
                 canAsk = onAskNote != null,
                 // While editing: make the cursor's line a checkbox line, or back (decision 333).
                 onChecklist = { changeDraft(toggleChecklist(draft)) }.takeIf { editing },
@@ -310,7 +352,7 @@ fun NoteEditorScreen(
                     noteTasks?.MenuItems(close)
                     if (editing) {
                         if (onShare != null) DropdownMenuItem(text = { Text("Share note") }, onClick = { close(); onShare() })
-                        DropdownMenuItem(text = { Text("Delete note") }, onClick = { close(); onDelete(text, title) })
+                        DropdownMenuItem(text = { Text("Delete note") }, onClick = { close(); onDelete(edit()) })
                     }
                 } },
                 scrollBehavior = topBarScroll,
@@ -342,16 +384,21 @@ fun NoteEditorScreen(
                 onEditTitle = ::startEditingTitle,
                 onToggleBox = ::toggleBox,
                 onReplaceText = ::replaceText,
-                onOpenRelated = { other ->
-                    // Another text, voice or screenshot note replaces this one: save this one first, as back does.
-                    // A conversation opens on top instead, and back returns here.
-                    if (other.type != NoteType.CONVERSATION) onClose(text, title)
-                    openRelatedNote(context, other, fromOutsideMain = false)
-                },
+                openAt = openAt,
+                // On top of this one, which saves itself as it leaves the screen; back returns here (decision 854).
+                onOpenRelated = { other -> openNote(context, other) },
             )
         }
     }
 }
+
+/** How long typing must pause before the open note is saved. */
+private const val TYPING_PAUSE_MS = 1_000L
+
+private val OwnSavesSaver = listSaver<OwnSaves, List<String?>>(
+    save = { saves -> saves.waiting.map { listOf(it.text, it.title) } },
+    restore = { rows -> OwnSaves(rows.map { (text, title) -> OwnSaves.Saved(text.orEmpty(), title) }) },
+)
 
 /**
  * Reading: one scrolling page with the header, the player or image, and the text.
@@ -370,7 +417,15 @@ private fun ReadView(
     onToggleBox: (Int) -> Unit,
     onReplaceText: (String) -> Unit,
     onOpenRelated: (Note) -> Unit,
+    openAt: OpenAt? = null,
 ) {
+    // Where to scroll to, once: not again after a rotation, or when you come back from editing.
+    var landed by rememberSaveable(note.id, openAt) { mutableStateOf(false) }
+    val landing = remember(text, openAt) { openAt?.let { NoteLanding.find(it, text) } }?.let { if (landed) it.copy(scrollTo = null) else it }
+    val words = openAt?.words.orEmpty()
+    val scroll = rememberScrollState()
+    // Your own scrolling wins at once.
+    LaunchedEffect(scroll) { scroll.interactionSource.interactions.collect { if (it is DragInteraction.Start) landed = true } }
     // [note].title is the title being edited (unsaved too). With one, the whole text is the body (decision 620).
     val ownTitle = note.ownTitle
     val split = remember(text) { DetailText.splitTitle(text) }
@@ -384,7 +439,7 @@ private fun ReadView(
         modifier = Modifier
             .fillMaxSize()
             .padding(innerPadding)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             // bottom 112 dp: the last lines can scroll up above the floating toolbar.
             .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 112.dp),
     ) {
@@ -397,6 +452,7 @@ private fun ReadView(
                 ownTitle,
                 detailTitleStyle().copy(color = MaterialTheme.colorScheme.onSurface),
                 onTapAt = { onEditTitle() },
+                landing = NoteLanding(Landing.marks(ownTitle, words), null, null),
             )
             DetailHeader(title = null, meta = meta, tags = tags, showMeta = false)
         } else if (titleIsBox) {
@@ -410,6 +466,8 @@ private fun ReadView(
                 // The same look as DetailHeader's title.
                 detailTitleStyle().copy(color = MaterialTheme.colorScheme.onSurface),
                 onTapAt = { onEditAt(split.titleStart + it) },
+                landing = landing?.within(split.titleStart, split.titleStart + split.title.length),
+                onLanded = { landed = true },
             )
             DetailHeader(title = null, meta = meta, tags = tags, showMeta = false)
         } else {
@@ -427,14 +485,15 @@ private fun ReadView(
         // Screenshot notes: the image (tap to zoom) above the text read from it. A text note's attached images
         // (decisions 370, 624) show the same way, each with its own text folded under it, apart from what you typed.
         if (note.type == NoteType.SCREENSHOT) note.imageFile?.let { ScreenshotImage(it, Modifier.padding(top = 12.dp)) }
-        if (note.type == NoteType.TEXT) AttachedImages(note)
+        // Found only in an image's text: that text is unfolded, and the page opens there.
+        if (note.type == NoteType.TEXT) AttachedImages(note, openAt = openAt.takeIf { landing == null }, landed = landed, onLanded = { landed = true })
         if (attacher.busy) AttachingImageLine(Modifier.padding(top = 12.dp))
         // A screenshot's key details written by Gemma (decision 376), above the text they came from.
         val details = remember(note.type, note.summary) { DetailText.screenshotDetails(note) }
         if (details.isNotEmpty()) {
             SectionLabel("Key details (by Gemma)", Modifier.sectionLabelGap())
             for (detail in details) {
-                Text("• $detail", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(highlightMatches("• $detail", words), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             }
         }
 
@@ -473,7 +532,8 @@ private fun ReadView(
                 val (start, body) = if (note.type == NoteType.TEXT && !titleIsBox && ownTitle == null) split.bodyStart to split.body(text) else 0 to text
                 // "[ ] " lines become tappable boxes; other text is as before (decision 332).
                 if (body.isNotEmpty()) {
-                    ChecklistBody(body, bodyStyle, onTapAt = { onEditAt(start + it) }, onToggle = { onToggleBox(start + it) })
+                    ChecklistBody(body, bodyStyle, onTapAt = { onEditAt(start + it) }, onToggle = { onToggleBox(start + it) },
+                        landing = landing?.within(start, text.length), onLanded = { landed = true })
                 }
             }
         }
@@ -580,15 +640,25 @@ private fun TitleField(title: String, onChange: (String) -> Unit, onNext: () -> 
  * so editing can start with the cursor exactly there. TalkBack gets an "Edit" action instead.
  */
 @Composable
-internal fun TappableText(text: String, style: TextStyle, onTapAt: (Int) -> Unit, modifier: Modifier = Modifier) {
+internal fun TappableText(
+    text: String,
+    style: TextStyle,
+    onTapAt: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    // What was found here (decision 851): marked, and scrolled to until [onLanded].
+    landing: NoteLanding? = null,
+    onLanded: () -> Unit = {},
+) {
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val marked = landingMarks(text, landing)
     fun at(position: Offset) = layout?.getOffsetForPosition(position) ?: text.length
     Text(
-        text,
+        marked,
         style = style,
         onTextLayout = { layout = it },
         modifier = modifier
             .fillMaxWidth()
+            .landAt(landing, layout, onLanded)
             .pointerInput(text) { detectTapGestures(onTap = { onTapAt(at(it)) }, onLongPress = { onTapAt(at(it)) }) }
             .semantics { onClick(label = "Edit") { onTapAt(text.length); true } },
     )

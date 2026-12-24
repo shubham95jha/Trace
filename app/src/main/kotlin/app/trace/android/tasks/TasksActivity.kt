@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
@@ -45,6 +46,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -67,27 +70,38 @@ import app.trace.android.TraceApplication
 import app.trace.android.data.Task
 import app.trace.android.lock.setLockedContent
 import app.trace.android.reminders.ReminderChoicesDialog
-import app.trace.android.reminders.Reminders
+import app.trace.android.ui.AfterOpenNote
+import app.trace.android.ui.OpenAt
+import app.trace.android.ui.openNote
 import app.trace.android.ui.components.SectionLabel
 import app.trace.android.errors.ErrorLog
 import app.trace.android.errors.attempt
 import app.trace.android.ui.Drafts
 import app.trace.android.ui.theme.GroupedRow
+import app.trace.android.ui.theme.rowColour
 import app.trace.android.ui.theme.TraceLargeTopBar
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Opens the Tasks screen (decision 666); [add] puts the cursor in "Add a task" (the "+" menu's Task). */
-fun openTasks(context: Context, add: Boolean = false) {
+fun openTasks(context: Context, add: Boolean = false, show: Long? = null) {
     context.startActivity(
-        Intent(context, TasksActivity::class.java).putExtra(EXTRA_ADD, add).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        Intent(context, TasksActivity::class.java).putExtra(EXTRA_ADD, add).putExtra(EXTRA_SHOW, show ?: -1L)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
     )
 }
+
+/** The task to scroll to and mark (decision 853). */
+private const val EXTRA_SHOW = "app.trace.android.extra.SHOW_TASK"
 
 internal const val EXTRA_ADD = "app.trace.android.extra.ADD_TASK"
 
@@ -97,16 +111,22 @@ internal const val EXTRA_ADD = "app.trace.android.extra.ADD_TASK"
  */
 class TasksActivity : ComponentActivity() {
     private var focusAdd by mutableStateOf(0)
+    private var show by mutableStateOf<Long?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_ADD, false)) focusAdd++
-        setLockedContent { TasksScreen(onBack = ::finish, focusAdd = focusAdd) }
+        show = shownTask(intent)
+        setLockedContent { AfterOpenNote { TasksScreen(onBack = ::finish, focusAdd = focusAdd, show = show) } }
     }
+
+    private fun shownTask(intent: Intent): Long? = intent.getLongExtra(EXTRA_SHOW, -1L).takeIf { it >= 0 }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent) // a rotation reads it again
+        show = shownTask(intent)
         if (intent.getBooleanExtra(EXTRA_ADD, false)) focusAdd++
     }
 }
@@ -115,7 +135,7 @@ class TasksActivity : ComponentActivity() {
 private enum class AddDay(val label: String) { TODAY("Today"), TOMORROW("Tomorrow"), NONE("No date") }
 
 @Composable
-fun TasksScreen(onBack: () -> Unit, focusAdd: Int) {
+fun TasksScreen(onBack: () -> Unit, focusAdd: Int, show: Long? = null) {
     val context = LocalContext.current
     val app = context.applicationContext as TraceApplication
     val tasks = app.tasks
@@ -135,10 +155,34 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int) {
     // Tasks whose note line was edited or deleted: "Line changed in note" under them (decision 726).
     val linkedNotes by remember { tasks.observeLinkedNotes() }.collectAsState(initial = emptyList())
     val changed = remember(all, linkedNotes) { TaskRules.changedLines(all, linkedNotes.associate { it.id to (it.text to it.createdAt) }) }
-    val openNote = { id: Long -> context.startActivity(Reminders.openIntent(context, id)) }
+    // On top, at the task's line: back returns here (decisions 851, 854).
+    val openItsNote = { task: Task -> task.noteId?.let { openNote(context, it, lineAt(task.lineText)) } ?: Unit }
     val snackbar = remember { SnackbarHostState() }
     var editing by remember { mutableStateOf<Task?>(null) }
     var showDone by rememberSaveable { mutableStateOf(false) }
+
+    // Opened from a search result or the timeline: scroll to that task, once (decision 853).
+    val listState = rememberLazyListState()
+    var landed by rememberSaveable(show) { mutableStateOf(show == null) }
+    val rows by rememberUpdatedState(TaskRows(listOf(sections.today, sections.upcoming, sections.noDate).map { l -> l.map { it.id } }, noteLines.size, done.map { it.id }))
+    LaunchedEffect(show) {
+        if (landed || show == null) return@LaunchedEffect
+        // The lists arrive one after another; a task deleted meanwhile never does.
+        val task = withTimeoutOrNull(LOAD_MS) { snapshotFlow { if (open == null) null else all.firstOrNull { it.id == show } }.filterNotNull().first() }
+        landed = true
+        when {
+            task == null -> snackbar.showSnackbar("That task isn't there any more")
+            // Done too long ago for this screen: its own box shows it.
+            task.done && (task.doneAt ?: 0) < since -> editing = task
+            else -> {
+                if (task.done) {
+                    showDone = true
+                    delay(SETTLE_MS) // the notes' lines above the done tasks
+                }
+                rows.indexOf(show, showDone)?.let { listState.scrollToItem((it - 1).coerceAtLeast(0)) } // with the row above it
+            }
+        }
+    }
 
     /** Every change to an existing task: a failed save says so instead of closing Trace (decision 822). */
     fun change(block: suspend () -> Unit) {
@@ -163,6 +207,7 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int) {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = 24.dp),
         ) {
@@ -173,15 +218,15 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int) {
                 }
             }  }
             val onTick = { task: Task, value: Boolean -> change { tasks.setDone(task, value) } }
-            section("Today", sections.today, today, zone, changed, openNote, onTick) { editing = it }
-            section("Upcoming", sections.upcoming, today, zone, changed, openNote, onTick) { editing = it }
-            section("No date", sections.noDate, today, zone, changed, openNote, onTick) { editing = it }
+            section("Today", sections.today, today, zone, changed, show, openItsNote, onTick) { editing = it }
+            section("Upcoming", sections.upcoming, today, zone, changed, show, openItsNote, onTick) { editing = it }
+            section("No date", sections.noDate, today, zone, changed, show, openItsNote, onTick) { editing = it }
             if (noteLines.isNotEmpty()) {
                 item(key = "notes-label") {
                     SectionLabel("In your notes", Modifier.padding(start = 12.dp, top = 20.dp, bottom = 8.dp), hint = "open boxes from the last 2 weeks")
                 }
                 itemsIndexed(noteLines, key = { _, l -> "line:${l.noteId}:${l.line}" }) { i, line ->
-                    GroupedRow(i, noteLines.size, onClick = { context.startActivity(Reminders.openIntent(context, line.noteId)) }) {
+                    GroupedRow(i, noteLines.size, onClick = { openNote(context, line.noteId, lineAt(line.line)) }) {
                         Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
                             Text(line.line, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(line.noteTitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
@@ -207,7 +252,7 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int) {
                 }
                 if (showDone) {
                     itemsIndexed(done, key = { _, t -> "done:${t.id}" }) { i, task ->
-                        TaskRow(task, i, done.size, today, zone, task.id in changed, openNote, onTick = { onTick(task, it) }, onOpen = { editing = task })
+                        TaskRow(task, i, done.size, today, zone, task.id in changed, task.id == show, openItsNote, onTick = { onTick(task, it) }, onOpen = { editing = task })
                     }
                 }
             }
@@ -229,10 +274,33 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int) {
             onClose = { editing = null },
             onSave = { change { tasks.update(it) }; editing = null },
             onDelete = { editing = null; delete(task) },
-            onOpenNote = { id -> editing = null; context.startActivity(Reminders.openIntent(context, id)) },
+            onOpenNote = { editing = null; openItsNote(it) },
         )
     }
 }
+
+/** Opens a note at the checklist line a task came from. */
+private fun lineAt(line: String?): OpenAt? = line?.let { OpenAt(passages = listOf(TaskRules.titleFromLine(it))) }
+
+/** The Tasks list's rows as numbers, to find one that isn't on screen. Pure: TaskRowsTest. */
+internal data class TaskRows(val groups: List<List<Long>>, val noteLines: Int, val done: List<Long>) {
+    /** The list position of task [id], or null when it isn't in the list. Each group with rows has a label above it. */
+    fun indexOf(id: Long, doneShown: Boolean): Int? {
+        var at = 1 // the "add a task" box
+        for (group in groups) {
+            if (group.isEmpty()) continue
+            val i = group.indexOf(id)
+            if (i >= 0) return at + 1 + i
+            at += 1 + group.size
+        }
+        if (noteLines > 0) at += 1 + noteLines
+        return done.indexOf(id).takeIf { it >= 0 && doneShown }?.let { at + 1 + it }
+    }
+}
+
+/** How long to wait for the lists, and then for the notes' lines, before scrolling to a task. */
+private const val LOAD_MS = 3_000L
+private const val SETTLE_MS = 300L
 
 private fun LazyListScope.section(
     label: String,
@@ -240,14 +308,15 @@ private fun LazyListScope.section(
     today: LocalDate,
     zone: ZoneId,
     changed: Set<Long>,
-    onOpenNote: (Long) -> Unit,
+    show: Long?,
+    onOpenNote: (Task) -> Unit,
     onTick: (Task, Boolean) -> Unit,
     onOpen: (Task) -> Unit,
 ) {
     if (list.isEmpty()) return
     item(key = "label:$label") { SectionLabel(label, Modifier.padding(start = 12.dp, top = 20.dp, bottom = 8.dp)) }
     itemsIndexed(list, key = { _, t -> "task:${t.id}" }) { i, task ->
-        TaskRow(task, i, list.size, today, zone, task.id in changed, onOpenNote, onTick = { onTick(task, it) }, onOpen = { onOpen(task) })
+        TaskRow(task, i, list.size, today, zone, task.id in changed, task.id == show, onOpenNote, onTick = { onTick(task, it) }, onOpen = { onOpen(task) })
     }
 }
 
@@ -298,11 +367,12 @@ private fun TaskRow(
     today: LocalDate,
     zone: ZoneId,
     lineChanged: Boolean,
-    onOpenNote: (Long) -> Unit,
+    found: Boolean, // the one you came for: marked
+    onOpenNote: (Task) -> Unit,
     onTick: (Boolean) -> Unit,
     onOpen: () -> Unit,
 ) {
-    GroupedRow(index, count, onClick = onOpen, onClickLabel = "Edit task") {
+    GroupedRow(index, count, onClick = onOpen, onClickLabel = "Edit task", colour = if (found) MaterialTheme.colorScheme.tertiaryContainer else rowColour()) {
         Checkbox(checked = task.done, onCheckedChange = onTick)
         Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
             Text(
@@ -330,7 +400,7 @@ private fun TaskRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
-                    modifier = Modifier.clickable(onClickLabel = "Open its note") { onOpenNote(noteId) }.padding(vertical = 4.dp),
+                    modifier = Modifier.clickable(onClickLabel = "Open its note") { onOpenNote(task) }.padding(vertical = 4.dp),
                 )
             }
         }
@@ -339,7 +409,7 @@ private fun TaskRow(
 
 /** Tap a task: its title, day, reminder, its note, Delete. */
 @Composable
-private fun TaskDialog(task: Task, onClose: () -> Unit, onSave: (Task) -> Unit, onDelete: () -> Unit, onOpenNote: (Long) -> Unit) {
+private fun TaskDialog(task: Task, onClose: () -> Unit, onSave: (Task) -> Unit, onDelete: () -> Unit, onOpenNote: (Task) -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as TraceApplication
     var title by rememberSaveable(task.id) { mutableStateOf(task.title) }
@@ -386,7 +456,7 @@ private fun TaskDialog(task: Task, onClose: () -> Unit, onSave: (Task) -> Unit, 
                     TextButton(onClick = { choosingReminder = true }) { Text(if (remindAt == null) "Remind me" else "Change") }
                 }
                 when {
-                    task.noteId != null && noteExists -> TextButton(onClick = { onOpenNote(task.noteId) }) { Text("Open its note") }
+                    task.noteId != null && noteExists -> TextButton(onClick = { onOpenNote(task) }) { Text("Open its note") }
                     task.noteCreatedAt != null -> Text("From a deleted note", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

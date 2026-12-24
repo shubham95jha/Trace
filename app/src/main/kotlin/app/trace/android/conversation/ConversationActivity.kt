@@ -89,6 +89,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -120,10 +121,15 @@ import app.trace.android.ui.conversationTitle
 import app.trace.android.ui.detail.DetailHeader
 import app.trace.android.ui.detail.DetailText
 import app.trace.android.ui.detail.RelatedSection
-import app.trace.android.ui.detail.openRelatedNote
 import app.trace.android.ui.detail.rememberRelatedNotes
 import app.trace.android.ui.formatDateTime
+import app.trace.android.search.KeywordSearch
+import app.trace.android.ui.ConversationLanding
+import app.trace.android.ui.AfterOpenNote
+import app.trace.android.ui.OpenAt
+import app.trace.android.ui.openNote
 import app.trace.android.ui.ShareText
+import app.trace.android.ui.highlightMatches
 import app.trace.android.ui.shareText
 import app.trace.android.voice.Playback
 import app.trace.android.voice.formatDuration
@@ -135,11 +141,14 @@ import app.trace.speech.SpeakerLabels
 import java.io.File
 import app.trace.android.errors.ErrorLog
 import app.trace.android.errors.attempt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** Opens one conversation (from the notes list). */
-fun openConversation(context: Context, noteId: Long) {
-    context.startActivity(Intent(context, ConversationActivity::class.java).putExtra(EXTRA_NOTE_ID, noteId))
+/** Opens one conversation, at the line [at] is about when given (decision 851). */
+fun openConversation(context: Context, noteId: Long, at: OpenAt? = null) {
+    val intent = Intent(context, ConversationActivity::class.java).putExtra(EXTRA_NOTE_ID, noteId)
+    context.startActivity(at?.putInto(intent) ?: intent)
 }
 
 private const val EXTRA_NOTE_ID = "noteId"
@@ -157,12 +166,13 @@ class ConversationActivity : ComponentActivity() {
         enableEdgeToEdge()
         val noteId = intent.getLongExtra(EXTRA_NOTE_ID, -1)
         val conversations = (application as TraceApplication).conversations
-        setLockedContent { ConversationRoute(conversations, noteId, onBack = ::finish) }
+        val openAt = OpenAt.from(intent)
+        setLockedContent { AfterOpenNote { ConversationRoute(conversations, noteId, openAt, onBack = ::finish) } }
     }
 }
 
 @Composable
-private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack: () -> Unit) {
+private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt: OpenAt?, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // `remember(noteId)`: the same Flow object across redraws (a new one would restart the query).
@@ -228,14 +238,55 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     // The transcript's scroll position, here rather than inside SegmentList: one place for both of its uses below,
     // saved through the lock screen like everything rememberSaveable.
     val listState = rememberLazyListState()
+    val lineLead = with(LocalDensity.current) { LINE_LEAD.roundToPx() }
     var seen by remember { mutableStateOf(false) }
     if (current != null) seen = true
+    // Opened from a search result, an Ask source or the timeline: at that line, with its words marked (decision 851).
+    // Only once: after a rotation or the lock screen the page stays where you left it.
+    var landing by remember { mutableStateOf<ConversationLanding?>(null) }
+    var landed by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(openAt, current != null, segments.isNotEmpty()) {
+        if (openAt == null || current == null || segments.isEmpty()) return@LaunchedEffect
+        val found = withContext(Dispatchers.Default) { ConversationLanding.find(openAt, segments) }
+        landing = found
+        if (landed) return@LaunchedEffect
+        landed = true
+        // Item 0 is the page's top part. A little space above, so you see what was said just before.
+        found?.let { f -> listState.scrollToLine(segments.indexOfFirst { it.id == f.segmentId }, lineLead) }
+    }
     // Up to 3 notes close in meaning to this conversation's summary, found in the background (decision 283).
     val related = rememberRelatedNotes(current)
     // The top bar takes a tint once the page scrolls under it (new look, decision 618).
     val topBarScroll = TopAppBarDefaults.pinnedScrollBehavior()
     // Tap a speaker chip: their lines stay bright, the others fade (new look); tap again for all.
     var focusSpeaker by rememberSaveable { mutableStateOf<Int?>(null) }
+    // Find in this conversation (decision 852): what's typed (null = closed), the lines with it, and the one shown.
+    var find by rememberSaveable { mutableStateOf<String?>(null) }
+    var foundId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var matches by remember { mutableStateOf<List<Int>>(emptyList()) }
+    // The words the page was opened for stay marked until you look for something else.
+    var openedMarks by rememberSaveable { mutableStateOf(true) }
+    // As shown, in Roman letters; the search itself matches both scripts.
+    val finder = remember(segments, exact, find != null) {
+        if (find == null) null else FindInLines(segments.map { ConversationText.lineText(it, roman = true, exact = exact) })
+    }
+    fun showMatch(line: Int?) {
+        foundId = line?.let { segments.getOrNull(it)?.id }
+        if (line != null) scope.launch { listState.scrollToLine(line, lineLead) }
+    }
+    LaunchedEffect(finder, find) {
+        val query = find ?: return@LaunchedEffect
+        val lines = withContext(Dispatchers.Default) { finder?.matches(query).orEmpty() }
+        matches = lines
+        // Still on a line that matches (another letter typed, a rotation): stay there.
+        val at = segments.indexOfFirst { it.id == foundId }
+        if (at !in lines) showMatch(FindInLines.start(lines, from = (listState.firstVisibleItemIndex - 1).coerceAtLeast(0)))
+    }
+    val marked = when {
+        find != null -> MarkedLines(KeywordSearch.words(find.orEmpty()), foundId)
+        openedMarks -> MarkedLines(openAt?.words.orEmpty(), landing?.segmentId, landing?.words.orEmpty())
+        else -> MarkedLines()
+    }
     // Summary | Transcript (new look): shown once there is both a summary and lines to jump between.
     val showSwitch = current != null && !current.transcriptPending && segments.isNotEmpty() && current.summary != ""
 
@@ -243,7 +294,17 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
         modifier = Modifier.nestedScroll(topBarScroll.nestedScrollConnection),
         topBar = {
             Column {
-            TopAppBar(
+            find?.let { query ->
+                val at = segments.indexOfFirst { it.id == foundId }
+                FindBar(
+                    query,
+                    label = FindInLines.label(query, matches, at),
+                    canStep = matches.isNotEmpty(),
+                    onChange = { find = it },
+                    onStep = { forward -> showMatch(FindInLines.step(matches, at, forward)) },
+                    onClose = { find = null; foundId = null; matches = emptyList() },
+                )
+            } ?: TopAppBar(
                 title = {},
                 // The title and its date · length · speakers line are in the page, at the top of the
                 // transcript (ConversationHeader, UI refresh decision 280); the bar keeps only the buttons.
@@ -254,6 +315,14 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                 ),
                 scrollBehavior = topBarScroll,
                 actions = {
+                    if (segments.isNotEmpty()) {
+                        IconButton(onClick = {
+                            // Opened from a search: start with its words, so the arrows go through the other lines.
+                            find = openAt?.words.orEmpty().takeIf { openedMarks }.orEmpty().joinToString(" ")
+                            foundId = landing?.segmentId.takeIf { openedMarks }
+                            openedMarks = false
+                        }) { Icon(painterResource(R.drawable.ic_search), contentDescription = "Find in this conversation") }
+                    }
                     if (language == ConversationLanguage.HINDI) {
                         TextButton(onClick = { roman = !roman }, shapes = ButtonDefaults.shapes()) { Text(if (roman) "देवनागरी" else "Roman") }
                     }
@@ -426,6 +495,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
             current == null -> Unit // loading, or deleted (then the screen closes)
             current.transcriptPending -> SegmentList(
                 segments, names, roman, exact, player, listState, padding, onCorrect = null, onUndo = null, onSpeaker = null,
+                marked = marked,
                 header = {
                     Column {
                         ConversationHeader(current, segments)
@@ -445,6 +515,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
             else -> SegmentList(
                 segments, names, roman, exact, player, listState, padding,
                 focus = focusSpeaker,
+                marked = marked,
                 onCorrect = { editingId = it.id },
                 onUndo = { s -> scope.launch { conversations.undoCorrection(s) } },
                 onSpeaker = { speakerBox = it },
@@ -466,7 +537,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                                 },
                             )
                         }
-                        SummarySection(current, work.takeIf { it.noteId == noteId }, conversations.summariesAvailable(), onImportModels = { openSpeechModels(context) })
+                        SummarySection(current, marked.words, work.takeIf { it.noteId == noteId }, conversations.summariesAvailable(), onImportModels = { openSpeechModels(context) })
                         SuggestedReminders(current, Modifier.padding(top = 12.dp))
                         MomentsSection(
                             moments, segments, names, player,
@@ -496,7 +567,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
                     }
                 },
                 footer = {
-                    RelatedSection(related, onOpen = { openRelatedNote(context, it, fromOutsideMain = true) }, Modifier.padding(top = 12.dp))
+                    RelatedSection(related, onOpen = { openNote(context, it) }, Modifier.padding(top = 12.dp))
                 },
             )
         }
@@ -650,6 +721,17 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
     }
 }
 
+/** What to mark in the transcript: [words] in every line, and in the line found ([lineId], outlined) also [lineWords]. */
+private data class MarkedLines(val words: List<String> = emptyList(), val lineId: Long? = null, val lineWords: List<String> = emptyList())
+
+/** The space above a line the page opens at. */
+private val LINE_LEAD = 96.dp
+
+/** Item 0 is the page's top part, so line [index] is one further. */
+private suspend fun LazyListState.scrollToLine(index: Int, lead: Int) {
+    if (index >= 0) scrollToItem(index + 1, -lead)
+}
+
 @Composable
 private fun SegmentList(
     segments: List<ConversationSegment>,
@@ -665,6 +747,7 @@ private fun SegmentList(
     header: @Composable () -> Unit = {},
     footer: @Composable () -> Unit = {},
     focus: Int? = null,
+    marked: MarkedLines = MarkedLines(),
 ) {
     val active = if (player.isPlaying) ConversationText.segmentAt(segments, player.positionMs) else null
     LazyColumn(
@@ -674,7 +757,11 @@ private fun SegmentList(
     ) {
         item(key = "header") { header() }
         items(segments, key = { it.id }) { s ->
-            SegmentRow(s, names, s.id == active?.id, roman, exact, player, onCorrect, onUndo, onSpeaker, focus)
+            SegmentRow(
+                s, names, s.id == active?.id, roman, exact, player, onCorrect, onUndo, onSpeaker, focus,
+                words = if (s.id == marked.lineId) (marked.words + marked.lineWords).distinct() else marked.words,
+                found = s.id == marked.lineId,
+            )
         }
         item(key = "footer") { footer() }
     }
@@ -712,6 +799,8 @@ private fun SegmentRow(
     onUndo: ((ConversationSegment) -> Unit)?,
     onSpeaker: ((Int) -> Unit)?,
     focus: Int? = null,
+    words: List<String> = emptyList(),
+    found: Boolean = false,
 ) {
     var menu by remember { mutableStateOf(false) }
     var showModel by remember(s.id) { mutableStateOf(false) }
@@ -724,6 +813,8 @@ private fun SegmentRow(
             // The line playing now: a soft tonal block (20 dp corners, decision 612).
             color = if (highlight) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
             shape = MaterialTheme.shapes.large,
+            // The line you came for (decision 851).
+            border = if (found) BorderStroke(1.5.dp, MaterialTheme.colorScheme.tertiary) else null,
             modifier = Modifier.fillMaxWidth().combinedClickable(
                 enabled = !player.failed || onCorrect != null,
                 onClick = { if (!player.failed) player.playFrom(s.startMs) },
@@ -762,7 +853,7 @@ private fun SegmentRow(
                             ranges.forEach { addStyle(SpanStyle(textDecoration = TextDecoration.Underline), it.first, it.last + 1) }
                         }
                     }
-                    Text(marked, style = MaterialTheme.typography.bodyLarge)
+                    Text(highlightMatches(marked, words), style = MaterialTheme.typography.bodyLarge)
                     if (showModel && s.correctedSpeaker != null) ModelSpeakerLine(s.speaker)
                     if (showModel) {
                         Text(
@@ -783,19 +874,18 @@ private fun SegmentRow(
                             ?.let { UnsureWords.ranges(line, s.text, it, roman) }.orEmpty()
                     }
                     if (unsure.isEmpty()) {
-                        Text(line, style = MaterialTheme.typography.bodyLarge)
+                        Text(highlightMatches(line, words), style = MaterialTheme.typography.bodyLarge)
                     } else {
                         val faint = SpanStyle(textDecoration = TextDecoration.Underline, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
+                        val withUnsure =
                             buildAnnotatedString {
                                 append(line)
                                 for (r in unsure) {
                                     if (onCorrect != null) addLink(LinkAnnotation.Clickable("unsure", TextLinkStyles(faint)) { onCorrect(s) }, r.first, r.last + 1)
                                     else addStyle(faint, r.first, r.last + 1)
                                 }
-                            },
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
+                            }
+                        Text(if (words.isEmpty()) withUnsure else highlightMatches(withUnsure, words), style = MaterialTheme.typography.bodyLarge)
                     }
                     if (showModel && s.correctedSpeaker != null && !exact) ModelSpeakerLine(s.speaker)
                 }
@@ -1020,7 +1110,7 @@ private fun LearnedCard(
  * instead of a filled card; the summary itself in the reading size, since it's what you read first.
  */
 @Composable
-private fun SummarySection(note: Note, work: ConversationWork?, available: Boolean, onImportModels: () -> Unit) {
+private fun SummarySection(note: Note, words: List<String>, work: ConversationWork?, available: Boolean, onImportModels: () -> Unit) {
     val summary = note.summary
     if (summary == "") return
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
@@ -1030,7 +1120,7 @@ private fun SummarySection(note: Note, work: ConversationWork?, available: Boole
                 // A soft tonal card (new look): the summary is what you read first.
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.largeIncreased, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
-                        Text(summary, style = MaterialTheme.typography.bodyLarge)
+                        Text(highlightMatches(summary, words), style = MaterialTheme.typography.bodyLarge)
                         Text(
                             "Written on this phone by Gemma from the transcript; it can contain mistakes.",
                             style = MaterialTheme.typography.labelSmall,

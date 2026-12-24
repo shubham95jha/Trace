@@ -29,10 +29,17 @@ import app.trace.android.checklist.Checklist
  * like any other text on this screen ([onTapAt]). Text without boxes is exactly the plain TappableText.
  */
 @Composable
-internal fun ChecklistBody(text: String, style: TextStyle, onTapAt: (Int) -> Unit, onToggle: (Int) -> Unit) {
+internal fun ChecklistBody(
+    text: String,
+    style: TextStyle,
+    onTapAt: (Int) -> Unit,
+    onToggle: (Int) -> Unit,
+    landing: NoteLanding? = null, // what was found in the text (decision 851)
+    onLanded: () -> Unit = {},
+) {
     val segments = remember(text) { segments(text) }
     if (segments.none { it is Segment.Item }) {
-        TappableText(text, style, onTapAt)
+        TappableText(text, style, onTapAt, landing = landing, onLanded = onLanded)
         return
     }
     // A ticked item: greyed and struck through, as in Keep.
@@ -41,7 +48,10 @@ internal fun ChecklistBody(text: String, style: TextStyle, onTapAt: (Int) -> Uni
         for (segment in segments) {
             // `when (segment)` with `is`: Java's instanceof check plus a cast, in one step.
             when (segment) {
-                is Segment.Plain -> TappableText(text.substring(segment.start, segment.end), style, onTapAt = { onTapAt(segment.start + it) })
+                is Segment.Plain -> TappableText(
+                    text.substring(segment.start, segment.end), style, onTapAt = { onTapAt(segment.start + it) },
+                    landing = landing?.within(segment.start, segment.end), onLanded = onLanded,
+                )
                 is Segment.Item -> {
                     val box = segment.box
                     val words = text.substring(box.itemStart, segment.end)
@@ -58,6 +68,8 @@ internal fun ChecklistBody(text: String, style: TextStyle, onTapAt: (Int) -> Uni
                             if (box.checked) tickedStyle else style,
                             onTapAt = { onTapAt(box.itemStart + it) },
                             modifier = Modifier.padding(top = 12.dp),
+                            landing = landing?.within(box.itemStart, segment.end),
+                            onLanded = onLanded,
                         )
                     }
                 }
