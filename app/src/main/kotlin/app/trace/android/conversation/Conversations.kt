@@ -101,7 +101,7 @@ class Conversations(
     private val todos: app.trace.android.reminders.SuggestedTodoStore? = null,
     /** Speakers' names, people and ★ moments (database version 12, decision 390); null in tests. */
     private val people: PeopleDao? = null,
-    /** Where speaker edits run, so leaving the screen never stops one halfway; null = the caller's own. */
+    /** Where edits run ([write]), so leaving the screen never stops one halfway; null = the caller's own. */
     private val scope: CoroutineScope? = null,
 ) {
     private val _recording = MutableStateFlow<ConversationRecording>(ConversationRecording.Idle)
@@ -416,7 +416,7 @@ class Conversations(
      * stays until the new one is ready. With [language], as that recording type
      * instead ("Transcribe again as English meeting", DECISIONS.md #148).
      */
-    suspend fun retranscribe(noteId: Long, language: ConversationLanguage? = null) {
+    suspend fun retranscribe(noteId: Long, language: ConversationLanguage? = null) = write {
         if (language == null) dao.markPending(noteId) else dao.markPendingAs(noteId, language.code)
         kick()
     }
@@ -437,7 +437,7 @@ class Conversations(
      * corrections (decision 174). The old summary goes at once; the new one is
      * written in the background by the same queue as new summaries.
      */
-    suspend fun redoSummary(noteId: Long) {
+    suspend fun redoSummary(noteId: Long) = write {
         todos?.clearFound(noteId) // new suggestions come with the new summary; closed ones stay closed
         summaryFailed -= noteId
         dao.clearSummary(noteId)
@@ -572,20 +572,20 @@ class Conversations(
      *   ones as [Fix.SUGGEST]. The rest of this conversation gets the fixes too.
      * Saving exactly what the model wrote removes the correction.
      */
-    suspend fun correctLine(segment: ConversationSegment, newText: String, newSpeaker: Int? = null): List<Learned> {
-        val dao = corrections ?: return emptyList()
+    suspend fun correctLine(segment: ConversationSegment, newText: String, newSpeaker: Int? = null): List<Learned> = write {
+        val dao = corrections ?: return@write emptyList()
         // "Who said this?" (decision 174): stored apart from the model's label; choosing the model's label clears it.
         if (newSpeaker != null && newSpeaker != ConversationText.speakerOf(segment)) {
             dao.updateSpeaker(segment.noteId, segment.id, newSpeaker.takeIf { it != segment.speaker }, textOf(segment.noteId))
         }
         val before = ConversationText.romanLine(segment)
         val after = newText.trim().replace(WHITESPACE, " ")
-        if (after.isEmpty() || after == before) return emptyList()
+        if (after.isEmpty() || after == before) return@write emptyList()
         val now = System.currentTimeMillis()
         dao.insertEvent(CorrectionEvent(noteId = segment.noteId, startMs = segment.startMs, endMs = segment.endMs, modelText = segment.text, beforeText = before, afterText = after, createdAt = now))
         val change = if (after == modelRoman(segment)) Triple(segment.id, null, null) else Triple(segment.id, after, ConversationSegment.BY_YOU)
         dao.updateLines(segment.noteId, listOf(change), textOf(segment.noteId))
-        return learnFrom(segment, before, after)
+        learnFrom(segment, before, after)
     }
 
     /** What a correction of [segment] from [before] to [after] teaches the fix list (decisions 162-173, 513). */
@@ -660,16 +660,16 @@ class Conversations(
     }
 
     /** "Forget it" on a correction that isn't placed: recorded in the history as taken off, so it stops showing. */
-    suspend fun forgetUnplaced(event: CorrectionEvent) {
-        val dao = corrections ?: return
+    suspend fun forgetUnplaced(event: CorrectionEvent): Unit = write {
+        val dao = corrections ?: return@write
         dao.insertEvent(event.copy(id = 0, beforeText = event.afterText, afterText = modelRoman(event.modelText), createdAt = System.currentTimeMillis()))
     }
 
     /** Takes your correction off a line: it shows what the model heard again (plus any automatic fixes), and the model's speaker. */
-    suspend fun undoCorrection(segment: ConversationSegment) {
-        val dao = corrections ?: return
+    suspend fun undoCorrection(segment: ConversationSegment) = write {
+        val dao = corrections ?: return@write
         if (segment.correctedSpeaker != null) dao.updateSpeaker(segment.noteId, segment.id, null, textOf(segment.noteId))
-        val yours = segment.correctedText?.takeIf { segment.correctedBy == ConversationSegment.BY_YOU } ?: return
+        val yours = segment.correctedText?.takeIf { segment.correctedBy == ConversationSegment.BY_YOU } ?: return@write
         dao.insertEvent(CorrectionEvent(noteId = segment.noteId, startMs = segment.startMs, endMs = segment.endMs, modelText = segment.text, beforeText = yours, afterText = modelRoman(segment), createdAt = System.currentTimeMillis()))
         dao.updateLines(segment.noteId, listOf(Triple(segment.id, null, null)), textOf(segment.noteId))
         applyFixes(segment.noteId)
@@ -831,15 +831,15 @@ class Conversations(
      * at once ([noteId], the one on screen, first), so a fix you take back is
      * undone everywhere, not only where you are.
      */
-    suspend fun setFixMode(fixId: Long, mode: String, noteId: Long? = null) {
-        val dao = corrections ?: return
+    suspend fun setFixMode(fixId: Long, mode: String, noteId: Long? = null) = write {
+        val dao = corrections ?: return@write
         dao.setFixMode(fixId, mode)
         applyFixesEverywhere(noteId)
     }
 
     /** "Only here" on the card, or Delete in My fixes: every conversation's automatic fixes are redone without it. */
-    suspend fun deleteFix(fixId: Long, noteId: Long? = null) {
-        val dao = corrections ?: return
+    suspend fun deleteFix(fixId: Long, noteId: Long? = null) = write {
+        val dao = corrections ?: return@write
         dao.deleteFix(fixId)
         applyFixesEverywhere(noteId)
     }
@@ -849,7 +849,7 @@ class Conversations(
      * when it's opened: lines changed by a fix that was deleted before this
      * build (which only redid the conversation on screen) are put back.
      */
-    suspend fun refreshFixes(noteId: Long) = applyFixes(noteId)
+    suspend fun refreshFixes(noteId: Long) = write { applyFixes(noteId) }
 
     /**
      * Once, at the first start after an update that changes how fixes apply (decision 510: one-word fixes on real
@@ -1185,7 +1185,10 @@ class Conversations(
 
     suspend fun deleteBookmark(id: Long) = write { people?.deleteBookmark(id) }
 
-    /** Runs [block] in the app-wide scope and waits for it: leaving the screen never stops an edit halfway. */
+    /**
+     * Runs [block] in the app-wide scope and waits for it: leaving the screen never stops an edit halfway.
+     * Every edit a screen can start goes through here (decision 830).
+     */
     private suspend fun <T> write(block: suspend () -> T): T = if (scope == null) block() else scope.async { block() }.await()
 
     /** Starts [block] in the app-wide scope without waiting (a voiceprint takes a second or two). */
@@ -1194,7 +1197,7 @@ class Conversations(
     }
 
     /** Deletes the conversation and (CASCADE) its segments. Its audio file goes at the next start's clean-up. */
-    suspend fun delete(noteId: Long) {
+    suspend fun delete(noteId: Long) = write {
         dao.deleteNote(noteId)
         (context.applicationContext as TraceApplication).reminders.noteDeleted(noteId) // its reminder goes too
     }

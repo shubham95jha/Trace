@@ -7993,3 +7993,19 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Tested on the PC only:** moving the files, the clean-up pause and the handler. A really damaged database has not been
   tried on a phone; that needs a test app, never Trace dev.
 - **Revisit if:** the card ever shows up.
+
+## 830. Corrections in a conversation finish even if you leave the screen (24 Dec, decided while you were away; review)
+- **Before:** taking a correction off, "Always fix this", "Only here" and Delete in My fixes are several database steps,
+  and the screen itself ran them. Leaving straight away stopped them halfway: the history could say a correction was
+  taken off while the line still showed it, or a fix could reach some conversations and not others. Found by reading
+  the code; not seen on the phone. Saving from the Correct box was already safe on the screen's side (822).
+- **Chose:** they run in the app's own scope, like splits, names and merges, and the screen waits for the result, so the
+  "Learned" card still appears. In `Conversations`: `correctLine`, `undoCorrection`, `setFixMode`, `deleteFix`,
+  `forgetUnplaced`, and also `retranscribe`, `redoSummary` and `delete` (they could stop before starting the work, or
+  before cancelling the note's reminder) and `refreshFixes` (runs when a conversation opens; cut off, it could leave
+  search with the old words for good).
+- **Over:** `attempt { }` around each button (822). It also survives leaving, but the next button someone adds would
+  have to remember it; inside `Conversations` every caller is covered.
+- **Not covered:** Android killing the app in the middle, and a failed save on these smaller buttons (822 says so too).
+- **Tested on the PC only:** `EditsFinishTest` closes the screen during the first step and checks what was saved.
+- **Revisit if:** a line and its correction history ever disagree.
