@@ -25,6 +25,12 @@ Decision numbers point to `docs/DECISIONS.md`. Nothing from your notes or record
 - **The phone now tests Trace by itself** (880–886): a script taps through Trace test and checks what appears, so that you don't
   have to. The hardest check passed: a 25-minute transcription was stopped by force at 53 %, went on from its last saved
   point at 39 %, and all 266 sentences were there.
+- **A bug hunt** (920, 921): one chat read the code written since 22 December and fixed 20 bugs before you met them. The worst:
+  - text you had typed could get lost when saving a note failed;
+  - "Transcribe again" could put a person's name on somebody else's voice;
+  - saving an open task could take back a tick you had made meanwhile;
+  - with two lines that read the same, the wrong one could be ticked;
+  - Ask cut off lists whose rows differ only in their numbers, like rides or bills.
 
 ### Why this and not that
 - **Trace test before Trace dev.** One new part calls the speech library in a way that had never run on a phone. A crash
@@ -118,5 +124,7 @@ The idea: a small program that knows which Hindi words usually follow each other
 
 ### Still open
 - The microphone test needs a daytime hour, because it plays clips out loud.
-- The Ask work and the chat images are tested on the PC only, not on a phone yet.
+- Tonight's Ask work and the chat images passed their first checks on the phone, in Trace test. The other checks still run.
+- The bug hunt's fixes are tested on the PC only, and a few of them have no test of their own. Some screens were only
+  skimmed, and five suspected bugs aren't proven yet. A second round looks at both.
 - Whether training really helps. The test with public conversations will tell.

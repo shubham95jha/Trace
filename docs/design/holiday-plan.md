@@ -2,7 +2,7 @@
 
 **Your ask:** a work plan for the holiday, while your Claude limit counts double. All times are yours (IST).
 **Status:** you said yes on 25 Dec ("Start all three"). Rows 1, 2 and 3 are merged, and the full check
-of all three passed. You used the reset on 25 Dec, about 02:30. Rows 4 and 5 are being built since 02:37; 6, 10 and 15 are built. The phone is
+of all three passed. You used the reset on 25 Dec, about 02:30. Rows 4 and 5 are being built since 02:37; 6, 10 and 15 are built, 9 had its first round. The phone is
 connected tonight: the deciding check passed (a 3½-minute transcription in Trace test), and
 [the others](holiday-phone-checks.md) are running. You asked for images in the chat with Gemma: 10 goes with 6, 11 follows.
 Next: the new order below.
@@ -18,7 +18,9 @@ You said that transcription has to be right first, then the summary, and that yo
 | 14 | **Summaries that get what was meant.** Checked on real conversations. New to try: the bigger Gemma, which is on this PC already, and letting Gemma hear the audio | no | after 12 |
 | 15 | **The story of Trace,** to read when you have time: [the diary](../story/diary.md), and chapters about how it came to this | no | now |
 
-- **The second look (9) runs now,** not last, so that fewer bugs reach you.
+- **The second look (9) has had its first round:** 20 bugs fixed on `claude/second-look-78add3`, `9ecbf23`, read by this chat
+  and ready to merge. Second round, after 07:30: the Ask, chat, notes list and conversation screens it only skimmed, and the
+  suspected bugs that could lose something (its list is `second-look.md` in the shared notes folder).
 - **Moved back:** 7 (Settings), 8 (easier correcting: you won't have time to correct, so it matters less) and 11 (photos).
 - **Less for you:** the chats try things in Trace test and with public audio. What only you can do is at the top of
   `MY-TASKS.md`; everything else there is optional now.
