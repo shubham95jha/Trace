@@ -1,0 +1,226 @@
+package app.trace.android.conversation
+
+import android.content.ContextWrapper
+import app.trace.android.data.ConversationDao
+import app.trace.android.data.ConversationSegment
+import app.trace.android.data.Note
+import app.trace.android.data.NoteType
+import app.trace.speech.ConversationEngine
+import app.trace.speech.ConversationLanguage
+import app.trace.speech.ConversationTranscript
+import app.trace.speech.LabelledSegment
+import app.trace.speech.SpeechModels
+import java.io.File
+import java.lang.reflect.Proxy
+import java.util.Collections
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/**
+ * The queue of [Conversations] with a made-up engine and summariser and the notes in memory: a new recording pauses
+ * the work instead of throwing it away (decision 861).
+ */
+class ConversationQueueTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    /** Everything that happened, in order. */
+    private val log: MutableList<String> = Collections.synchronizedList(ArrayList())
+
+    private inner class Notes : ConversationDao by unused<ConversationDao>() {
+        val notes = MutableStateFlow<Map<Long, Note>>(emptyMap())
+        val lines = HashMap<Long, List<ConversationSegment>>()
+
+        fun waiting(id: Long) {
+            File(folder.root, "conv-$id.wav").writeBytes(ByteArray(44))
+            notes.value += id to Note(id = id, text = "", createdAt = id, type = NoteType.CONVERSATION, audioFile = "conv-$id.wav", transcriptPending = true)
+        }
+
+        fun change(id: Long, new: (Note) -> Note) {
+            notes.value[id]?.let { notes.value += id to new(it) }
+        }
+
+        private fun pending() = notes.value.values.filter { it.transcriptPending }.sortedBy { it.createdAt }
+        override suspend fun pendingCount() = pending().size
+        override suspend fun oldestPendingIn(languages: List<String>) = pending().firstOrNull()
+        override suspend fun pendingLanguages() = listOf("hi")
+        override suspend fun segments(noteId: Long) = lines[noteId].orEmpty()
+        override fun observeNote(id: Long) = notes.map { it[id] }
+        override suspend fun stopWaiting(noteId: Long) = change(noteId) { it.copy(transcriptPending = false) }
+        override suspend fun failed(noteId: Long, message: String) {
+            log += "failed $noteId"
+            if (lines[noteId].isNullOrEmpty()) finish(noteId, message, emptyList()) else stopWaiting(noteId)
+        }
+        override suspend fun finish(noteId: Long, text: String, segments: List<ConversationSegment>) {
+            log += "saved $noteId"
+            lines[noteId] = segments
+            change(noteId) { it.copy(text = text, transcriptPending = false, summary = null) }
+        }
+        override suspend fun newestUnsummarized(skip: List<Long>) =
+            notes.value.values.filter { !it.transcriptPending && it.summary == null && it.id !in skip }.maxByOrNull { it.createdAt }
+        override suspend fun setSummary(id: Long, summary: String) {
+            log += "summary $id"
+            change(id) { it.copy(summary = summary) }
+        }
+    }
+
+    /** Goes through 4 pieces per recording; [atPiece] runs inside each. */
+    private var atPiece: suspend (note: String, piece: Int) -> Unit = { _, _ -> }
+    private var hears: (note: String) -> Boolean = { true }
+
+    private inner class Engine(override val language: ConversationLanguage) : ConversationEngine {
+        override suspend fun transcribe(wav: File, me: FloatArray?, keep: File?, pause: suspend () -> Unit, onProgress: (Float) -> Unit) =
+            withContext(Dispatchers.Default) {
+                val note = wav.name.removePrefix("conv-").removeSuffix(".wav")
+                assertEquals("$note.windows", keep!!.name)
+                keep.parentFile!!.mkdirs()
+                for (piece in 1..4) {
+                    pause()
+                    keep.writeText("$piece")
+                    log += "piece $note.$piece"
+                    atPiece(note, piece)
+                }
+                val words = (1..40).joinToString(" ") { "word" }
+                ConversationTranscript(if (hears(note)) listOf(LabelledSegment(0.0, 5.0, 1, words)) else emptyList(), 1, 5.0, 1)
+            }
+
+        override suspend fun speakerPrints(wav: File, lines: List<Triple<Double, Double, Int>>) = emptyMap<Int, FloatArray>()
+        override fun close() {
+            log += "models closed"
+        }
+    }
+
+    private var atSummary: suspend (nr: Int) -> Unit = {}
+
+    private inner class Summaries(private val available: Boolean) : ConversationSummarizer {
+        private var nr = 0
+        override fun isAvailable() = available
+        override suspend fun summarize(segments: List<ConversationSegment>, onProgress: (Float) -> Unit, names: Map<Int, String>): String? {
+            log += "summarising"
+            atSummary(++nr)
+            return "They talked."
+        }
+    }
+
+    private val notes = Notes()
+    private val models by lazy { SpeechModels(File(folder.root, "models")) }
+
+    @Before
+    fun modelsAreImported() = models.missingForConversationMode().forEach { it.parentFile!!.mkdirs(); it.writeText("x") }
+
+    private fun conversations(hold: Long = 60_000, summaries: Boolean = false) = Conversations(
+        context = object : ContextWrapper(null) {
+            override fun getNoBackupFilesDir() = File(folder.root, "no_backup")
+        },
+        audioDir = folder.root,
+        dao = notes,
+        models = models,
+        voiceprint = VoiceprintStore(File(folder.root, "speaker")),
+        summarizer = Summaries(summaries),
+        loadEngine = { log += "models loaded"; Engine(it) },
+        holdModelsMs = hold,
+    )
+
+    private val kept get() = File(folder.root, "no_backup/transcribing").list().orEmpty().toList()
+
+    private fun Conversations.record(on: Boolean) = setRecording(if (on) ConversationRecording.Active(1, 0, 0f, 10_000) else ConversationRecording.Idle)
+
+    private fun test(block: suspend () -> Unit) = runBlocking { withTimeout(10_000) { block() } }
+
+    @Test
+    fun `a short recording pauses the transcription, which goes on at the next piece`() = test {
+        notes.waiting(1)
+        val conversations = conversations()
+        val paused = CompletableDeferred<Unit>()
+        atPiece = { note, piece -> if (note == "1" && piece == 2) { conversations.record(true); paused.complete(Unit) } }
+        withContext(Dispatchers.Default) {
+            val work = launch { conversations.transcribePending() }
+            paused.await()
+            delay(100)
+            assertEquals("piece 1.2", log.last()) // it waits
+            assertTrue(work.isActive)
+            notes.waiting(2) // the new recording, saved
+            conversations.record(false)
+        }
+        assertEquals(
+            listOf("models loaded") + (1..4).map { "piece 1.$it" } + "saved 1" + (1..4).map { "piece 2.$it" } + "saved 2" + "models closed",
+            log,
+        )
+        assertEquals("nothing kept once saved", emptyList<String>(), kept)
+    }
+
+    @Test
+    fun `during a long recording the models leave memory, and the finished parts are kept`() = test {
+        notes.waiting(1)
+        val conversations = conversations(hold = 50)
+        var stopped = false
+        atPiece = { _, piece -> if (piece == 2 && !stopped) { stopped = true; conversations.record(true) } }
+        withContext(Dispatchers.Default) {
+            val work = launch { conversations.transcribePending() }
+            while ("models closed" !in log) delay(10)
+            delay(50)
+            assertEquals("nothing is loaded again while you record", "models closed", log.last())
+            assertEquals(listOf("1.windows"), kept)
+            assertTrue(work.isActive)
+            conversations.record(false)
+        }
+        assertEquals(2, log.count { it == "models loaded" })
+        assertEquals(1, log.count { it == "saved 1" })
+        assertFalse(log.any { it.startsWith("failed") })
+    }
+
+    @Test
+    fun `a stopped transcription keeps its finished parts and still waits`() = test {
+        notes.waiting(1)
+        val conversations = conversations()
+        val reached = CompletableDeferred<Unit>()
+        atPiece = { _, piece -> if (piece == 3) { reached.complete(Unit); delay(60_000) } }
+        withContext(Dispatchers.Default) {
+            val work = launch { conversations.transcribePending() }
+            reached.await()
+            work.cancelAndJoin()
+        }
+        assertEquals(listOf("1.windows"), kept)
+        assertEquals(1, notes.pendingCount())
+    }
+
+    @Test
+    fun `a recording stops a summary, is transcribed first, and then both get theirs`() = test {
+        notes.waiting(1)
+        val conversations = conversations(summaries = true)
+        val writing = CompletableDeferred<Unit>()
+        atSummary = { nr -> if (nr == 1) { writing.complete(Unit); delay(60_000) } }
+        withContext(Dispatchers.Default) {
+            launch { conversations.transcribePending() }
+            writing.await()
+            conversations.record(true)
+            delay(100)
+            assertEquals("the model isn't used while you record", "summarising", log.last())
+            notes.waiting(2)
+            conversations.record(false)
+        }
+        assertEquals(listOf("saved 1", "summarising", "saved 2", "summarising", "summary 2", "summarising", "summary 1"), log.filter { it.startsWith("s") })
+        assertEquals(ConversationWork.Phase.IDLE, conversations.work.value.phase)
+    }
+
+    private companion object {
+        /** A [T] whose every call fails the test: only what a test expects is implemented. */
+        inline fun <reified T> unused(): T = Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, m, _ ->
+            error("unexpected call: ${m.name}")
+        } as T
+    }
+}

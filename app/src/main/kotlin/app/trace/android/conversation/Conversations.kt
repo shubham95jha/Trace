@@ -20,6 +20,7 @@ import app.trace.android.data.Person
 import app.trace.android.data.Bookmark
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -30,11 +31,14 @@ import app.trace.speech.SpeakerLabels
 import app.trace.speech.Voiceprints
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.Job
 import app.trace.android.data.ConversationSegment
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
 import app.trace.android.errors.ErrorLog
 import app.trace.android.voice.Wav
+import app.trace.speech.ConversationEngine
 import app.trace.speech.ConversationLanguage
 import app.trace.speech.ConversationTranscriber
 import app.trace.speech.HindiText
@@ -103,6 +107,10 @@ class Conversations(
     private val people: PeopleDao? = null,
     /** Where edits run ([write]), so leaving the screen never stops one halfway; null = the caller's own. */
     private val scope: CoroutineScope? = null,
+    /** Loads the speech models of a recording type; replaced in tests. */
+    private val loadEngine: suspend (ConversationLanguage) -> ConversationEngine = { ConversationTranscriber.load(models, it, ownDecoder = UnsureWords.ENABLED) },
+    /** How long a paused transcription keeps its models in memory while you record ([HOLD_MODELS_MS]); shorter in tests. */
+    private val holdModelsMs: Long = HOLD_MODELS_MS,
 ) {
     private val _recording = MutableStateFlow<ConversationRecording>(ConversationRecording.Idle)
     val recording: StateFlow<ConversationRecording> = _recording.asStateFlow()
@@ -226,6 +234,32 @@ class Conversations(
 
     internal fun setRecording(state: ConversationRecording) {
         _recording.value = state
+        // Gemma holds 3 GB: a summary makes room and is written again afterwards. A transcription only pauses.
+        if (state is ConversationRecording.Active) summarizing?.cancel()
+    }
+
+    /** The summary being written now, so a new recording can stop it. */
+    @Volatile
+    private var summarizing: Job? = null
+
+    // ---- A recording comes first: the background work waits for it (decision 861) ----
+
+    /** A pause became so long that the speech models left memory; the finished windows are kept. */
+    private class SetAside : Exception()
+
+    /** Waits until no recording runs. True if it had to wait. */
+    private suspend fun waitWhileRecording(): Boolean {
+        if (_recording.value !is ConversationRecording.Active) return false
+        _recording.first { it !is ConversationRecording.Active }
+        return true
+    }
+
+    /** Between two pieces of a transcription: waits for a recording, with the models ready at first. */
+    private suspend fun pauseForRecording() {
+        if (_recording.value !is ConversationRecording.Active) return
+        Log.i(TAG, "Transcription paused for a recording")
+        withTimeoutOrNull(holdModelsMs) { waitWhileRecording() } ?: throw SetAside()
+        Log.i(TAG, "Transcription goes on")
     }
 
     internal fun setWork(work: ConversationWork) {
@@ -302,10 +336,15 @@ class Conversations(
             _work.value = ConversationWork(ConversationWork.Phase.MODELS_MISSING)
             return
         }
-        var engine: ConversationTranscriber? = null
+        var engine: ConversationEngine? = null
         try {
             val me = voiceprint.load()
             while (true) {
+                if (_recording.value is ConversationRecording.Active) {
+                    engine?.close()
+                    engine = null
+                    waitWhileRecording()
+                }
                 val note = dao.oldestPendingIn(usable) ?: break
                 val language = ConversationLanguage.fromCode(note.language)
                 if (engine?.language != language) {
@@ -313,7 +352,7 @@ class Conversations(
                     engine = null
                     _work.value = ConversationWork(ConversationWork.Phase.LOADING_MODELS)
                     engine = try {
-                        ConversationTranscriber.load(models, language, ownDecoder = UnsureWords.ENABLED)
+                        loadEngine(language)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -327,7 +366,7 @@ class Conversations(
                 _work.value = ConversationWork(ConversationWork.Phase.TRANSCRIBING, 0f, note.id)
                 try {
                     val file = File(audioDir, checkNotNull(note.audioFile) { "Conversation without audio" })
-                    val result = current.transcribe(file, me, keep = kept.fileFor(note.id)) { p ->
+                    val result = current.transcribe(file, me, keep = kept.fileFor(note.id), pause = ::pauseForRecording) { p ->
                         _work.value = ConversationWork(ConversationWork.Phase.TRANSCRIBING, wholePercent(p), note.id)
                     }
                     // Your fix list goes into the new transcript right away (decision 164).
@@ -357,7 +396,11 @@ class Conversations(
                     people?.replaceSpeakers(note.id, speakers)
                     storeSpeakerPrints(note.id, rows) { lines -> current.speakerPrints(file, lines) }
                 } catch (e: CancellationException) {
-                    throw e // service stopped (time limit, a new recording): stays pending, goes on after the last kept part
+                    throw e // service stopped (e.g. the time limit): stays pending, goes on after the last kept part
+                } catch (e: SetAside) {
+                    // A long recording: the top of the loop frees the models and waits, then goes on after the last kept part.
+                    Log.i(TAG, "Conversation ${note.id}: set aside until the recording ends")
+                    _work.value = ConversationWork()
                 } catch (e: Exception) {
                     Log.e(TAG, "Transcribing conversation ${note.id} failed", e)
                     ErrorLog.caught(ErrorLog.Feature.CONVERSATION_TRANSCRIPTION, e)
@@ -385,6 +428,7 @@ class Conversations(
      */
     private suspend fun summarizeNext(): Boolean {
         if (!summarizer.isAvailable()) return false
+        if (waitWhileRecording()) return true // first see if the new recording wants its transcript
         val note = dao.newestUnsummarized(summaryFailed.toList()) ?: return false
         val segments = dao.segments(note.id)
         val names = namesOf(note.id)
@@ -394,7 +438,15 @@ class Conversations(
         }
         // Keep a failure message (speech models missing) on screen once the summary is done.
         val before = _work.value.takeIf { it.phase == ConversationWork.Phase.MODELS_MISSING || it.phase == ConversationWork.Phase.MODEL_FAILED }
+        if (_recording.value is ConversationRecording.Active) return true // started meanwhile
         _work.value = ConversationWork(ConversationWork.Phase.SUMMARIZING, 0f, note.id)
+        // A job of its own: a new recording stops this summary, not the whole queue.
+        coroutineScope { summarizing = launch { writeSummary(note, segments, names, before) } }
+        summarizing = null
+        return true
+    }
+
+    private suspend fun writeSummary(note: Note, segments: List<ConversationSegment>, names: Map<Int, String>, before: ConversationWork?) {
         try {
             // holding: Gemma stays loaded from the summary through the to-do pass (one load, not two).
             summarizer.holding {
@@ -411,7 +463,7 @@ class Conversations(
                 }
             }
         } catch (e: CancellationException) {
-            throw e // service stopped: the summary is written at the next start
+            throw e // a new recording, or the service stopped: it's written later
         } catch (e: Throwable) {
             // Throwable: a native model failure can surface as an Error; it must not crash Trace.
             Log.e(TAG, "Summarizing conversation ${note.id} failed", e)
@@ -420,7 +472,6 @@ class Conversations(
         } finally {
             _work.value = before ?: ConversationWork()
         }
-        return true
     }
 
     /**
@@ -1221,6 +1272,12 @@ class Conversations(
         /** How fixes apply changed (decision 510): every conversation is redone once ([applyFixRulesOnce]). */
         private const val FIX_RULES = 510
         private const val KEY_FIX_RULES = "fix_rules"
+
+        /**
+         * A pause shorter than this goes on at the same piece. After it the models (about 1 GB) leave memory, so a
+         * long recording isn't the one Android closes when memory runs short; at most one 10-minute window is redone.
+         */
+        const val HOLD_MODELS_MS = 5 * 60 * 1000L
 
         /** A word the model wrote in this many other lines is treated as a real word (decision 173). */
         const val REAL_WORD_LINES = 3

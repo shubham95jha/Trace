@@ -8149,3 +8149,20 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Limit:** the window being worked on is lost when Trace is closed, up to about 4½ minutes of work. A recording
   under 10 minutes is one window, so it still starts over then.
 - **Revisit if:** short recordings are often cut off by a restart.
+
+## 861. A new recording pauses the transcription (decided while you were away; review)
+- **Before:** starting a recording cancelled the work, and all of it was done again afterwards. A running import was
+  cancelled too, and its file was lost without a word.
+- **Chose:** the transcription waits between two pieces while you record, and goes on at the next piece when you stop.
+  An import carries on meanwhile; its transcript waits.
+- **After 5 minutes of recording** the speech models leave memory (about 1 GB), so a long recording isn't what Android
+  closes when memory runs short. Then it goes on after the last finished 10-minute part (860).
+- **A summary** is stopped, as before: Gemma holds 3 GB. It's written again after the recording, and only after the new
+  recording has its transcript.
+- **Over:** keeping the models loaded however long you record (safe on 12 GB most of the time, but the recording is the
+  one thing that can't be done again); always letting them go (a one-minute recording would cost up to 4½ minutes).
+- **Also:** opening Trace or "Transcribe again" during a recording replaced its notification by "Working…", without the
+  Stop button. It keeps the recording's now.
+- **Limit:** finding who speaks when can't stop halfway through a window, so it may use the processor for the first
+  minutes of a recording, as it did before.
+- **Revisit if:** a recording made during a transcription has gaps.

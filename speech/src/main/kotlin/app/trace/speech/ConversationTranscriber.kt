@@ -14,7 +14,6 @@ import com.k2fsa.sherpa.onnx.OfflineSpeakerSegmentationPyannoteModelConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig
 import com.k2fsa.sherpa.onnx.VadModelConfig
-import java.io.Closeable
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,12 +47,12 @@ class ConversationTranscriber private constructor(
     private val voiceprints: Voiceprints,
     private val vadConfig: VadModelConfig,
     /** Which model writes the words (DECISIONS.md #145). */
-    val language: ConversationLanguage,
+    override val language: ConversationLanguage,
     /** Hindi only, when asked for and loaded: IndicConformer run by Trace, words with scores (decisions 540-549). */
     private val own: OwnIndicConformer? = null,
     /** The model files behind the words and speakers, so kept windows of other models are never used. */
     private val modelFiles: List<File> = emptyList(),
-) : Closeable {
+) : ConversationEngine {
     /** True when this transcriber gives word scores (the "unsure words" underlines). */
     val scoresWords: Boolean get() = own != null
 
@@ -62,19 +61,12 @@ class ConversationTranscriber private constructor(
     @Volatile
     private var closed = false
 
-    /**
-     * Transcribes [wav]. [me] = your enrolled voiceprint (null: nobody is "Me").
-     * [onProgress] gets 0..1 after each window. Cancelling the coroutine stops
-     * after the current piece.
-     *
-     * [keep]: a private file for the windows finished so far. If it holds some of this same recording from an
-     * interrupted run, this one goes on after them (decision 860). The caller deletes it once the transcript is saved.
-     */
-    suspend fun transcribe(
+    override suspend fun transcribe(
         wav: File,
         me: FloatArray?,
-        keep: File? = null,
-        onProgress: (Float) -> Unit = {},
+        keep: File?,
+        pause: suspend () -> Unit,
+        onProgress: (Float) -> Unit,
     ): ConversationTranscript = mutex.withLock {
         check(!closed) { "ConversationTranscriber is closed" }
         withContext(Dispatchers.Default) {
@@ -87,6 +79,7 @@ class ConversationTranscriber private constructor(
                 KeptWindows(it, windowsKey(wav, data.count, language, scoresWords, modelFiles)) { e -> Log.w("Trace", "Couldn't keep or read the finished part of a transcription", e) }
             }
             val segments = transcribeWindows(windows, kept, me) { w ->
+                pause()
                 val pieces = mutableListOf<Piece>()
                 val prints = linkedMapOf<WindowSpeaker, FloatArray>()
                 val firstHeard = hashMapOf<WindowSpeaker, Double>()
@@ -106,6 +99,7 @@ class ConversationTranscriber private constructor(
 
                 splitAtPauses(samples, vadConfig).forEachIndexed { index, segment ->
                     ensureActive()
+                    pause()
                     val start = offset + segment.start.toDouble() / SR
                     val end = start + segment.samples.size.toDouble() / SR
                     val runs = SpeakerLabels.splitAtSpeakerChanges(start, end, turns)
@@ -125,6 +119,7 @@ class ConversationTranscriber private constructor(
                             // Whisper gives no word times: each stretch is recognised on its own.
                             for (run in runs) {
                                 ensureActive()
+                                pause()
                                 val (text, scores) = recognize(slice(segment.samples, run.start - start, run.end - start))
                                 if (text.isNotEmpty()) pieces += Piece(run.start, run.end, run.speaker, text, scores)
                             }
@@ -158,12 +153,7 @@ class ConversationTranscriber private constructor(
         }
     }
 
-    /**
-     * One voiceprint per speaker of a finished transcript (decision 395), for "Sounds like …?":
-     * [lines] = (start s, end s, speaker) as shown, after your corrections. "Me" and "?" are skipped.
-     * Uses this engine's already loaded voiceprint model.
-     */
-    suspend fun speakerPrints(wav: File, lines: List<Triple<Double, Double, Int>>): Map<Int, FloatArray> {
+    override suspend fun speakerPrints(wav: File, lines: List<Triple<Double, Double, Int>>): Map<Int, FloatArray> {
         check(!closed) { "ConversationTranscriber is closed" }
         return lines.filter { it.third != SpeakerLabels.ME && it.third != SpeakerLabels.UNKNOWN }
             .groupBy({ it.third }, { it.first..it.second })
