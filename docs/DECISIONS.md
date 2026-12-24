@@ -8131,3 +8131,17 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Tested on the PC only:** `EditsFinishTest` closes the screen during the first step and checks what was saved.
   `CorrectionsInOneStepTest` breaks a change off before the note's text, on Room's own code and a real database.
 - **Revisit if:** a line and its correction history ever disagree.
+
+## 850. An open note saves itself a second after you stop typing (decided while you were away; review)
+- **Found (24 Dec, on Trace test):** what you typed into an open note was only saved when you left the note or Trace. A
+  crash or a force-close while the note was open lost it.
+- **Chose:** one second after the last letter the text and title are saved; the note stays open and nothing on the screen
+  changes. An emptied note isn't saved then and never deleted: only going back does that, with Undo.
+- **Undo after emptying a note gives the text from before you started editing.** Otherwise it could give "Bu", saved in a
+  pause while you were deleting "Buy milk".
+- **How:** each save comes back from the database a moment later as "the note changed". The screen remembers its own
+  saves (`OwnSaves`, unit tested), so a late one can't undo what you typed since, and a tick made elsewhere still shows.
+- **Over:** saving each letter (far more writes, and each makes search read the note again); a separate draft file as the
+  capture box has (a second copy to keep in step with the note, for a note that already has a place).
+- **Limit:** the last second of typing, or a long stretch without any pause, can still be lost.
+- **Revisit if:** typing in a very long note stutters at a pause.

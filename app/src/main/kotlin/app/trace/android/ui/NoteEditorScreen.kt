@@ -69,9 +69,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.trace.android.R
 import app.trace.android.checklist.Checklist
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import app.trace.android.checklist.MakeChecklistBanner
 import app.trace.android.data.Note
+import app.trace.android.data.NoteRepository
 import app.trace.android.data.NoteType
 import app.trace.android.reminders.ReminderChip
 import app.trace.android.reminders.ReminderMenuButton
@@ -121,12 +123,12 @@ import java.io.File
 @Composable
 fun NoteEditorScreen(
     note: Note,
-    // Text, then the title to save (DetailText.titleToSave: null = no title of your own).
-    onClose: (String, String?) -> Unit,
-    onDelete: (String, String?) -> Unit,
-    onAsk: ((String) -> Unit)? = null,
-    // Trace left the screen (home, another app, an app shortcut): save the text, keep the note open (decision 320).
-    onLeaveScreen: (String, String?) -> Unit = { _, _ -> },
+    onClose: (NoteEdit) -> Unit,
+    onDelete: (NoteEdit) -> Unit,
+    onAsk: ((NoteEdit) -> Unit)? = null,
+    // You paused typing, or Trace left the screen (home, another app, an app shortcut): save the text, keep the
+    // note open (decisions 320, 850).
+    onSave: (NoteEdit) -> Unit = {},
     // Text and title that couldn't be saved a moment ago: the editor starts with them (decision 822).
     unsaved: Pair<String, String?>? = null,
 ) {
@@ -145,8 +147,20 @@ fun NoteEditorScreen(
     // Tasks screen ticks its line here) and nothing was typed, the draft follows it; otherwise going back would
     // save the old text over that tick (decision 800).
     var savedText by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf(note.text) }
-    LaunchedEffect(note.id, note.transcriptPending, note.text) {
+    // This screen's own saves on their way through the database: not a change underneath (decision 850).
+    var ownSaves by rememberSaveable(note.id, note.transcriptPending, stateSaver = OwnSavesSaver) { mutableStateOf(OwnSaves()) }
+    // The text and title when editing started, for the Undo of a note you emptied; null = not edited yet.
+    var textBefore by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf<String?>(null) }
+    var titleBefore by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf<String?>(null) }
+    LaunchedEffect(note.id, note.transcriptPending, note.text, note.title) {
+        val arrived = ownSaves.arrived(note.text, note.title)
+        if (arrived != null) {
+            ownSaves = arrived
+            return@LaunchedEffect
+        }
+        ownSaves = OwnSaves()
         OpenNoteText.follow(base = savedText, draft = draft.text, saved = note.text)?.let { new ->
+            if (textBefore == draft.text) textBefore = new
             history = history.changedUnderneath(draft.text, new)
             draft = TextFieldValue(new, TextRange(draft.selection.start.coerceAtMost(new.length)))
         }
@@ -192,8 +206,40 @@ fun NoteEditorScreen(
         }
     }
 
+    // What this screen hands over to be saved, closed or deleted.
+    fun edit(newText: String = text) = NoteEdit(
+        newText, title,
+        before = textBefore?.let { note.copy(text = it, title = titleBefore) } ?: note,
+        force = ownSaves.waiting.isNotEmpty(),
+    )
+
+    // Saves and stays open. What's typed is now the saved text, so a tick made elsewhere meanwhile counts as a
+    // change underneath and the draft follows it (decision 800). An emptied note isn't saved: only going back
+    // decides that.
+    fun save(newText: String = text) {
+        if (!canEdit || !NoteRepository.keepsDraft(note, newText, title) || !ownSaves.needed(newText, title, note)) return
+        onSave(edit(newText))
+        ownSaves = ownSaves.plus(newText, title)
+        savedText = newText
+    }
+
+    // Kept a second after you stop typing: if Android or a crash ends Trace while the note is open, the text is
+    // safe (decision 850). Each letter starts the wait again.
+    LaunchedEffect(text, title, editing) {
+        if (!editing) return@LaunchedEffect
+        delay(TYPING_PAUSE_MS)
+        save()
+    }
+
+    fun beforeEditing() {
+        if (editing) return
+        textBefore = draft.text
+        titleBefore = title
+    }
+
     fun startEditing(at: Int) {
         if (!canEdit) return
+        beforeEditing()
         draft = draft.copy(selection = TextRange(at.coerceIn(0, draft.text.length)))
         focusTitle = false
         editing = true
@@ -201,6 +247,7 @@ fun NoteEditorScreen(
 
     fun startEditingTitle() {
         if (!canEdit) return
+        beforeEditing()
         focusTitle = true
         editing = true
     }
@@ -220,30 +267,27 @@ fun NoteEditorScreen(
         traceApp.appScope.launch { traceApp.tasks.noteTextChanged(note.id, before, toggled) }
         history = history.changedUnderneath(before, toggled) // Undo is for typing: it keeps the tick
         draft = draft.copy(text = toggled) // same length, so the cursor position stays valid
-        onLeaveScreen(toggled, title)
+        save(toggled)
     }
 
     // "Make checklist" and its Undo (decision 665): the whole text changes while reading, saved at once like a tick.
     fun replaceText(new: String) {
         if (!canEdit || new == draft.text) return
         changeDraft(TextFieldValue(new, TextRange(new.length)))
-        onLeaveScreen(new, title)
+        save(new)
     }
 
     // While this screen is shown, the system back gesture saves and closes
     // (instead of leaving the app).
-    BackHandler { onClose(text, title) }
+    BackHandler { onClose(edit()) }
     // A tapped reminder for another note: save this one first, as back does (ui/OpenNoteRequests.kt).
-    SaveBeforeOpeningAnother(note.id) { onClose(text, title) }
+    SaveBeforeOpeningAnother(note.id) { onClose(edit()) }
     // The widget's Note or Voice button (or the tile) while this note is open: save it and go to the list (decision 418).
-    SaveBeforeNewCapture { onClose(text, title) }
+    SaveBeforeNewCapture { onClose(edit()) }
     // Leaving Trace with an edit not yet saved: an app shortcut (which restarts Trace's screens) or swiping
     // Trace away from Recents would otherwise lose it (decision 320). ON_STOP = no longer on screen.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        onLeaveScreen(text, title)
-        // What's typed is now the saved text (an emptied note isn't saved), so a tick made on the widget
-        // meanwhile counts as a change underneath, and the draft follows it (decision 800).
-        if (text.isNotBlank()) savedText = text
+        save()
     }
 
     val context = LocalContext.current
@@ -276,7 +320,7 @@ fun NoteEditorScreen(
         shareText(context, shared, "Note")
     }.takeIf { text.isNotBlank() }
     // Hidden while there's nothing to ask about (empty, or the transcript is still coming).
-    val onAskNote = onAsk?.let { ask -> { ask(text) } }?.takeIf { text.isNotBlank() && !note.transcriptPending }
+    val onAskNote = onAsk?.let { ask -> { ask(edit()) } }?.takeIf { text.isNotBlank() && !note.transcriptPending }
     // Add images to a text note, as many as you like (decisions 370, 624); "Remove image" sits under each.
     val onAttachImage = attacher.pick.takeIf { note.type == NoteType.TEXT && !attacher.busy }
     // The top bar takes a tint once the page scrolls under it; the bottom toolbar slides away while you
@@ -289,9 +333,9 @@ fun NoteEditorScreen(
         topBar = {
             EditorTopBar(
                 editing = editing,
-                onBack = { onClose(text, title) },
+                onBack = { onClose(edit()) },
                 // While editing, Share and Delete move into ⋮ to make room for Undo and Redo (decision 806).
-                onDelete = { onDelete(text, title) }.takeIf { !editing },
+                onDelete = { onDelete(edit()) }.takeIf { !editing },
                 onShare = onShare.takeIf { !editing },
                 onUndo = { show(history.undo(titleDraft, draft.text)) }.takeIf { editing },
                 onRedo = { show(history.redo(titleDraft, draft.text)) }.takeIf { editing },
@@ -300,7 +344,7 @@ fun NoteEditorScreen(
                 // While reading, Ask and the image button live in the bottom toolbar; while editing (keyboard up), here.
                 // Greyed out, not hidden, while there's no text: hiding it moved Undo away just after you deleted
                 // everything (decision 807).
-                onAsk = onAsk?.let { ask -> { ask(text) } }.takeIf { editing },
+                onAsk = onAsk?.let { ask -> { ask(edit()) } }.takeIf { editing },
                 canAsk = onAskNote != null,
                 // While editing: make the cursor's line a checkbox line, or back (decision 333).
                 onChecklist = { changeDraft(toggleChecklist(draft)) }.takeIf { editing },
@@ -310,7 +354,7 @@ fun NoteEditorScreen(
                     noteTasks?.MenuItems(close)
                     if (editing) {
                         if (onShare != null) DropdownMenuItem(text = { Text("Share note") }, onClick = { close(); onShare() })
-                        DropdownMenuItem(text = { Text("Delete note") }, onClick = { close(); onDelete(text, title) })
+                        DropdownMenuItem(text = { Text("Delete note") }, onClick = { close(); onDelete(edit()) })
                     }
                 } },
                 scrollBehavior = topBarScroll,
@@ -345,13 +389,21 @@ fun NoteEditorScreen(
                 onOpenRelated = { other ->
                     // Another text, voice or screenshot note replaces this one: save this one first, as back does.
                     // A conversation opens on top instead, and back returns here.
-                    if (other.type != NoteType.CONVERSATION) onClose(text, title)
+                    if (other.type != NoteType.CONVERSATION) onClose(edit())
                     openRelatedNote(context, other, fromOutsideMain = false)
                 },
             )
         }
     }
 }
+
+/** How long typing must pause before the open note is saved. */
+private const val TYPING_PAUSE_MS = 1_000L
+
+private val OwnSavesSaver = listSaver<OwnSaves, List<String?>>(
+    save = { saves -> saves.waiting.map { listOf(it.text, it.title) } },
+    restore = { rows -> OwnSaves(rows.map { (text, title) -> OwnSaves.Saved(text.orEmpty(), title) }) },
+)
 
 /**
  * Reading: one scrolling page with the header, the player or image, and the text.

@@ -36,8 +36,8 @@ decides which, and connects them to `NotesViewModel`. Everything else is its own
 - A checkbox is plain text: a line starting with "[ ] " or "[x] ". Toggle it with `Checklist.toggle`, then
   call `tickLog.boxTapped` and `tasks.noteTextChanged`, or the linked task and the tick time are missed (copy
   `setListLine` in `MorningCard`).
-- **Nothing typed may be lost.** An open note saves itself when Trace leaves the screen or another note is asked for
-  (320, 418); the capture and Correct boxes keep drafts (330–331). A new text box needs the same.
+- **Nothing typed may be lost.** An open note saves itself when typing pauses (`OwnSaves`, 850), Trace leaves the screen
+  or another note is asked for (320, 418); the capture and Correct boxes keep drafts (330–331). A new text box needs the same.
   A failed save must give the text back: `change(onFailed)` in `NotesViewModel`, `attempt` elsewhere (822).
 - Delete is instant, with Undo (19, 336); a conversation's own page asks first and has no Undo. Undo must bring back everything tied to the note (`docs/map/data-and-backup.md`), and what was typed when the bin was pressed (804).
 - An open note follows a tick made elsewhere, unless you typed something: `OpenNoteText` (800).

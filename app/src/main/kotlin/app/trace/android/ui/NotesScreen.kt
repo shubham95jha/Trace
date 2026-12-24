@@ -293,21 +293,21 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
         NoteEditorScreen(
             note = openNote,
             unsaved = unsaved?.takeIf { it.note.id == openNote.id }?.let { it.text to it.title },
-            onClose = { text, title ->
-                viewModel.saveEdit(openNote, text, title)
+            onClose = { edit ->
+                viewModel.saveEdit(openNote, edit)
                 openNoteId = null
             },
-            onDelete = { text, title ->
-                viewModel.deleteOpen(openNote, text, title)
+            onDelete = { edit ->
+                viewModel.deleteOpen(openNote, edit)
                 openNoteId = null
             },
             // Ask about this note only (decision 236). Saves the edit first, so Gemma reads what you see;
             // the note stays open, and back from the Ask screen returns here.
-            onAsk = { text ->
-                viewModel.saveEdit(openNote, text)
+            onAsk = { edit ->
+                viewModel.saveDraft(openNote, edit)
                 openAskAbout(context, openNote.id)
             },
-            onLeaveScreen = { text, title -> viewModel.saveDraft(openNote, text, title) },
+            onSave = { edit -> viewModel.saveDraft(openNote, edit) },
         )
     } else listHolder.SaveableStateProvider("list") {
         NotesScreen(

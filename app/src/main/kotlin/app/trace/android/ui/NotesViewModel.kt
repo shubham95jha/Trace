@@ -260,26 +260,27 @@ class NotesViewModel(
         private set
 
     /**
-     * Called when the editor closes. An emptied note is deleted, with Undo. [newTitle]: the editor's Title line
-     * (decision 620); the default keeps the note's title.
+     * Called when the editor closes. An emptied note is deleted, with Undo, which brings back the note as it was
+     * before you started editing (decision 850).
      */
-    fun saveEdit(note: Note, newText: String, newTitle: String? = note.title) {
+    fun saveEdit(note: Note, edit: NoteEdit) {
         unsavedEdit = null
-        change(onFailed = { unsavedEdit = UnsavedEdit(note, newText, newTitle) }) {
-            if (repository.saveEdit(note, newText, newTitle) == NoteRepository.EditResult.DELETED) {
-                _message.value = UserMessage.Deleted(note)
+        change(onFailed = { unsavedEdit = UnsavedEdit(note, edit.text, edit.title) }) {
+            if (repository.saveEdit(note, edit.text, edit.title, edit.force) == NoteRepository.EditResult.DELETED) {
+                _message.value = UserMessage.Deleted(edit.before)
             }
         }
     }
 
     /**
-     * Trace left the screen with a note open: keep what's typed, without closing or deleting it (decision 320).
+     * Trace left the screen with a note open, or you paused typing: keep what's typed, without closing or deleting
+     * the note (decisions 320, 850).
      * An app shortcut restarts Trace's screens, and swiping Trace away from Recents ends them: both used to
      * throw away an edit that was only saved on back.
      */
-    fun saveDraft(note: Note, text: String, title: String? = note.title) {
+    fun saveDraft(note: Note, edit: NoteEdit) {
         // If it fails, the text is still in the open note, and going back tries again (and says so).
-        change(onFailed = {}) { repository.saveDraft(note, text, title) }
+        change(onFailed = {}) { repository.saveDraft(note, edit.text, edit.title, edit.force) }
     }
 
     fun delete(note: Note) {
@@ -290,10 +291,10 @@ class NotesViewModel(
     }
 
     /** The bin on an open note: Undo also brings back what was typed (decision 804). */
-    fun deleteOpen(note: Note, text: String, title: String?) {
+    fun deleteOpen(note: Note, edit: NoteEdit) {
         unsavedEdit = null
-        change(onFailed = { unsavedEdit = UnsavedEdit(note, text, title) }) {
-            _message.value = UserMessage.Deleted(repository.deleteOpen(note, text, title))
+        change(onFailed = { unsavedEdit = UnsavedEdit(note, edit.text, edit.title) }) {
+            _message.value = UserMessage.Deleted(repository.deleteOpen(note, edit.text, edit.title, edit.before, edit.force))
         }
     }
 
