@@ -49,6 +49,9 @@ STARTS = 8
 
 def adb(*args, timeout=60, check=True):
     done = devfiles.run(*args, timeout=timeout)
+    if done.returncode != 0 and args[:1] == ("shell",) and args[1].startswith("dumpsys"):
+        time.sleep(1)  # reading the phone's state sometimes fails once; asking again changes nothing
+        done = devfiles.run(*args, timeout=timeout)
     out, err = (x.decode("utf-8", errors="replace") for x in (done.stdout, done.stderr))
     if check and done.returncode != 0:
         sys.exit(f"adb {' '.join(args)[:80]} failed: {(err or out).strip()[:300]}")

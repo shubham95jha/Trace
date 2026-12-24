@@ -7957,6 +7957,8 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **When it can't tell** (the digest was edited, and was written before this change or came from a backup), it leaves
   that note alone and saves the new digest as a second note.
 - **Over:** never rewriting an edited digest (the evening's notes would be missing); marking your lines in the note.
+- **Tried on the phone** (Trace test, 24 Dec 23:52): a line added below `#digest` was still there after writing the digest
+  again, above `#digest`, in the same single note.
 - **Revisit if:** corrected lines showing twice annoys you.
 
 ## 822. A failed save no longer closes Trace or loses your text (24 Dec: you said yes to the fix; the details are mine)
@@ -8056,8 +8058,9 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **First:** import the models into Trace test (about 3 GB, copied from this PC) and run one answer and one transcription.
   The shrinker can break exactly that code. The rules against it exist, but no such build has run a model on the phone.
   **Tried 24 Dec 23:38-23:41 on Trace test, fast build:** the made-up Hindi clip was transcribed word for word, with speaker
-  labels; Gemma loaded on the GPU (70 s the first time) and wrote a title; the meaning-search model loaded. No crash. A
-  whole Ask answer wasn't seen: another chat needed the phone.
+  labels; Gemma loaded on the GPU (70 s the first time) and wrote a title; the meaning-search model loaded. No crash.
+  At 23:48, on a fast build of main cb28651, Ask answered "9 January at 3 pm" correctly with its sources (14 s on the GPU),
+  and Trace wrote a daily digest twice.
 - **Changes for the PC:** `run-as` stops working on Trace dev, so anything not using `scripts/devfiles.py` breaks:
   `scripts/push-speech-models.sh` and the instrumented tests need the debug build. Crash reports show shortened names;
   `install-dev.py` keeps each build's `mapping.txt` next to the backup.
