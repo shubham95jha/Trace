@@ -5,7 +5,8 @@ test.** Read `docs/PHONE.md` first. The script was written without a phone: a fi
 Tick a line when it passed; delete this file when all are done.
 
 ## Before
-Phone unlocked, on USB, next to the PC with its speaker on: the recordings use a Hindi sentence the PC plays aloud.
+Phone unlocked, on USB. Silent, except for the test messages' own sound; `--sound` after `record` plays a Hindi sentence on the PC.
+Trace test filled earlier already? `top-up` instead of `fill` keeps its notes, models and clips.
 `fill` empties Trace test, its models too, so it comes before `models`. Versions from the branch the lead chat chose:
 1. `./gradlew --offline :app:assembleTrial -Ptrial.slow`, then `python scripts/trace-test.py install`
 2. `python scripts/trace-test.py fill`, then `python scripts/trace-test.py models` (3 GB)

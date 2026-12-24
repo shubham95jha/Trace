@@ -47,6 +47,20 @@ class TrialNotes(private val app: TraceApplication) {
         return addLongConversation(notes.filter { it.getString("type") == "CONVERSATION" })
     }
 
+    /** Adds what the phone checks need to notes from an older [fill], once. */
+    suspend fun topUp(): String {
+        val all = dao.getAllOldestFirst()
+        val added = all.none { FAR_WORD_NOTE in it.text }
+        if (added) addForPhoneChecks()
+        val long = checkNotNull(all.lastOrNull { it.title == LONG_TITLE }) { "no long conversation; run fill" }
+        if (FAR_WORD_TALK !in long.text) {
+            val lines = app.database.conversationDao().segments(long.id).sortedBy { it.startMs }
+                .mapIndexed { i, s -> if (i == FAR_LINE) s.copy(id = 0, text = FAR_LINE_TEXT) else s.copy(id = 0) }
+            app.database.conversationDao().finish(long.id, lines.joinToString("\n") { it.text }, lines)
+        }
+        return if (added) "added" else "there already"
+    }
+
     /** What only the phone checks need (decision 881). The script searches for these exact words. */
     private suspend fun addForPhoneChecks() {
         val at = System.currentTimeMillis() - 3 * 86_400_000L
@@ -176,11 +190,11 @@ class TrialNotes(private val app: TraceApplication) {
 
     private suspend fun addLongConversation(conversations: List<JSONObject>): Long {
         val said = conversations.flatMap { lines(it.getString("text")) }
-        val lines = (0 until LONG_LINES).map { i -> said[i % said.size].let { Line(i * LINE_MS, it.who, if (i == FAR_LINE) "$FAR_WORD_TALK ke dabbe mein chhat wale kamre ki chaabi rakhi hai" else it.text) } }
+        val lines = (0 until LONG_LINES).map { i -> said[i % said.size].let { Line(i * LINE_MS, it.who, if (i == FAR_LINE) FAR_LINE_TEXT else it.text) } }
         val at = System.currentTimeMillis() - 60 * 60_000
         val id = dao.insert(
             Note(
-                text = lines.joinToString("\n") { it.text }, createdAt = at, type = NoteType.CONVERSATION, title = "A long evening at home",
+                text = lines.joinToString("\n") { it.text }, createdAt = at, type = NoteType.CONVERSATION, title = LONG_TITLE,
                 summary = conversations.firstNotNullOf { it.text("summary") }, audioDurationMs = LONG_LINES * LINE_MS,
             ),
         )
@@ -232,7 +246,9 @@ class TrialNotes(private val app: TraceApplication) {
 
         // Words that are nowhere else, far down in the two long notes. scripts/trace-test.py knows them too.
         const val FAR_LINE = 300
+        const val LONG_TITLE = "A long evening at home"
         const val FAR_WORD_TALK = "zardozi"
+        const val FAR_LINE_TEXT = "$FAR_WORD_TALK ke dabbe mein chhat wale kamre ki chaabi rakhi hai"
         const val FAR_WORD_NOTE = "quillfork"
         val SHELVES = listOf(
             "Blue box with the old cables and two chargers", "Winter blankets, washed, in the big bag", "Steel plates for guests",

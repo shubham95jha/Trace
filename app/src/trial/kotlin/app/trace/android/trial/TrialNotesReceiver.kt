@@ -90,6 +90,7 @@ class TrialNotesReceiver : BroadcastReceiver() {
                     else -> notes.addWaiting(file.name)
                 }
             }
+            "top-up" -> notes.topUp()
             "forget-speech" -> notes.forgetSpeech()
             "picture" -> notes.addPicture(checkNotNull(intent.getStringExtra("text")), note)
             "screen" -> withContext(Dispatchers.Main) { screen() }

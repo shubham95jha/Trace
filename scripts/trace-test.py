@@ -3,6 +3,7 @@
 
     python scripts/trace-test.py install [<apk>]   install or upgrade it (default: the APK `:app:assembleTrial` made)
     python scripts/trace-test.py fill              empty it and fill it with the made-up notes; prints the long note's id
+    python scripts/trace-test.py top-up            add the checks' own notes to an older fill, keeping everything
     python scripts/trace-test.py measure <label>   speed of the main screens, one JSON line in build/trace-test-speed.jsonl
     python scripts/trace-test.py compare           the measured labels side by side
     python scripts/trace-test.py check             walk through the screens and say what's wrong; writes one made-up note
@@ -142,6 +143,11 @@ def fill(_):
     print("filled; the long conversation is note", done.group(1), "- most-used code prepared:", devfiles.prepare_code(PACKAGE))
 
 
+def top_up(_):
+    """What the phone checks need and an older `fill` didn't make. Unlike `fill` it keeps the notes, models and clips."""
+    print(helper("top-up", timeout=120))
+
+
 def private_copy(source, target):
     """Copies a file from the PC into Trace test's private folder and compares the checksums. The slow build only."""
     want = hashlib.sha256()
@@ -242,9 +248,17 @@ def measure(args):
 
 
 def open_long_conversation():
-    """From a fresh Home, by tapping its card (it's the newest note)."""
+    """From a fresh Home, by tapping its card: on top after `fill`, further down once there are newer notes."""
     home()
-    tap(LONG)
+    seen = nodes()
+    for _ in range(12):
+        if find(LONG, seen):
+            break
+        w, h = screen_size()
+        act(f"input swipe {w // 2} {int(h * .7)} {w // 2} {int(h * .35)} 600")
+        time.sleep(0.5)
+        seen = nodes()
+    tap(LONG, seen=seen)
     for _ in range(10):
         if "ConversationActivity" in shell("dumpsys activity activities | grep topResumedActivity"):
             time.sleep(1.5)
@@ -280,7 +294,11 @@ def moving_nodes():
 def nodes():
     """Everything on screen: [(text or description, centre x, centre y)], top to bottom."""
     for _ in range(2):
-        found = words_in(devfiles.run("exec-out", "uiautomator", "dump", "/dev/tty", timeout=60).stdout.decode("utf-8", errors="replace"))
+        try:
+            raw = devfiles.run("exec-out", "uiautomator", "dump", "/dev/tty", timeout=20).stdout.decode("utf-8", errors="replace")
+        except subprocess.TimeoutExpired:  # it hung for over a minute once
+            continue
+        found = words_in(raw)
         if found is not None:
             return found
     return moving_nodes()  # something never stood still
@@ -493,11 +511,25 @@ def crashes(since):
     return " | ".join(out.splitlines()[:8]) if PACKAGE in out else None
 
 
+def cool_enough(limit=41.0, patience=900):
+    """Waits while the battery is too warm: transcribing and Gemma heat the phone."""
+    end = time.time() + patience
+    while True:
+        warm = re.search(r"temperature: (\d+)", shell("dumpsys battery"))
+        if not warm or int(warm.group(1)) / 10 <= limit:
+            return
+        if time.time() > end:
+            sys.exit(f"The phone stays warmer than {limit} C: stopped.")
+        print(f"       {int(warm.group(1)) / 10} C: waiting until it's {limit} C or less", flush=True)
+        time.sleep(30)
+
+
 def walk(*steps):
     now = lambda: shell("date '+%m-%d %H:%M:%S.000'").strip()
     since, bad, crashed = now(), 0, False
     home()
     for step in steps:
+        cool_enough()
         began, name = time.time(), step.__name__
         if hasattr(step, "decisions"):
             name += f" (Decision {step.decisions})"
@@ -526,6 +558,7 @@ def this_install():
 
 def run_group(name, args):
     steps = GROUPS[name]
+    SOUND[0] = args.sound is True
     known = {s.__name__: s for s in steps}
     if unknown := [c for c in args.checks if c not in known]:
         sys.exit(f"No check {unknown} in {name}. There are: {', '.join(known)}")
@@ -1252,8 +1285,13 @@ def chat_follows_up():
 
 # ---- record: the microphone, alone and during a transcription (861, 866) ----
 
+SOUND = [False]  # --sound
+
+
 def play_on_pc():
-    """The made-up Hindi sentence from the PC's own speaker, over and over, until the returned function is called."""
+    """With --sound: the made-up Hindi sentence from the PC's own speaker, until the returned function is called."""
+    if not SOUND[0]:
+        return lambda: None
     sentence = (REPO / "speech/src/main/resources/app/trace/speech/selfcheck-hi.pcm").read_bytes()
     clip = REPO / "build/trial-hindi-loop.wav"
     with wave.open(str(clip), "wb") as w:
@@ -1295,8 +1333,8 @@ def record(seconds):
                                        "AND audioFile IS NOT NULL ORDER BY id DESC LIMIT 1"), 20, "the recording as a note")[0]
     length, loud = loudness(file)
     must(abs(length - seconds) < 15, f"{seconds} s recorded, {length:.0f} s saved")
-    must(loud > 0.5, f"the recording is silent ({loud:.2f} %)")
-    return note, f"{length:.0f} s, loudest {loud:.0f} %"
+    must(loud > 0.02, f"the recording is silent ({loud:.2f} %)")  # a quiet room is far above 0
+    return note, f"{length:.0f} s, loudest {loud:.1f} %"
 
 
 def recording_during_a_transcription(seconds):
@@ -1313,7 +1351,7 @@ def recording_during_a_transcription(seconds):
     words = len(text_of(second).split())
     forget_speech()
     return (f"recorded {sound}; the first went on at {after}% and has {heard} of about 53 sentences; the recording has "
-            f"{words} words (0 is fine if the PC's speaker was off or far away)")
+            f"{words} words (0 is fine without --sound)")
 
 
 @about("866")
@@ -1360,8 +1398,8 @@ def voice_note():
     look = lambda: rows(f"SELECT text, audioFile FROM notes WHERE id > {before} AND type = 'VOICE' AND transcriptPending = 0")
     text, file = wait_for(look, 60, "its transcript (is hinglish-swift there? see `models`)")[0]
     length, loud = loudness(file)
-    must(loud > 0.5, "the recording is silent")
-    return f"{length:.0f} s, loudest {loud:.0f} %, text {text[:80]!r}"
+    must(loud > 0.02, "the recording is silent")
+    return f"{length:.0f} s, loudest {loud:.1f} %, text {text[:80]!r}"
 
 
 @about("864")
@@ -1861,6 +1899,7 @@ def main():
     p = sub.add_parser("measure")
     p.add_argument("label")
     p.set_defaults(run=measure)
+    sub.add_parser("top-up").set_defaults(run=top_up)
     sub.add_parser("compare").set_defaults(run=compare)
     sub.add_parser("check").set_defaults(run=check)
     sub.add_parser("models").set_defaults(run=models)
@@ -1869,6 +1908,7 @@ def main():
     for name, steps in GROUPS.items():
         p = sub.add_parser(name)
         p.add_argument("checks", nargs="*", metavar="check", help=", ".join(step.__name__ for step in steps))
+        p.add_argument("--sound", action="store_true", help="play a Hindi sentence on the PC during recordings")
         p.set_defaults(run=functools.partial(run_group, name))
     args = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
