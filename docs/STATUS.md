@@ -3,7 +3,7 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-24 20:25, main at ad76d41 (DB v15). **Installed on Trace dev 24 Dec 00:35** (backup
+Last updated: 2026-12-24 21:30, main at 608d44e (DB v15). **Installed on Trace dev 24 Dec 00:35** (backup
 `trace-dev-db-backup-2026-12-24-0035`, 37 notes, checks ok): main a8df21a, everything below except the Ask
 merge 740-745. It is a **test build with "unsure words" switched on** (not committed; main has it off). Plan:
 `docs/design/roadmap-100x.md`; the plan for improving what exists is on `claude/app-functionality-improvements-a499bc`.
@@ -22,7 +22,12 @@ merge 740-745. It is a **test build with "unsure words" switched on** (not commi
   is still 7).
 - **On a branch, waiting for the user:** memory profile (760-768, `claude/memory-profile-aa991e`, DB v16). It found
   nothing to propose in the 16 current typed notes.
-- **Being built:** five more fixes against losing work plus a free-space check (820+), which the user approved.
+- **Merged 24 Dec evening, not on the phone yet:** Undo and Redo while editing a note (806). Five more fixes against
+  losing work and a free-space check before recording (820-825). **The build number now comes from the database versions
+  (1502):** once such a build is installed, the phone refuses older ones. Merge main into that branch; never use
+  `install -d`.
+- **Phone checks for 820-825:** all notes, recordings and images are there after the upgrade; voice note, X, Undo; add a line
+  to today's digest and write it again; the lock-screen note. Never try a full phone or a damaged database on Trace dev.
 
 **Merged since 22 Dec 22:00 (phone checks still open for all of it):**
 - Actions on ticked search results, combined Share, "Ask about these" (640-646).
