@@ -8422,3 +8422,39 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Chose:** keep today's decoder. **Over:** a weight so small that it changes nothing.
 - **Learnt:** a gain on public speech alone proves little. Nothing passes without your 60 lines.
 - **Revisit if:** there are many hours of your own corrected conversations to learn the word model from.
+
+## 946. "Phone on a table" speech makes the same mistakes as your recordings, so it guides the training choices (decided while you were away; review)
+- **Made from** public phone conversations plus a room's echo and noise, 5-12 dB below the voice (your lines: half are 13 dB
+  or more above the background, the quietest 5 % about 8 dB).
+- **Compared** (`kinds.py`; shares of all errors):
+
+  | | WER | wrong | spelling | dropped | extra |
+  |---|---|---|---|---|---|
+  | Your car recording, 00:00-07:00 | 35.4 % | 56 % | 5 % | 32 % | 8 % |
+  | Table, conversations | 35.0 % | 56 % | 5 % | 34 % | 5 % |
+  | Clean, conversations | 21.9 % | 56 % | 5 % | 28 % | 10 % |
+
+- **What differs:** first words of a turn are dropped more often at the table (27 % against 13 %), and your harder words are
+  the longer ones, not the small ones. Short replies can't be compared: Trace joins short turns into longer lines, so your
+  stretch has 3 words in replies of one or two words.
+- **How hard each treatment is** (conversations, a third of the practice half): clean 22.1 %, noise 27.1 %, echo 29.3 %,
+  quiet 31.9 %, table 35.4 %. With a second voice, wrong plus dropped words go from 18 to 33 %; the total (97 %) means
+  nothing, because the second voice's words count as extra.
+- **Chose:** table conversations for choosing between trained models, then your 60 lines and the locked half for the verdict.
+  **Over:** clean public speech, which called padding harmless (see 947).
+- **Revisit if:** a second corrected recording makes other mistakes than the car one.
+
+## 947. Cutting and blank penalty checked again on 7,000-21,000 public words: still no gain (decided while you were away; review)
+- **Change in wrong words against today**, a third of the practice half, all kinds of speech:
+
+  | Change | clean | table | your 60 lines (502) |
+  |---|---|---|---|
+  | Voice detector 0.3 (more sensitive) | -1.3 | -1.2 | not tried; 0.4: +0.6 |
+  | Shortest piece 0.1 s | -0.7 | +0.6 | +3.0 |
+  | Longest piece 10 s | -0.1 | -0.4 | |
+  | 0.2 s of extra sound around each piece | -0.1 | +1.4 | +1.1 |
+  | 0.4 s before, 0.2 s after | +0.1 | +1.5 | |
+
+- **Blank penalty** (whole practice half, v1 included): 1.0 costs 0.5 points, 2.0 costs 1.8. Dropped words come back as extra ones.
+- **Chose:** leave it all as it is. The more sensitive detector comes closest but misses the bar of 1.5 (940).
+- **Revisit if:** a trained model is adopted; then try the detector at 0.3 once more, since it would cost nothing.
