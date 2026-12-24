@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
+import androidx.room.withTransaction
 import app.trace.android.TraceApplication
 import app.trace.android.data.ConversationSegment
 import app.trace.android.data.ConversationSpeaker
@@ -54,9 +55,15 @@ class TrialNotes(private val app: TraceApplication) {
         if (added) addForPhoneChecks()
         val long = checkNotNull(all.lastOrNull { it.title == LONG_TITLE }) { "no long conversation; run fill" }
         if (FAR_WORD_TALK !in long.text) {
-            val lines = app.database.conversationDao().segments(long.id).sortedBy { it.startMs }
-                .mapIndexed { i, s -> if (i == FAR_LINE) s.copy(id = 0, text = FAR_LINE_TEXT) else s.copy(id = 0) }
-            app.database.conversationDao().finish(long.id, lines.joinToString("\n") { it.text }, lines)
+            // Straight into the two tables: the app's own `finish` only takes a conversation that waits for its transcript.
+            val line = app.database.conversationDao().segments(long.id).sortedBy { it.startMs }[FAR_LINE]
+            val text = long.text.lines().mapIndexed { i, t -> if (i == FAR_LINE) t.replace(line.text, FAR_LINE_TEXT) else t }.joinToString("\n")
+            check(FAR_WORD_TALK in text) { "line $FAR_LINE of the text isn't that line of the conversation" }
+            app.database.withTransaction {
+                val db = app.database.openHelper.writableDatabase
+                db.execSQL("UPDATE conversation_segments SET text = ? WHERE id = ?", arrayOf<Any>(FAR_LINE_TEXT, line.id))
+                db.execSQL("UPDATE notes SET text = ? WHERE id = ?", arrayOf<Any>(text, long.id))
+            }
         }
         return if (added) "added" else "there already"
     }
