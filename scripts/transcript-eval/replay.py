@@ -34,7 +34,7 @@ WINDOW = 600.0
 THREADS = 4
 SPEECH_TEST = next(p / "speech-test" for p in HERE.parents if (p / "speech-test" / "models").exists())
 MODELS = SPEECH_TEST / "models"
-IC = MODELS / "indicconformer-hi"
+IC = Path(os.environ.get("TRACE_IC", MODELS / "indicconformer-hi"))  # another folder = a trained model (941)
 SWIFT = MODELS / "hinglish-swift"
 NEMOTRON = Path(os.environ.get("TRACE_NEMOTRON", SPEECH_TEST.parent / "local-models" / "nemotron-2026-12-16"
                                              / "sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11"))
@@ -395,7 +395,8 @@ class Whisper:
 
 def run(eval_dir: Path, name: str):
     short = os.environ.get("SCORED_ONLY") == "1" and name != "phone"
-    out = eval_dir / "runs" / (name + "-scored" if short else name)  # never over a full run
+    trained = "-" + IC.name if "TRACE_IC" in os.environ and name != "phone" else ""
+    out = eval_dir / "runs" / (name + trained + ("-scored" if short else ""))  # never over a full run of today's model
     out.mkdir(parents=True, exist_ok=True)
     if name == "phone":  # what the phone wrote, line by line (no word times: a line's words are filed under it)
         lines = json.loads((eval_dir / "lines.json").read_text(encoding="utf-8"))
