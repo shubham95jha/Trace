@@ -83,6 +83,12 @@ class AnswerStreamTest {
     }
 
     @Test
+    fun `rows that differ only in their numbers are a list, not a loop`() {
+        assertNull(AnswerStream.check("- Rapido ride: Rs 45 on 5 Dec [1]\n- Rapido ride: Rs 60 on 7 Dec [2]\n- Rapido ride: Rs 52 on 9 Dec [3]\n- Rapido ride: Rs 48 on 11 Dec [4]\n"))
+        assertEquals(AnswerStream.Stop.REPEATING, AnswerStream.check((1..4).joinToString("") { "$it. Doctor appointment on Monday at 5 [$it]\n" })?.first)
+    }
+
+    @Test
     fun `ordinary repeats in real answers are not loops`() {
         assertNull(AnswerStream.check("Haan haan haan, theek hai [1]."))
         assertNull(AnswerStream.check("| Item | Rs |\n|---|---|\n|---|---|\n|---|---|\n"))

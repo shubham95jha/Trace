@@ -8554,3 +8554,11 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   not by chance). A summary cut off by Android is written later; one that is never begun just looks broken.
 - **Not known:** how much was free at 02:19, by day, and just before a load that went well. Each refusal is in the log ("Gemma waits").
 - **Revisit if:** summaries or digests keep not coming (too strict), or Android closes Trace again while Gemma loads (too loose).
+
+## 921. Rows that differ only in their numbers are not a loop (decided while you were away; review)
+- **Found:** Decision 551 stops an answer when the same line comes 4 times, "digits aside". Four taxi rides or bills, alike but
+  for the amount and the date, were cut to one row, with "Gemma started repeating itself" under it.
+- **Chose:** numbers count. Only a list number at the start and the [1] marks are left out of the comparison.
+- **Over:** a higher count than 4: a list of ten rides would still be cut.
+- **Costs:** a loop that counts its own numbers up is now stopped only at 6,000 letters.
+- **Revisit if:** such a counting loop turns up in a real answer.
