@@ -104,6 +104,9 @@ data class AskState(
 ) {
     val loadingModel: Boolean get() = loadingSince != null
 
+    /** The phone's screen stays on while Gemma loads or writes, and only then: going dark cancelled the answer (decision 892). */
+    val keepsScreenOn: Boolean get() = loadingModel || busy
+
     /** Every question here is about one note: opened from it, or from a search that found only it. */
     val oneNote: Boolean get() = noteOnly != null || scope?.ids?.size == 1
 

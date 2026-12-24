@@ -112,6 +112,7 @@ class AskActivity : ComponentActivity() {
             val progress by ai.progress.collectAsStateWithLifecycle()
             val indexing = if (progress.running && state.noteOnly == null && state.scope == null) "Indexing notes for search: ${progress.done} of ${progress.total}. Answers may miss the newest notes until it finishes." else null
             val context = LocalContext.current
+            KeepScreenOn(state.keepsScreenOn)
 
             // The microphone permission: voice notes usually asked for it already.
             // Attach an image (decision 430): Android's photo picker, so no permission; Trace sees only the image you pick.

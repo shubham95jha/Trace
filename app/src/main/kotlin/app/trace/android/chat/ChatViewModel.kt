@@ -73,6 +73,9 @@ data class ChatState(
     val turns: List<ChatUiTurn> = emptyList(),
 ) {
     val busy: Boolean get() = turns.any { it.phase == ChatPhase.ANSWERING }
+
+    /** As in Ask (decision 892). */
+    val keepsScreenOn: Boolean get() = loadingSince != null || busy
 }
 
 /**

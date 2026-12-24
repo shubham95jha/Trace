@@ -62,6 +62,7 @@ import app.trace.ai.chat.GeneralChat
 import app.trace.android.feedback.Rating
 import app.trace.android.feedback.RatingRow
 import app.trace.android.R
+import app.trace.android.ask.KeepScreenOn
 import app.trace.android.ask.NoModelCard
 import app.trace.android.ask.QuestionBubble
 import app.trace.android.ask.openAskWith
@@ -98,6 +99,7 @@ class ChatActivity : ComponentActivity() {
         setLockedContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
             val context = LocalContext.current
+            KeepScreenOn(state.keepsScreenOn)
             ChatScreen(
                 state,
                 ChatActions(

@@ -1,5 +1,8 @@
 package app.trace.android.ask
 
+import app.trace.android.chat.ChatUiTurn
+import app.trace.android.chat.ChatState
+import app.trace.android.chat.ChatPhase
 import app.trace.ai.ask.AskFilter
 import app.trace.ai.ask.AskSource
 import app.trace.ai.ask.CheckedAnswer
@@ -308,5 +311,19 @@ class AskTurnsTest {
         assertTrue(about(AskScope(tag = "work")))
         assertTrue(about(AskScope(ids = setOf(1, 2))))
         assertFalse(about(AskScope(ids = setOf(1))))
+    }
+
+    // ---- The screen stays on (decision 892) ----
+
+    @Test
+    fun `the screen stays on only while Gemma loads or writes`() {
+        val turn = AskTurn(1, "q")
+        assertTrue(AskState(loadingSince = 1).keepsScreenOn)
+        assertTrue(AskState(turns = listOf(turn.copy(phase = TurnPhase.ANSWERING))).keepsScreenOn)
+        assertFalse("reading the answer", AskState(turns = listOf(turn.copy(phase = TurnPhase.DONE))).keepsScreenOn)
+        assertFalse("typing", AskState(draft = "when").keepsScreenOn)
+        assertTrue(ChatState(turns = listOf(ChatUiTurn(1, "q"))).keepsScreenOn)
+        assertTrue(ChatState(loadingSince = 1).keepsScreenOn)
+        assertFalse(ChatState(turns = listOf(ChatUiTurn(1, "q", phase = ChatPhase.DONE))).keepsScreenOn)
     }
 }
