@@ -48,6 +48,8 @@ entry (speech: also `SpeechModels` and the mode lists), the text in `ModelsActiv
   Try a release build after touching either.
 - Trace dev = `debug` build (`.debug` suffix), Trace = `release`, signed with the user's key. `trial` = Trace test, made-up notes
   from `app/src/trial/` (826). `daily` = Trace dev built like the release, not in use yet (829).
+- `scripts/trace-test.py` drives Trace test: `install`, `fill`, `check` (its screens), `measure`, `models` (copies them in; slow
+  build only) and `try-models` (a real transcription and answer).
 - `libsherpa-onnx-jni.so` isn't in git (`scripts/get-sherpa-onnx.sh` downloads it: ask first, or copy it, see `CLAUDE.md`).
 
 ## Tests

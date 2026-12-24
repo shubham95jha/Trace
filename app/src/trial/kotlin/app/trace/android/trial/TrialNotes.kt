@@ -43,6 +43,19 @@ class TrialNotes(private val app: TraceApplication) {
         return addLongConversation(notes.filter { it.getString("type") == "CONVERSATION" })
     }
 
+    /** A conversation as it is right after recording: Trace transcribes it the next time it's opened. */
+    suspend fun addWaiting(audio: String): Long {
+        check(audio.matches(Regex("[a-z0-9-]+\\.wav"))) { "not a plain file name" }
+        val file = File(app.filesDir, "voice/$audio")
+        check(file.isFile) { "$audio isn't in the voice folder" }
+        return dao.insert(
+            Note(
+                text = "", createdAt = System.currentTimeMillis(), type = NoteType.CONVERSATION, audioFile = audio,
+                audioDurationMs = (file.length() - 44) / 32, transcriptPending = true, // 16 kHz, 16 bit: 32 bytes per ms
+            ),
+        )
+    }
+
     private suspend fun add(n: JSONObject): Long {
         val type = NoteType.valueOf(n.getString("type"))
         val at = millis(n.getString("at"))
