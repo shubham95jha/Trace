@@ -60,6 +60,25 @@ Decision numbers point to `docs/DECISIONS.md`. Nothing from your notes or record
   now recognises such questions and reminds Gemma of that.
 - **My budget guess was far off:** 35–50 % of a week for the plan. After the first three pieces it looked more like 15 %.
 
+### First numbers from the fair test (04:15)
+Today's speech model on strangers it has never heard, about 21,400 words of clean audio (940–944):
+
+| Kind of speech | Words wrong |
+|---|---|
+| Read aloud | 9.8 % |
+| One person talking freely | 13.7 % |
+| Two people on the phone | 22.5 % |
+| Your own recordings, for comparison | 27 to 35 % |
+
+- **The weak spot is the beginning.** In phone calls, one in three first words of a turn is wrong or missing. Replies of one or
+  two words fail 36 % of the time. Maybe our own cutting of the audio causes that; this is being tested.
+- **The oldest part of the collection doesn't count.** The model was 5 points better on it, so it had very likely learned from
+  it. That's like an exam with questions the pupil has seen before.
+- **Our own ruler was bent in one place:** it counted साठ (sixty) and साथ (with) as the same word, so that mistake never showed.
+- **One download was stopped.** Auto mode didn't let the Hindi chat fetch the trainable model, because your yes had only
+  reached it through another chat. It didn't look for a way around that. It rebuilt the model from the file Trace already uses;
+  98.6 % of its answers are the same, so training can start.
+
 ### What we learned
 - **Summaries were only ever tested on a made-up conversation,** never on a real one. That gap is now in the plan.
 - **Our 45 test questions hide some transcript mistakes,** because they were written from the transcripts themselves.
