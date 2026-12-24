@@ -23,6 +23,20 @@ object OpenNoteText {
         draft.trim() == base.trim() -> saved // nothing typed since: show what was saved
         else -> null // you typed something: your text wins
     }
+
+    /** What the database's text means for the open page: the saves still to come, and the text to show instead (or null). */
+    data class Arrival(val own: OwnSaves, val ours: Boolean, val draft: String?)
+
+    /**
+     * The database shows [now]; last time it showed [shown]. null = nothing new: the page is only drawn again (turned,
+     * unlocked, restored). A save that failed or is still on its way must not look undone elsewhere then: that put the
+     * old text back over what you typed.
+     */
+    fun arrived(shown: OwnSaves.Saved, now: OwnSaves.Saved, own: OwnSaves, base: String, draft: String): Arrival? {
+        if (now == shown) return null
+        own.arrived(now.text, now.title)?.let { return Arrival(it, ours = true, draft = null) }
+        return Arrival(OwnSaves(), ours = false, draft = follow(base, draft, now.text))
+    }
 }
 
 /**

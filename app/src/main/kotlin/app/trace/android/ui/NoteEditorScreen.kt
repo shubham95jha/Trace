@@ -153,17 +153,22 @@ fun NoteEditorScreen(
     var savedText by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf(note.text) }
     // This screen's own saves on their way through the database: not a change underneath (decision 850).
     var ownSaves by rememberSaveable(note.id, note.transcriptPending, stateSaver = OwnSavesSaver) { mutableStateOf(OwnSaves()) }
+    // What the database last showed here, so a page that is only drawn again isn't taken for a change underneath.
+    var shownText by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf(note.text) }
+    var shownTitle by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf(note.title) }
     // The text and title when editing started, for the Undo of a note you emptied; null = not edited yet.
     var textBefore by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf<String?>(null) }
     var titleBefore by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf<String?>(null) }
     LaunchedEffect(note.id, note.transcriptPending, note.text, note.title) {
-        val arrived = ownSaves.arrived(note.text, note.title)
-        if (arrived != null) {
-            ownSaves = arrived
-            return@LaunchedEffect
-        }
-        ownSaves = OwnSaves()
-        OpenNoteText.follow(base = savedText, draft = draft.text, saved = note.text)?.let { new ->
+        val arrival = OpenNoteText.arrived(
+            shown = OwnSaves.Saved(shownText, shownTitle), now = OwnSaves.Saved(note.text, note.title),
+            own = ownSaves, base = savedText, draft = draft.text,
+        ) ?: return@LaunchedEffect
+        shownText = note.text
+        shownTitle = note.title
+        ownSaves = arrival.own
+        if (arrival.ours) return@LaunchedEffect
+        arrival.draft?.let { new ->
             if (textBefore == draft.text) textBefore = new
             history = history.changedUnderneath(draft.text, new)
             draft = TextFieldValue(new, TextRange(draft.selection.start.coerceAtMost(new.length)))
@@ -219,9 +224,13 @@ fun NoteEditorScreen(
 
     // Saves and stays open. What's typed is now the saved text, so a tick made elsewhere meanwhile counts as a
     // change underneath and the draft follows it (decision 800). An emptied note isn't saved: only going back
-    // decides that.
-    fun save(newText: String = text) {
-        if (!canEdit || !NoteRepository.keepsDraft(note, newText, title) || !ownSaves.needed(newText, title, note)) return
+    // decides that. [leaving]: the last chance, so a save that hasn't come back (perhaps it failed) is tried again.
+    fun save(newText: String = text, leaving: Boolean = false) {
+        if (!canEdit || !NoteRepository.keepsDraft(note, newText, title)) return
+        if (!ownSaves.needed(newText, title, note)) {
+            if (leaving && ownSaves.waiting.isNotEmpty()) onSave(edit(newText))
+            return
+        }
         onSave(edit(newText))
         ownSaves = ownSaves.plus(newText, title)
         savedText = newText
@@ -287,7 +296,7 @@ fun NoteEditorScreen(
     // Leaving Trace with an edit not yet saved: an app shortcut (which restarts Trace's screens) or swiping
     // Trace away from Recents would otherwise lose it (decision 320). ON_STOP = no longer on screen.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        save()
+        save(leaving = true)
     }
 
     val context = LocalContext.current

@@ -44,6 +44,18 @@ class OwnSavesTest {
     }
 
     @Test
+    fun `a page drawn again while its save failed or is on its way keeps what you typed`() {
+        val old = OwnSaves.Saved("Buy milk", null)
+        val own = OwnSaves().plus("Buy milk and eggs", null)
+        assertNull(OpenNoteText.arrived(old, old, own, base = "Buy milk and eggs", draft = "Buy milk and eggs"))
+        // The save lands after all, then a tick made elsewhere.
+        val saved = OwnSaves.Saved("Buy milk and eggs", null)
+        assertEquals(OpenNoteText.Arrival(OwnSaves(), ours = true, draft = null), OpenNoteText.arrived(old, saved, own, saved.text, saved.text))
+        val ticked = OwnSaves.Saved("[x] Buy milk and eggs", null)
+        assertEquals(ticked.text, OpenNoteText.arrived(saved, ticked, OwnSaves(), saved.text, saved.text)!!.draft)
+    }
+
+    @Test
     fun `a tick made elsewhere isn't our own`() {
         val saves = OwnSaves().plus("[ ] milk", null)
         assertNull(saves.arrived("[x] milk", null))

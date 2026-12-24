@@ -24,6 +24,14 @@ class DraftsTest {
         assertEquals(emptyMap<String, String>(), store.map)
     }
 
+    @Test fun aLockScreenNoteThatFailedShowsInTheBox_beforeWhatYouHadTyped() {
+        val drafts = Drafts(MapStore())
+        drafts.capture = "half typed"
+        drafts.captureFailed("lock note")
+        assertEquals("lock note\nhalf typed", Drafts.onResume(drafts.capture, "half typed"))
+        assertEquals("half typed", Drafts.onResume("", "half typed"))
+    }
+
     @Test fun aCorrectionComesBackWithItsSpeakerAndBoxes_evenWithOddCharacters() {
         val drafts = Drafts(MapStore())
         val draft = Drafts.Correction(noteId = 12, segmentId = 441, speaker = 0, pieces = listOf("kal | subah", "line two\nwith a break", ""))
