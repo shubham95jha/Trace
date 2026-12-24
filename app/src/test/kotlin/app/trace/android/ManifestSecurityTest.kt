@@ -156,7 +156,7 @@ class ManifestSecurityTest {
         val doors = components(trial)
         assertEquals(
             setOf(
-                "app.trace.android.trial.TrialNotesReceiver",
+                "app.trace.android.trial.TrialNotesReceiver", "app.trace.android.trial.MicTestActivity",
                 "app.trace.android.review.ReviewSyncReceiver", "app.trace.android.review.PcFilesProvider", // Trace dev's
             ),
             doors.map { className(it) }.toSet(),
@@ -165,9 +165,10 @@ class ManifestSecurityTest {
             assertEquals("android.permission.DUMP", door.android("permission"))
             assertTrue(door.children("intent-filter").isEmpty())
         }
-        // It turns the app lock off: its code must not be anywhere the real apps are built from.
+        // The note filler turns the app lock off, and the recorder records when the PC says so: neither one's code may be
+        // anywhere the real apps are built from.
         assertFalse("trial" in mainManifest.readText() || "trial" in debugManifest.readText())
-        assertTrue(sourceRoots.flatMap { it.walk() }.none { it.isFile && "TrialNotes" in it.readText() })
+        assertTrue(sourceRoots.flatMap { it.walk() }.none { file -> file.isFile && listOf("TrialNotes", "MicTestActivity").any { it in file.readText() } })
     }
 
     @Test

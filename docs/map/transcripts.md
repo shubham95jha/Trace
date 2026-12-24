@@ -50,7 +50,7 @@ dropped words, mostly small ones in quiet, short turns. Names are only 4 % (245)
 | Boosting the user's names | names are only 4 % of errors | 166, 245 |
 | Beam search with the user's own words, or favouring them | 0.05 points better, which is chance | 780 |
 
-**What could still work:** better microphone placement, unsure words as a correcting aid (506), fine-tuning once there are
+**What could still work:** another microphone setting (test ready, 870–873), better microphone placement, unsure words as a correcting aid (506), fine-tuning once there are
 2+ hours of corrected audio (508; 19 minutes so far, 781).
 
 ## Tests

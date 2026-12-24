@@ -20,6 +20,7 @@ on the phone (`Bench.prompts`).
 | Summaries, suggested reminders, digest | no mode name, `todos`, `digest` | `tools/summary-bench/README.md` |
 | Watcher AI filter, 165 made-up messages | `triage` | `tools/summary-bench/README.md` |
 | Hindi transcript against corrections | `scripts/transcript-eval` (`replay.py`, `score.py`) | its `README.md` |
+| Microphone settings, PC speaker to phone | `scripts/mic-test.py` (870–873) | its first lines; try `rehearse` without a phone |
 | Word error rate of any transcript | `tools/transcript-score` | its `README.md` |
 | Speaker labels and voiceprint models | `scripts/voiceprint-bakeoff` | its `README.md` |
 | Speed and memory on the phone | `:ai-bench` (`app.trace.aibench`), made-up notes only | `docs/PHONE.md` first |
