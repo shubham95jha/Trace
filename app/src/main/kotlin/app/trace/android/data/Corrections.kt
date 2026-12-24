@@ -138,11 +138,6 @@ interface CorrectionDao {
     @Query("SELECT * FROM conversation_segments WHERE noteId = :noteId ORDER BY startMs, id")
     suspend fun segments(noteId: Long): List<ConversationSegment>
 
-    /**
-     * Changes some lines of one conversation and rewrites the note's searchable
-     * text from all its lines, in one transaction. [noteText] builds it.
-     */
-    @Transaction
     @Query("UPDATE conversation_segments SET correctedSpeaker = :speaker WHERE id = :id")
     suspend fun setCorrectedSpeaker(id: Long, speaker: Int?)
 
@@ -172,6 +167,11 @@ interface CorrectionDao {
         return ids
     }
 
+    /**
+     * Changes some lines of one conversation and rewrites the note's searchable
+     * text from all its lines, in one transaction. [noteText] builds it.
+     */
+    @Transaction
     suspend fun updateLines(noteId: Long, changes: List<Triple<Long, String?, Int?>>, noteText: (List<ConversationSegment>) -> String) {
         for ((id, text, by) in changes) setCorrected(id, text, by)
         setNoteText(noteId, noteText(segments(noteId)))
