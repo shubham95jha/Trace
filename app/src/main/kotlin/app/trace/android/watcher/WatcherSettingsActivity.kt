@@ -211,7 +211,7 @@ private fun WatcherSettingsScreen(watcher: Watcher, onBack: () -> Unit) {
                 }
             }
             Text(
-                "Older ones are deleted by themselves. Done and dismissed ones lose their text at once.",
+                "Older ones are deleted by themselves. Handled ones lose their text at once.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -227,7 +227,7 @@ private fun WatcherSettingsScreen(watcher: Watcher, onBack: () -> Unit) {
             // The AI filter (decisions 680-689).
             SwitchRow(
                 title = "AI filter (Gemma)",
-                detail = "Gemma sorts messages into \"For you\" and \"Just conversation\" while the phone charges. " +
+                detail = "Gemma sorts messages into \"For you\" and \"Just conversation\" right before the evening reminder and while the phone charges. " +
                     "Keeps every message from the apps below for up to 2 days, not only requests." +
                     if (!watcher.filter.gemmaInstalled()) " Needs Gemma: import it in ⋮ → Models." else "",
                 checked = aiFilter,
@@ -324,7 +324,7 @@ private fun WatcherSettingsScreen(watcher: Watcher, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmOff = false },
             title = { Text("Turn off?") },
-            text = { Text("Trace stops catching requests and deletes the ones waiting for review, and any corrections kept as test examples. Saved notes stay.") },
+            text = { Text("Trace stops catching requests and deletes the ones waiting for review, and any corrections kept as test examples. Tasks you made stay.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmOff = false

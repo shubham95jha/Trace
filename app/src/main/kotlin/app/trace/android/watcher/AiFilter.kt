@@ -32,9 +32,11 @@ import kotlinx.coroutines.sync.withLock
  *
  * 1. **Fixed check** (instant, no model): in a group, a message starting with someone else's name is theirs.
  * 2. **Gemma 4 E2B**, 12 messages per call (MessageTriage in `:ai`), only when Gemma is imported, Trace isn't
- *    recording, transcribing, summarising or answering in Ask, and the phone is **charging**: at night (a
- *    WorkManager job that needs charging + idle) or when the review list opens on the charger. Off the
- *    charger the list offers a "Sort now" button instead. Results are saved after every call.
+ *    recording, transcribing, summarising or answering in Ask:
+ *    - right before the evening reminder, on the charger or with enough battery (decision 840);
+ *    - on the charger only: at night (a WorkManager job that needs charging + idle) and when the review list opens;
+ *    - when you tap "Sort now" on the list.
+ *    Results are saved after every call.
  *
  * Without Gemma (not imported, or never on the charger) the list works as before: what the rules caught is
  * "for you".
@@ -66,6 +68,12 @@ class AiFilter(private val context: Context, private val watcher: Watcher) {
 
     fun charging(): Boolean = context.getSystemService(BatteryManager::class.java).isCharging
 
+    private fun powerAllows(power: SortPower): Boolean = FilterRules.powerAllows(
+        power,
+        charging(),
+        context.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY),
+    )
+
     /** The fixed check only: cheap, runs whenever the list opens and before the evening reminder. */
     suspend fun fixedChecks(): Int = lock.withLock { fixedChecksLocked() }
 
@@ -85,18 +93,15 @@ class AiFilter(private val context: Context, private val watcher: Watcher) {
         return n
     }
 
-    /**
-     * Sorts everything waiting. [needCharging]: the night job and the list opening pass true; the "Sort now"
-     * button passes false (you asked for it).
-     */
-    suspend fun sort(needCharging: Boolean): Outcome = lock.withLock {
+    /** Sorts everything waiting, while [power] allows it. Cancelling it keeps what was sorted so far. */
+    suspend fun sort(power: SortPower): Outcome = lock.withLock {
         val s = watcher.settings
         if (!s.enabled || !s.aiFilter) return Outcome.FILTER_OFF
         fixedChecksLocked()
         val waiting = dao.unsorted()
         if (waiting.isEmpty()) return Outcome.NOTHING_TO_SORT
         if (!gemmaInstalled()) return Outcome.NO_MODEL
-        if (busy() || (needCharging && !charging())) return Outcome.BUSY
+        if (busy() || !powerAllows(power)) return Outcome.BUSY
         val gemma = GemmaSummarizer(app.ai)
         val owner = s.ownerName.takeIf { it.isNotBlank() }
         var done = 0
@@ -119,7 +124,7 @@ class AiFilter(private val context: Context, private val watcher: Watcher) {
                         _progress.value = Progress(done.coerceAtMost(waiting.size), waiting.size)
                     },
                     shouldStop = {
-                        (busy() || (needCharging && !charging())).also { if (it) stopped = true }
+                        (busy() || !powerAllows(power)).also { if (it) stopped = true }
                     },
                 )
             }
@@ -137,21 +142,11 @@ class AiFilter(private val context: Context, private val watcher: Watcher) {
         }
     }
 
-    /** "Not for me" / "For me": your label wins, and the message is kept as a test example (decision 686). */
-    suspend fun correct(item: RequestItem, pile: TriagePile, now: Long = System.currentTimeMillis()) {
-        dao.setUserLabel(item.id, pile.name)
-        if (item.pile == pile || item.text.isBlank()) return
-        dao.insertExample(
-            TriageExample(text = item.text, isGroup = item.isGroup, label = pile.name, aiLabel = item.aiLabel, ruleCaught = item.ruleCaught, createdAt = now),
-        )
-        dao.trimExamples(WatchRules.MAX_EXAMPLES)
-    }
-
     /** Night runs: only while charging and idle; Android stops the job if you pick the phone up. */
     internal suspend fun nightRun() {
         val power = context.getSystemService(PowerManager::class.java)
         if (power.isInteractive || !charging()) return
-        Log.i(TAG, "Night AI filter: ${sort(needCharging = true)}")
+        Log.i(TAG, "Night AI filter: ${sort(SortPower.CHARGER)}")
     }
 
     companion object {

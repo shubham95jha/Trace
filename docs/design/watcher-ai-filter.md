@@ -46,5 +46,5 @@ over the best no-model version (98 % / 81 %), precision −8; time fits. A modes
 
 ## What you see
 Requests → "New: AI filter" card (Gemma imported, filter off). On: **For you** first (each with "To do: …",
-"Gemma: <reason>", Save as note / Done / Dismiss / Not for me), then **Not sorted yet (N)** and **Just conversation
+"Gemma: <reason>", Make task / Done / Not for me, each with Undo: 841–843), then **Not sorted yet (N)** and **Just conversation
 (N)**, collapsed, each with "For me". Settings: "AI filter (Gemma)", "Your name in chats", corrections kept.

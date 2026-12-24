@@ -102,18 +102,4 @@ class WatchRulesTest {
         assertEquals(now - 7 * 24 * hour, WatchRules.pendingCutoff(now, 7))
         assertEquals(now - 48 * hour, WatchRules.resolvedCutoff(now))
     }
-
-    @Test
-    fun noteTextNamesSenderGroupAppAndTime() {
-        val zone = ZoneId.of("Asia/Kolkata")
-        val at = LocalDateTime.of(2026, 12, 6, 21, 14).atZone(zone).toInstant().toEpochMilli()
-        assertEquals(
-            "Request from Rahul (WhatsApp, 6 Dec, 21:14): can you send me the photos",
-            WatchRules.noteText("Rahul", "Rahul", "WhatsApp", at, "can you send me the photos", zone),
-        )
-        assertEquals(
-            "Request from Rahul in Family (WhatsApp, 6 Dec, 21:14): call me",
-            WatchRules.noteText("Rahul", "Family", "WhatsApp", at, "call me", zone),
-        )
-    }
 }

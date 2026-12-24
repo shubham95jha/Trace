@@ -23,7 +23,7 @@ import kotlinx.coroutines.withContext
  *   WhatsApp posts a notification → RequestListenerService pulls out the messages →
  *   WatchRules.decide (allowed app? group? a request?) → [record] into inbox.db →
  *   at the time you picked, EveningReviewWorker posts "3 requests to review" →
- *   ReviewActivity: Save as note / Done / Dismiss.
+ *   ReviewActivity: Make task / Done / Not for me.
  */
 class Watcher private constructor(private val context: Context) {
 
@@ -35,10 +35,13 @@ class Watcher private constructor(private val context: Context) {
     /** The AI filter (decisions 680-689). */
     val filter by lazy { AiFilter(context, this) }
 
+    /** The review list's buttons and their Undo. */
+    val actions by lazy { RequestActions(dao, (context.applicationContext as TraceApplication).tasks) }
+
     fun observePending(): Flow<List<RequestItem>> = dao.observePending()
 
-    /** What the evening reminder counts: items in the "for you" pile (decision 682). */
-    suspend fun forYouCount(): Int = FilterRules.forYouCount(dao.pending())
+    /** What the evening reminder counts: the same piles as the list (decision 682). */
+    suspend fun sections(): FilterRules.Sections = FilterRules.sections(dao.pending())
 
     fun observeExampleCount(): Flow<Int> = dao.observeExampleCount()
 
@@ -144,18 +147,6 @@ class Watcher private constructor(private val context: Context) {
             ruleCaught = verdict is Verdict.Keep,
         )
         return dao.upsert(item).also { if (it) Log.i(TAG, if (verdict is Verdict.Keep) "Request stored ($kind)" else "Message kept for the AI filter") }
-    }
-
-    /** "Save as note": a normal text note in trace.db, then the item is resolved. */
-    suspend fun saveAsNote(item: RequestItem) {
-        val notes = (context.applicationContext as TraceApplication).notes
-        val base = WatchRules.noteText(item.sender, item.conversation, appLabel(item.packageName), item.receivedAt, item.text)
-        notes.addText(FilterRules.noteText(base, item.aiTodo))
-        dao.resolve(item.id, RequestStatus.SAVED, System.currentTimeMillis())
-    }
-
-    suspend fun resolve(item: RequestItem, status: RequestStatus) {
-        dao.resolve(item.id, status, System.currentTimeMillis())
     }
 
     /** Deletes unreviewed items older than "keep for" and resolved ones after 2 days. */

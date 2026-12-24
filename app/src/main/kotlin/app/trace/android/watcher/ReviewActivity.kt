@@ -28,12 +28,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,9 +51,13 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.trace.android.R
 import app.trace.android.TraceApplication
+import app.trace.android.errors.ErrorLog
+import app.trace.android.errors.attempt
 import app.trace.android.lock.setLockedContent
 import app.trace.android.ui.formatDateTime
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The ⋮ menu entry: the review list (which leads to the settings when the watcher is off). */
 @Composable
@@ -65,7 +72,7 @@ fun openReview(context: Context) {
 
 /**
  * The evening review: requests caught from your messages, oldest first, each
- * with Save as note / Done / Dismiss. With the AI filter on (decisions 680-689): "For you"
+ * with Make task / Done / Not for me. A handled one stays as one line with Undo until the list closes. With the AI filter on (decisions 680-689): "For you"
  * first, then "Not sorted yet" and "Just conversation", both collapsed. Opened from the evening notification or the
  * ⋮ menu. Behind the app lock like every Trace screen with your data.
  */
@@ -114,8 +121,11 @@ private fun ReviewScreen(
     var confirmFilter by remember { mutableStateOf(false) }
     var showConversation by remember { mutableStateOf(false) }
     var showUnsorted by remember { mutableStateOf(false) }
+    val handled = remember { mutableStateMapOf<Long, HandledRequest>() }
+    val snackbar = remember { SnackbarHostState() }
     LifecycleResumeEffect(Unit) {
         enabled = watcher.settings.enabled
+        if (!enabled) handled.clear() // turned off: nothing caught stays behind, here either
         hasAccess = watcher.hasAccess()
         aiFilter = watcher.settings.aiFilter
         gemmaInstalled = watcher.filter.gemmaInstalled()
@@ -127,12 +137,12 @@ private fun ReviewScreen(
         watcher.filter.fixedChecks()
         // On the charger, Gemma sorts what's waiting as soon as the list opens (decision 687). Leaving the
         // screen stops it; what was sorted is kept.
-        if (aiFilter) watcher.filter.sort(needCharging = true)
+        if (aiFilter) watcher.filter.sort(SortPower.CHARGER)
     }
 
     fun sortNow() {
         scope.launch {
-            message = when (watcher.filter.sort(needCharging = false)) {
+            message = when (watcher.filter.sort(SortPower.ANY)) {
                 AiFilter.Outcome.SORTED, AiFilter.Outcome.NOTHING_TO_SORT -> null
                 AiFilter.Outcome.NO_MODEL -> "Gemma isn't imported. Import it in ⋮ → Models first."
                 AiFilter.Outcome.BUSY -> "Trace is busy (recording, transcribing or answering). Try again when it's done."
@@ -143,7 +153,60 @@ private fun ReviewScreen(
         }
     }
 
+    /**
+     * Shows [start] at once, then what [block] made of it; null = the request is back in the list. If saving failed,
+     * the row returns to what it was and a message says so.
+     */
+    fun handle(start: HandledRequest, block: suspend () -> HandledRequest?) {
+        val id = start.item.id
+        val before = handled[id]
+        if (before?.working == true) return // a second tap while the first is being saved
+        handled[id] = start.copy(working = true)
+        act {
+            var after: HandledRequest? = null
+            val saved = attempt(ErrorLog.Feature.SAVE_TASK) { after = block() }
+            withContext(Dispatchers.Main) {
+                val row = if (saved) after?.copy(working = false) else before
+                if (row != null) handled[id] = row else handled.remove(id)
+            }
+            if (!saved) scope.launch { snackbar.showSnackbar("Couldn't save that. Try again.") }
+        }
+    }
+
+    fun makeTask(item: RequestItem) {
+        val start = HandledRequest(item, HandledRequest.What.TASK)
+        handle(start) { start.copy(task = checkNotNull(watcher.actions.makeTask(item)) { "No task made" }) }
+    }
+
+    fun done(item: RequestItem) {
+        val start = HandledRequest(item, HandledRequest.What.DONE)
+        handle(start) { watcher.actions.done(item); start }
+    }
+
+    fun notForMe(item: RequestItem) {
+        val start = HandledRequest(item, HandledRequest.What.NOT_FOR_ME)
+        val filterOn = aiFilter
+        handle(start) { start.copy(exampleId = watcher.actions.notForMe(item, filterOn)) }
+    }
+
+    /** From "Not sorted yet" or "Just conversation" up to "For you". */
+    fun forMe(item: RequestItem) {
+        handled.remove(item.id) // its "Not for you" line, if it has one: the request itself is back
+        act { attempt(ErrorLog.Feature.SAVE_TASK) { watcher.actions.correct(item, TriagePile.FOR_YOU) } }
+    }
+
+    fun undo(row: HandledRequest) = handle(row) {
+        val back = when (row.what) {
+            HandledRequest.What.TASK -> watcher.actions.undoTask(row.item, checkNotNull(row.task))
+            HandledRequest.What.DONE -> watcher.actions.undoDone(row.item)
+            HandledRequest.What.NOT_FOR_ME -> watcher.actions.undoNotForMe(row.item, row.exampleId)
+        }
+        if (!back) scope.launch { snackbar.showSnackbar("This message is already deleted, so it can't come back.") }
+        if (back) null else row
+    }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TraceTopBar(
                 "Requests",
@@ -205,7 +268,8 @@ private fun ReviewScreen(
                 }
             }
             val list = items
-            if (list != null && sections.forYou.isEmpty() && enabled) {
+            val rows = ReviewRow.rows(sections.forYou, handled)
+            if (list != null && rows.isEmpty() && enabled) {
                 item {
                     Text(
                         if (list.isEmpty()) "Nothing waiting. Requests from your messages show up here." else "Nothing for you right now.",
@@ -214,17 +278,26 @@ private fun ReviewScreen(
                     )
                 }
             }
-            if (aiFilter && sections.forYou.isNotEmpty()) {
+            if (aiFilter && rows.isNotEmpty()) {
                 item { Text("For you", style = MaterialTheme.typography.titleMedium) }
             }
-            items(sections.forYou, key = { it.id }) { item ->
-                RequestCard(
+            // One key for both looks of a row, apart from the sections below, where "Not for me" puts the same item.
+            items(rows, key = { "for-you:${it.item.id}" }) { row ->
+                val item = row.item
+                if (row is ReviewRow.Handled) {
+                    HandledCard(
+                        row.handled,
+                        onDay = { day ->
+                            handle(row.handled) { row.handled.copy(task = watcher.actions.setDay(checkNotNull(row.handled.task), day) ?: row.handled.task) }
+                        },
+                        onUndo = { undo(row.handled) },
+                    )
+                } else RequestCard(
                     item,
                     appName = watcher.appLabel(item.packageName),
-                    onSave = { act { watcher.saveAsNote(item) } },
-                    onDone = { act { watcher.resolve(item, RequestStatus.DONE) } },
-                    onDismiss = { act { watcher.resolve(item, RequestStatus.DISMISSED) } },
-                    onNotForMe = if (aiFilter) ({ act { watcher.filter.correct(item, TriagePile.CONVERSATION) } }) else null,
+                    onTask = { makeTask(item) },
+                    onDone = { done(item) },
+                    onNotForMe = { notForMe(item) },
                 )
             }
             if (sections.unsorted.isNotEmpty()) {
@@ -233,7 +306,7 @@ private fun ReviewScreen(
                 }
                 if (showUnsorted) {
                     items(sections.unsorted, key = { it.id }) { item ->
-                        SmallCard(item, watcher.appLabel(item.packageName), "For me") { act { watcher.filter.correct(item, TriagePile.FOR_YOU) } }
+                        SmallCard(item, watcher.appLabel(item.packageName), "For me") { forMe(item) }
                     }
                 }
             }
@@ -243,7 +316,7 @@ private fun ReviewScreen(
                 }
                 if (showConversation) {
                     items(sections.conversation, key = { it.id }) { item ->
-                        SmallCard(item, watcher.appLabel(item.packageName), "For me") { act { watcher.filter.correct(item, TriagePile.FOR_YOU) } }
+                        SmallCard(item, watcher.appLabel(item.packageName), "For me") { forMe(item) }
                     }
                 }
             }
@@ -274,8 +347,8 @@ internal fun AiFilterDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
                     "To do that, Trace keeps every message from those apps for up to 2 days, not only the requests. " +
                     "They stay on this phone in the watcher's own list, are never backed up, and are deleted when " +
                     "you turn this off.\n\n" +
-                    "Gemma sorts while the phone is charging (at night, or when this list opens on the charger). " +
-                    "Off the charger, tap \"Sort now\". Gemma can be wrong: tap \"Not for me\" or \"For me\" to fix it.",
+                    "Gemma sorts right before the evening reminder (on the charger, or with at least ${FilterRules.MIN_BATTERY} % " +
+                    "battery), and while the phone is charging. At other times, tap \"Sort now\". Gemma can be wrong: tap \"Not for me\" or \"For me\" to fix it.",
             )
         },
         confirmButton = { TextButton(onClick = onConfirm) { Text("Turn on") } },
@@ -290,7 +363,7 @@ private fun OfferCard(onTurnOn: () -> Unit, onNotNow: () -> Unit) {
             Text("New: AI filter", style = MaterialTheme.typography.titleSmall)
             Text(
                 "Gemma can sort your messages into \"For you\" and \"Just conversation\", and suggest a to-do for each request. " +
-                    "It runs on this phone, while charging.",
+                    "It runs on this phone, right before the evening reminder and while charging.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -317,7 +390,7 @@ private fun FilterStatus(progress: AiFilter.Progress?, unsorted: Int, gemmaInsta
             )
             unsorted > 0 -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Gemma sorts these on the charger. Now uses some battery.",
+                    "Gemma sorts these before the evening reminder, or on the charger. Now uses some battery.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
@@ -360,10 +433,9 @@ private fun SmallCard(item: RequestItem, appName: String, button: String, onMove
 private fun RequestCard(
     item: RequestItem,
     appName: String,
-    onSave: () -> Unit,
+    onTask: () -> Unit,
     onDone: () -> Unit,
-    onDismiss: () -> Unit,
-    onNotForMe: (() -> Unit)?,
+    onNotForMe: () -> Unit,
 ) {
     val kind = if (item.ruleCaught) runCatching { RequestDetector.Kind.valueOf(item.kind) }.getOrDefault(RequestDetector.Kind.TASK) else null
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -381,11 +453,10 @@ private fun RequestCard(
             item.aiTodo?.let { Text("To do: $it", style = MaterialTheme.typography.titleSmall) }
             item.aiReason?.let { Text("Gemma: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onSave) { Text("Save as note") }
+                Button(onClick = onTask) { Text("Make task") }
                 OutlinedButton(onClick = onDone) { Text("Done") }
-                TextButton(onClick = onDismiss) { Text("Dismiss") }
+                TextButton(onClick = onNotForMe) { Text("Not for me") }
             }
-            onNotForMe?.let { TextButton(onClick = it) { Text("Not for me") } }
         }
     }
 }

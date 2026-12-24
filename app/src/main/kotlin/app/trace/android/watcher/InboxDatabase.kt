@@ -17,7 +17,10 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
-/** Where an item is in the evening review. Stored by name. */
+/**
+ * Where an item is in the evening review. Stored by name. SAVED = made into a task (a note, before decision 841);
+ * DISMISSED = "Not for me" while the AI filter is off (843).
+ */
 enum class RequestStatus { PENDING, SAVED, DONE, DISMISSED }
 
 /** The AI filter's two piles (decision 682). Stored by name in [RequestItem.aiLabel] and [RequestItem.userLabel]. */
@@ -117,10 +120,13 @@ interface RequestDao {
     suspend fun setAi(id: Long, label: String, reason: String?, todo: String?)
 
     @Query("UPDATE requests SET userLabel = :label WHERE id = :id AND status = 'PENDING'")
-    suspend fun setUserLabel(id: Long, label: String)
+    suspend fun setUserLabel(id: Long, label: String?): Int
 
     @Insert
     suspend fun insertExample(example: TriageExample): Long
+
+    @Query("DELETE FROM triage_examples WHERE id = :id")
+    suspend fun deleteExample(id: Long)
 
     @Query("SELECT COUNT(*) FROM triage_examples")
     fun observeExampleCount(): Flow<Int>
@@ -152,6 +158,10 @@ interface RequestDao {
      */
     @Query("UPDATE requests SET status = :status, resolvedAt = :at, text = '', sender = '', conversation = '', aiReason = NULL, aiTodo = NULL WHERE id = :id AND status = 'PENDING'")
     suspend fun resolve(id: Long, status: RequestStatus, at: Long): Int
+
+    /** Undo of [resolve], with the words the screen still held (decision 843). 0 = the row is gone. */
+    @Query("UPDATE requests SET status = 'PENDING', resolvedAt = NULL, text = :text, sender = :sender, conversation = :conversation, aiReason = :aiReason, aiTodo = :aiTodo WHERE id = :id AND status != 'PENDING'")
+    suspend fun restore(id: Long, text: String, sender: String, conversation: String, aiReason: String?, aiTodo: String?): Int
 
     @Query("DELETE FROM requests WHERE status = 'PENDING' AND receivedAt < :before")
     suspend fun deletePendingBefore(before: Long): Int
