@@ -2,6 +2,7 @@ package app.trace.android.backup
 
 import android.content.Context
 import android.content.Intent
+import app.trace.android.TraceApplication
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Log
@@ -237,8 +238,10 @@ class AutoBackup(private val context: Context) {
             return failed(BackupFailures.classify(e), e.message)
         }
         // The backup is written and checked; a failed clean-up of old ones is harmless.
+        // After the notes database was damaged, the old backups are the good ones: all stay (decision 825).
+        val keepAll = (context.applicationContext as? TraceApplication)?.damagedDatabase?.keepEverything == true
         try {
-            prune(folder, prefix)
+            if (!keepAll) prune(folder, prefix)
         } catch (e: Exception) {
             Log.w(TAG, "Couldn't remove old automatic backups", e)
         }

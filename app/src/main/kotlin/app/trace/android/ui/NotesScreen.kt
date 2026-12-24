@@ -45,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import android.widget.Toast
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -279,9 +280,19 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
         }
     }
 
+    // An edit that couldn't be saved: the note opens again with it (decision 822), once no other note is open.
+    val unsaved = viewModel.unsavedEdit
+    LaunchedEffect(unsaved, openNoteId == null) {
+        if (unsaved != null && openNoteId == null) openNoteId = unsaved.note.id
+    }
+    LaunchedEffect(unsaved) {
+        if (unsaved != null) Toast.makeText(context, "Couldn't save the note. Your text is still here.", Toast.LENGTH_LONG).show()
+    }
+
     if (openNote != null) {
         NoteEditorScreen(
             note = openNote,
+            unsaved = unsaved?.takeIf { it.note.id == openNote.id }?.let { it.text to it.title },
             onClose = { text, title ->
                 viewModel.saveEdit(openNote, text, title)
                 openNoteId = null
@@ -319,6 +330,7 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
                 val tag = askTag(viewModel.searchText).takeIf { !viewModel.filter.active }
                 if (tag != null) openAskTag(context, tag) else openAskNotes(context, shown.map { it.id })
             },
+            warning = { DamagedDatabaseCard((context.applicationContext as TraceApplication).damagedDatabase, onRestore = { backup.restore() }) },
             onAddNote = viewModel::addNote, // function reference, like Java's this::method
             // Conversations open their own screen (speakers, times, tap to play).
             onOpenNote = { note ->
@@ -443,7 +455,8 @@ fun NotesScreen(
     // What's in the search box (null = search closed). Read only inside the top bar (decision 322).
     searchQuery: () -> String?,
     onSearchQueryChange: (String?) -> Unit,
-    onAddNote: (String) -> Unit,
+    // The text, and what to do once it's saved.
+    onAddNote: (String, () -> Unit) -> Unit,
     // The chips under the search box (decision 460) and "Ask about these" (decision 465).
     filter: SearchFilter = SearchFilter(),
     onFilterChange: (SearchFilter) -> Unit = {},
@@ -463,6 +476,8 @@ fun NotesScreen(
     // More ⋮ menu entries from other features (a "slot": a piece of UI passed
     // in as a parameter). It gets a function that closes the menu.
     extraMenuItems: @Composable (closeMenu: () -> Unit) -> Unit = {},
+    // A warning above everything in the list (the damaged-database card, decision 825).
+    warning: @Composable () -> Unit = {},
     // Where the list is scrolled to; NotesRoute keeps it while a note is open.
     listState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
 ) {
@@ -478,6 +493,11 @@ fun NotesScreen(
     // older one's snackbar. showSnackbar suspends until the snackbar is gone.
     LaunchedEffect(message) {
         if (message != null) {
+            // Not saved: back in the box, before anything typed since (decision 822).
+            if (message is UserMessage.NoteNotSaved) {
+                draft = Drafts.putBack(message.text, draft)
+                drafts?.capture = draft
+            }
             snackbarHostState.show(message, onUndoDelete, onUndoDeleteMany)
             onMessageShown(message)
         }
@@ -488,6 +508,8 @@ fun NotesScreen(
     var resumes by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
         resumes++
+        // The lock-screen note or the share popup may have left text here that it couldn't save (decision 822).
+        drafts?.capture?.let { if (it.isNotBlank() && draft.isBlank()) draft = it }
         onPauseOrDispose { }
     }
     val now = remember(notes, resumes) { ZonedDateTime.now() }
@@ -629,9 +651,10 @@ fun NotesScreen(
                             text = draft,
                             onTextChange = { draft = it; drafts?.capture = it }, // `it` = the lambda's single parameter
                             onSave = {
-                                onAddNote(draft)
+                                // The box empties at once; the kept draft goes only when the note is really saved.
+                                val typed = draft
                                 draft = ""
-                                drafts?.capture = ""
+                                onAddNote(typed) { drafts?.captureSaved(typed) }
                             },
                             micButton = micButton,
                         )
@@ -696,7 +719,7 @@ fun NotesScreen(
                 // Always exactly one row above the notes (LIST_TOP_ROWS), even when it shows nothing: then a
                 // banner or message appearing in it later grows in place instead of landing above the screen.
                 item(key = "list-top", span = StaggeredGridItemSpan.FullLine) {
-                    Box(Modifier.fullBleed(gridPad)) { ListTop(
+                    Column(Modifier.fullBleed(gridPad)) { if (!searching) warning(); ListTop(
                         notes = notes,
                         searching = searching,
                         noExactMatches = notes != null && listWords.isNotEmpty() && exact.isEmpty(),
@@ -875,17 +898,26 @@ private suspend fun SnackbarHostState.show(message: UserMessage, onUndoDelete: (
     when (message) {
         is UserMessage.Deleted -> {
             // Long = 10 seconds; Undo needs time to notice and reach.
-            val result = showSnackbar("Note deleted", actionLabel = "Undo", duration = SnackbarDuration.Long)
+            val text = if (message.undoFailed) "Couldn't bring the note back" else "Note deleted"
+            val result = showSnackbar(text, actionLabel = "Undo", duration = SnackbarDuration.Long)
             if (result == SnackbarResult.ActionPerformed) onUndoDelete(message.note)
         }
         // Several notes at once (decision 336): one Undo brings them all back.
         is UserMessage.DeletedMany -> {
             val count = message.deleted.count
-            val result = showSnackbar(if (count == 1) "Note deleted" else "$count notes deleted", actionLabel = "Undo", duration = SnackbarDuration.Long)
+            val text = when {
+                message.undoFailed -> "Couldn't bring the notes back"
+                count == 1 -> "Note deleted"
+                else -> "$count notes deleted"
+            }
+            val result = showSnackbar(text, actionLabel = "Undo", duration = SnackbarDuration.Long)
             if (result == SnackbarResult.ActionPerformed) onUndoDeleteMany(message.deleted)
         }
         is UserMessage.Exported ->
             showSnackbar(if (message.count == 1) "Exported 1 note" else "Exported ${message.count} notes")
+        is UserMessage.NoteNotSaved ->
+            showSnackbar("Couldn't save your note. It's back in the box.", duration = SnackbarDuration.Long)
+        is UserMessage.Failed -> showSnackbar(message.text)
         UserMessage.ExportFailed ->
             showSnackbar("Export failed: the file couldn't be written")
     }

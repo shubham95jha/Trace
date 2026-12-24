@@ -82,6 +82,8 @@ class CaptureActivity : ComponentActivity(), LockExempt {
         val text = when (notice) {
             Notice.NOTHING_TO_SAVE -> "Nothing to save"
             Notice.REMOVED -> "Removed from $appName"
+            Notice.NOT_SAVED -> "Couldn't save. Open $appName: your text is in the box."
+            Notice.NOT_REMOVED -> "Couldn't remove it from $appName"
         }
         // applicationContext: the toast outlives this activity, which is closing.
         Toast.makeText(applicationContext, text, Toast.LENGTH_SHORT).show()

@@ -22,6 +22,7 @@ import app.trace.android.data.Note
 import app.trace.android.data.NoteRepository
 import app.trace.android.data.NoteType
 import app.trace.android.errors.ErrorLog
+import app.trace.android.errors.attempt
 import app.trace.android.export.MarkdownExport
 import app.trace.android.search.NoteMatcher
 import app.trace.android.search.SearchFilter
@@ -64,10 +65,16 @@ import kotlinx.coroutines.withContext
  */
 sealed interface UserMessage {
     /** A note was deleted; the snackbar offers Undo, which needs the whole note. */
-    data class Deleted(val note: Note) : UserMessage
+    data class Deleted(val note: Note, val undoFailed: Boolean = false) : UserMessage
 
     /** Several notes were deleted at once (decision 336); one Undo puts them all back. */
-    data class DeletedMany(val deleted: DeletedNotes) : UserMessage
+    data class DeletedMany(val deleted: DeletedNotes, val undoFailed: Boolean = false) : UserMessage
+
+    /** A new note couldn't be saved (decision 822): the screen puts [text] back in the box. */
+    data class NoteNotSaved(val text: String) : UserMessage
+
+    /** Something else that didn't work, said as it is. */
+    data class Failed(val text: String) : UserMessage
 
     data class Exported(val count: Int) : UserMessage
 
@@ -224,18 +231,41 @@ class NotesViewModel(
         _filter.value = value
     }
 
-    fun addNote(text: String) {
+    /**
+     * Every change below goes through here: if it fails, Trace stays open, the failure is in the error log and
+     * [onFailed] says so (decision 822).
+     */
+    private fun change(onFailed: () -> Unit, block: suspend () -> Unit) {
         // launch starts a coroutine: a lightweight task that can pause (while
         // the disk write happens) without blocking the UI thread.
-        viewModelScope.launch { repository.addText(text) }
+        viewModelScope.launch { attempt(ErrorLog.Feature.SAVE, onFailed, block) }
     }
+
+    private fun failed(text: String) {
+        _message.value = UserMessage.Failed(text)
+    }
+
+    /** [onSaved]: the note is in the database now, so its draft can go. */
+    fun addNote(text: String, onSaved: () -> Unit = {}) {
+        change(onFailed = { _message.value = UserMessage.NoteNotSaved(text) }) {
+            repository.addText(text)
+            onSaved()
+        }
+    }
+
+    /** An edit that couldn't be saved. The editor opens again with it, so nothing typed is lost (decision 822). */
+    data class UnsavedEdit(val note: Note, val text: String, val title: String?)
+
+    var unsavedEdit by mutableStateOf<UnsavedEdit?>(null)
+        private set
 
     /**
      * Called when the editor closes. An emptied note is deleted, with Undo. [newTitle]: the editor's Title line
      * (decision 620); the default keeps the note's title.
      */
     fun saveEdit(note: Note, newText: String, newTitle: String? = note.title) {
-        viewModelScope.launch {
+        unsavedEdit = null
+        change(onFailed = { unsavedEdit = UnsavedEdit(note, newText, newTitle) }) {
             if (repository.saveEdit(note, newText, newTitle) == NoteRepository.EditResult.DELETED) {
                 _message.value = UserMessage.Deleted(note)
             }
@@ -248,11 +278,12 @@ class NotesViewModel(
      * throw away an edit that was only saved on back.
      */
     fun saveDraft(note: Note, text: String, title: String? = note.title) {
-        viewModelScope.launch { repository.saveDraft(note, text, title) }
+        // If it fails, the text is still in the open note, and going back tries again (and says so).
+        change(onFailed = {}) { repository.saveDraft(note, text, title) }
     }
 
     fun delete(note: Note) {
-        viewModelScope.launch {
+        change(onFailed = { failed("Couldn't delete the note") }) {
             repository.delete(note)
             _message.value = UserMessage.Deleted(note)
         }
@@ -260,11 +291,14 @@ class NotesViewModel(
 
     /** The bin on an open note: Undo also brings back what was typed (decision 804). */
     fun deleteOpen(note: Note, text: String, title: String?) {
-        viewModelScope.launch { _message.value = UserMessage.Deleted(repository.deleteOpen(note, text, title)) }
+        unsavedEdit = null
+        change(onFailed = { unsavedEdit = UnsavedEdit(note, text, title) }) {
+            _message.value = UserMessage.Deleted(repository.deleteOpen(note, text, title))
+        }
     }
 
     fun undoDelete(note: Note) {
-        viewModelScope.launch { repository.restore(note) }
+        change(onFailed = { _message.value = UserMessage.Deleted(note, undoFailed = true) }) { repository.restore(note) }
     }
 
     // ---- Selecting several notes (decision 336) ----
@@ -299,14 +333,14 @@ class NotesViewModel(
         val ids = selected
         if (ids.isEmpty()) return
         selected = emptySet()
-        viewModelScope.launch {
+        change(onFailed = { failed("Couldn't delete the notes") }) {
             val deleted = repository.deleteMany(ids)
             if (deleted.count > 0) _message.value = UserMessage.DeletedMany(deleted)
         }
     }
 
     fun undoDeleteMany(deleted: DeletedNotes) {
-        viewModelScope.launch { repository.restoreMany(deleted) }
+        change(onFailed = { _message.value = UserMessage.DeletedMany(deleted, undoFailed = true) }) { repository.restoreMany(deleted) }
     }
 
     /** Pins (or unpins) the ticked notes and stops selecting (decision 335). */
@@ -319,7 +353,7 @@ class NotesViewModel(
 
     /** Pins or unpins notes: the selection bar, and a note's ⋮ menu. */
     fun setPinned(ids: Collection<Long>, pinned: Boolean) {
-        viewModelScope.launch { repository.setPinned(ids, pinned) }
+        change(onFailed = { failed(if (pinned) "Couldn't pin" else "Couldn't unpin") }) { repository.setPinned(ids, pinned) }
     }
 
     /**

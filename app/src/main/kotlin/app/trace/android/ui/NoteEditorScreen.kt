@@ -125,6 +125,8 @@ fun NoteEditorScreen(
     onAsk: ((String) -> Unit)? = null,
     // Trace left the screen (home, another app, an app shortcut): save the text, keep the note open (decision 320).
     onLeaveScreen: (String, String?) -> Unit = { _, _ -> },
+    // Text and title that couldn't be saved a moment ago: the editor starts with them (decision 822).
+    unsaved: Pair<String, String?>? = null,
 ) {
     // The text being edited, with the cursor (TextFieldValue = text + selection). Survives rotation and
     // Trace's lock screen; keyed on note.id so a different note never inherits another one's draft. Also
@@ -132,7 +134,7 @@ fun NoteEditorScreen(
     // over from the transcript. (Otherwise the empty draft from before would be saved over it on back,
     // deleting the note.)
     var draft by rememberSaveable(note.id, note.transcriptPending, stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(note.text))
+        mutableStateOf(TextFieldValue(unsaved?.first ?: note.text))
     }
     // The saved text the draft started from. When the note changes underneath (a task ticked on the widget or the
     // Tasks screen ticks its line here) and nothing was typed, the draft follows it; otherwise going back would
@@ -144,10 +146,13 @@ fun NoteEditorScreen(
         }
         savedText = note.text
     }
+    val unsavedTitle = unsaved != null && unsaved.second != note.title
     // The Title line (decision 620), like Google Keep's. A screenshot without a title of yours starts with
     // Gemma's (decision 622), so you can change it; left as it is, nothing is saved.
-    var titleDraft by rememberSaveable(note.id) { mutableStateOf(DetailText.editableTitle(note)) }
-    var titleTouched by rememberSaveable(note.id) { mutableStateOf(false) }
+    var titleDraft by rememberSaveable(note.id) {
+        mutableStateOf(if (unsavedTitle) unsaved?.second.orEmpty() else DetailText.editableTitle(note))
+    }
+    var titleTouched by rememberSaveable(note.id) { mutableStateOf(unsavedTitle) }
     // Reading or editing. Every note opens for reading; kept through the lock screen like the draft.
     var editing by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf(false) }
     // Where the cursor goes when editing starts: the title (tapped the title) or the text.

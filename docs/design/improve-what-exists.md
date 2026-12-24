@@ -1,8 +1,8 @@
 # Make what we have good: the improvement plan (24 Dec 2026)
 
 **Your ask:** improve the functionality Trace already has, rather than add features.
-**Status (24 Dec):** a plan. The lead chat is making five of step 1's fixes tonight, as part of its overnight
-work. Nothing else in it is built. If you agree, it goes ahead of the new features in `roadmap-100x.md`; the measured
+**Status (24 Dec):** step 1 is built (decisions 800–804 and 820–825): you said yes to its last five fixes and the
+free-space check. They still need a try on the phone. Steps 2–8 are a plan. If you agree, it goes ahead of the new features in `roadmap-100x.md`; the measured
 dead ends listed there still stand.
 
 ## In short
@@ -12,8 +12,8 @@ bugs you reported came from screens, speed and timing, which the PC tests can't 
 been scored on the PC, and on your phone it garbled numbers in long answers (step 5). Four things hold Trace back:
 
 1. **Your work can quietly disappear.** Reading the code turned up 9 ways to lose a tick, a recording, a transcript or
-   typed text. Most need bad luck. One of them (ticks undone in notes) can happen on a normal day. Five are being
-   fixed tonight.
+   typed text. Most need bad luck. One of them (ticks undone in notes) can happen on a normal day. All are fixed in
+   code now (step 1).
 2. **The app you use every day is the slow, experimental build,** and new versions get tried out on it: 11 installs
    in 71 minutes on the night of 22 Dec, one of which crashed it.
 3. **Finding things stops one step short.** Search and Ask find the right 40-minute conversation, then open it at the
@@ -27,7 +27,7 @@ been scored on the PC, and on your phone it garbled numbers in long answers (ste
 
 | # | Step | What you'd notice | Size |
 |---|---|---|---|
-| 1 | Nothing you make can quietly disappear | Ticks stay ticked; a failed "Transcribe again" keeps your lines | 10 small fixes, 5 under way |
+| 1 | Nothing you make can quietly disappear | Ticks stay ticked; a failed "Transcribe again" keeps your lines | 10 small fixes, built |
 | 2 | A fast daily app that is tested before it reaches you | Quicker opening and scrolling; far fewer "please check this" notes | medium |
 | 3 | Evening Requests: sorted before you look | The list is ready at 21:00; a request becomes a task in one tap | small |
 | 4 | Search and Ask land on the exact line | A result opens where the words are; Back returns to where you were | large |
@@ -49,8 +49,8 @@ Time with the phone and your feedback will set the pace, not the coding.
 Nine ways to lose something, and the crash of 22 Dec. I confirmed all ten by reading the code. The lead chat tried the
 first one on the phone, and it happens; the others haven't been tried there.
 
-**Under way:** the lead chat is fixing the first five in this table tonight, with tests (decisions 800–804). The other
-five wait for your yes, and so does the free-space check in the third row.
+**Built on 24 Dec:** the first five by the lead chat (decisions 800–804), the other five and the free-space check in
+the third row after your yes (820–825). The table's left side says how it was before.
 
 | What happens today | The fix |
 |---|---|
@@ -302,7 +302,7 @@ main at 1ab34e5, before the lead chat's fixes. Paths are under `app/src/main/kot
 start with `ai:` (`ai/src/main/kotlin/app/trace/ai/`) or `speech:` (`speech/src/main/kotlin/app/trace/speech/`).
 Sizes: S = small, M = medium, L = large. "(not re-read)" = only the code check saw it.
 
-**Losing work (step 1).** The lead chat is fixing 1–5.
+**Losing work (step 1).** 1–10 are fixed (decisions 800–804, 820–825); 11 is open.
 
 | | Problem | Where | Size |
 |---|---|---|---|

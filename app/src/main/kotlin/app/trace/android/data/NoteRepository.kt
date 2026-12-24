@@ -207,7 +207,10 @@ class NoteRepository(
 
     /** Undo for delete: puts the note back with its original id and dates. */
     suspend fun restore(note: Note) {
-        write { dao.insertWithImages(note, deletedImages.remove(note.id).orEmpty()) }
+        write {
+            dao.insertWithImages(note, deletedImages[note.id].orEmpty())
+            deletedImages.remove(note.id) // only now: if that failed, a second Undo still has the images
+        }
         onRestored(note.id)
     }
 

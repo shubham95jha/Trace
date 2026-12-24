@@ -29,6 +29,16 @@ class Drafts(private val store: Store) {
         get() = store.get(CAPTURE).orEmpty()
         set(value) = store.put(CAPTURE, value.takeIf { it.isNotBlank() })
 
+    /** The capture box's note [text] is saved now: its draft goes, unless you typed something new meanwhile. */
+    fun captureSaved(text: String) {
+        if (capture == text) capture = ""
+    }
+
+    /** [text] couldn't be saved: back in the capture box, before anything typed since (decision 822). */
+    fun captureFailed(text: String) {
+        capture = putBack(text, capture)
+    }
+
     /** The unsaved Correct box of conversation [noteId], if there is one. */
     fun correction(noteId: Long): Correction? = decode(store.get(CORRECTION))?.takeIf { it.noteId == noteId }
 
@@ -45,6 +55,13 @@ class Drafts(private val store: Store) {
         private const val CORRECTION = "correction"
         private const val VERSION = "1"
         private const val PIECE = '\u001F' // unit separator: never typed
+
+        /** [failed] in front of what's in the box [now]; once is enough, however often it's asked. */
+        fun putBack(failed: String, now: String): String = when {
+            now.startsWith(failed) -> now
+            now.isBlank() -> failed
+            else -> "$failed\n$now"
+        }
 
         /** The drafts kept on this phone. */
         fun of(context: Context): Drafts {

@@ -1,7 +1,14 @@
 package app.trace.android.voice
 
+import app.trace.android.data.FakeNoteDao
+import app.trace.android.data.NoteRepository
+import app.trace.speech.SpeechModels
 import java.io.File
 import java.nio.file.Files
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -52,5 +59,48 @@ class VoiceNotesTest {
     fun newRecordingsAreWavFiles() {
         assertEquals("voice-42.wav.part", VoiceNotes.recordingName(42))
         assertEquals(42L, VoiceNotes.startTimeOf(VoiceNotes.recordingName(42)))
+    }
+
+    /** Voice notes in [dir] on a fake database, with a transcription queue that is never started. */
+    private fun voiceNotes(dir: File, dao: FakeNoteDao, keepUnused: Boolean = false): VoiceNotes {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val repository = NoteRepository(dao, scope)
+        val models = SpeechModels(File(dir, "no-models"))
+        return VoiceNotes(dir, repository, TranscriptionQueue(scope, repository, models, dir), keepUnused = { keepUnused })
+    }
+
+    /** Decision 823: ✕ on a recording can be undone. */
+    @Test
+    fun aCancelledRecordingComesBackWithUndo() = runBlocking {
+        val dir = Files.createTempDirectory("voice-test").toFile()
+        val dao = FakeNoteDao()
+        val voice = voiceNotes(dir, dao)
+        val part = File(dir, "voice-5000.wav.part").apply { writeText("audio") }
+        val aside = voice.setAside(part)!!
+        assertEquals(emptyList<File>(), dir.listFiles()!!.filter { it.name.endsWith(VoiceNotes.PART) })
+        val note = voice.bringBack(aside, durationMs = 9_000)!!
+        assertEquals("voice-5000.wav", note.audioFile)
+        assertEquals(5_000L, note.createdAt)
+        assertEquals("audio", File(dir, "voice-5000.wav").readText())
+    }
+
+    @Test
+    fun aCancelledRecordingWithoutUndoGoesAtTheNextStart_andMakesNoNote() = runBlocking {
+        val dir = Files.createTempDirectory("voice-test").toFile()
+        val dao = FakeNoteDao()
+        val aside = voiceNotes(dir, dao).setAside(File(dir, "voice-5000.wav.part").apply { writeText("audio") })!!
+        voiceNotes(dir, dao).recoverAndClean()
+        assertEquals(false, aside.exists())
+        assertEquals(0, dao.notes.size)
+    }
+
+    /** Decision 825: after the database was damaged, a recording "without a note" may be all that's left of one. */
+    @Test
+    fun nothingIsCleanedUpWhileTheDatabaseIsDamaged() = runBlocking {
+        val dir = Files.createTempDirectory("voice-test").toFile()
+        val recording = File(dir, "voice-1.wav").apply { writeText("audio"); setLastModified(System.currentTimeMillis() - 3_600_000) }
+        // Log doesn't exist in PC tests, so only the kept case can run here; the deleted one is unusedAudio's test above.
+        voiceNotes(dir, FakeNoteDao(), keepUnused = true).recoverAndClean()
+        assertEquals("audio", recording.readText())
     }
 }
