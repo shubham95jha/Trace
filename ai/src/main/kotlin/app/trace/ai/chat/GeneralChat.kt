@@ -144,6 +144,7 @@ object GeneralChat {
                 val tokens = PromptTokens.estimate(newest) * 3 / 4
                 if (tokens < MIN_IMAGE_TOKENS) break
                 val shorter = AskImage.cutTo(newest, tokens).text
+                if (shorter.length >= newest.length) break // one long run of digits: it doesn't get shorter, don't try forever
                 if (now != null) now = shorter else earlier = shorter
             }
             user = userMessage(kept, q, style.language, now, earlier)
