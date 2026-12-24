@@ -3,9 +3,8 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-24 22:10, main at 67a1f79 (DB v15). **Installed on Trace dev 24 Dec 00:35** (backup
-`trace-dev-db-backup-2026-12-24-0035`, 37 notes, checks ok): main a8df21a, everything below except the Ask
-merge 740-745. It is a **test build with "unsure words" switched on** (not committed; main has it off). Plan:
+Last updated: 2026-12-24 22:10, main at 67a1f79 (DB v15). **Installed on Trace dev 24 Dec 22:02** (backup
+`trace-dev-db-backup-2026-12-24-2202`, 38 notes, checks ok): main 67a1f79. It is a **test build with "unsure words" switched on** (not committed; main has it off). Plan:
 `docs/design/roadmap-100x.md`; the plan for improving what exists is on `claude/app-functionality-improvements-a499bc`.
 
 **Night of 23-24 Dec:**
