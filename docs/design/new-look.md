@@ -8,7 +8,9 @@ buttons at the top switch between four colour sources. All text in it is placeho
 
 **Decisions:** 610–619, all "(decided while you were away; review)".
 
-**Status:** phase 1 only, meaning this doc and the mockup; no app code has changed. Phase 2 starts after your OK.
+**Status: built on 22 Dec.** What came out differently is under "As built" in Decision 616. Since then the toolbar holds
+Search, Ask, Tasks and People (Chat moved to ⋮), and Home shows cards (`home-notes-redesign.md`). Today's screens:
+`docs/map/home-and-notes.md`.
 
 ## The idea in one paragraph
 

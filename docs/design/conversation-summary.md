@@ -1,7 +1,7 @@
 # Conversation summaries (English, on the phone)
 
-Status: built on branch `claude/elastic-shtern-625429` (6 Dec 2026). Measured on the PC only; the phone is not
-measured yet (checklist: `S-summary-phone-checklist.md` in the shared notes folder). Decisions 110–119.
+Status: built. On the Pixel, a 42-minute recording takes about 3 minutes to summarise. How it fits together today:
+`docs/map/conversations.md`. Decisions 110–119.
 
 ## What it does
 
