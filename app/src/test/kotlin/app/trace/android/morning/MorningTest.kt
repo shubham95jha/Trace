@@ -68,7 +68,7 @@ class MorningTest {
 
     @Test
     fun listLines_onlyThoseATapCanTick() {
-        val note = Note(id = 9, text = "tasks\n[ ] 1.5 kg aloo\n☐ milk\n[ ]bread", createdAt = morning.minusHours(1).toInstant().toEpochMilli())
+        val note = note(9, "tasks\n[ ] 1.5 kg aloo\n☐ milk\n[ ]bread", morning.minusHours(1).toInstant().toEpochMilli())
         assertEquals(listOf("1.5 kg aloo"), build(notes = listOf(note)).list!!.lines)
     }
 
