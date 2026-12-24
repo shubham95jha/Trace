@@ -35,6 +35,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import devfiles  # noqa: E402  (scripts/devfiles.py)
+
 PACKAGE = "app.trace.android.debug"  # Trace dev. The real app is app.trace.android: never.
 RECEIVER = "app.trace.android.review.ReviewSyncReceiver"
 ACTION = "app.trace.android.review."
@@ -44,7 +47,7 @@ TAGS = ("review", "task", "result", "correct")
 MAX_LINES = 8
 MAX_CHARS = 4000
 # Trace dev's error log (app/src/main/kotlin/app/trace/android/errors/LogFiles.kt): in the app's private
-# "no backup" folder. `run-as` (debug builds only) starts in the app's data folder, so these paths are relative.
+# "no backup" folder. Paths are relative to the app's data folder (scripts/devfiles.py).
 ERROR_LOG_FILES = ("no_backup/error-log/errors.1.jsonl", "no_backup/error-log/errors.jsonl")
 # Answer ratings (app/src/main/kotlin/app/trace/android/feedback/AnswerFeedback.kt, decision 581): private, since
 # they hold questions and answers. Same folder rules as the error log.
@@ -174,22 +177,13 @@ def private_folder():
 
 
 def read_app_file(package, path):
-    """One file from Trace dev's private storage, through run-as (debug builds only). None if it isn't there."""
+    """One file from Trace dev's private storage (scripts/devfiles.py). None if it isn't there."""
     if package != PACKAGE:
         raise SyncError(f"refusing package {package!r}: this script only talks to {PACKAGE}")
-    env = adb_env()
-    adb = shutil.which("adb", path=env["PATH"])
-    if not adb:
-        raise SyncError("adb not found (looked on PATH and in the Android SDK's platform-tools)")
-    done = subprocess.run([adb, "exec-out", "run-as", package, "cat", path], capture_output=True, env=env, timeout=90)
-    out = done.stdout
-    if done.returncode != 0 or out.startswith(b"cat:") or out.startswith(b"run-as:"):
-        if b"No such file" in out or b"No such file" in done.stderr:
-            return None
-        if b"device" in done.stderr and (b"not found" in done.stderr or b"offline" in done.stderr):
-            raise SyncError("no phone connected")
-        return None
-    return out
+    try:
+        return devfiles.read(path)
+    except devfiles.PhoneError as e:
+        raise SyncError(str(e))
 
 
 def error_entries(raw_lines):

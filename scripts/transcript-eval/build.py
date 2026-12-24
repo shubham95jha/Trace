@@ -27,7 +27,7 @@ Writes local-audio/transcript-eval/<name>/ (PRIVATE, gitignored):
   meta.json            where it came from
 
 When new conversations are corrected: pull a fresh backup (the coordinator's job), then `list` and `build` again with
-the new note id and its WAV. `pull-audio` copies a conversation's WAV off the phone, read-only (adb run-as cat):
+the new note id and its WAV. `pull-audio` copies a conversation's WAV off the phone, read-only (scripts/devfiles.py):
 only run it when it's agreed that this session may touch the phone.
 Standard library + numpy (the speech-test venv has both); ffmpeg on PATH for non-WAV audio.
 """
@@ -42,6 +42,9 @@ import subprocess
 import sys
 import wave
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import devfiles  # noqa: E402  (scripts/devfiles.py)
 
 import numpy as np
 
@@ -232,15 +235,15 @@ def pull_audio(args):
     row = con.execute("SELECT audioFile FROM notes WHERE id = ?", (args.note,)).fetchone()
     if not row or not row["audioFile"]:
         sys.exit(f"Note {args.note} has no audio file")
-    adb = Path(os.environ.get("LOCALAPPDATA", "")) / "Android" / "Sdk" / "platform-tools" / ("adb.exe" if os.name == "nt" else "adb")
+    try:
+        sound = devfiles.read(f"files/voice/{row['audioFile']}")
+    except devfiles.PhoneError as e:
+        sys.exit(f"Couldn't read files/voice/{row['audioFile']}: {e}")
+    if sound is None or len(sound) < 1000:
+        sys.exit(f"files/voice/{row['audioFile']} isn't on the phone")
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, MSYS_NO_PATHCONV="1")
-    with open(out, "wb") as f:
-        r = subprocess.run([str(adb) if adb.exists() else "adb", "exec-out", "run-as", PACKAGE, "cat", f"files/voice/{row['audioFile']}"],
-                           stdout=f, stderr=subprocess.PIPE, env=env)
-    if r.returncode != 0 or out.stat().st_size < 1000:
-        sys.exit(f"Couldn't read files/voice/{row['audioFile']}: {r.stderr[:200]!r}")
+    out.write_bytes(sound)
     print(f"{row['audioFile']}: {out.stat().st_size:,} bytes -> {out}")
     return 0
 

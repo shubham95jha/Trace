@@ -102,7 +102,40 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.findByName("release") // null = unsigned
         }
+        // "Trace test" (decision 826): the release app's settings with made-up notes (src/trial). New versions are
+        // tried here first. Its own app, so it can be cleared or broken without touching anyone's notes.
+        create("trial") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".trial"
+            versionNameSuffix = "-test"
+            signingConfig = signingConfigs.getByName("debug") // no password needed
+            matchingFallbacks += "release" // :speech and :ai have no "trial" build
+            // `-Ptrial.slow` builds it like Trace dev's debug build instead, to compare the two speeds.
+            if (providers.gradleProperty("trial.slow").isPresent) {
+                isDebuggable = true
+                isMinifyEnabled = false
+                isShrinkResources = false
+            }
+        }
+        // Trace dev at full speed (decision 829): the same app on the phone (same id, key, notes and PC doors) as the
+        // debug build, but built like the release app. Either one installs over the other as a normal update.
+        create("daily") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-dev"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
     }
+    // Both are Trace dev's and use its files in src/debug, its PC doors above all.
+    sourceSets.getByName("daily") {
+        manifest.srcFile("src/debug/AndroidManifest.xml")
+        kotlin.directories.add("src/debug/kotlin")
+        res.directories.add("src/debug/res")
+    }
+    sourceSets.getByName("trial").kotlin.directories.add("src/debug/kotlin") // R8 drops what its manifest doesn't name
+    // Trace test's notes: the capture test's own file, copied at build time so there's one copy to keep.
+    sourceSets.getByName("trial").assets.directories.add(layout.buildDirectory.dir("generated/trialNotes").get().asFile.path)
 
     buildFeatures {
         compose = true
@@ -115,6 +148,12 @@ room {
     // so a future schema change upgrades your notes instead of losing them.
     schemaDirectory("$projectDir/schemas")
 }
+
+val copyTrialNotes = tasks.register<Copy>("copyTrialNotes") {
+    from("../scripts/capture-test/captures.json")
+    into(layout.buildDirectory.dir("generated/trialNotes"))
+}
+tasks.configureEach { if (name.contains("Trial") && name != "copyTrialNotes") dependsOn(copyTrialNotes) }
 
 // The build number, for BuildNumberTest: PC tests can't see the app's manifest.
 tasks.withType<Test>().configureEach { systemProperty("trace.buildNumber", buildNumber) }

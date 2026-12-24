@@ -2,7 +2,8 @@
 
 **Your ask:** improve the functionality Trace already has, rather than add features.
 **Status (24 Dec):** step 1 is built (decisions 800–804 and 820–825): you said yes to its last five fixes and the
-free-space check. They still need a try on the phone. Steps 2–8 are a plan. If you agree, it goes ahead of the new features in `roadmap-100x.md`; the measured
+free-space check. Step 2 is approved and mostly done (826–829): "Trace test" is on the phone, and the fast build opens in a third of the
+time. Trace dev hasn't changed yet; that waits for your yes. Steps 3–8 are a plan. If you agree, it goes ahead of the new features in `roadmap-100x.md`; the measured
 dead ends listed there still stand.
 
 ## In short
@@ -109,6 +110,18 @@ A first, B in step 8, once the fast build has gone two weeks without a crash.
 0.6 GB of its 15.6 GB of memory free tonight with the other chats running. It also has no real microphone, and its
 speed says nothing about your phone. Later I'd add automatic screen tests on the PC for about 8 key paths; that is a
 240 MB download, so I'd ask first.
+
+**Measured on 24 Dec** (Trace test, made-up notes, two runs per build; details in decision 829):
+
+| | Slow build (today) | Fast build |
+|---|---|---|
+| Opening Trace | 0.56 s | 0.18 s |
+| Late frames, scrolling home | 4.6 % | 0.2 % |
+| Late frames, scrolling the 345-line conversation | 2.7 % | 0.1 % |
+
+**Checked on Trace test:** `scripts/trace-test.py check` opens 7 menu screens, People, Tasks and the long conversation, and
+writes, undoes, redoes, finds, deletes and brings back a note. All fine on the fast build, no crash. It doesn't cover
+Ask, Chat, recording, OCR, widgets or notifications, so most of the 53 checks are still open.
 
 - **Done when:** at most 8 checks are left for you, and the before/after speed numbers are in this file.
 
@@ -302,7 +315,7 @@ main at 1ab34e5, before the lead chat's fixes. Paths are under `app/src/main/kot
 start with `ai:` (`ai/src/main/kotlin/app/trace/ai/`) or `speech:` (`speech/src/main/kotlin/app/trace/speech/`).
 Sizes: S = small, M = medium, L = large. "(not re-read)" = only the code check saw it.
 
-**Losing work (step 1).** 1–10 are fixed (decisions 800–804, 820–825); 11 is open.
+**Losing work (step 1).** 1–10 are fixed (decisions 800–804, 820–825); 11 and 12 are open.
 
 | | Problem | Where | Size |
 |---|---|---|---|
@@ -317,6 +330,7 @@ Sizes: S = small, M = medium, L = large. "(not re-read)" = only the code check s
 | 9 | ✕ deletes the recording at once | `voice/VoiceCapture.kt:166`, `voice/VoiceViewModel.kt:98-99` | S |
 | 10 | `versionCode` is always 1 | `app/build.gradle.kts:34` | S |
 | 11 | `@Transaction` sits on `setCorrectedSpeaker`; `updateLines` has none. Leaving right after Save can skip the learning (second part not re-read) | `data/Corrections.kt:145,175`, `conversation/ConversationActivity.kt:552` | S |
+| 12 | Text typed into an open note is lost if Trace crashes or is force-closed before you leave the note (leaving the note or the app saves it; Home's quick box is safe). Seen on Trace test, 24 Dec | `ui/NoteEditorScreen.kt:242` | S |
 
 **Requests (step 3)**
 

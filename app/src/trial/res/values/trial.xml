@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Trace test": its own name, icon colour (purple) and shortcut target, so it's never taken for the real apps. -->
+<resources>
+    <string name="app_name">Trace test</string>
+    <string name="save_to_trace">Save to Trace test</string>
+    <string name="shortcut_target_package" translatable="false">app.trace.android.trial</string>
+    <color name="ic_launcher_background">#5B3A8C</color>
+</resources>

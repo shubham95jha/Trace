@@ -8000,3 +8000,62 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Tested on the PC only:** moving the files, the clean-up pause and the handler. A really damaged database has not been
   tried on a phone; that needs a test app, never Trace dev.
 - **Revisit if:** the card ever shows up.
+
+## 826. "Trace test": a third app on the phone, for trying new versions (24 Dec: you said yes to installing it; the details are mine)
+- **Chose:** a third app, `app.trace.android.trial`, with a purple icon. It's built like the release app, holds only
+  made-up notes (48 from the capture test, their 11 tasks, and one 345-line conversation), has no app lock and allows
+  screenshots. New versions go there first. It may be cleared or broken at any time.
+- **Over:** trying new versions on Trace dev (your work is in there), or an emulator (a big download, no real microphone,
+  and its speed says nothing about your phone).
+- **Safety:** the code that fills it and turns the lock off is in `src/trial`, which no other app is built from; a test
+  checks that. Only the PC can start it over USB.
+- **How:** `scripts/trace-test.py install`, `fill`, `measure <label>`, `compare`. Before each round of swipes it checks
+  that no call is on, the phone is unlocked and Trace test is in front. It refuses to measure a warm phone.
+- **For CLAUDE.md** (the chat that is shortening it should add this under "apps on the phone"): *"Trace test"
+  (`app.trace.android.trial`): made-up notes only; install, clear and break it freely; try every new version here first.*
+- **Revisit if:** the real Trace becomes the daily app (step 8 of the plan).
+
+## 827. The PC reads Trace dev's files through a small read-only door, not `run-as` (decided while you were away; review)
+- **Why:** the backup before each install, your answers and the error log are copied with `run-as`, which Android allows
+  only for debuggable (slow) builds. A fast Trace dev needs another way.
+- **Chose:** a door in Trace dev that hands out a fixed list of files, read-only: the three databases, conversation
+  recordings, the error log and your answer ratings. It asks for the permission DUMP, which a USB connection has and
+  apps on the phone can't get. That is the same guard the review inbox already uses.
+- **Over:** staying on slow builds; or a door for any file (settings and your voice profile have no business there).
+- **No new exposure:** whoever can use the door already needed your unlocked phone and a trusted PC, and could then use
+  `run-as`. The real Trace has no such door; a test checks that.
+- **How:** `scripts/devfiles.py`, used by all four PC scripts. On a Trace dev without the door it falls back to `run-as`.
+- **Revisit if:** the real Trace becomes the daily app.
+
+## 828. One script puts new versions on Trace dev (decided while you were away; review)
+- **Chose:** `scripts/install-dev.py`. In order: the build is Trace dev's and not older than the installed one; no call,
+  no recording or transcription; at most one install a day; answers pulled; databases copied, and the copy opened and
+  counted; upgrade; open; watch 10 seconds for a crash; count the notes again. It stops at the first problem.
+- **Over:** the same steps by hand from written rules. On 22 Dec that was 11 installs in 71 minutes, one of which crashed.
+- **`--again`** allows a second install on a day, for a fix that can't wait. `--check` does everything except installing.
+- **Revisit if:** it refuses something it should allow.
+
+## 829. Trace dev becomes a production-style build, once Gemma and speech have run in one (waiting for your yes)
+- **Measured** (24 Dec 23:12-23:16, Trace test, same notes, builds taken in turn, two runs each, phone at 39.5-39.8 °C
+  with light throttling):
+
+  | | Slow build (Trace dev today) | Fast build |
+  |---|---|---|
+  | Opening Trace (cold start, middle of 8) | 577 and 551 ms | 186 and 180 ms |
+  | Scrolling home: frames that came late | 4.4 and 4.7 % | 0.2 and 0.2 % |
+  | Scrolling the 345-line conversation: late frames | 2.8 and 2.6 % | 0.1 and 0.1 % |
+  | Slowest 1 in 100 frames, home / conversation | 35 / 28 ms | 12 / 10 ms |
+
+  The bar was 30 % better. Opening takes about a third of the time.
+- **Proposed:** `./gradlew :app:assembleDaily`, a build of Trace dev made like the release app. Same app id, key, notes,
+  models and PC doors; it installs as a normal update, and the debug build installs over it to switch back. On Trace test
+  both directions kept every note.
+- **Over:** staying on the debug build; or moving to the real Trace now (step 8 of the plan).
+- **First:** import the models into Trace test (about 3 GB, copied from this PC) and run one answer and one transcription.
+  The shrinker can break exactly that code. The rules against it exist, but no such build has run a model on the phone.
+- **Changes for the PC:** `run-as` stops working on Trace dev, so anything not using `scripts/devfiles.py` breaks:
+  `scripts/push-speech-models.sh` and the instrumented tests need the debug build. Crash reports show shortened names;
+  `install-dev.py` keeps each build's `mapping.txt` next to the backup.
+- **Watch out:** "unsure words" is on in today's Trace dev through an uncommitted change. A build from main turns it off.
+- **Limits:** Trace test had 49 notes and no models loaded, so your own Trace dev will be somewhat slower in both builds.
+- **Revisit if:** the fast build crashes where the debug build doesn't.

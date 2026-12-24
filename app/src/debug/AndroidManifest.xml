@@ -33,5 +33,16 @@
             android:name="app.trace.android.review.ReviewSyncReceiver"
             android:exported="true"
             android:permission="android.permission.DUMP" />
+
+        <!--
+          The PC copies the notes databases, the error log and the answer ratings through this (decision 827): read-only,
+          a fixed list of files (review/PcFiles.kt), and the same DUMP guard as above. It replaces `run-as`, which only
+          works on slow, debuggable builds.
+        -->
+        <provider
+            android:name="app.trace.android.review.PcFilesProvider"
+            android:authorities="${applicationId}.pcfiles"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
     </application>
 </manifest>
