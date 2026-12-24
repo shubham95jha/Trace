@@ -211,7 +211,7 @@ private fun WatcherSettingsScreen(watcher: Watcher, onBack: () -> Unit) {
                 }
             }
             Text(
-                "Older ones are deleted by themselves. Done and dismissed ones lose their text at once.",
+                "Older ones are deleted by themselves. Handled ones lose their text at once.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

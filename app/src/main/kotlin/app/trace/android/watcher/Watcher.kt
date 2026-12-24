@@ -149,10 +149,6 @@ class Watcher private constructor(private val context: Context) {
         return dao.upsert(item).also { if (it) Log.i(TAG, if (verdict is Verdict.Keep) "Request stored ($kind)" else "Message kept for the AI filter") }
     }
 
-    suspend fun resolve(item: RequestItem, status: RequestStatus) {
-        dao.resolve(item.id, status, System.currentTimeMillis())
-    }
-
     /** Deletes unreviewed items older than "keep for" and resolved ones after 2 days. */
     suspend fun cleanUp(now: Long = System.currentTimeMillis()) {
         val pending = dao.deletePendingBefore(WatchRules.pendingCutoff(now, settings.keepDays))

@@ -33,8 +33,10 @@ data class HandledRequest(
     val working: Boolean = true,
     /** For [What.TASK]: the task made. */
     val task: Task? = null,
+    /** For [What.NOT_FOR_ME]: the test example kept for it. */
+    val exampleId: Long? = null,
 ) {
-    enum class What(val label: String) { TASK("Task made") }
+    enum class What(val label: String) { TASK("Task made"), DONE("Done"), NOT_FOR_ME("Not for you") }
 }
 
 /** One row of "For you": a request still waiting, or the one line left of a handled one. */
@@ -52,7 +54,7 @@ sealed interface ReviewRow {
     }
 }
 
-/** "Task made: Buy sweets (Mummy)" with its day to change, and Undo. */
+/** "Task made: Buy sweets (Mummy)", "Done: …" or "Not for you: …" with Undo; a task also has its day to change. */
 @Composable
 internal fun HandledCard(handled: HandledRequest, onDay: (LocalDate?) -> Unit, onUndo: () -> Unit) {
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {

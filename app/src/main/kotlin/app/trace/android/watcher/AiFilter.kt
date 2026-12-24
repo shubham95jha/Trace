@@ -142,16 +142,6 @@ class AiFilter(private val context: Context, private val watcher: Watcher) {
         }
     }
 
-    /** "Not for me" / "For me": your label wins, and the message is kept as a test example (decision 686). */
-    suspend fun correct(item: RequestItem, pile: TriagePile, now: Long = System.currentTimeMillis()) {
-        dao.setUserLabel(item.id, pile.name)
-        if (item.pile == pile || item.text.isBlank()) return
-        dao.insertExample(
-            TriageExample(text = item.text, isGroup = item.isGroup, label = pile.name, aiLabel = item.aiLabel, ruleCaught = item.ruleCaught, createdAt = now),
-        )
-        dao.trimExamples(WatchRules.MAX_EXAMPLES)
-    }
-
     /** Night runs: only while charging and idle; Android stops the job if you pick the phone up. */
     internal suspend fun nightRun() {
         val power = context.getSystemService(PowerManager::class.java)

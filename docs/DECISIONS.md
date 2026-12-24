@@ -8164,3 +8164,23 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** Ask's date reader (it looks back in time: "Monday" is last Monday there); asking Gemma (another call for
   every message, and off for those who don't use the filter).
 - **Revisit if:** it often picks the wrong day.
+
+## 843. Three buttons on a request, each with Undo (25 Dec, agreed with the holiday plan; details decided while you were away; review)
+- **Chose:** Make task, Done, Not for me. "Dismiss" is gone: it could mean "not for me" or just "seen", so it taught nothing.
+- **Undo stays:** a handled request shrinks to one line in its place, with Undo, until you leave the list. So you can
+  undo any of them, not only the last. Its words are wiped from the database at once as before (200); Undo puts them back
+  from the screen's memory. After leaving the list, or turning the phone sideways, it can't be undone.
+- **"Not for me" with the AI filter off** used to be hidden. Now it does what Dismiss did: the request goes and its
+  words are wiped, no test example is kept (there is no filter to teach). With the filter on, nothing changed (686), and
+  Undo also deletes the example.
+- **Over:** a message at the bottom with Undo for a few seconds, as when you delete a task: going through a list, the
+  next tap would push the last one's Undo away.
+- **Revisit if:** the handled lines get in the way on a long list.
+
+## 844. Measuring "at least half of For you gets a task or a Done": stored, but only for 2 days (decided while you were away; review)
+- **What is stored per tap:** which button (`status`: SAVED is a task, DONE; "Not for me" is `userLabel` CONVERSATION, or DISMISSED
+  with the filter off), when, what Gemma said and whether the rules caught it. That gives the share for one evening.
+- **What is missing:** a handled row is deleted after 2 days (200), and an untouched one after 7. "Not for me" lasts longer, as
+  a test example. So a week can't be added up afterwards; someone has to read `inbox.db` at least every second day.
+- **Chose:** changed nothing, as the task said. The small fix would be a few counters per week in the watcher's settings
+  file: numbers only, no words, no database change.

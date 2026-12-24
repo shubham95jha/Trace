@@ -42,6 +42,44 @@ class RequestActions(
         return true
     }
 
+    suspend fun done(item: RequestItem) {
+        dao.resolve(item.id, RequestStatus.DONE, now())
+    }
+
+    suspend fun undoDone(item: RequestItem): Boolean = putBack(item)
+
+    /**
+     * "Not for me". With the AI filter on it moves to "Just conversation" and teaches ([correct]); the result is the
+     * example kept for it. With the filter off there is nothing to teach: it goes for good and its words are wiped,
+     * like "Dismiss" before (decision 843).
+     */
+    suspend fun notForMe(item: RequestItem, filterOn: Boolean): Long? {
+        if (filterOn) return correct(item, TriagePile.CONVERSATION)
+        dao.resolve(item.id, RequestStatus.DISMISSED, now())
+        return null
+    }
+
+    /** [exampleId]: what [notForMe] gave back; that example goes too. */
+    suspend fun undoNotForMe(item: RequestItem, exampleId: Long?): Boolean {
+        val back = putBack(item) || dao.setUserLabel(item.id, item.userLabel) > 0
+        exampleId?.let { dao.deleteExample(it) }
+        return back
+    }
+
+    /**
+     * "Not for me" / "For me": your label wins, and the message is kept as a test example (decision 686). Returns the
+     * example's id; null when none was needed.
+     */
+    suspend fun correct(item: RequestItem, pile: TriagePile): Long? {
+        dao.setUserLabel(item.id, pile.name)
+        if (item.pile == pile || item.text.isBlank()) return null
+        val id = dao.insertExample(
+            TriageExample(text = item.text, isGroup = item.isGroup, label = pile.name, aiLabel = item.aiLabel, ruleCaught = item.ruleCaught, createdAt = now()),
+        )
+        dao.trimExamples(WatchRules.MAX_EXAMPLES)
+        return id
+    }
+
     private suspend fun putBack(item: RequestItem): Boolean =
         dao.restore(item.id, item.text, item.sender, item.conversation, item.aiReason, item.aiTodo) > 0
 }

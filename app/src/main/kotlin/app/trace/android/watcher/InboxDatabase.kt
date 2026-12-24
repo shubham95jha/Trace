@@ -120,10 +120,13 @@ interface RequestDao {
     suspend fun setAi(id: Long, label: String, reason: String?, todo: String?)
 
     @Query("UPDATE requests SET userLabel = :label WHERE id = :id AND status = 'PENDING'")
-    suspend fun setUserLabel(id: Long, label: String)
+    suspend fun setUserLabel(id: Long, label: String?): Int
 
     @Insert
     suspend fun insertExample(example: TriageExample): Long
+
+    @Query("DELETE FROM triage_examples WHERE id = :id")
+    suspend fun deleteExample(id: Long)
 
     @Query("SELECT COUNT(*) FROM triage_examples")
     fun observeExampleCount(): Flow<Int>

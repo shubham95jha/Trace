@@ -72,7 +72,7 @@ fun openReview(context: Context) {
 
 /**
  * The evening review: requests caught from your messages, oldest first, each
- * with Make task / Done / Dismiss. A handled one stays as one line with Undo until the list closes. With the AI filter on (decisions 680-689): "For you"
+ * with Make task / Done / Not for me. A handled one stays as one line with Undo until the list closes. With the AI filter on (decisions 680-689): "For you"
  * first, then "Not sorted yet" and "Just conversation", both collapsed. Opened from the evening notification or the
  * ⋮ menu. Behind the app lock like every Trace screen with your data.
  */
@@ -178,9 +178,28 @@ private fun ReviewScreen(
         handle(start) { start.copy(task = checkNotNull(watcher.actions.makeTask(item)) { "No task made" }) }
     }
 
+    fun done(item: RequestItem) {
+        val start = HandledRequest(item, HandledRequest.What.DONE)
+        handle(start) { watcher.actions.done(item); start }
+    }
+
+    fun notForMe(item: RequestItem) {
+        val start = HandledRequest(item, HandledRequest.What.NOT_FOR_ME)
+        val filterOn = aiFilter
+        handle(start) { start.copy(exampleId = watcher.actions.notForMe(item, filterOn)) }
+    }
+
+    /** From "Not sorted yet" or "Just conversation" up to "For you". */
+    fun forMe(item: RequestItem) {
+        handled.remove(item.id) // its "Not for you" line, if it has one: the request itself is back
+        act { attempt(ErrorLog.Feature.SAVE_TASK) { watcher.actions.correct(item, TriagePile.FOR_YOU) } }
+    }
+
     fun undo(row: HandledRequest) = handle(row) {
         val back = when (row.what) {
             HandledRequest.What.TASK -> watcher.actions.undoTask(row.item, checkNotNull(row.task))
+            HandledRequest.What.DONE -> watcher.actions.undoDone(row.item)
+            HandledRequest.What.NOT_FOR_ME -> watcher.actions.undoNotForMe(row.item, row.exampleId)
         }
         if (!back) scope.launch { snackbar.showSnackbar("This message is already deleted, so it can't come back.") }
         if (back) null else row
@@ -277,9 +296,8 @@ private fun ReviewScreen(
                     item,
                     appName = watcher.appLabel(item.packageName),
                     onTask = { makeTask(item) },
-                    onDone = { act { watcher.resolve(item, RequestStatus.DONE) } },
-                    onDismiss = { act { watcher.resolve(item, RequestStatus.DISMISSED) } },
-                    onNotForMe = if (aiFilter) ({ act { watcher.filter.correct(item, TriagePile.CONVERSATION) } }) else null,
+                    onDone = { done(item) },
+                    onNotForMe = { notForMe(item) },
                 )
             }
             if (sections.unsorted.isNotEmpty()) {
@@ -288,7 +306,7 @@ private fun ReviewScreen(
                 }
                 if (showUnsorted) {
                     items(sections.unsorted, key = { it.id }) { item ->
-                        SmallCard(item, watcher.appLabel(item.packageName), "For me") { act { watcher.filter.correct(item, TriagePile.FOR_YOU) } }
+                        SmallCard(item, watcher.appLabel(item.packageName), "For me") { forMe(item) }
                     }
                 }
             }
@@ -298,7 +316,7 @@ private fun ReviewScreen(
                 }
                 if (showConversation) {
                     items(sections.conversation, key = { it.id }) { item ->
-                        SmallCard(item, watcher.appLabel(item.packageName), "For me") { act { watcher.filter.correct(item, TriagePile.FOR_YOU) } }
+                        SmallCard(item, watcher.appLabel(item.packageName), "For me") { forMe(item) }
                     }
                 }
             }
@@ -417,8 +435,7 @@ private fun RequestCard(
     appName: String,
     onTask: () -> Unit,
     onDone: () -> Unit,
-    onDismiss: () -> Unit,
-    onNotForMe: (() -> Unit)?,
+    onNotForMe: () -> Unit,
 ) {
     val kind = if (item.ruleCaught) runCatching { RequestDetector.Kind.valueOf(item.kind) }.getOrDefault(RequestDetector.Kind.TASK) else null
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -438,9 +455,8 @@ private fun RequestCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onTask) { Text("Make task") }
                 OutlinedButton(onClick = onDone) { Text("Done") }
-                TextButton(onClick = onDismiss) { Text("Dismiss") }
+                TextButton(onClick = onNotForMe) { Text("Not for me") }
             }
-            onNotForMe?.let { TextButton(onClick = it) { Text("Not for me") } }
         }
     }
 }

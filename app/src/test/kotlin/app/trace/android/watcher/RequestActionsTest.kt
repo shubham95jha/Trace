@@ -94,6 +94,47 @@ class RequestActionsTest {
     }
 
     @Test
+    fun `done wipes the words, and undo brings them back`() = runBlocking {
+        val item = waiting()
+        actions.done(item)
+        assertEquals(RequestStatus.DONE to "", stored(item).let { it.status to it.text })
+        assertTrue(actions.undoDone(item))
+        assertEquals(item, stored(item))
+    }
+
+    @Test
+    fun `not for me with the filter on teaches it, and undo unteaches it`() = runBlocking {
+        val item = waiting()
+        val example = actions.notForMe(item, filterOn = true)
+        assertEquals(item.copy(userLabel = "CONVERSATION"), stored(item))
+        val kept = inboxFile.query("SELECT text, label, aiLabel FROM triage_examples").rows.single()
+        assertEquals(listOf(item.text, "CONVERSATION", "FOR_YOU"), listOf(kept["text"], kept["label"], kept["aiLabel"]))
+        assertTrue(actions.undoNotForMe(item, example))
+        assertEquals(item, stored(item))
+        assertEquals(0, inboxFile.count("triage_examples"))
+    }
+
+    @Test
+    fun `not for me with the filter off keeps no words, and undo brings them back`() = runBlocking {
+        val item = waiting()
+        assertNull(actions.notForMe(item, filterOn = false))
+        assertEquals(RequestStatus.DISMISSED to "", stored(item).let { it.status to it.text })
+        assertEquals(0, inboxFile.count("triage_examples"))
+        assertTrue(actions.undoNotForMe(item, null))
+        assertEquals(item, stored(item))
+    }
+
+    @Test
+    fun `what the taps leave behind is enough to count them`() = runBlocking {
+        val item = waiting()
+        actions.done(item)
+        // The words are gone; what was decided about it stays until the row goes, two days later.
+        assertEquals(Triple(RequestStatus.DONE, "FOR_YOU", now), stored(item).let { Triple(it.status, it.aiLabel, it.resolvedAt) })
+        dao.deleteResolvedBefore(WatchRules.resolvedCutoff(now + 49 * 3_600_000L))
+        assertNull(dao.byId(item.id))
+    }
+
+    @Test
     fun `a handled request keeps its place in the list`() {
         val a = waiting()
         val b = a.copy(id = a.id + 1, receivedAt = a.receivedAt + 1)
