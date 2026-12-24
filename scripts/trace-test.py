@@ -6,6 +6,8 @@
     python scripts/trace-test.py measure <label>   speed of the main screens, one JSON line in build/trace-test-speed.jsonl
     python scripts/trace-test.py compare           the measured labels side by side
     python scripts/trace-test.py check             walk through the screens and say what's wrong; writes one made-up note
+    python scripts/trace-test.py models            copy the AI models in (3 GB; needs the slow build), then install the fast one
+    python scripts/trace-test.py try-models        one real transcription and one real answer
 
 It can only touch Trace test (app.trace.android.trial): the package name is fixed below, and never Trace dev or the real
 Trace. Before every tap or swipe it checks that no call is on and that Trace test is the app in front; otherwise it stops.
@@ -17,11 +19,17 @@ Trace. Before every tap or swipe it checks that no call is on and that Trace tes
 Standard library only.
 """
 import argparse
+import hashlib
 import json
+import os
 import re
+import sqlite3
 import statistics
+import subprocess
 import sys
+import tempfile
 import time
+import wave
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -31,6 +39,7 @@ PACKAGE = "app.trace.android.trial"
 MAIN = f"{PACKAGE}/app.trace.android.MainActivity"
 FILLER = f"{PACKAGE}/app.trace.android.trial.TrialNotesReceiver"
 LONG = "A long evening at home"  # its title in TrialNotes.kt
+devfiles.PACKAGE = PACKAGE  # so nothing here can read Trace dev either
 REPO = Path(__file__).resolve().parent.parent
 APK = REPO / "app/build/outputs/apk/trial/app-trial.apk"
 RESULTS = REPO / "build/trace-test-speed.jsonl"
@@ -97,6 +106,52 @@ def fill(_):
     STATE.write_text(done.group(1))
     # Clearing the app also threw away what install() prepared.
     print("filled; the long conversation is note", done.group(1), "- most-used code prepared:", devfiles.prepare_code(PACKAGE))
+
+
+def private_copy(source, target):
+    """Copies a file from the PC into Trace test's private folder and compares the checksums. The slow build only."""
+    want = hashlib.sha256()
+    with open(source, "rb") as f:
+        while block := f.read(1 << 22):
+            want.update(block)
+    check_sum = lambda: shell(f"run-as {PACKAGE} sha256sum {target} 2>/dev/null", timeout=300, check=False)[:64]
+    if check_sum() == want.hexdigest():
+        return "there already"
+    shell(f"run-as {PACKAGE} mkdir -p {target.rsplit('/', 1)[0]}")
+    with open(source, "rb") as f:
+        subprocess.run([devfiles.adb_path(), "exec-in", f"run-as {PACKAGE} sh -c 'umask 077; cat > {target}'"], stdin=f, timeout=900,
+                       env=dict(os.environ, MSYS_NO_PATHCONV="1"))
+    for _ in range(10):  # adb returns before the phone has written the last bytes
+        if check_sum() == want.hexdigest():
+            return "copied"
+        time.sleep(1)
+    sys.exit(f"{target} arrived damaged")
+
+
+def models(args):
+    """The AI models, from the main checkout's local-models/ and speech-test/models/. About 3 GB."""
+    if "DEBUGGABLE" not in shell(f"dumpsys package {PACKAGE}"):
+        sys.exit("Install the slow build first (-Ptrial.slow): only it lets the PC write into its folder.")
+    main_folder = next(p for p in REPO.parents if (p / "local-models").exists())
+    speech, ai = main_folder / "speech-test/models", main_folder / "local-models"
+    files = {
+        "indicconformer-hi/model.int8.onnx": speech / "indicconformer-hi/model.int8.onnx",
+        "indicconformer-hi/tokens.txt": speech / "indicconformer-hi/tokens.txt",
+        "silero-vad/silero_vad.onnx": speech / "vad/silero_vad.onnx",
+        "speaker-segmentation/model.onnx": speech / "speaker-segmentation/model.onnx",
+        "speaker-embedding/campplus_en_voxceleb.onnx": speech / "speaker-embedding/campplus_en_voxceleb.onnx",
+        "embeddinggemma-2-text/embeddinggemma-2-text-270m.litertlm": ai / "embeddinggemma-2-text-270m.litertlm",
+        "gemma-4-e2b/gemma-4-E2B-it.litertlm": ai / "gemma-4-E2B-it.litertlm",
+    }
+    for target, source in files.items():
+        print(target, private_copy(source, f"files/models/{target}"), flush=True)
+    # The made-up Hindi sentence the app checks itself with, said three times with a second of silence between.
+    sentence = (REPO / "speech/src/main/resources/app/trace/speech/selfcheck-hi.pcm").read_bytes()
+    clip = REPO / "build/trial-hindi.wav"
+    with wave.open(str(clip), "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(16000)
+        w.writeframes((sentence + bytes(32000)) * 3)
+    print("clip", private_copy(clip, f"files/voice/{clip.name}"))
 
 
 def frames():
@@ -303,10 +358,14 @@ def long_conversation():
 
 def check(_):
     ready()
+    return walk(menu_screens, people_and_tasks, write_undo_redo, find_it, delete_with_undo, long_conversation)
+
+
+def walk(*steps):
     since = shell("date '+%m-%d %H:%M:%S.000'").strip()
     bad = 0
     home()
-    for step in (menu_screens, people_and_tasks, write_undo_redo, find_it, delete_with_undo, long_conversation):
+    for step in steps:
         began = time.time()
         try:
             said = step()
@@ -322,6 +381,71 @@ def check(_):
     shell(f"am force-stop {PACKAGE}")
     print("all fine" if not bad else f"{bad} things to look at")
     return 1 if bad else 0
+
+
+def rows(sql):
+    """Reads Trace test's database, copied through its PC door."""
+    with tempfile.TemporaryDirectory() as folder:
+        for name in ("trace.db", "trace.db-wal"):
+            data = devfiles.read(f"databases/{name}")
+            if data is not None:
+                (Path(folder) / name).write_bytes(data)
+        con = sqlite3.connect(Path(folder) / "trace.db")
+        try:
+            return con.execute(sql).fetchall()
+        finally:
+            con.close()
+
+
+def add_clip():
+    out = shell(f"am broadcast --include-stopped-packages -n {FILLER} --es audio trial-hindi.wav")
+    if 'data="ok' not in out:
+        raise Unexpected("the clip wasn't added: " + out.strip()[-200:])
+
+
+def transcribe_clip():
+    """Adds the made-up Hindi clip as a new conversation and waits until the app has transcribed it."""
+    before = rows("SELECT IFNULL(MAX(id), 0) FROM notes")[0][0]
+    add_clip()
+    home()  # opening Trace starts the transcription
+    for _ in range(40):
+        time.sleep(3)
+        done = rows(f"SELECT text FROM notes WHERE id > {before} AND type = 'CONVERSATION' AND transcriptPending = 0")
+        if done:
+            said = done[0][0].replace("\n", " / ")
+            if "स्वाद" not in said:
+                raise Unexpected(f"transcribed, but not what was said: {said!r}")
+            return said
+    raise Unexpected("no transcript after 2 minutes")
+
+
+def ask_gemma():
+    """One question whose answer is in the made-up notes (a demo at 3 pm)."""
+    home()
+    tap("Ask")
+    page = expect("Ask", seconds=20)
+    box = max((n for n in page if n[0] not in ("Ask", "Back")), key=lambda n: n[2])  # the question box is lowest
+    in_front()
+    shell(f"input tap {box[1]} {box[2]}")
+    write("what time is the demo with Mr Rao")
+    tap("Ask")
+    began = time.time()
+    while time.time() - began < 150:
+        time.sleep(4)
+        try:
+            page = nodes()  # while it's thinking, the moving shape can keep the screen from standing still
+        except Unexpected:
+            continue
+        answer = [n[0] for n in page if re.search(r"\b(3|15:00|teen)\b", n[0]) and "demo" in n[0].lower()]
+        if answer and not find("Stop answering", page):
+            return f"{answer[0][:200]!r} after {time.time() - began:.0f} s"
+    raise Unexpected(f"no answer with the time in it. On screen: {[n[0][:80] for n in page][:14]}")
+
+
+def try_models(_):
+    """Transcription and Ask, for real. Needs `models` once; about 3 minutes with the screen on."""
+    ready()
+    return walk(transcribe_clip, ask_gemma)
 
 
 def compare(_):
@@ -347,6 +471,8 @@ def main():
     p.set_defaults(run=measure)
     sub.add_parser("compare").set_defaults(run=compare)
     sub.add_parser("check").set_defaults(run=check)
+    sub.add_parser("models").set_defaults(run=models)
+    sub.add_parser("try-models").set_defaults(run=try_models)
     args = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
