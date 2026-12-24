@@ -1410,7 +1410,9 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** a new ⋮ menu in the editor just for Share; Claude- or ChatGPT-specific buttons (they would depend on other
   apps' package names, and the share sheet already lists those apps, with your recent targets first).
 
-## 117. What a conversation share contains (decided while you were away; review)
+## 117. What a conversation share contains (replaced by 210 and 211) (decided while you were away; review)
+- **Replaced:** the heading became a "Context:" block (210), and the text is always your corrected one, whatever the
+  screen shows (211). The 200,000-character limit still holds.
 - **Chose:**
   - A heading: "Conversation · date · length · speakers".
   - When there is a summary: "Summary (English, written on my phone by Gemma):" and the summary.
@@ -3603,7 +3605,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
     - "Later today (in 3 hours)": 3 hours from now, to the minute.
     - "This evening (7 pm)": today at 7 pm. From 7 pm on, it's tomorrow at 7 pm.
     - "Tomorrow morning (9 am)": tomorrow at 9 am. Before 4 am it means today at 9 am, because you haven't slept
-      yet and "tomorrow morning" is the one coming.
+      yet and "tomorrow morning" is the one coming. (Replaced by 327: until 9 am.)
     - "Pick a time": Android's date dialog, then its clock dialog. A time that has already passed is refused.
   - Under each choice the dialog shows when that actually is ("Tomorrow 7:00 pm"), so the rules above are never a
     surprise.
@@ -8059,3 +8061,40 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Watch out:** "unsure words" is on in today's Trace dev through an uncommitted change. A build from main turns it off.
 - **Limits:** Trace test had 49 notes and no models loaded, so your own Trace dev will be somewhat slower in both builds.
 - **Revisit if:** the fast build crashes where the debug build doesn't.
+
+## 810. New chats read one small map, not the project's history (decided while you were away; review)
+- **Your ask:** new chats and sub-chats shouldn't use up their context just to understand the project.
+- **Measured first, on 41 earlier chats that changed something:** they started at about 77,000 tokens (the app's own
+  instructions, tools and connectors, which these files can't change) and were at about 152,000 at their first edit. Before
+  it they had read a median of 23,000 characters of docs and 91,000 of code.
+- **Chose:**
+  - `CLAUDE.md` (8 KB, loads by itself) is all the background a chat needs. A table sends it to one map.
+  - `docs/map/`: 11 maps of at most 5 KB, one per part of the app: which file does what, how it flows, common jobs, what
+    you'd break by accident, tests, dead ends, decision numbers.
+  - "Read just in time": list a file's functions, read only the lines you change, start editing.
+  - `docs/STATUS.md` says only what is true now (5 KB, was 26). The old one is kept word for word in `docs/history/`.
+  - `docs/PHONE.md` for sessions that may touch the phone, `docs/COORDINATOR.md` for the lead chat.
+  - `scripts/check-docs.py` finds a map that is too big or names a file, class or decision that doesn't exist.
+- **Tried it:** the same two small jobs (a "Pinned" search filter, a "Tomorrow morning" button on a reminder), planned by
+  fresh agents that got either the old docs or the new ones. One run each, patches written but not built.
+
+  | Job | Docs | Characters read, docs and code | Context used by reading | Time |
+  |---|---|---|---|---|
+  | Pinned filter | old | 224,000 | 121,000 tokens | 9 min |
+  | | first version | 134,000 | 91,000 | |
+  | | final | 76,000 | 41,000 | 2 min |
+  | Reminder button | old | 230,000 | 170,000 tokens | 11 min |
+  | | first version | 191,000 | 149,000 | 10 min |
+  | | final | 73,000 | 38,000 | 2 min |
+
+  The maps alone helped little with the reminder job; "read just in time" made the bigger difference.
+- **What less reading costs:** the "old" agent on the filter noticed that unpinning an open note would close it and lose
+  typing. The final one missed that. It is now a warning in the search map, but the next such trap may be missed too.
+- **Mistakes in my maps:** rehearsals and a claim-by-claim check against the code found over 60, most of them half-true
+  sentences. The ones that could mislead are fixed. Two of them were rules the code itself doesn't follow (see "write"
+  in the conversations map).
+- **Over:** a `CLAUDE.md` in each code folder (loads only through one of the reading tools, so chats using the shell would miss it);
+  one big architecture document (read whole for every small job); reading STATUS and the decisions first, as before.
+- **Limits:** two small jobs, one run each. A big job still needs more code. The 77,000 tokens at the start stay.
+- **Revisit if:** maps go stale (the check finds wrong names, not wrong sentences), or new chats still read for long before
+  their first edit.

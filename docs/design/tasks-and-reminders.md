@@ -6,8 +6,8 @@ i should be able to navigate to task differently as well. plan to add tasks in w
 *"a feature that detects tasks like these and suggests to convert them into checklist items"* (typed lists such as
 "task for tomorrow * get external drive * …").
 
-Decisions 660–679 (all "decided while you were away; review"). Phase 1 (this branch) changes no schema. Phase 2
-is database v15 and waits until v14 (note titles + several images, decisions 620–629) is merged.
+**Status: both phases are built** (23 Dec, database version 15). How tasks work today: `docs/map/tasks.md`. Section 1
+describes the app before this. Decisions 660–679 (all "decided while you were away; review"), polish in 720–727.
 
 ---
 
