@@ -49,8 +49,14 @@ Decision numbers point to `docs/DECISIONS.md`. Nothing from your notes or record
 - **Two chats asked you the same question, and both began the same installation.** Since then only one chat asks you about
   a thing, and only one chat at a time holds the phone.
 - **Android closed Trace dev at 02:19.** The phone ran out of memory while Trace loaded Gemma in the background. Nothing was
-  lost. Which job did it isn't known yet; the code review at the end of the plan looks for it. Until then, the new Ask
-  code gives Gemma's memory back as soon as you leave Trace.
+  lost. The bug hunt found the job in Android's own record: a summary (920). Trace never asked first whether there was room.
+  Now it only loads Gemma in the background when 2,500 MB are free, and otherwise writes the summary later. That number
+  rests on two readings in one night, so it may still change.
+- **The fast build couldn't read text in pictures** (808). The same build tool also throws out code that nobody seems to use.
+  It threw out three parts of the text reader, because they are only started by name. Every test on the PC was green; the
+  scripted checks on the phone found it. Trace dev has had this bug since 00:14, when it got the fast build. The fix is in
+  the code since 04:40, with a check that raises the alarm if it happens again. The test on the phone comes next. Pictures
+  added in between are kept, but without their text.
 - **Ask gave a wrong amount, and we first blamed the wrong step.** It looked like a mistake of the summary. In fact it began in
   the transcript: a short reply with a second amount was misheard. The summary then gave the first amount to both things,
   and Ask repeated it. You had said that transcription has to be right first; this is the proof.
@@ -94,6 +100,8 @@ The idea: a small program that knows which Hindi words usually follow each other
 - **Ready for training:** 42.7 hours of transcribed Hindi, without anyone who speaks in the test. On 16 Dec we had 15 minutes.
 
 ### What we learned
+- The fast build has now broken two features without any error message. What works in the normal build has to be tried again in
+  the fast one, on a phone.
 - **Summaries were only ever tested on a made-up conversation,** never on a real one. That gap is now in the plan.
 - **Our 45 test questions hide some transcript mistakes,** because they were written from the transcripts themselves.
 - **The two copies of the app pay off:** the risky part was tried where nothing could be lost.
