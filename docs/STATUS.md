@@ -3,7 +3,7 @@
 Only "now" belongs here, in at most 5 KB: at every merge the lead chat replaces lines and removes finished ones, and never
 adds a log. How each part works: `docs/map/`. Merging, night routine, review inbox: `docs/COORDINATOR.md`.
 
-**Last updated:** 25 Dec 2026, 00:25. Database version 15.
+**Last updated:** 25 Dec 2026, 01:05. Database version 15.
 
 **Installed on Trace dev:** the fast "daily" build (829) of main a118dcd plus the self-check fix, since 25 Dec 00:14, build
 number 1502 (backup `trace-dev-db-backup-2026-12-25-0014`, 36 notes, checks ok). Built with **unsure words on** (one
@@ -25,9 +25,12 @@ Everything in `docs/map/` is built and on main. Numbers worth knowing:
 What was measured and not used: "Dead ends" in each map. Read that before proposing an idea.
 
 ## On branches
-- `claude/app-functionality-improvements-a499bc`: steps 1 and 2 of `docs/design/improve-what-exists.md` are merged
-  (820–829).
-- `claude/holiday-work-plan-826843`: the holiday plan, a proposal that includes steps 3–8; waits for the user there.
+Working since 25 Dec, `docs/design/holiday-plan.md` (says which files each owns; leave them alone):
+- `claude/evening-requests-69078c` (840–849): only `watcher/`.
+- `claude/exact-line-8bde90` (850–859): open at the exact line, typed text survives a crash; `ui/` and most screens.
+- `claude/never-start-over-bc2807` (860–869): transcribing goes on where it stopped; `Conversations.kt` and its service.
+
+Waiting:
 - `claude/memory-profile-aa991e` (760–768), waits for the user: memories proposed from typed notes, off by default. It found
   nothing to propose in 16 notes. **It takes database version 16**: the next schema change is 17, after this merge.
 
@@ -60,7 +63,6 @@ How to test: `docs/PHONE.md`. Steps per feature: decisions 295, 384, 533, 556, 5
 - Change Trace dev's QA backup password when convenient.
 
 ## Next
-- Known bug: text typed into an open note is lost if the app is killed before it leaves the screen.
 1. The phone steps above, then what's under "On branches", then the improvement plan if the user says yes.
 2. Decide whether to switch unsure words on.
 3. A test of microphone and phone placement: many Hindi errors sit in quiet, short turns.
