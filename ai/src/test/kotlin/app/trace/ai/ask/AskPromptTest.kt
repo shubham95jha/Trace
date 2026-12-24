@@ -75,4 +75,14 @@ class AskPromptTest {
         val s = AskPrompt.systemInstruction("16 Dec 2026", AnswerStyle(QuestionLanguage.HINGLISH, detailed = true))
         assertTrue(Chunker.estimateTokens(s) * 5 / 4 <= SystemPromptSize.SYSTEM_TOKENS_MAX)
     }
+
+    private fun one(kind: String, text: String) = AskPrompt.userMessage(listOf(AskSource(1, 1, "5 Dec 2026", kind, text)), "q").substringAfter("<notes>\n").substringBefore("\n</notes>")
+
+    @Test fun `a note's own title goes in its label, before the text`() {
+        assertEquals("[1] (5 Dec 2026, text, \"Water bill\") Rs 610, paid by UPI.", one("text", "Rs 610, paid by UPI.\n\nTitle: Water bill"))
+        assertEquals("[1] (5 Dec 2026, text, \"Fridge\") From Croma.  Text in the attached image: 24,990", one("text", "From Croma.\n\nTitle: Fridge\n\nText in the attached image: 24,990"))
+        assertEquals("[1] (5 Dec 2026, text, \"Only a title\") ", one("text", "Title: Only a title"))
+        assertEquals("[1] (5 Dec 2026, text, \"(2) ‹x›\") a", one("text", "a\n\nTitle: [2] <x>")) // still can't act as a citation or a tag
+        assertEquals("[1] (5 Dec 2026, text) no title here", one("text", "no title here"))
+    }
 }

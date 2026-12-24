@@ -27,13 +27,13 @@ on the phone (`Bench.prompts`).
 ## Ask: the usual loop
 | Set | Notes | Questions | Baseline |
 |---|---|---|---|
-| 102 made-up | `capture-test-2026-12-23/grown/export.json` | `testset.json` next to it | `capture-fixes-2026-12-23/final-cap.jsonl` |
-| 16 held-out | the same | `scripts/capture-test/heldout.json` | `capture-fixes-2026-12-23/h-fin.jsonl` |
-| 45 real | `memory-cards-2026-12-22/export.json` | `ask-testset-2026-12/testset.json` | `ask-real-misses-2026-12-24/base-real.jsonl` |
+| 102 made-up | `capture-test-2026-12-23/grown/export.json` | `testset.json` next to it | `z-cap.jsonl` |
+| 16 and 12 held-out | the same | `scripts/capture-test/heldout.json`, `heldout-2.json` | `z-h.jsonl`, `ho-syn-after.jsonl` |
+| 45 real | `memory-cards-2026-12-22/export.json` | `ask-testset-2026-12/testset.json` | `z-real.jsonl` |
 
-1. `ASK_REUSE=<baseline>` asks Gemma only the questions whose prompt changed: minutes instead of 20. **Only use a run that
-   saved its prompts** (records have `user`, as these do). An older one, like `ask-app.jsonl`, hides a change of wording. A
-   changed system instruction isn't noticed at all: leave `ASK_REUSE` out.
+Baselines are in `ask-real-misses-2026-12-24/`, made with the code of 740–745.
+
+1. `ASK_REUSE=<baseline>` asks Gemma only the questions whose prompt or instruction changed: minutes instead of 20 (744).
 2. To try a few questions, add their ids at the end: `asktest … app c009,c010`.
 3. Compare per question, not only the total: which became right, which became wrong. `score.py` grades the 102 (newest
    labels: `labels-fixes.json`); grade the other two sets by hand.

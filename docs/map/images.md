@@ -30,15 +30,15 @@ Attached images skip the inbox and are read while the note shows "Reading the im
 - Images attached before database version 14 are moved into `note_images` each time the database opens, and after a
   restore. Not in the migration, because migrations here only add (625).
 - Files are stored by name, never by path, so backups work on another phone. Files of deleted notes go at the next start.
-- OCR runs one image at a time: two would double the memory.
+- `Screenshots` reads one image at a time, for memory. Ask's image isn't under that lock.
 - Side-by-side blocks are read row by row, so a bill keeps each item next to its price (372). Changing `OcrLayout` needs
-  `OcrLayoutTest` and the bill images from `scripts/make-ocr-test-images.py`.
+  `OcrLayoutTest`, then the bill images (`scripts/make-ocr-test-images.py`) on the phone: no PC bench runs `OcrLayout`.
 - "Similar" screenshots are only folded on Home, never hidden in search, never deleted (377).
 - Auto-import is off by default.
 
 ## Weak spots
-Handwriting and Devanagari digits. Printed text is fine. Letting Gemma look at the picture was worse on printed bills (23
-against 27 of 27) and slower. It could help with handwriting: idea "Look at the picture" button, needs the user's OK (374).
+Handwriting is expected to be weak; Devanagari and blurred photos were never measured. Letting Gemma look at the picture was
+worse than giving it perfect text (23 against 27 of 27, made-up images, on the PC) and slower (373). It could help with handwriting: idea "Look at the picture" button, needs the user's OK (374).
 
 ## Tests
 `:app` `screenshots/*Test` (`OcrLayoutTest`, `ScreenshotRulesTest`, `InboxTest`, `SimilarScreenshotsTest`,

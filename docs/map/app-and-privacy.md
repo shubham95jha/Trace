@@ -4,11 +4,12 @@
 - `TraceApplication.kt` creates every app-wide object once, `by lazy`: `database`, `notes`, `tasks`, `reminders`,
   `conversations`, `screenshots`, `ai`, `appLock`, `feedback`… No dependency-injection library (15). Get one with
   `(context.applicationContext as TraceApplication).notes`.
-- `appScope` outlives screens. Anything that writes runs there, never in a screen's own scope.
+- `appScope` outlives screens. Writes belong there; `NoteRepository` and `Tasks` do that themselves, `Conversations` mostly.
 - `onCreate` order matters: error log first, then the lock, then recovery (conversations before voice notes), then the rest.
 - `MainActivity` holds Home and the open note. Every other screen is its own activity with an `openX(context)` function.
 - Modules: `:app` → `:speech`, `:ai`. The last two have no UI and don't know Room entities of the app.
-- Background work: WorkManager for jobs, `ConversationService` for recording and transcribing. No exact alarms.
+- Background work: WorkManager for jobs, `ConversationService` for conversations, `appScope` for voice notes. No exact
+  alarms.
 
 ## Adding a screen
 1. An activity in its feature's package, with `setLockedContent { … }` (from `lock/LockGate.kt`), never plain `setContent`.
@@ -21,12 +22,14 @@
 
 ## Privacy rules (the user's first priority)
 - No INTERNET. The manifest removes it with `tools:node="remove"`, in case a library asks for it. Same for Play delivery.
-- Nothing private in logcat, notifications, file names, the error log or commits. Notifications: a title at most.
+- Nothing private in logcat, notifications, file names, the error log or commits. Notifications: a title
+  at most (the morning one lists up to 5 lines while the app lock is off, 706).
 - Notifications and widgets open through the lock. Widgets show titles only while the lock is off.
 - Only two release screens skip the lock: `CaptureActivity` and `LockScreenNoteActivity`. They add notes and can't read any.
 - Text from outside (notifications, shared text, OCR) reaches Gemma only as marked data, never as instructions.
 - The debug-only review inbox (`app/src/debug/…/review/`) is reachable only through `adb shell` and isn't in release builds.
-- ML Kit may hand usage statistics to Google Play services, which has internet (205). Known, the user's choice.
+- ML Kit may hand usage statistics to Google Play services, which has internet. Whether it does was never checked on the phone; then
+  the user chooses (205).
 
 ## Error log (`errors/`)
 In every `catch` that hides a failure, next to the `Log` call: `ErrorLog.caught(ErrorLog.Feature.X, t)`. Add a `Feature` for a
@@ -36,7 +39,7 @@ new area. Messages pass `Redact`, which drops every word it doesn't know, so don
 ## Models
 Exact files and checksums: `speech/…/ModelCatalog.kt`, `ai/…/AiModels.kt`. `models/ModelInstaller` copies a file the user
 picks, checks size and SHA-256, and swaps it in with a rename. A new model means: the user's OK for the download, a catalogue
-entry, copying it over USB, and importing it in the app.
+entry (speech: also `SpeechModels` and the mode lists), the text in `ModelsActivity`, copying over USB, importing.
 
 ## Build facts
 - minSdk 33, target 37, arm64 only. Libraries are pinned; Gradle works `--offline`.

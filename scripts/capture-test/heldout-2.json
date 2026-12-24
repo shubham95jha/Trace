@@ -1,0 +1,109 @@
+{
+ "about": "Second held-out set over the synthetic captures (decisions 740+): written before any result on them, scored once at the end, not used to tune anything.",
+ "now": "2026-12-23T09:00:00+05:30",
+ "questions": [
+  {
+   "id": "s01",
+   "question": "What did the last car service cost?",
+   "key_facts": [
+    "6850"
+   ],
+   "expected_notes": []
+  },
+  {
+   "id": "s02",
+   "question": "What pressure should the bike's rear tyre have?",
+   "key_facts": [
+    "33"
+   ],
+   "expected_notes": []
+  },
+  {
+   "id": "s03",
+   "question": "Has the water bill been paid?",
+   "key_facts": [
+    "paid|yes",
+    "15 dec|upi"
+   ],
+   "expected_notes": []
+  },
+  {
+   "id": "s04",
+   "question": "Is the electricity bill paid or not?",
+   "key_facts": [
+    "paid|hdfc",
+    "task|not done|open|pending"
+   ],
+   "expected_notes": []
+  },
+  {
+   "id": "s05",
+   "question": "Have I booked the Shatabdi tickets?",
+   "key_facts": [
+    "yes|done|booked"
+   ],
+   "expected_notes": []
+  },
+  {
+   "id": "s06",
+   "question": "Did I return the drill to Vikas?",
+   "key_facts": [
+    "no|not"
+   ],
+   "expected_notes": []
+  },
+  {
+   "id": "s07",
+   "question": "What was Papa's fasting sugar in the blood test?",
+   "key_facts": [
+    "128"
+   ],
+   "expected_notes": []
+  },
+  {
+   "id": "s08",
+   "question": "Mummy raat ko kaunsi dawai leti hain?",
+   "key_facts": [
+    "glycomet"
+   ],
+   "expected_notes": []
+  },
+  {
+   "id": "s09",
+   "question": "What is the serial number of our fridge?",
+   "key_facts": [
+    "0B4K7ZX291"
+   ],
+   "expected_notes": []
+  },
+  {
+   "id": "s10",
+   "question": "What is the offsite budget per person?",
+   "key_facts": [
+    "9000"
+   ],
+   "expected_notes": []
+  },
+  {
+   "id": "s11",
+   "question": "Did we already pay the water bill and the electricity bill?",
+   "key_facts": [
+    "water",
+    "electricity",
+    "paid|hdfc|upi",
+    "task|not done|open|pending"
+   ],
+   "expected_notes": []
+  },
+  {
+   "id": "s12",
+   "question": "Passport appointment ke liye kya kya le jaana hai?",
+   "key_facts": [
+    "old passport|purana passport",
+    "aadhaar",
+    "address"
+   ],
+   "expected_notes": []
+  }
+ ]
+}

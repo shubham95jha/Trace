@@ -10,7 +10,7 @@ Two searches run together. Keywords are matched in memory. Meaning uses Embeddin
 - `app/…/ai/HybridSearch.kt`: joins keyword and meaning results for the notes screen.
 - `ai/…/`: `Embedder` (text → vector), `Chunker` (about 200 tokens per piece), `NoteIndexer` (keeps vectors in step
   with the notes), `VectorIndex` (all vectors in memory, brute force), `SearchTiers` and `Rrf` (both in
-  `VectorIndex.kt`), `SearchTuning` (**every threshold, with the reason next to it**), `db/VectorDatabase`.
+  `VectorIndex.kt`), `SearchTuning` (thresholds, each with its reason), `db/VectorDatabase`.
 - UI in `app/…/ui/`: `SearchBar`, `SearchFilterChips`, `SearchHighlight`, `RelatedResults`, `TaskResults`. State:
   `NotesViewModel` (`setSearchQuery`, `changeFilter`).
 - "Related" under an open note: `ui/detail/RelatedNotes.kt`. "Today" and "On this day" cards: `ui/components/`.
@@ -31,22 +31,25 @@ What counts as related: similarity at least 0.60 and within 0.10 of the best hit
 writes a note has to remember the index. It waits while Gemma answers or summarises.
 
 ## Common jobs
-- **New filter chip:** a field in `SearchFilter` (used in `active`, and in `matches` above the date check, which can return early), a chip in `SearchFilterChips`, a case in
-  `SearchFilterTest`. The list and `HybridSearch` get it through `check`, so nothing else changes. Kinds combine with "or",
+- **New filter chip:** a field in `SearchFilter` (used in `active`, and in `matches` above the date check, which can return
+  early), a chip in `SearchFilterChips`, a case in `SearchFilterTest`. The list and `HybridSearch` get it through `check`. Kinds combine with "or",
   different fields with "and". The "Tasks" group is hidden while any filter is on: chips are about notes. The timeline
   uses the date part of `SearchFilter` for its own chips. **Trap:** `NotesRoute` finds the open note in the filtered list, so
   if an open note stops matching (unpinned, say), its editor closes and unsaved typing can be lost.
-- **Search one more text field:** in `NoteMatcher.searchedText` **and** in `Note.searchableText` (embeds every note again).
-- **What counts as related:** `SearchTuning`, with `capturesearch` before and after.
+- **Search one more text field:** in `NoteMatcher.searchedText` **and** `Note.textWithImage` (Ask reads that too), and in the
+  copies in `CaptureTestBench` and `AskTestBench`. Only notes that have the field are embedded again.
+- **What counts as related:** `SearchTuning`, which Ask uses too: `capturesearch` and `asktest` before and after. Under a
+  note: `RelatedNotes.FLOOR`. "Today" card: `TODAY_FLOOR` in `NotesViewModel`.
 
 ## Don't break
 - `AiServices.allNotes` is `null` until the notes are loaded. Passing an empty list instead would delete every vector.
 - `vectors.db` can always be deleted and rebuilt, and isn't backed up. Never put anything in it that can't be recomputed.
-- Changing `Chunker` (even its token estimate), the model or a prompt prefix re-embeds every note on the phone.
+- Only a new model file or changed note text embeds a note again. After a change to `Chunker` or a prompt prefix, old notes
+  silently keep their old vectors until `vectors.db` is deleted.
 - Exact matches always come before "Related". The user approved that order (135).
 - `NoteRepository.search` (SQL LIKE) is the older path. The notes screen doesn't use it, because it can't match loosely.
 - Searches don't take `NativeModels.heavy`, so typing never waits for Gemma.
-- Split words on `[^\p{L}\p{M}\p{N}]+`, never on `\W`: that cuts Hindi words at their vowel signs.
+- Ask splits words on `[^\p{L}\p{M}\p{N}]+`, the search box only at spaces (44). Never use `\W`: it cuts Hindi words.
 
 ## Tests and measuring
 `:app`: `KeywordSearchTest`, `LooseRomanTest`, `SearchFilterTest`, `SearchFlowTest`, `TaskMatcherTest`. `:ai`:

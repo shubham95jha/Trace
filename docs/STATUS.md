@@ -3,10 +3,10 @@
 Only "now" belongs here, in at most 5 KB: at every merge the lead chat replaces lines and removes finished ones, and never
 adds a log. How each part works: `docs/map/`. Merging, night routine, review inbox: `docs/COORDINATOR.md`.
 
-**Last updated:** 24 Dec 2026, 00:40. Main is cc73a84 plus docs. Database version 15.
+**Last updated:** 24 Dec 2026, 21:00. Main is ad76d41 plus docs. Database version 15.
 
-**Installed on Trace dev:** main as of 23 Dec 23:22, without decisions 800–805 (backup `trace-dev-db-backup-2026-12-23-2322`,
-33 notes, checks ok). It is a **test build with "unsure words" switched on**; main has `UnsureWords.ENABLED = false`.
+**Installed on Trace dev:** main a8df21a since 24 Dec 00:35, so without the Ask changes 740–745 (backup
+`trace-dev-db-backup-2026-12-24-0035`, 37 notes, checks ok). It is a **test build with "unsure words" switched on**; main has `UnsureWords.ENABLED = false`.
 **Real Trace:** still its build of 5 Dec (database version 3), until the user says go.
 
 **Focus (user, 16 Dec):** Ask and transcription first, until they are really usable day to day. Roadmap:
@@ -14,8 +14,8 @@ adds a log. How each part works: `docs/map/`. Merging, night routine, review inb
 
 ## On main
 Everything in `docs/map/` is built and on main. Numbers worth knowing:
-- **Ask, on the PC:** 98 of 102 made-up questions (the rules were tuned on those). The user's 45 real ones: 29 right, 6 partly,
-  10 wrong.
+- **Ask, on the PC:** 101 of 102 made-up questions (the rules were tuned on those). The user's 45 real ones: 29 right, 6
+  partly, 10 wrong. On the phone, 30 made-up ones with long prompts: 29 right, no garbled numbers since 805.
 - **Search:** the right note is in the top 3 for 91 of 93 questions.
 - **Hindi transcripts:** about 27–35 % of words wrong, depending on the recording and the scoring.
 - **A 42-min recording on the phone:** at most 19 min to transcribe, about 3 min to summarise, 3.2 GB of memory
@@ -25,16 +25,15 @@ Everything in `docs/map/` is built and on main. Numbers worth knowing:
 What was measured and not used is under "Dead ends" in each map. Read that before proposing a model or an idea.
 
 ## On branches
-- `claude/ask-real-misses-2c55eb` (740–759), **still working** on the 16 real questions Ask gets wrong: prompt wording (title
-  first), tasks as a source, people's names. Changes `AskPrompt`, `TaskLists`, `TaskSources`, `AskViewModel`, the Ask bench.
-- `claude/memory-profile-aa991e` (760–779), waiting for a merge: memories proposed from typed notes, off by default. **It takes
-  database version 16**, so the next schema change is 17 and starts after this merge.
-- `claude/app-functionality-improvements-a499bc`: only a plan (improve-what-exists.md). Waits for the user's yes.
+- `claude/app-functionality-improvements-a499bc` (820 and up), **working**: five more fixes against losing work and a
+  free-space check, which the user approved. The rest of its plan (improve-what-exists.md) waits for the user's yes.
+- `claude/memory-profile-aa991e` (760–768), waits for the user: memories proposed from typed notes, off by default. It found
+  nothing to propose in 16 notes. **It takes database version 16**: the next schema change is 17, after this merge.
 
 The maps don't cover these yet: whoever merges one adds its lines. Old, don't build on them: `ask-note-answer`, `fix-keys`.
 
-**Next free decision numbers: 820–829** (806–809: lead chat, 810–819: these docs). To see if a branch took them meanwhile:
-`git grep -hE '^## 82[0-9]' $(git for-each-ref --format='%(refname)' refs/heads) -- docs/DECISIONS.md`
+**Next free decision numbers: 840–849** (806–809: lead chat, 810–819: these docs). To see if a branch took them meanwhile:
+`git grep -hE '^## 84[0-9]' $(git for-each-ref --format='%(refname)' refs/heads) -- docs/DECISIONS.md`
 
 ## Needs testing on the phone
 How to test: `docs/PHONE.md`. Steps per feature: decisions 295, 384, 533, 556, 566, 576, 586, 607, 629, 646, 679, 689,
@@ -43,9 +42,9 @@ How to test: `docs/PHONE.md`. Steps per feature: decisions 295, 384, 533, 556, 5
   card grid on Home, actions on ticked search results, "name:- …" lines split per speaker, morning card, timeline,
   General chat, answer ratings, notification AI filter.
 - [ ] Emoji guard: ask Gemma about a note full of emoji (fixed on the PC, never tried on the phone).
-- [ ] Unsure words: "Transcribe again" on one conversation; no line has word scores yet. The user has a pinned note, but
-  **first install a build with Decision 801**: before it, a failed run deletes the old lines and the corrections in them.
-- [ ] After the next install: Decision 800 (steps in the decision), and whether Ask still feels fast enough (805).
+- [ ] Next time the phone is here (lead chat): install main, load Gemma once (slow first time), redo four summaries with
+  suspicious numbers, re-try 800–804, a 10-minute unsure-words run ("Transcribe again"), remove the "zz" test items, set
+  `stay_on_while_plugged_in` back to 0.
 - [ ] App lock checklist, 16 points, also Ask while locked. **user**
 - [ ] Ask: rotate while an answer streams. Screenshots: zoom, auto-import, 10 images at once. **user**
 - [ ] A live recording in Conversation mode, 1–2 min with someone. **user**
@@ -61,8 +60,8 @@ How to test: `docs/PHONE.md`. Steps per feature: decisions 295, 384, 533, 556, 5
 - Change Trace dev's QA backup password when convenient.
 
 ## Next
-1. Merge and install what's under "On branches". Then the improvement plan, if the user says yes.
-2. The unsure-words phone test, then decide whether to switch it on.
+1. The phone steps above, then what's under "On branches", then the improvement plan if the user says yes.
+2. Decide whether to switch unsure words on.
 3. A test of microphone and phone placement: many Hindi errors sit in quiet, short turns.
 4. "Waiting for" lists, if the memory profile works.
 5. Fine-tuning the Hindi model once there are about 2 hours of corrected audio (Decision 508; 19 minutes so far).

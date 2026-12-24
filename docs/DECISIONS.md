@@ -7842,3 +7842,113 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   101 minutes to go. At 8.5 minutes of work per minute of audio, that's roughly 14 hours of correcting.
 - **Chose:** Decision 508 stands, no fine-tuning yet.
 - **Revisit if:** the total passes an hour, or correcting gets much faster ("unsure words", Decision 506).
+
+## 740. Why Ask misses your real questions: the notes are found, the answer in them is not (decided while you were away; review)
+- **Chose:** sort the 16 real questions that aren't right by cause before changing anything. The baseline was made again
+  first: all 45 prompts are identical to the graded run's (29 right / 6 partly / 10 wrong).
+
+  | Cause | Questions |
+  |---|---|
+  | The wrong notes were found | 0 |
+  | The right note, but not the piece with the answer | 6 |
+  | Gemma had the text and misread it (some: a wrong time or number in the overview the app wrote, or mixed-up text from a photographed card) | 7 |
+  | The transcript itself is wrong | 2 |
+  | The answer is spread over many notes | 1 |
+  | The grading was wrong | 0 |
+
+- **Why it matters:** better search over notes would not help. The next gains are in long conversations: which piece
+  is read, the overviews, and the transcripts.
+- **Scored on the copy of 22 Dec.** The newest copy (23 Dec) no longer has 41 notes, among them the main one these
+  questions are about, so it can't be used to score them.
+- **Revisit if:** new questions or new kinds of notes come in; sort those the same way.
+
+## 741. A note's title goes in front of its text for Gemma (decided while you were away; review)
+- **Chose:** the title is part of the note's label: `[1] (16 Dec 2026, text, "Electricity bill November") Units 412…`.
+  It used to come after the text, and Gemma then didn't connect "Units 412" with electricity.
+- **Over:** "Title: …" as the first words of the text (fixed the same questions, but broke a right one); the title in
+  both places (broke the same one).
+- **Result:** capture test 98 / 0 / 4 → 101 / 0 / 1, no right answer lost. One answer (Kamar dard) is still right but
+  now starts with a sentence about something else. Prompts don't get longer (median 625 → 623 tokens).
+- **Your real questions don't change:** that copy of your notes has no titles. This helps only notes you give a title.
+- **Revisit if:** titles become long, or are written by the app and can be wrong.
+
+## 742. "Did I already pay it?": the note's answer and the task's state, both (decided while you were away; review)
+- **Chose:** when a question asks if something is done and a task matches, Gemma reads only the notes, and code adds a
+  line: "In Tasks, “Pay electricity bill” is still open, not ticked (due …) [6]." If no note matches, that line is the
+  whole answer. Gemma is also told not to start with yes or no, since it said "No" and then "it was paid by card".
+- **Over:** giving Gemma both and asking it in the prompt to report both. It then left out that the bill was paid.
+- **Also:** "dono" / "both" count as filler words in a sum, so "water aur electricity bill dono ka total" is added up by code.
+- **Cost:** when no note is really about it, Gemma's first sentence can be beside the point ("did I return the drill?"
+  first mentions a loan to the same person). The task line after it is right.
+- **Not fixed:** "Is the bill paid or not?" isn't recognised as such a question and gets only the note's answer. Found
+  in the held-out questions, so not tuned here.
+- **Revisit if:** the first sentence is often beside the point in daily use; then show the task line first.
+
+## 743. Tried for the real questions and not kept (decided while you were away; review)
+- **Speaker names in conversation lines:** no change. The app already writes the names when speakers are named. With
+  names added to the test copy, 11 questions were run again: none fixed, one right answer broken.
+- **Keeping a note's line breaks:** in every note, one wrong answer became right and one right became wrong. In
+  screenshots only, the real set was 30 / 6 / 9, but a right capture answer became partly right. A " / " between lines
+  fixed nothing.
+- **The transcript before the overview, or "trust the transcript more":** nothing fixed, one answer worse.
+- **Why:** the rule was to keep only what helps and breaks nothing. One question more and one less is chance, not progress.
+- **Revisit if:** there is a larger set of real questions, so one answer either way matters less.
+
+## 744. The bench never reuses an answer whose prompt it can't see; the numbers (decided while you were away; review)
+- **Chose:** `ASK_REUSE` needs the stored prompt and instruction to be identical. Before, a record without its prompt had
+  it rebuilt with today's code, which hid the very change being measured ("0 changed").
+- **Numbers (right / partly / wrong).** The held-out sets were written before their results were seen, run once with the
+  final code and graded by hand.
+
+  | Set | Before | After | Prompt tokens, median |
+  |---|---|---|---|
+  | Your real questions (45) | 29 / 6 / 10 | 29 / 6 / 10 (every answer identical) | 2,486 → 2,486 |
+  | Your real notes, held out (16) | 7 / 2 / 7 | 7 / 2 / 7 (every answer identical) | 2,593 → 2,593 |
+  | Capture test (102) | 98 / 0 / 4 | 101 / 0 / 1 | 625 → 623 |
+  | Synthetic, held out (12) | 8 / 1 / 3 | 11 / 1 / 0 | 635 → 634 |
+
+- **Read this honestly:** the goal was your real questions, and they did not improve. What got better is notes with
+  titles and questions about tasks. All of it was measured on the PC, not on the phone.
+
+## 745. Tasks listed by code can be tapped (decided while you were away; review)
+- **Chose:** "What do I still have to do?" now says "From Tasks [2]:" and has a Tasks source; a tap opens Tasks.
+  Before, only the list's note had a card.
+- **Over:** one source per task. The Tasks screen shows them all anyway.
+- **Revisit if:** a tap should open that one task.
+
+## 810. New chats read one small map, not the project's history (decided while you were away; review)
+- **Your ask:** new chats and sub-chats shouldn't use up their context just to understand the project.
+- **Measured first, on 41 earlier chats that changed something:** they started at about 77,000 tokens (the app's own
+  instructions, tools and connectors, which these files can't change) and were at about 152,000 at their first edit. Before
+  it they had read a median of 23,000 characters of docs and 91,000 of code.
+- **Chose:**
+  - `CLAUDE.md` (8 KB, loads by itself) is all the background a chat needs. A table sends it to one map.
+  - `docs/map/`: 11 maps of at most 5 KB, one per part of the app: which file does what, how it flows, common jobs, what
+    you'd break by accident, tests, dead ends, decision numbers.
+  - "Read just in time": list a file's functions, read only the lines you change, start editing.
+  - `docs/STATUS.md` says only what is true now (5 KB, was 26). The old one is kept word for word in `docs/history/`.
+  - `docs/PHONE.md` for sessions that may touch the phone, `docs/COORDINATOR.md` for the lead chat.
+  - `scripts/check-docs.py` finds a map that is too big or names a file, class or decision that doesn't exist.
+- **Tried it:** the same two small jobs (a "Pinned" search filter, a "Tomorrow morning" button on a reminder), planned by
+  fresh agents that got either the old docs or the new ones. One run each, patches written but not built.
+
+  | Job | Docs | Characters read, docs and code | Context used by reading | Time |
+  |---|---|---|---|---|
+  | Pinned filter | old | 224,000 | 121,000 tokens | 9 min |
+  | | first version | 134,000 | 91,000 | |
+  | | final | 76,000 | 41,000 | 2 min |
+  | Reminder button | old | 230,000 | 170,000 tokens | 11 min |
+  | | first version | 191,000 | 149,000 | 10 min |
+  | | final | 73,000 | 38,000 | 2 min |
+
+  The maps alone helped little with the reminder job; "read just in time" made the bigger difference.
+- **What less reading costs:** the "old" agent on the filter noticed that unpinning an open note would close it and lose
+  typing. The final one missed that. It is now a warning in the search map, but the next such trap may be missed too.
+- **Mistakes in my maps:** rehearsals and a claim-by-claim check against the code found over 60, most of them half-true
+  sentences. The ones that could mislead are fixed. Two of them were rules the code itself doesn't follow (see "write"
+  in the conversations map).
+- **Over:** a `CLAUDE.md` in each code folder (loads only through one of the reading tools, so chats using the shell would miss it);
+  one big architecture document (read whole for every small job); reading STATUS and the decisions first, as before.
+- **Limits:** two small jobs, one run each. A big job still needs more code. The 77,000 tokens at the start stay.
+- **Revisit if:** maps go stale (the check finds wrong names, not wrong sentences), or new chats still read for long before
+  their first edit.

@@ -1,9 +1,9 @@
 # Map: recording conversations, voice notes, speakers, people, summaries
 
-What is *said* right or wrong (transcript quality, correcting) is in `docs/map/transcripts.md`. This map is the rest.
+Transcript quality and correcting: `docs/map/transcripts.md`. This map is the rest.
 
 ## Where things are
-- **Hub:** `app/…/conversation/Conversations.kt` (1,200 lines: grep, don't read whole). Groups of functions: record and
+- **Hub:** `app/…/conversation/Conversations.kt` (1,200 lines: grep, don't read whole). Record and
   import (`startRecording`, `importAudio`, `finish`, `recover`), queue (`transcribePending`, `retranscribe`,
   `redoSummary`), correcting (`correctLine`, `splitIfMarked`, `setFixMode`, `applyFixes`), speakers and people
   (`renameSpeaker`, `mergeSpeaker`, `suggestions`), moments (`addBookmark`).
@@ -14,8 +14,8 @@ What is *said* right or wrong (transcript quality, correcting) is in `docs/map/t
 - **What Share sends:** `ui/ShareText.kt` (210–213).
 - **Pure rules** (tested on the PC): `ConversationText`, `SpeakerNames`, `SpeakerSplit`, `PersonMatch`, `Moments`,
   `PeopleText`, `Resampler`.
-- **`:speech` module:** `ConversationTranscriber` (the pipeline), `SpeakerLabels` (all speaker rules and thresholds, each
-  with its reason), `Voiceprints` (CAM++), `ModelCatalog` (exact files and checksums), `Transcriber` (voice notes).
+- **`:speech` module:** `ConversationTranscriber` (the pipeline), `SpeakerLabels` (linking, "Me", folding, each with
+  its reason), `Voiceprints` (CAM++), `ModelCatalog` (exact files and checksums), `Transcriber` (voice notes).
 - **Voice notes:** `voice/`: `VoiceCapture` (UI), `VoiceViewModel`, `VoiceRecorder`, `TranscriptionQueue`, `Playback`
   (shared player that keeps your place), `Wav`.
 - **Summaries:** `ai/…/summary/ConversationSummaryWriter` (chunks, then merge), `TodoFinder` (suggested reminders), glue in
@@ -28,27 +28,28 @@ What is *said* right or wrong (transcript quality, correcting) is in `docs/map/t
    most 20 s → text → speaker per piece → a voiceprint per speaker.
    Hindi (IndicConformer): the whole piece is recognised, then its words are split between speakers by time.
    "English meeting" (Hinglish Swift): each speaker's stretch is recognised by itself.
-3. `SpeakerLabels.link` joins speakers across windows, marks the enrolled voice as "Me", folds tiny speakers into the
-   main ones or shows "?".
-4. The rows go into `conversation_segments`, the readable text into `notes.text`, fixes are applied, names carried over.
+3. `SpeakerLabels.link` joins speakers across windows and marks the enrolled voice as "Me"; `foldMinor` folds tiny
+   speakers into the main ones or shows "?".
+4. Fixes are applied, corrections and names carried over, then the rows and `notes.text` are saved together (`dao.finish`).
 5. Gemma writes an English summary, and from it "Suggested reminders" (never added by themselves).
 
 ## Speaker thresholds: a narrow balance
-Diarization 0.8 is the only setting where all three labelled recordings come out right; 0.775 and 0.825 each break one
-(222). Linking 0.6, "Me" 0.5, folding 0.5, same person inside a window 0.8, "Sounds like Papa?" 0.85 with a 0.05 lead and
-15 s of speech. A main speaker needs 20 s, or 10 % of a short recording, or 2 % of a long one (at most 60 s).
+Diarization 0.8 (in `ConversationTranscriber`) is the only setting where all three labelled recordings come out right (222). Linking 0.6, "Me" 0.5, folding 0.5, same person inside a window 0.8, "Sounds like Papa?" 0.85 with a 0.05 lead and
+15 s of speech (`PersonMatch`). A main speaker needs 20 s, or 10 % of a short recording, or 2 % of a long one (at most 60 s).
 **Don't move one without replaying all three recordings** (`docs/map/benches.md`).
 
 ## Don't break
-- Installing a build kills a running recording or transcription. Check before you install.
-- Audio and models are big: 3.2 GB of memory while summarising a 42-min talk, 0.7 GB more since 805. Speech models are closed before Gemma loads.
-- Changes to lines go through `write { }` in `Conversations`, so a screen closing can't cut them off.
-- "Transcribe again" keeps corrections, split lines, names and stars (rows in `bookmarks`, by time in the recording). Any new
-  thing tied to a line must survive it too.
+- Installing a build kills a running recording or transcription.
+- Audio and models are big: 3.2 GB of memory while summarising a 42-min talk, 0.7 GB more since 805. The
+  service closes its speech models before Gemma loads; Ask doesn't wait for that.
+- Put changes to lines in `write { }` in `Conversations`, so a closing screen can't cut them off. `correctLine`,
+  `undoCorrection`, `setFixMode` and `deleteFix` don't do that yet.
+- "Transcribe again" keeps corrections, split lines, stars (`bookmarks`, by time) and names (if half of that voice's talk
+  matches). Any new thing tied to a line must survive it too.
 - A run that fails or hears nothing leaves the old lines as they were (801).
 - `conversation_segments.text` is what the model wrote, never overwritten. What you corrected sits beside it.
 - Names are shown through `ConversationText.speakerName`; "Speaker 2" in stored text is rewritten when you rename.
-- One conversation has one title everywhere: `conversationTitle` in `ui/NoteLabels.kt`.
+- A title is worked out in five places: see `docs/map/home-and-notes.md`.
 
 ## Tests
 `:app`: `conversation/*Test`, `voice/*Test` (e.g. `SpeakerSplitTest`, `PersonMatchTest`, `PlaybackTest`). `:speech`:

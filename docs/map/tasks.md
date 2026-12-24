@@ -4,7 +4,7 @@ A **note** is text you keep, a **task** is something to do (own table, own scree
 sit on a note or a task.
 
 ## Where things are (`app/…/`)
-- **`tasks/`**: `Tasks` (the only way to read or change tasks), `TaskRules` (pure rules: overdue, sections, finding a
+- **`tasks/`**: `Tasks` (the only way to change tasks), `TaskRules` (pure rules: overdue, sections, finding a
   note line), `TasksActivity` (Today, Upcoming, No date, In your notes, Done), `NoteTasksUi` ("Make tasks…" on a note),
   `TaskReminders` (rings; "Done" button), `TasksWidget`. Table and queries: `data/Task.kt`.
 - **`reminders/`**: "Remind me" on notes: `Reminders`, `ReminderStore`, `ReminderTimes` (quick choices), `ReminderUi`;
@@ -21,7 +21,8 @@ sit on a note or a task.
 - Ticking the task ticks the line and the other way round. If the line's words change, the link goes loose: the task says
   "Line changed in note" and ticks only itself (663, 726).
 - Every change goes through `Tasks`, which books or cancels the reminder, redraws the widget and logs the tick.
-- Old checklist lines were not turned into tasks. Open boxes from recent lists only show under "In your notes" (662, 667).
+- Old checklist lines were not turned into tasks. Open boxes from recent lists show under "In your notes" (662,
+  667), on the morning card (703) and in Ask (670), but aren't tasks.
 
 ## Common jobs
 - **New button on a task's notification:** in `TaskReminders`, next to `doneAction` (which asks for the screen lock: 661),
@@ -31,15 +32,18 @@ sit on a note or a task.
 - **New quick time in "Remind me":** `ReminderChoice` and `ReminderTimes`. One dialog serves notes and tasks. `MORNING`
   means *today* at 9 until 9 am (327), so it isn't always "tomorrow".
 - **New field on a task:** `data/Task.kt`, then the steps in `docs/map/data-and-backup.md`.
-- **New section in Tasks:** `TaskRules.sections`, then `TasksActivity`.
-- **New kind of timeline row:** `TimelineKind`, a function in `TimelineRows`, its call in `TimelineSource.extras`.
+- **New section in Tasks:** `TaskRules.sections`, then `TasksActivity`. If "Today" changes: also `TasksWidget`, `Morning` and
+  `TaskLists`.
+- **New kind of timeline row:** `TimelineKind`, a function in `TimelineRows`, its call in `TimelineSource.extras`,
+  and `open`, `Row` and `iconOf` in `TimelineActivity` (their `else` treats it as a note).
 
 ## Rules you'd break by accident
 - Tasks have a due **day**, not a time, and don't repeat (676).
 - Reminders use WorkManager, never exact alarms, so they can ring some minutes late (310). That is accepted.
 - Note reminders live in a small JSON text in preferences, not in the database and not in backups (311). Task reminders are a
   column on the task and are backed up.
-- A notification shows only a title, hidden on a private lock screen, and opens through the app lock (312).
+- A reminder shows only a title, hidden on a private lock screen, and opens through the app lock (312). The morning
+  notification lists names only while the app lock is off (706).
 - Widgets show titles and allow ticking only while the app lock is off (413, 669).
 - Nothing found by Gemma becomes a task or a reminder by itself; the user taps (382).
 - The morning card is plain code, never Gemma, and needs no database change (701, 708).
