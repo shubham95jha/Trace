@@ -124,13 +124,13 @@ class ChatViewModel(
         loader.start()
     }
 
-    /** Screen gone: stop any answer and let Gemma go (it closes when no screen holds it). */
+    /** Screen gone: stop any answer and let Gemma go (a minute later, like Ask: decision 891). */
     fun release() {
         screenOn = false
         answerJob?.cancel()
         if (holdingGemma) {
             holdingGemma = false
-            appScope.launch { ai.releaseGemma() }
+            appScope.launch { ai.releaseGemma(keep = true) }
         }
     }
 

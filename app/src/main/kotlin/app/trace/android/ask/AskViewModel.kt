@@ -222,14 +222,17 @@ class AskViewModel(
     /** "Try again" after Gemma failed to load. */
     fun retryLoad() = preload()
 
-    /** The screen went away (not a rotation): stop answering and listening, free Gemma's memory (decision 102). */
+    /**
+     * The screen went away (not a rotation): stop answering and listening, let go of Gemma (decision 102). It stays
+     * loaded for a minute while you're still in Trace, so coming back doesn't wait (decision 891).
+     */
     fun release() {
         screenOn = false
         answerJob?.cancel()
         listener.cancel()
         if (holdingGemma) {
             holdingGemma = false
-            appScope.launch { ai.releaseGemma() } // closes Gemma unless a summary is being written
+            appScope.launch { ai.releaseGemma(keep = true) }
         }
     }
 

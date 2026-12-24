@@ -82,7 +82,7 @@ private const val EXTRA_QUESTION = "question"
 /**
  * "Ask your notes": its own Activity (like the Models screen) so the notes
  * screen stays almost untouched, and so Gemma's lifetime is simply this
- * screen's: loaded when it opens, freed when you leave (decision 102).
+ * screen's: loaded when it opens, let go when you leave (decisions 102, 891).
  *
  * Since decision 290 it looks like a chat (mockup screen 2): your questions in bubbles on
  * the right, each answer below its question with its source cards, the input pinned at the
