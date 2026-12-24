@@ -53,8 +53,8 @@ to medium. (Decisions 215, 216 and 218)
 
 ## The friend who wasn't there
 
-The same evening, another recording: an English chat with a friend, almost three minutes, again all "Me". The voices were quite different
-this time. So the limit wasn't the cause.
+That night a second recording failed too: an English chat with a friend, almost three minutes, again all "Me". The voices
+were quite different this time. So the limit wasn't the cause.
 
 The cause was the cutting. Trace cuts the audio at pauses, into pieces of up to 20 seconds, and gave each piece to whoever
 spoke most in it. Your friend's replies were about two seconds long and sat inside your pieces. They lost every time.

@@ -74,7 +74,7 @@ that, we would have celebrated luck. (Decision 501)
 | Cut the audio differently | no better, mostly worse | 503 |
 | Push the model to write more | dropped words came back as wrong words | 504 |
 | Let Swift do the unsure pieces | even a perfect chooser gains nothing | 505 |
-| Two noise removers | 7 and 10 points worse | 507 |
+| Two noise removers | 8 and 10 points worse; milder versions no better | 507 |
 | Favour your own words and names | 0.05 points better, which is luck | 780 |
 
 And the other speech models. The first three were tested on 9 December, on 8 minutes, where today's model gets 36.3 %:
@@ -118,7 +118,7 @@ phone since 25 December and is switched on in Trace dev only. (Decisions 506, 54
 
 ## What Claude got wrong
 
-- **One recording decided almost everything.** Ten ideas and five models were judged on one car conversation. For differences of
+- **One recording decided almost everything.** Nearly every idea and model was judged on one car conversation. For differences of
   10 points that's fine. For small ones we can't know whether they would hold elsewhere.
 - **"Training isn't possible yet" was partly a missed link.** On 16 December we wrote that the trainable version of the model
   sits behind a login. On 25 December it turned out that its makers also offer it without one. (Decision 508, and
