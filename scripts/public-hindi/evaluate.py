@@ -1,7 +1,7 @@
 """Today's model (or a trained one) on public Hindi speech, cut and decoded like the app, scored by cause (940-954).
 
     python -I scripts/public-hindi/evaluate.py run   <set folder> <condition> [cut=base] [model=<folder>] [part=1/2] [split=practice] [take=3]
-    python -I scripts/public-hindi/evaluate.py score <set folder> [split=practice] [by=kind,version] [decoders=greedy,blank-1,beam-0.3-5] [lm=<sentences.txt>]
+    python -I scripts/public-hindi/evaluate.py score <set folder> [split=practice] [by=kind,version] [decoders=greedy,blank-1,beam-0.3-5] [lm=<sentences.txt>] [skip=v1]
 
 <set folder>/manifest.jsonl, one recording per line: id, wav, speaker, kind (conversation | free | read), version, split
 (practice | locked), text (what was said, Devanagari). `run` keeps the model's best tokens per frame in
@@ -26,7 +26,8 @@ from lm_decode import greedy, key  # noqa: E402
 
 TOP = 24
 CUTS = {"base": {}, "vad-0.4": {"threshold": 0.4}, "vad-0.3": {"threshold": 0.3}, "min-silence-0.5": {"min_silence": 0.5},
-        "min-speech-0.1": {"min_speech": 0.1}, "max-speech-10": {"max_speech": 10.0}, "max-speech-30": {"max_speech": 30.0}}
+        "min-speech-0.1": {"min_speech": 0.1}, "max-speech-10": {"max_speech": 10.0}, "max-speech-30": {"max_speech": 30.0},
+        "pad-0.2": {"pad": (0.2, 0.2)}, "pad-0.4": {"pad": (0.4, 0.2)}, "pad-0.4-speech-0.1": {"pad": (0.4, 0.2), "min_speech": 0.1}}
 TAGS = re.compile(r"\[[^\]]*\]|<[^>]*>|\{[^}]*\}")
 WORD = re.compile(r"(?:[^\W_]|[\u0900-\u0903\u093a-\u094f\u0951-\u0957\u0962\u0963])+")
 
@@ -92,13 +93,16 @@ def run(folder, cond, cut="base", model=None, part="1/1", split="practice", nois
     sounds = Sounds(noises)
     m = ctc.Model(model or replay.IC, int(threads))
     params = dict(replay.PHONE_VAD, **CUTS[cut])
+    before, after = params.pop("pad", (0.0, 0.0))  # seconds of sound added around each piece, never into the piece before
     rec, ids, lps, blanks, sizes = [], [], [], [], []
     for r in mine:
         x = load(folder / r["wav"])
         if cond != "clean":
             other = next((o for o in rows if o["speaker"] != r["speaker"] and o["id"] > r["id"]), None) or next(o for o in rows if o["speaker"] != r["speaker"])
             x = apply(x, cond, r["id"], sounds, other=load(folder / other["wav"]) if cond == "two" else None)
+        last = 0.0
         for s, e in replay.vad_pieces(x, params):
+            s, e, last = max(last, s - before), e + after, e + after
             lp = m.logprobs(x[int(s * replay.SR): int(e * replay.SR)])
             top = np.argsort(-lp, axis=1)[:, :TOP] if len(lp) else np.zeros((0, TOP), int)
             ids.append(top.astype(np.int16))
@@ -205,7 +209,7 @@ def spread(per_speaker, rounds=1000):
     """95 % range of the error rate when the speakers are drawn again."""
     a = np.array(list(per_speaker.values()), float)
     pick = np.random.default_rng(0).integers(0, len(a), (rounds, len(a)))
-    s = a[pick].sum(1)
+    s = np.maximum(a[pick].sum(1), 1e-9)
     return np.percentile(100 * s[:, 0] / s[:, 1], [2.5, 97.5])
 
 
@@ -242,11 +246,11 @@ def detail(rows, texts):
     print("amounts became:", dict(confused.most_common()))
 
 
-def score(folder, split="practice", by="kind", decoders="greedy", detail="", lm="", conditions="", cuts="", take=1):
+def score(folder, split="practice", by="kind", decoders="greedy", detail="", lm="", conditions="", cuts="", take=1, skip=""):
     show = globals()["detail"] if detail else None
     vocab = vocabulary()
     blank = max(vocab)
-    rows = every(manifest(folder, split), take)
+    rows = {i: r for i, r in every(manifest(folder, split), take).items() if r["version"] not in skip.split(",")}
     ref = {i: words(r["text"]) for i, r in rows.items()}
     groups = defaultdict(list)
     for f in sorted((folder / "cache").glob(f"{split}--*.npz")):
@@ -281,7 +285,7 @@ def score(folder, split="practice", by="kind", decoders="greedy", detail="", lm=
             for g, c in sorted(counts.items()):
                 pct = lambda *k: 100 * sum(c[x] for x in k) / max(1, c["ref"])
                 lo, hi = spread(speakers[g])
-                result["|".join((cond, cut, model, how, g))] = dict(c, wer=pct("wrong", "spelling", "dropped", "extra"))
+                result["|".join((cond, cut, model, how, g))] = dict(c, wer=pct("wrong", "spelling", "dropped", "extra"), speakers=dict(speakers[g]))
                 print(f"| {cond} | {cut} | {model} | {how} | {g} | {c['ref']} | {pct('wrong', 'spelling', 'dropped', 'extra'):.1f} | {lo:.1f}-{hi:.1f} | "
                       f"{pct('wrong'):.1f} | {pct('spelling'):.1f} | {pct('dropped'):.1f} | {pct('extra'):.1f} |")
             if show:

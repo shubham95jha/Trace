@@ -8402,3 +8402,12 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   same word, so a mix-up of those two never counts as an error, here or on your lines.
 - **Over:** grouping by the loose spelling, which would count everyday words as amounts.
 - **Revisit if:** v1 turns out to be known to the model (940).
+
+## 944. IndicVoices v1 doesn't count: today's model has very likely been trained on it (decided while you were away; review)
+- **Measured** on the practice half, free speech: 8.7 % wrong words on v1, 13.7 % on v2-v5. v5 minus v1 is 5.0 points (95 %
+  range 0.9 to 12.1), which meets the bar of Decision 940.
+- **Chose:** score on v2-v5 only (`skip=v1`). **Over:** keeping v1, which flatters today's model and would hide a gain.
+- **Today's model, clean audio, practice half (21,361 words):** conversations 22.5 % wrong, free speech 13.7 %, read aloud
+  9.8 %.
+- **Limit:** v2-v4 could have been seen too, just less clearly. v5 is the newest and the smallest.
+- **Revisit if:** AI4Bharat says what the model was trained on.
