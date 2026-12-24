@@ -8109,8 +8109,14 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   `forgetUnplaced`, and also `retranscribe`, `redoSummary` and `delete` (they could stop before starting the work, or
   before cancelling the note's reminder) and `refreshFixes` (runs when a conversation opens; cut off, it could leave
   search with the old words for good).
+- **Also (24 Dec, you said yes):** changed lines and the note's searchable text are now saved together or not at all, so
+  Android closing the app between the two can't leave search with the old words. `updateLines` in `CorrectionDao` said
+  it did this, but its `@Transaction` had ended up on the function above it. The other multi-step functions there
+  (`updateSpeaker`, `replaceLines`) already had theirs. The database's structure doesn't change.
 - **Over:** `attempt { }` around each button (822). It also survives leaving, but the next button someone adds would
   have to remember it; inside `Conversations` every caller is covered.
-- **Not covered:** Android killing the app in the middle, and a failed save on these smaller buttons (822 says so too).
+- **Not covered:** Android closing the app between two steps (history, then line, then fix list): each is whole, but the
+  later ones don't happen. And a failed save on these smaller buttons (822 says so too).
 - **Tested on the PC only:** `EditsFinishTest` closes the screen during the first step and checks what was saved.
+  `CorrectionsInOneStepTest` breaks a change off before the note's text, on Room's own code and a real database.
 - **Revisit if:** a line and its correction history ever disagree.
