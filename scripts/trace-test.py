@@ -1506,15 +1506,17 @@ def redo_summary_keeps_the_old_one():
     open_note(note)
     on_top("ConversationActivity")
     tap("More options")
+    since = shell("date '+%m-%d %H:%M:%S.000'").strip()
     tap("Redo summary")
     empty, began = 0, time.time()
-    while summary() == old or not summary():
+    # From the app's log, not by comparing: Gemma often writes the very same summary again.
+    while f"Conversation {note}: summary of" not in shell(f"logcat -d -s Trace:I -T '{since}'"):
         empty += not summary()
         if time.time() - began > 420:
             raise Unexpected("no new summary after 7 minutes")
         time.sleep(4)
-    must(not empty, "the old summary was gone before the new one came")
-    return f"the old one stayed until the new one came, after {time.time() - began:.0f} s"
+    must(not empty and summary(), "the old summary was gone before the new one came")
+    return f"the old one stayed until the new one came, after {time.time() - began:.0f} s{' (the same words)' if summary() == old else ''}"
 
 
 # ---- resume: an interrupted transcription goes on (860) ----
