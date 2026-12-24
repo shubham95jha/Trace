@@ -39,6 +39,8 @@ import app.trace.ai.ask.PromptTokens
 import app.trace.ai.ask.QuestionFilters
 import app.trace.ai.ask.RetrievalNote
 import app.trace.ai.ask.TaskLists
+import app.trace.ai.ask.AskedBefore
+import app.trace.ai.ask.FollowUps
 import app.trace.ai.ask.TaskSources
 import app.trace.android.search.LooseRoman
 import app.trace.speech.Romanizer
@@ -136,7 +138,7 @@ class PcAskRetrieval(private val export: NotesExport, private val embedder: PcEm
 
     fun retrieve(
         question: String, tokenBudget: Int, allowed: Set<Long>? = null,
-        words: List<String> = AskRetrieval.keywords(question, Romanizer::romanize),
+        words: List<String> = AskRetrieval.keywords(question, Romanizer::romanize), first: List<Long> = emptyList(),
     ): Pair<List<AskSource>, List<ChunkHit>> {
         val notes = export.notes.filter { !it.transcriptPending && it.textWithImage.isNotBlank() && (allowed == null || it.id in allowed) }
         val retrievalNotes = notes.map { RetrievalNote(it.id, it.textWithImage, it.createdAt, it.kind, it.summaryForAsk) }
@@ -148,7 +150,7 @@ class PcAskRetrieval(private val export: NotesExport, private val embedder: PcEm
         }
         BenchSelect.Flags.from(System.getenv("ASK_SELECT"))?.let { flags ->
             val sources = BenchSelect.select(
-                retrievalNotes.associateBy { it.id }, hits, AskRetrieval.keywordRanking(retrievalNotes, words), words, ::formatDate,
+                retrievalNotes.associateBy { it.id }, hits, FollowUps.first(first, AskRetrieval.keywordRanking(retrievalNotes, words), retrievalNotes.map { it.id }.toSet()), words, ::formatDate,
                 System.getenv("ASK_MAX_SOURCES")?.toInt() ?: AskRetrieval.MAX_SOURCES, System.getenv("ASK_BUDGET")?.toInt() ?: tokenBudget,
                 chunkScores, { id, ordinal -> export.index.chunksOf(id).firstOrNull { it.ordinal == ordinal }?.vector }, flags,
             )
@@ -273,23 +275,31 @@ fun askTestBench(args: List<String>) {
                     val expected = q.getAsJsonArray("expected_notes").map { it.asLong }.toSet()
                     if (scoped && expected.isEmpty()) continue
                     val style = AnswerStyle.of(question)
+                    // Follow-ups (decision 898): "after" holds the questions before this one, as on the Ask screen.
+                    val asked = q.getAsJsonArray("after")?.map { it.asJsonObject }.orEmpty().map { a ->
+                        AskedBefore(a["question"].asString, a["full"]?.asString ?: a["question"].asString, a["answer"].asString, a.getAsJsonArray("notes").map { it.asLong }, a["counted"]?.asBoolean ?: false)
+                    }
+                    val follow = if (System.getenv("ASK_FOLLOW") == "0") null else FollowUps.of(question, asked)
+                    val full = follow?.full ?: question
                     val record = JsonObject()
                     record.addProperty("id", id)
                     record.addProperty("variant", variant)
                     record.addProperty("question", question)
+                    record.addProperty("looks_like_follow_up", FollowUps.isOne(question))
+                    if (follow != null) record.addProperty("full", full)
                     record.addProperty("language", style.language.name)
                     record.addProperty("detailed", style.detailed)
                     val system = AskPrompt.systemInstruction(today, style)
-                    fun modelText(text: String) = TaskLists.ticksForModel(text, question).let { t -> if (t.any { it in 'ऀ'..'ॿ' }) Romanizer.romanize(t) else t }
+                    fun modelText(text: String) = TaskLists.ticksForModel(text, full).let { t -> if (t.any { it in 'ऀ'..'ॿ' }) Romanizer.romanize(t) else t }
                     var stateTasks = emptyList<PlannedTask>() // decision 742, as AskViewModel
                     fun stateHint() = if (stateTasks.isEmpty()) null else System.getenv("HINT") ?: TaskSources.STATE_HINT
-                    fun userMessage(sources: List<AskSource>) = AskPrompt.userMessage(TaskSources.forGemma(sources, stateTasks.isNotEmpty()).map { it.copy(text = modelText(it.text)) }, question, style.language, hint = stateHint())
+                    fun userMessage(sources: List<AskSource>) = AskPrompt.userMessage(TaskSources.forGemma(sources, stateTasks.isNotEmpty()).map { it.copy(text = modelText(it.text)) }, question, style.language, hint = stateHint(), earlier = follow?.earlier.orEmpty())
                     // AskViewModel.answer since decisions 520–525: the question's filter (no People list in this DB copy),
                     // then counts and sums by code, then retrieval in the filtered notes with the prompt-size guard.
                     val candidates = export.notes.filter { !it.transcriptPending }.map { RetrievalNote(it.id, it.textWithImage, it.createdAt, it.kind, it.summaryForAsk) }
-                    val filter = QuestionFilters.parse(question, now.toLocalDate(), people, Romanizer::romanize)
+                    val filter = QuestionFilters.parse(full, now.toLocalDate(), people, Romanizer::romanize)
                     if (filter.active) record.add("filter", gson.toJsonTree(filter.chips().map { it.second }))
-                    val code = if (scoped) null else CodeAnswers.answer(question, filter, candidates, zone, retrieval::formatDate, style.language, Romanizer::romanize, now.toLocalDate(), tasks = System.getenv("ASK_TASKS") != "0", planned = export.tasks)
+                    val code = if (scoped) null else CodeAnswers.answer(full, filter, candidates, zone, retrieval::formatDate, style.language, Romanizer::romanize, now.toLocalDate(), tasks = System.getenv("ASK_TASKS") != "0", planned = export.tasks)
                     if (code != null) {
                         val checked = Citations.check(code.text, code.sources.size)
                         record.addProperty("code", code.kind.name)
@@ -305,14 +315,14 @@ fun askTestBench(args: List<String>) {
                     val dropped = matching != null && matching.isEmpty()
                     if (dropped) record.addProperty("filter_dropped", true)
                     val allowed = if (scoped) expected else if (matching == null || dropped) null else matching
-                    val words = AskRetrieval.keywords(question, Romanizer::romanize) - QuestionFilters.filterWords(question, filter)
+                    val words = AskRetrieval.keywords(full, Romanizer::romanize) - QuestionFilters.filterWords(full, filter)
                     record.add("keywords", gson.toJsonTree(words))
                     val queryVector = deck?.let { embedder.query(question) }
-                    val matchingTasks = if (scoped || System.getenv("ASK_TASK_SOURCE") == "0") emptyList() else TaskSources.match(question, export.tasks, Romanizer::romanize) { LooseRoman.key(it).key }
-                    if (TaskSources.stateByCode(question, matchingTasks)) stateTasks = matchingTasks
+                    val matchingTasks = if (scoped || System.getenv("ASK_TASK_SOURCE") == "0") emptyList() else TaskSources.match(full, export.tasks, Romanizer::romanize) { LooseRoman.key(it).key }
+                    if (TaskSources.stateByCode(full, matchingTasks)) stateTasks = matchingTasks
                     val (sources, hits) = PromptTokens.fit<Pair<List<AskSource>, List<ChunkHit>>>(style.noteBudget, system, style.maxAnswerTokens, { userMessage(it.first) }) { b ->
                         when {
-                            deck == null -> retrieval.retrieve(question, b, allowed, words).let { (s, h) -> (s + listOfNotNull(TaskSources.source(s.size + 1, matchingTasks))) to h }
+                            deck == null -> retrieval.retrieve(full, b, allowed, words, follow?.noteIds.orEmpty()).let { (s, h) -> (s + listOfNotNull(TaskSources.source(s.size + 1, matchingTasks))) to h }
                             cardsMode == "first" -> {
                                 // The best cards of all (allowed) notes first, then today's retrieval in the rest of the budget.
                                 val groups = deck.pick(deck.ranked(queryVector!!, words, allowed), minOf(CardDeck.capFor(style), b / 2))
@@ -371,7 +381,7 @@ fun askTestBench(args: List<String>) {
                         println("[$id] sources ${sources.size} (expected found ${expected.count { e -> sources.any { it.noteId == e } }}/${expected.size})")
                         continue
                     }
-                    val user = AskPrompt.userMessage(forModel, question, style.language, hint = stateHint())
+                    val user = AskPrompt.userMessage(forModel, question, style.language, hint = stateHint(), earlier = follow?.earlier.orEmpty())
                     record.addProperty("estimate_tokens", PromptTokens.prompt(system, user))
                     val result = before?.let { PcGemma.Result(it["raw"].asString, it["prefill_tokens"]?.asInt, it["decode_tokens"]?.asInt, 0) }
                         ?: gemma.generate(system, user, style.maxAnswerTokens)

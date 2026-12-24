@@ -51,6 +51,7 @@ import app.trace.ai.ask.FilterPart
 import app.trace.android.feedback.Rating
 import app.trace.android.R
 import app.trace.android.TraceApplication
+import app.trace.android.chat.openChatWith
 import app.trace.android.lock.setLockedContent
 import app.trace.android.models.openSpeechModels
 import app.trace.android.ui.AfterOpenNote
@@ -81,7 +82,7 @@ private const val EXTRA_QUESTION = "question"
 /**
  * "Ask your notes": its own Activity (like the Models screen) so the notes
  * screen stays almost untouched, and so Gemma's lifetime is simply this
- * screen's: loaded when it opens, freed when you leave (decision 102).
+ * screen's: loaded when it opens, let go when you leave (decisions 102, 891).
  *
  * Since decision 290 it looks like a chat (mockup screen 2): your questions in bubbles on
  * the right, each answer below its question with its source cards, the input pinned at the
@@ -111,6 +112,7 @@ class AskActivity : ComponentActivity() {
             val progress by ai.progress.collectAsStateWithLifecycle()
             val indexing = if (progress.running && state.noteOnly == null && state.scope == null) "Indexing notes for search: ${progress.done} of ${progress.total}. Answers may miss the newest notes until it finishes." else null
             val context = LocalContext.current
+            KeepScreenOn(state.keepsScreenOn)
 
             // The microphone permission: voice notes usually asked for it already.
             // Attach an image (decision 430): Android's photo picker, so no permission; Trace sees only the image you pick.
@@ -154,6 +156,8 @@ class AskActivity : ComponentActivity() {
                         onSaveImage = viewModel::saveImage,
                         onRate = viewModel::rate,
                         onOpenSource = ::openSource,
+                        onAskAlone = viewModel::askAlone,
+                        onAskWithoutNotes = { question, image -> openChatWith(context, question, image) },
                     ),
                 )
             }
@@ -234,6 +238,10 @@ class AskActions(
     /** 👍 / 👎 under an answer (decision 582). */
     val onRate: (turnId: Int, rating: Rating, rightAnswer: String?) -> Unit = { _, _, _ -> },
     val onOpenSource: (turn: AskTurn, number: Int) -> Unit,
+    /** "Ask it on its own" under a follow-up (decision 898). */
+    val onAskAlone: (turnId: Int) -> Unit = {},
+    /** "Ask Gemma without your notes" (decision 890): the question goes on in the chat. */
+    val onAskWithoutNotes: (question: String, image: TurnImage?) -> Unit = { _, _ -> },
 )
 
 @Composable
@@ -278,19 +286,22 @@ private fun AskScreen(state: AskState, indexingLine: String?, actions: AskAction
             ) {
                 items(rows, key = { it.key }) { row ->
                     when (row) {
-                        is AskRow.AboutNote -> AboutNoteCard(row.label)
+                        is AskRow.AboutNote -> AboutNoteCard(row.label, row.several)
                         AskRow.NoModel -> NoModelCard(actions.onOpenModels)
                         is AskRow.Info -> InfoLine(row.text)
-                        is AskRow.Hint -> EmptyHint(oneNote = row.oneNote)
+                        is AskRow.Hint -> EmptyHint(oneNote = row.oneNote, several = row.several)
                         is AskRow.Question -> QuestionBubble(row.turn.question, row.turn.image, onTap = { actions.onEditQuestion(row.turn.id) })
                         is AskRow.Answer -> AnswerBlock(
                             turn = row.turn,
                             gemmaLoading = state.loadingModel,
-                            oneNote = state.noteOnly != null,
+                            gemmaBusy = state.gemmaBusy,
+                            oneNote = state.oneNote,
                             onOpenSource = { number -> actions.onOpenSource(row.turn, number) },
                             onAskAgain = { actions.onAskAgain(row.turn.id) },
                             canAskAgain = !state.busy && state.llmInstalled,
                             onRemoveFilter = { part -> actions.onRemoveFilter(row.turn.id, part) },
+                            onAskAlone = { actions.onAskAlone(row.turn.id) },
+                            onAskWithoutNotes = { actions.onAskWithoutNotes(row.turn.full ?: row.turn.question, row.turn.image) },
                             onRate = { rating, right -> actions.onRate(row.turn.id, rating, right) },
                         )
                         is AskRow.Sources -> SourceList(

@@ -18,6 +18,7 @@ on the phone (`Bench.prompts`).
 | Ask on the user's 45 real questions (private) | `asktest` | `scripts/ask-lab/README.md` |
 | Commands, routing, general knowledge | `assist` | `scripts/ask-lab/README.md` |
 | Summaries, suggested reminders, digest | no mode name, `todos`, `digest` | `tools/summary-bench/README.md` |
+| A picture's text in the chat, 27 questions | `chatimage` | `ChatImageBench.kt` |
 | Watcher AI filter, 165 made-up messages | `triage` | `tools/summary-bench/README.md` |
 | Hindi transcript against corrections | `scripts/transcript-eval` (`replay.py`, `score.py`) | its `README.md` |
 | Word error rate of any transcript | `tools/transcript-score` | its `README.md` |

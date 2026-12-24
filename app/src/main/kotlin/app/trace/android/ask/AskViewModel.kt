@@ -2,7 +2,6 @@ package app.trace.android.ask
 
 import app.trace.ai.ask.PlannedTask
 import android.Manifest
-import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
@@ -28,7 +27,10 @@ import app.trace.ai.ask.AskSource
 import app.trace.ai.ask.Citations
 import app.trace.ai.ask.CodeAnswers
 import app.trace.ai.ask.FilterPart
+import app.trace.ai.ask.FollowUp
+import app.trace.ai.ask.FollowUps
 import app.trace.ai.ask.MoneyLines
+import app.trace.ai.ask.NoteReminder
 import app.trace.ai.ask.NumberCheck
 import app.trace.ai.ask.PersonName
 import app.trace.ai.ask.PromptTokens
@@ -42,6 +44,8 @@ import app.trace.android.feedback.AnswerFeedback
 import app.trace.android.feedback.FeedbackLog
 import app.trace.android.feedback.Rating
 import app.trace.android.ai.AiServices
+import app.trace.android.ai.GemmaLoader
+import app.trace.android.ai.GemmaWork
 import app.trace.android.errors.ErrorLog
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
@@ -57,11 +61,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -81,6 +87,8 @@ data class AskState(
     val backend: LlmBackend? = null,
     /** When Gemma started loading (SystemClock.elapsedRealtime), or null when it isn't loading. */
     val loadingSince: Long? = null,
+    /** What Gemma is writing in the background ("a conversation summary"), or null; a question waits for it. */
+    val gemmaBusy: String? = null,
     /** Gemma failed to load, in plain words; the screen offers "Try again". */
     val loadError: String? = null,
     /** What's typed in the box at the bottom. */
@@ -103,6 +111,15 @@ data class AskState(
 ) {
     val loadingModel: Boolean get() = loadingSince != null
 
+    /** The phone's screen stays on while Gemma loads or writes, and only then: going dark cancelled the answer (decision 892). */
+    val keepsScreenOn: Boolean get() = loadingModel || busy
+
+    /** Every question here is about one note: opened from it, or from a search that found only it. */
+    val oneNote: Boolean get() = noteOnly != null || scope?.ids?.size == 1
+
+    /** Asking a tag's or a search's notes (decision 896): "this note only" would be wrong. */
+    val severalNotes: Boolean get() = scope != null && !oneNote
+
     /** The newest question is still being answered: Send turns into Stop. */
     val busy: Boolean get() = AskTurns.busy(turns)
 }
@@ -110,8 +127,8 @@ data class AskState(
 /**
  * "Ask your notes" (ask.md, decisions 54, 106, 107): retrieve → gate → prompt →
  * streamed answer → checked citations. Since decision 291 the screen keeps a list of
- * this visit's questions; each one is still answered on its own (Gemma never sees the
- * earlier ones), exactly as before.
+ * this visit's questions; each one is answered on its own (Gemma never sees the
+ * earlier ones), except a short follow-up such as "and tomorrow?" (decision 898).
  */
 class AskViewModel(
     private val ai: AiServices,
@@ -126,6 +143,10 @@ class AskViewModel(
     private val appVersion: String = "",
     /** Every task, for "tasks for today" answers (decision 670) and as a source (735); none in tests. */
     private val tasks: suspend () -> List<PlannedTask> = { emptyList() },
+    /** The reminders set on notes, for "What reminders do I have?" (decision 897); none in tests. */
+    private val noteReminders: (List<Note>) -> List<NoteReminder> = { emptyList() },
+    /** What Gemma is writing in the background (GemmaWork). */
+    private val gemmaBusy: Flow<String?> = flowOf(null),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -135,7 +156,10 @@ class AskViewModel(
     val state: StateFlow<AskState> = _state.asStateFlow()
 
     private var answerJob: Job? = null
-    private var loadJob: Job? = null
+    private val loader = GemmaLoader(appScope, { ai.llm.isLoaded }, { ai.loadGemma() }, SystemClock::elapsedRealtime) { t ->
+        Log.e(TAG, "Gemma failed to load", t)
+        ErrorLog.caught(ErrorLog.Feature.GEMMA_LOAD, t)
+    }
     private var listenJob: Job? = null
     private var holdingGemma = false
     /** Between preload() (screen visible) and release() (screen left). */
@@ -152,7 +176,16 @@ class AskViewModel(
                 if (llm && !wasInstalled && screenOn) preload()
             }
         }
-        viewModelScope.launch { ai.llm.backend.collect { b -> _state.update { it.copy(backend = b) } } }
+        viewModelScope.launch {
+            ai.llm.backend.collect { b ->
+                _state.update { it.copy(backend = b) }
+                if (b != null) loader.clearError() // loaded after all, whoever asked for it
+            }
+        }
+        viewModelScope.launch { gemmaBusy.collect { b -> _state.update { it.copy(gemmaBusy = b) } } }
+        viewModelScope.launch {
+            loader.state.collect { l -> _state.update { it.copy(loadingSince = l.since, loadError = l.error?.let { t -> plainError(t, whileLoading = true) }) } }
+        }
     }
 
     fun setDraft(text: String) = _state.update { it.copy(draft = text, inputNote = null) }
@@ -198,32 +231,23 @@ class AskViewModel(
             holdingGemma = true
             ai.acquireGemma()
         }
-        if (ai.llm.isLoaded || loadJob?.isActive == true) return
-        _state.update { it.copy(loadingSince = SystemClock.elapsedRealtime(), loadError = null) }
-        loadJob = appScope.launch {
-            try {
-                ai.llm.load()
-            } catch (t: Throwable) {
-                Log.e(TAG, "Gemma failed to load", t)
-                ErrorLog.caught(ErrorLog.Feature.GEMMA_LOAD, t)
-                _state.update { it.copy(loadError = plainError(t, whileLoading = true)) }
-            } finally {
-                _state.update { it.copy(loadingSince = null) }
-            }
-        }
+        loader.start()
     }
 
     /** "Try again" after Gemma failed to load. */
     fun retryLoad() = preload()
 
-    /** The screen went away (not a rotation): stop answering and listening, free Gemma's memory (decision 102). */
+    /**
+     * The screen went away (not a rotation): stop answering and listening, let go of Gemma (decision 102). It stays
+     * loaded for a minute while you're still in Trace, so coming back doesn't wait (decision 891).
+     */
     fun release() {
         screenOn = false
         answerJob?.cancel()
         listener.cancel()
         if (holdingGemma) {
             holdingGemma = false
-            appScope.launch { ai.releaseGemma() } // closes Gemma unless a summary is being written
+            appScope.launch { ai.releaseGemma(keep = true) }
         }
     }
 
@@ -250,66 +274,58 @@ class AskViewModel(
 
     /** "Ask again" under a stopped or failed answer: the same question, with the image it had (and a filter chosen with ×). */
     fun askAgain(turnId: Int) {
-        _state.value.turns.firstOrNull { it.id == turnId }?.let { startTurn(it.question, it.image, it.filter?.takeIf { _ -> it.filterChosen }) }
+        _state.value.turns.firstOrNull { it.id == turnId }?.let { startTurn(it.question, it.image, it.filter?.takeIf { _ -> it.filterChosen }, goesOnFrom(it)) }
     }
+
+    /** "Ask it on its own" under a follow-up (decision 898): the same question, without the ones before it. */
+    fun askAlone(turnId: Int) {
+        _state.value.turns.firstOrNull { it.id == turnId }?.let { startTurn(it.question, it.image, before = emptyList()) }
+    }
+
+    /** Asked again, a follow-up goes on from the questions it had before it, and any other question from none. */
+    private fun goesOnFrom(turn: AskTurn): List<AskTurn> = if (turn.followUp) _state.value.turns.takeWhile { it.id != turn.id } else emptyList()
 
     /** The × on a filter chip (decision 520): the same question again, as a new turn, without that part of the filter. */
     fun removeFilterPart(turnId: Int, part: FilterPart) {
         val turn = _state.value.turns.firstOrNull { it.id == turnId } ?: return
         val filter = turn.filter ?: return
-        startTurn(turn.question, turn.image, filter.without(part))
+        startTurn(turn.question, turn.image, filter.without(part), goesOnFrom(turn))
     }
 
     /**
      * Adds [question] to the chat and answers it. False if it can't be asked now. The image above the box
      * goes with it while one is attached and read (decision 431); [image] is for "Ask again".
      */
-    private fun startTurn(question: String, image: TurnImage? = currentTurnImage(), filter: AskFilter? = null): Boolean {
+    private fun startTurn(question: String, image: TurnImage? = currentTurnImage(), filter: AskFilter? = null, before: List<AskTurn> = _state.value.turns): Boolean {
         val current = _state.value
         if (question.isEmpty() || current.busy || !current.llmInstalled) return false
         val id = nextTurnId++
         _state.update { it.copy(turns = AskTurns.start(it.turns, id, question, image, filter), inputNote = null) }
         val noteOnly = current.noteOnly
         val scope = current.scope
-        answerJob = viewModelScope.launch { answer(id, question, noteOnly, image, scope, filter) }
+        val follow = if (image == null) FollowUps.of(question, AskTurns.askedBefore(before)) else null
+        answerJob = viewModelScope.launch { answer(id, question, noteOnly, image, scope, filter, follow) }
         return true
     }
 
     private fun currentTurnImage(): TurnImage? =
-        _state.value.image?.takeIf { it.usable }?.let { TurnImage(it.text, it.thumbnail) }
+        _state.value.image?.takeIf { it.usable }?.let { TurnImage(it.text, it.thumbnail, it.uri) }
 
     private fun updateTurn(id: Int, change: (AskTurn) -> AskTurn) =
         _state.update { it.copy(turns = AskTurns.update(it.turns, id, change)) }
 
     // ---- An attached image (decisions 430–434) ----
 
-    private var nextImageId = 1
-    private var imageJob: Job? = null
+    private val attacher = ImageAttacher(viewModelScope, appScope, images) { f -> _state.update { it.copy(image = f(it.image)) } }
 
-    /** An image came back from the photo picker: read its text in the background. Replaces any earlier one. */
     fun attach(uri: Uri) {
-        imageJob?.cancel()
-        val id = nextImageId++
-        _state.update { it.copy(image = AttachedImage(id, uri), inputNote = null) }
-        imageJob = viewModelScope.launch {
-            val read = try {
-                images.read(uri)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                Log.w(TAG, "Attached image not readable", t)
-                updateImage(id) { it.copy(reading = false, error = imageError(t)) }
-                return@launch
-            }
-            updateImage(id) { it.copy(reading = false, text = read.text, thumbnail = read.thumbnail) }
-        }
+        _state.update { it.copy(inputNote = null) }
+        attacher.attach(uri)
     }
 
-    /** The × on the image chip. Questions already asked keep what they read. */
-    fun removeImage() {
-        imageJob?.cancel()
-        _state.update { it.copy(image = null) }
-    }
+    fun removeImage() = attacher.remove()
+
+    fun saveImage() = attacher.save(_state.value.image)
 
     /**
      * 👍 / 👎 under an answer (decisions 580–582): shown at once, written to the private feedback file off the main
@@ -331,42 +347,23 @@ class AskViewModel(
         }
     }
 
-    /** "Save to Trace" on the chip: a screenshot note, as "Import images" makes (decision 434). */
-    fun saveImage() {
-        val image = _state.value.image ?: return
-        if (image.save == ImageSave.SAVING || image.save == ImageSave.SAVED || image.save == ImageSave.ALREADY) return
-        updateImage(image.id) { it.copy(save = ImageSave.SAVING) }
-        // On the app's scope: leaving the screen doesn't stop a save half-way.
-        appScope.launch {
-            val result = try {
-                images.save(image.uri)
-            } catch (t: Throwable) {
-                Log.w(TAG, "Saving the attached image failed", t)
-                ImageSave.FAILED
-            }
-            updateImage(image.id) { it.copy(save = result) }
-        }
-    }
-
-    private fun updateImage(id: Int, change: (AttachedImage) -> AttachedImage) =
-        _state.update { s -> if (s.image?.id == id) s.copy(image = change(s.image)) else s }
-
-    private fun imageError(t: Throwable): String = when (t) {
-        is OutOfMemoryError -> "This image is too big for the phone's memory right now. Try a smaller one."
-        is java.io.IOException, is ImageDecoder.DecodeException, is SecurityException -> "Couldn't open this image. Try picking it again."
-        else -> "Couldn't read the text in this image (${(t.message ?: t.javaClass.simpleName).take(80)})."
-    }
-
-    private suspend fun answer(id: Int, question: String, noteOnly: Long?, image: TurnImage?, scope: AskScope? = null, chosenFilter: AskFilter? = null) {
+    private suspend fun answer(id: Int, question: String, noteOnly: Long?, image: TurnImage?, scope: AskScope? = null, chosenFilter: AskFilter? = null, follow: FollowUp? = null) {
         val started = System.currentTimeMillis()
         try {
             // Language, script and length of the answer follow the question (decisions 140-142).
             val style = AnswerStyle.of(question)
+            // A follow-up is searched, dated and counted as the whole question it stands for (decision 898).
+            val full = follow?.full ?: question
+            if (follow != null) updateTurn(id) { it.copy(full = full, followUp = true) }
             // The image's text as Gemma reads it (decision 432): cut to size, in a-z letters like the notes.
             val imageForModel = image?.let { AskImage.forModel(it.text).text }?.let(::romanizedIfDevanagari)
             // It shares the notes' budget, and its start helps find related notes (decision 433).
             val budget = AskImage.noteBudget(if (noteOnly != null) AskRetrieval.NOTE_ONLY_BUDGET else style.noteBudget, imageForModel)
-            val searchText = AskImage.searchText(question, image?.text)
+            val searchText = AskImage.searchText(full, image?.text)
+            val meaning = QuestionVector(ai.embedder.value?.let { e -> { e.embed(searchText, EmbedKind.QUERY) } }) { t ->
+                Log.e(TAG, "The search model failed; words only", t)
+                ErrorLog.caught(ErrorLog.Feature.EMBEDDING, t)
+            }
             val today = LocalDate.now().format(promptDate)
             val system = AskPrompt.systemInstruction(today, style, image = imageForModel != null)
             // The whole prompt must fit Gemma's 4,096 tokens with the answer (decision 525): if the estimate says
@@ -375,10 +372,10 @@ class AskViewModel(
             var stateTasks = emptyList<PlannedTask>()
             fun stateHint() = TaskSources.STATE_HINT.takeIf { stateTasks.isNotEmpty() }
             fun userMessage(sources: List<AskSource>) =
-                AskPrompt.userMessage(TaskSources.forGemma(sources, stateTasks.isNotEmpty()).map { s -> s.copy(text = modelText(s.text, question)) }, question, style.language, imageForModel, stateHint())
+                AskPrompt.userMessage(TaskSources.forGemma(sources, stateTasks.isNotEmpty()).map { s -> s.copy(text = modelText(s.text, full)) }, question, style.language, imageForModel, stateHint(), follow?.earlier.orEmpty())
             val (sources, byId) = if (noteOnly != null) {
                 PromptTokens.fit<Pair<List<AskSource>, Map<Long, Note>>>(budget, system, style.maxAnswerTokens, { userMessage(it.first) }) { b ->
-                    retrieveInNote(noteOnly, question, searchText, b)
+                    retrieveInNote(noteOnly, full, meaning, b)
                 }
             } else {
                 // With a scope only its notes are read, so only they can be cited (decision 467).
@@ -390,20 +387,21 @@ class AskViewModel(
                 }
                 // What the question says about which notes (decisions 520–521): a date, kinds, people.
                 val zone = ZoneId.systemDefault()
-                val filter = chosenFilter ?: QuestionFilters.parse(question, LocalDate.now(zone), loadPeople(), Romanizer::romanize)
+                val filter = chosenFilter ?: QuestionFilters.parse(full, LocalDate.now(zone), loadPeople(), Romanizer::romanize)
                 val candidates = askable.filter { allowed == null || it.id in allowed }.map(::retrievalNote)
                 updateTurn(id) { it.copy(filter = filter.takeIf { f -> f.active }) }
                 // Counting notes and adding up amounts are done by code, not Gemma (decisions 522–523). Not with an
                 // attached image: then the question is about the image.
                 // Tasks aren't notes: only for questions about everything, never in a scope or with an image.
                 val planned = if (scope == null && image == null) tasks() else emptyList()
+                val reminders = if (scope == null && image == null) noteReminders(ai.allNotes.value.orEmpty()) else emptyList()
                 val code = if (image == null) {
                     withContext(Dispatchers.Default) {
-                        CodeAnswers.answer(question, filter, candidates, zone, ::formatDate, style.language, Romanizer::romanize, planned = planned)
+                        CodeAnswers.answer(full, filter, candidates, zone, ::formatDate, style.language, Romanizer::romanize, planned = planned, reminders = reminders)
                     }
                 } else null
                 if (code != null) {
-                    val notesById = askable.associateBy { it.id }
+                    val notesById = ai.allNotes.value.orEmpty().associateBy { it.id } // a reminder may be on a note without a transcript yet
                     val seconds = (System.currentTimeMillis() - started) / 1000.0
                     updateTurn(id) {
                         it.copy(
@@ -428,18 +426,24 @@ class AskViewModel(
                 val dropped = matching != null && matching.isEmpty()
                 if (dropped) updateTurn(id) { it.copy(filterDropped = true) }
                 val narrowed = if (matching == null || dropped) allowed else matching
-                val words = AskRetrieval.keywords(question, Romanizer::romanize) - QuestionFilters.filterWords(question, filter)
+                val words = AskRetrieval.keywords(full, Romanizer::romanize) - QuestionFilters.filterWords(full, filter)
                 // Matching tasks are one more source after the notes (decision 735).
-                val matchingTasks = withContext(Dispatchers.Default) { TaskSources.match(question, planned, Romanizer::romanize) { LooseRoman.key(it).key } }
-                if (TaskSources.stateByCode(question, matchingTasks)) stateTasks = matchingTasks
+                val matchingTasks = withContext(Dispatchers.Default) { TaskSources.match(full, planned, Romanizer::romanize) { LooseRoman.key(it).key } }
+                if (TaskSources.stateByCode(full, matchingTasks)) stateTasks = matchingTasks
                 PromptTokens.fit<Pair<List<AskSource>, Map<Long, Note>>>(budget, system, style.maxAnswerTokens, { userMessage(it.first) }) { b ->
-                    val (found, notesById) = retrieve(searchText, b, narrowed, words)
+                    val (found, notesById) = retrieve(meaning, b, narrowed, words, follow?.noteIds.orEmpty())
                     (found + listOfNotNull(TaskSources.source(found.size + 1, matchingTasks))) to notesById
                 }
             }
+            if (meaning.failed) updateTurn(id) { it.copy(wordsOnly = true) }
             if (sources.isEmpty() && noteOnly != null) {
                 // No gate for one note (you chose it): this only happens when it has no text (yet).
-                val message = if (byId.isEmpty()) "This note was deleted." else "This note has no text to ask about yet."
+                val note = byId[noteOnly]
+                val message = when {
+                    note == null -> "This note was deleted."
+                    note.transcriptPending -> "This recording isn't written down yet. Ask again when its transcript is ready."
+                    else -> "This note has no text to ask about yet."
+                }
                 updateTurn(id) { it.copy(phase = TurnPhase.DONE, message = message, path = AnswerFeedback.Path.MESSAGE) }
                 return
             }
@@ -453,8 +457,8 @@ class AskViewModel(
             // Gemma reads every note in a-z letters (decision 156): a Devanagari note ("किताबें वापस
             // करनी हैं") next to a Roman question ("kitaabon…") and a "never Devanagari" rule was
             // answered "couldn't find". The screen still shows the notes as written.
-            val forModel = TaskSources.forGemma(sources, stateTasks.isNotEmpty()).map { s -> s.copy(text = modelText(s.text, question)) }
-            val user = AskPrompt.userMessage(forModel, question, style.language, imageForModel, stateHint())
+            val forModel = TaskSources.forGemma(sources, stateTasks.isNotEmpty()).map { s -> s.copy(text = modelText(s.text, full)) }
+            val user = AskPrompt.userMessage(forModel, question, style.language, imageForModel, stateHint(), follow?.earlier.orEmpty())
             if (forModel.isEmpty() && stateTasks.isNotEmpty() && imageForModel == null) {
                 // No note matched, only a task: its state is the whole answer, no Gemma needed.
                 val text = TaskSources.withState("", stateTasks, sources.last().number, style.language)
@@ -472,6 +476,8 @@ class AskViewModel(
                 holdingGemma = true
                 ai.acquireGemma()
             }
+            // After a failed load, asking tries once more; if that fails too, this question says so.
+            loader.start().await()?.let { loader.clearError(); throw it }
             ai.answering.value = true
             // An answer written in Devanagari anyway is shown romanized (decision 141). In "Ask this note",
             // "couldn't find that in your notes" is shown as "…in this note" (only one note was read).
@@ -481,7 +487,7 @@ class AskViewModel(
             // 550-551): per-token updates of the whole answer on the main thread froze Ask on 20 Dec (ANR).
             val streamed = try {
                 withContext(Dispatchers.Default) {
-                    AnswerStream.collect(ai.llm.generate(system, user, maxOutputTokens = style.maxAnswerTokens), SystemClock::elapsedRealtime) { raw ->
+                    AnswerStream.collect(ai.llm.generate(system, user, maxOutputTokens = style.maxAnswerTokens, onTurn = { updateTurn(id) { it.copy(reading = true) } }), SystemClock::elapsedRealtime) { raw ->
                         val text = shown(raw)
                         updateTurn(id) { it.copy(answer = text) }
                     }
@@ -593,7 +599,7 @@ class AskViewModel(
      * Hybrid retrieval over every note (AskRetrieval); the embedding model is optional. [words]: the question's
      * keywords, romanized too and without the words a filter used (decision 524).
      */
-    private suspend fun retrieve(searchText: String, tokenBudget: Int, allowed: Set<Long>?, words: List<String>): Pair<List<AskSource>, Map<Long, Note>> = withContext(Dispatchers.Default) {
+    private suspend fun retrieve(meaning: QuestionVector, tokenBudget: Int, allowed: Set<Long>?, words: List<String>, first: List<Long>): Pair<List<AskSource>, Map<Long, Note>> = withContext(Dispatchers.Default) {
         // Off the main thread: scanning every note's text for the keywords takes a moment with thousands of notes.
         // [allowed]: "Ask about these" (decision 467): the other notes aren't even candidates.
         val notes = (ai.allNotes.value ?: emptyList()).filter { !it.transcriptPending && it.textWithImage.isNotBlank() && (allowed == null || it.id in allowed) }
@@ -602,7 +608,7 @@ class AskViewModel(
         // The summary goes separately: retrieval shows it whole and drops vector chunks that fall inside it.
         val retrievalNotes = notes.map(::retrievalNote)
         // By meaning: the question, plus the start of an attached image's text (decision 433).
-        val queryVector = ai.embedder.value?.embed(searchText, EmbedKind.QUERY)
+        val queryVector = meaning.get()
         // In a scope, 4× as many chunks are fetched and the ones from other notes dropped.
         val hits = queryVector?.let {
             ai.index.search(it, SearchTuning.VECTOR_DEPTH * (if (allowed == null) 1 else 4), SearchTuning.SIMILARITY_FLOOR, SearchTuning.RELATIVE_WINDOW)
@@ -616,7 +622,7 @@ class AskViewModel(
         val sources = AskRetrieval.select(
             notes = retrievalNotes.associateBy { it.id },
             vectorHits = hits,
-            keywordRanking = AskRetrieval.keywordRanking(retrievalNotes, words),
+            keywordRanking = FollowUps.first(first, AskRetrieval.keywordRanking(retrievalNotes, words), byId.keys),
             keywords = words,
             formatDate = ::formatDate,
             tokenBudget = tokenBudget,
@@ -629,10 +635,10 @@ class AskViewModel(
      * "Ask this note": what Gemma reads of one note (AskRetrieval.selectInNote). Empty sources with
      * the note in the map = the note has no text yet; an empty map = the note is gone.
      */
-    private suspend fun retrieveInNote(noteId: Long, question: String, searchText: String, tokenBudget: Int): Pair<List<AskSource>, Map<Long, Note>> = withContext(Dispatchers.Default) {
+    private suspend fun retrieveInNote(noteId: Long, question: String, meaning: QuestionVector, tokenBudget: Int): Pair<List<AskSource>, Map<Long, Note>> = withContext(Dispatchers.Default) {
         val note = ai.allNotes.value?.firstOrNull { it.id == noteId } ?: return@withContext emptyList<AskSource>() to emptyMap()
         if (note.transcriptPending) return@withContext emptyList<AskSource>() to mapOf(note.id to note)
-        val queryVector = ai.embedder.value?.embed(searchText, EmbedKind.QUERY)
+        val queryVector = meaning.get()
         // Every chunk of the note scored against the question (empty without the search model).
         val scored = queryVector?.let { q ->
             ai.index.chunksOf(noteId).map { c -> ChunkHit(noteId, c.ordinal, c.start, c.end, Vectors.dot(q, c.vector)) }
@@ -691,6 +697,8 @@ class AskViewModel(
                     people = { app.database.peopleDao().people().map { PersonName(it.id, it.name) } },
                     feedback = app.feedback,
                     appVersion = app.versionText,
+                    gemmaBusy = GemmaWork.follow(app),
+                    noteReminders = { notes -> AskReminders.of(app.reminders.state.value, notes, ZoneId.systemDefault()) },
                     tasks = {
                         app.tasks.all().map { t ->
                             PlannedTask(

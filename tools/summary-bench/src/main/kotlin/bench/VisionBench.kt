@@ -38,7 +38,7 @@ private const val READ_ALL = "Write out all the text in this picture exactly as 
     "Keep every number exactly. Write only the text."
 
 /** Digits as plain 0-9, without the separators people and OCR put inside numbers. */
-private fun norm(s: String): String =
+internal fun norm(s: String): String =
     s.map { c -> if (c in '०'..'९') '0' + (c - '०') else c }.joinToString("")
         .replace(Regex("""(?<=\d)[ ,\-](?=\d)"""), "")
         .lowercase()
