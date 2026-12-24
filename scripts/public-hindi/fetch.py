@@ -1,7 +1,7 @@
 """Streams a public .tgz, keeps only its recordings we want, and stops when it has enough (decisions 940-954).
 
     python -I scripts/public-hindi/fetch.py look  <url> <new folder> [members=40]     the first members, to learn the format
-    python -I scripts/public-hindi/fetch.py keep  <url> <folder> [hours=99] [kinds=Conversation,Extempore] [max_gb=6]
+    python -I scripts/public-hindi/fetch.py keep  <url> <folder> [hours=99] [kinds=Conversation,Extempore] [max_gb=…]
     python -I scripts/public-hindi/fetch.py file  <url> <folder>                      one plain file, resumable
 
 Nothing in an archive is run or trusted: only regular .wav/.json members are read, under names made here, with a size
@@ -57,8 +57,18 @@ def safe(name):
     return "__".join(parts[-2:])[-150:]
 
 
+class LocalFile:
+    def __init__(self, path):
+        self.f, self.size, self.pos = open(path, "rb"), Path(path).stat().st_size, 0
+
+    def read(self, n=-1):
+        data = self.f.read(n)
+        self.pos += len(data)
+        return data
+
+
 def members(url):
-    src = HttpFile(url)
+    src = HttpFile(url) if "://" in url else LocalFile(url)
     with tarfile.open(fileobj=src, mode="r|gz") as tar:
         for m in tar:
             yield src, tar, m
@@ -74,7 +84,7 @@ def look(url, out, count=40):
             break
 
 
-def keep(url, out, hours=99.0, kinds=("Conversation", "Extempore"), max_gb=6.0):
+def keep(url, out, hours=99.0, kinds=("Conversation", "Extempore"), max_gb=1e9):
     """Keeps pairs whose scenario is wanted. The .json and .wav of a recording may come in either order."""
     out.mkdir(parents=True, exist_ok=True)
     meta, seconds, n, last = {}, 0.0, 0, 0.0
@@ -89,7 +99,7 @@ def keep(url, out, hours=99.0, kinds=("Conversation", "Extempore"), max_gb=6.0):
             meta[stem] = str(info.get("scenario", "")).lower() in {k.lower() for k in kinds}
             if meta[stem]:
                 dst.write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
-                seconds += float(info.get("duration") or 0)
+                seconds += float(info.get("audio_segmented_duration") or 0)
                 n += 1
             elif (out / f"{stem}.wav").exists():
                 (out / f"{stem}.wav").unlink()  # written a moment ago by this run, before its .json came
@@ -127,7 +137,7 @@ def main():
     if mode == "look":
         look(url, out, int(kw.get("members", 40)))
     elif mode == "keep":
-        keep(url, out, float(kw.get("hours", 99)), tuple(kw.get("kinds", "Conversation,Extempore").split(",")), float(kw.get("max_gb", 6)))
+        keep(url, out, float(kw.get("hours", 99)), tuple(kw.get("kinds", "Conversation,Extempore").split(",")), float(kw.get("max_gb", 1e9)))
     elif mode == "file":
         plain(url, out)
     else:

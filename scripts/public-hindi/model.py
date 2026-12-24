@@ -151,6 +151,8 @@ def checkpoint(path):
 
 
 def main():
+    root = next(p for p in HERE.parents if (p / "speech-test" / "models").exists())
+    sys.path.append(str(root / "speech-test" / ".venv" / "Lib" / "site-packages"))  # only for sherpa-onnx's onnxruntime.dll
     import ctc
     from harder import load as audio
     folder = Path(sys.argv[1])

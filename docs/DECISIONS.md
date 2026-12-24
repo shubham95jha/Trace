@@ -8391,3 +8391,14 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   to 35.7 % (2 passes) and 34.9 % (4).
 - **Chose:** don't use it. **Over:** paying 2-4 times the time for nothing. More words get dropped: unsure ones average away.
 - **Revisit if:** never for this model; a trained one gets the normal test only.
+
+## 943. The public test set: 7 hours from IndicVoices, split by speaker, in Trace's own word comparison (decided while you were away; review)
+- **Downloads** (the user's yes on 25 Dec, up to 26 GB; sizes and SHA-256 in `FILES.tsv` next to each file): IndicVoices Hindi
+  valid v1-v5 and v5 train, room echoes and noises (OpenSLR 28), PyTorch 2.16 from PyPI. Credit if a trained model is ever
+  given to others: "IndicVoices, AI4Bharat, IIT Madras, CC BY 4.0".
+- **Set:** 553 recordings, 483 speakers: 2.5 h of phone conversations, 3.5 h of free speech, 26 min read aloud. Practice half
+  258 recordings, locked half 295. 482 of 4,878 stretches with unclear speech are silenced and left out.
+- **Amounts are their own group**, found by the written word: in the app's loose spelling साठ (60) and साथ (with) are the
+  same word, so a mix-up of those two never counts as an error, here or on your lines.
+- **Over:** grouping by the loose spelling, which would count everyday words as amounts.
+- **Revisit if:** v1 turns out to be known to the model (940).

@@ -1,7 +1,7 @@
 """Today's model (or a trained one) on public Hindi speech, cut and decoded like the app, scored by cause (940-954).
 
-    python -I scripts/public-hindi/evaluate.py run   <set folder> <condition> [cut=base] [model=<folder>] [part=1/2] [split=practice]
-    python -I scripts/public-hindi/evaluate.py score <set folder> [split=practice] [by=kind,version] [decoders=greedy,blank-1]
+    python -I scripts/public-hindi/evaluate.py run   <set folder> <condition> [cut=base] [model=<folder>] [part=1/2] [split=practice] [take=3]
+    python -I scripts/public-hindi/evaluate.py score <set folder> [split=practice] [by=kind,version] [decoders=greedy,blank-1,beam-0.3-5] [lm=<sentences.txt>]
 
 <set folder>/manifest.jsonl, one recording per line: id, wav, speaker, kind (conversation | free | read), version, split
 (practice | locked), text (what was said, Devanagari). `run` keeps the model's best tokens per frame in
@@ -9,7 +9,7 @@
 
 Words are compared through the app's own key (WordAlign.key, ported in lm_decode.py), so spelling variants, nuqtas and
 Devanagari against Roman letters count as the same word, exactly as for the user's corrected lines. Tags like [noise] are
-dropped. A word is wrong, dropped, extra, or "spelling" (one letter off with the same first and last letter).
+dropped. `score detail=1` adds the groups below. A word is wrong, dropped, extra, or "spelling" (one letter off with the same first and last letter).
 """
 import json
 import re
@@ -36,9 +36,44 @@ def words(text):
     return [(w, k) for w in WORD.findall(TAGS.sub(" ", text)) if (k := key(w))]
 
 
+# Number words and money words, for the group "amounts": one wrong word there changes what was agreed.
+UNITS = """एक दो तीन चार पाँच पांच छह छः छे सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह पन्द्रह सोलह सत्रह अठारह अट्ठारह उन्नीस बीस इक्कीस बाईस
+बाइस तेईस तेइस चौबीस पच्चीस छब्बीस सत्ताईस सत्ताइस अट्ठाईस अट्ठाइस उनतीस तीस इकतीस बत्तीस तैंतीस तेंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस चालीस
+इकतालीस बयालीस तैंतालीस चौवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास पचास इक्यावन बावन तिरपन चौवन पचपन छप्पन सत्तावन अट्ठावन उनसठ साठ इकसठ बासठ
+तिरसठ चौंसठ पैंसठ छियासठ सड़सठ अड़सठ उनहत्तर सत्तर इकहत्तर बहत्तर तिहत्तर चौहत्तर पचहत्तर छिहत्तर सतहत्तर अठहत्तर उन्यासी अस्सी इक्यासी बयासी तिरासी
+चौरासी पचासी छियासी सत्तासी अट्ठासी नवासी नब्बे इक्यानवे बानवे तिरानवे चौरानवे पचानवे पंचानवे छियानवे सत्तानवे अट्ठानवे निन्यानवे सौ हज़ार हजार लाख
+करोड़ ढाई डेढ़ साढ़े सवा पौने""".split()
+MONEY = "रुपए रुपये रूपए रूपये रुपया रुपयों रूपया पैसे पैसा परसेंट प्रतिशत".split()
+MEASURES = "किलो ग्राम दर्जन लीटर बजे मिनट घंटे घंटा दिन महीने महीना साल तारीख".split()
+UNIT_WORDS, NEXT_TO = set(UNITS), {*MONEY, *MEASURES}
+
+
+def amounts(shown):
+    """Which words are part of a number or an amount. By the written word, not the app's key: that makes साठ (60) and साथ
+    (with) the same. एक and दो are mostly "a" and "give": they count only next to another number, money or a measure."""
+    def one(i):
+        if shown[i] not in UNIT_WORDS:
+            return False
+        if shown[i] not in ("एक", "दो"):
+            return True
+        side = [shown[j] for j in (i - 1, i + 1) if 0 <= j < len(shown)]
+        return any(w in UNIT_WORDS and w not in ("एक", "दो") for w in side) or shown[i + 1: i + 2] and shown[i + 1] in NEXT_TO
+    return [bool(one(i)) for i in range(len(shown))]
+
+
 def manifest(folder, split):
     rows = [json.loads(line) for line in (folder / "manifest.jsonl").read_text(encoding="utf-8").splitlines()]
     return [r for r in rows if split == "all" or r["split"] == split]
+
+
+def every(rows, take):
+    """Every take-th recording of each kind, always the same ones."""
+    seen, out = Counter(), {}
+    for r in sorted(rows, key=lambda r: r["id"]):
+        if seen[r["kind"]] % int(take) == 0:
+            out[r["id"]] = r
+        seen[r["kind"]] += 1
+    return out
 
 
 def cache_file(folder, split, cond, cut, model, part):
@@ -47,15 +82,15 @@ def cache_file(folder, split, cond, cut, model, part):
 
 # ---------- run ----------
 
-def run(folder, cond, cut="base", model=None, part="1/1", split="practice", noises=None, threads=4):
+def run(folder, cond, cut="base", model=None, part="1/1", split="practice", noises=None, threads=4, take=1):
     import ctc
     import replay
     from harder import Sounds, apply, load
     rows = manifest(folder, split)
     k, n = map(int, part.split("/"))
-    mine = sorted(rows, key=lambda r: r["id"])[k - 1:: n]
+    mine = list(every(rows, take).values())[k - 1:: n]
     sounds = Sounds(noises)
-    m = ctc.Model(model or replay.IC, threads)
+    m = ctc.Model(model or replay.IC, int(threads))
     params = dict(replay.PHONE_VAD, **CUTS[cut])
     rec, ids, lps, blanks, sizes = [], [], [], [], []
     for r in mine:
@@ -117,6 +152,29 @@ def align(ref, hyp):
     return ops[::-1]
 
 
+LMS = {}
+
+
+def beam_decode(job):
+    """One cache file through beam search with a language model. how: beam-<a>-<b>[-<width>], see lm_decode.py."""
+    from lm_decode import Decoder, NGram, keys
+    file, how, lm = job
+    _, a, b, *w = how.split("-")
+    if lm not in LMS:
+        LMS[lm] = NGram([keys(t) for t in Path(lm).read_text(encoding="utf-8").splitlines()], 3)
+    vocab = vocabulary()
+    d, blank = Decoder(vocab, LMS[lm], float(a), float(b), beam=int(w[0]) if w else 8), max(vocab)
+    out, at = defaultdict(list), 0
+    with np.load(file) as z:
+        ids, lps, bl = z["ids"], z["lps"], z["blank"]
+        for r, n in zip(z["rec"], z["sizes"]):
+            s = slice(at, at + n)
+            toks = d.decode(ids[s].tolist(), lps[s].tolist(), bl[s].tolist(), blank) if n else []
+            out[str(r)].append("".join(vocab[t] for t in toks).replace("▁", " "))
+            at += n
+    return {k: " ".join(v) for k, v in out.items()}
+
+
 def decode(z, blank, vocab, how):
     """{recording id: text} with greedy decoding, or greedy with the blank made less likely (blank-<penalty>)."""
     penalty = float(how.split("-", 1)[1]) if how.startswith("blank-") else 0.0
@@ -151,10 +209,44 @@ def spread(per_speaker, rounds=1000):
     return np.percentile(100 * s[:, 0] / s[:, 1], [2.5, 97.5])
 
 
-def score(folder, split="practice", by="kind", decoders="greedy"):
+def detail(rows, texts):
+    """Error rates of single groups of words in the reference: amounts, English words, short replies, the first word of a reply."""
+    names = ("amounts", "other words", "English words", "Hindi words", "reply of 1-2 words", "reply of 3-6 words", "longer turn",
+             "first word of a turn", "small words")
+    small = {key(w) for w in "है हैं में का की के को से तो भी ही ना न हाँ जी और था थी हो पे पर ये वो कि".split()}
+    t = {n: Counter() for n in names}
+    confused = Counter()
+    for i, r in rows.items():
+        ref, group = [], []
+        for _, _, p in r["pieces"]:
+            english = {key(m) for m in re.findall(r"(\S+)\s*\[[A-Za-z][^\]]*\]", p)}
+            ks = [k for _, k in words(p)]
+            for j, (k, a) in enumerate(zip(ks, amounts([w for w, _ in words(p)]))):
+                ref.append(k)
+                group.append(["amounts" if a else "other words", "English words" if k in english else "Hindi words",
+                              "reply of 1-2 words" if len(ks) < 3 else "reply of 3-6 words" if len(ks) < 7 else "longer turn"]
+                             + ["first word of a turn"] * (j == 0) + ["small words"] * (k in small))
+        shown = [w for w, _ in words(texts.get(i, ""))]
+        hyp = [k for _, k in words(texts.get(i, ""))]
+        for op, a, b in align(ref, hyp):
+            if a is None:
+                continue
+            for g in group[a]:
+                t[g][op] += 1
+            if op != "same" and "amounts" in group[a]:
+                confused["another number" if b is not None and shown[b] in UNIT_WORDS else "dropped" if b is None else "spelling" if op == "spelling" else "another word"] += 1
+    print("\n| words of what was said | words | not right | wrong | spelling | dropped |\n|---|---|---|---|---|---|")
+    for g in names:
+        n = max(1, sum(t[g].values()))
+        print(f"| {g} | {n} | {100 - 100 * t[g]['same'] / n:.1f} % | {100 * t[g]['wrong'] / n:.1f} | {100 * t[g]['spelling'] / n:.1f} | {100 * t[g]['dropped'] / n:.1f} |")
+    print("amounts became:", dict(confused.most_common()))
+
+
+def score(folder, split="practice", by="kind", decoders="greedy", detail="", lm="", conditions="", cuts="", take=1):
+    show = globals()["detail"] if detail else None
     vocab = vocabulary()
     blank = max(vocab)
-    rows = {r["id"]: r for r in manifest(folder, split)}
+    rows = every(manifest(folder, split), take)
     ref = {i: words(r["text"]) for i, r in rows.items()}
     groups = defaultdict(list)
     for f in sorted((folder / "cache").glob(f"{split}--*.npz")):
@@ -162,11 +254,19 @@ def score(folder, split="practice", by="kind", decoders="greedy"):
     result = {}
     print(f"| condition | cut | model | decoder | {by} | words | WER | 95 % range | wrong | spelling | dropped | extra |\n" + "|---" * 12 + "|")
     for (cond, cut, model), files in groups.items():
+        if (conditions and cond not in conditions.split(",")) or (cuts and cut not in cuts.split(",")):
+            continue
         for how in decoders.split(","):
             text = {}
-            for f in files:
+            if how.startswith("beam"):
+                from multiprocessing import Pool
+                with Pool(min(3, len(files))) as pool:
+                    for t in pool.map(beam_decode, [(f, how, lm) for f in files]):
+                        text.update(t)
+            for f in files if not text else ():
                 with np.load(f) as z:
                     text.update(decode(z, blank, vocab, how))
+
             counts, speakers = defaultdict(Counter), defaultdict(lambda: defaultdict(lambda: [0, 0]))
             for i, r in rows.items():
                 hyp = words(text.get(i, ""))
@@ -184,6 +284,11 @@ def score(folder, split="practice", by="kind", decoders="greedy"):
                 result["|".join((cond, cut, model, how, g))] = dict(c, wer=pct("wrong", "spelling", "dropped", "extra"))
                 print(f"| {cond} | {cut} | {model} | {how} | {g} | {c['ref']} | {pct('wrong', 'spelling', 'dropped', 'extra'):.1f} | {lo:.1f}-{hi:.1f} | "
                       f"{pct('wrong'):.1f} | {pct('spelling'):.1f} | {pct('dropped'):.1f} | {pct('extra'):.1f} |")
+            if show:
+                for kind in ("conversation", "free"):
+                    print(f"\n**{cond}, {cut}, {model}, {how}: {kind}**")
+                    show({i: r for i, r in rows.items() if r["kind"] == kind}, text)
+                print()
     (folder / f"scores-{split}.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
 
 
