@@ -110,11 +110,11 @@ object TimelineRows {
 
     /**
      * Task rows (decision 671): "Done" when ticked, "Task added" for one made in Tasks (not from a note, which shows
-     * with its note), "Task reminder" once its reminder time has passed. A tap opens Tasks.
+     * with its note), "Task reminder" once its reminder time has passed. A tap opens Tasks at the task.
      */
     fun tasks(tasks: List<app.trace.android.data.Task>, range: LongRange, now: Long): List<TimelineItem> = tasks.flatMap { t ->
         fun row(kind: String, at: Long, detail: String) =
-            TimelineItem("k:${t.id}:$kind", at, TimelineKind.TASK, t.noteId ?: -1, NoteType.TEXT, t.title, detail)
+            TimelineItem("k:${t.id}:$kind", at, TimelineKind.TASK, t.noteId ?: -1, NoteType.TEXT, t.title, detail, taskId = t.id)
         buildList {
             t.doneAt?.takeIf { t.done && it in range }?.let { add(row("done", it, "Task done")) }
             if (t.noteId == null && t.noteCreatedAt == null && t.createdAt in range) add(row("new", t.createdAt, "Task added"))

@@ -159,6 +159,7 @@ import app.trace.android.ui.theme.TraceLoading
 import app.trace.android.ui.theme.WavyProgress
 import app.trace.android.ui.theme.rowColour
 import java.time.Instant
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -191,7 +192,11 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     var openNoteId by rememberSaveable { mutableStateOf<Long?>(null) }
     // The search the open note came from: it opens at those words (decision 851). null = at the top.
     var openedFrom by rememberSaveable(stateSaver = OpenAt.Saver) { mutableStateOf(null) }
-    val openNote = openNoteId?.let { id -> notes?.find { it.id == id } }
+    // The open note by its id, not from the list: while searching the list holds only matches, so an edit that took the
+    // searched word out used to close the note under your fingers (decision 853). The list's copy is there at once.
+    val conversations = (LocalContext.current.applicationContext as TraceApplication).conversations
+    val liveNote by remember(openNoteId) { openNoteId?.let(conversations::observeNote) ?: flowOf(null) }.collectAsStateWithLifecycle(initialValue = null)
+    val openNote = openNoteId?.let { id -> liveNote?.takeIf { it.id == id } ?: notes?.find { it.id == id } }
 
     // Where the list is scrolled to (decision 234). Created here, not inside NotesScreen: while a note is
     // open, NotesScreen isn't drawn at all, and everything it remembered was thrown away, so closing a
@@ -259,7 +264,6 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     // The conversation Trace is transcribing or summarising right now, if any: its row says
     // "Processing…" (decision 274). Conversations already publish this for their status line, so
     // reading it costs nothing extra.
-    val conversations = (context.applicationContext as TraceApplication).conversations
     val work by conversations.work.collectAsStateWithLifecycle()
     val working = work.noteId?.let { id -> workLabel(work)?.let { label -> NoteWork(id, label, work.progress) } }
 

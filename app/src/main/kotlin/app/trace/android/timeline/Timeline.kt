@@ -58,6 +58,8 @@ data class TimelineItem(
     val detail: String? = null,
     /** Which part of the note this row is about (decision 851); null = the note as a whole. */
     val openAt: OpenAt? = null,
+    /** The task of a task row. */
+    val taskId: Long? = null,
 )
 
 /** Newest first; on the same millisecond, the larger key first. The order pages are cut and merged in. */

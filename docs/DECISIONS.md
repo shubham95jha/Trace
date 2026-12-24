@@ -8173,3 +8173,13 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   said before and after).
 - **Limit:** it looks in the lines, not in the summary. Long typed notes don't have it.
 - **Revisit if:** you want the same in long notes.
+
+## 853. A note opened from the search stays open while you edit it, and a found task is shown in Tasks (decided while you were away; review)
+- **Found:** the open note was looked up in the search results. Taking the searched word out of it took the note off that
+  list, and it closed while you were still in it.
+- **Chose:** the open note is read by itself. When you go back, the search shows what matches now.
+- **A task** in the search results or the timeline opens Tasks at that task, tinted, ready to tick or tap. A done one opens
+  the "Done" group; one done too long ago for the screen opens in its own box.
+- **Over:** opening the task's edit box straight away: Back would first close the box and then Tasks, and ticking, the most
+  likely wish, isn't in it.
+- **Revisit if:** you mostly want to change the task, not tick it.

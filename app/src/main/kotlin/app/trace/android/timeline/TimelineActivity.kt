@@ -117,7 +117,7 @@ class TimelineActivity : ComponentActivity() {
 
     private fun open(context: Context, item: TimelineItem) {
         if (item.kind == TimelineKind.TASK) {
-            app.trace.android.tasks.openTasks(context) // decision 671
+            app.trace.android.tasks.openTasks(context, show = item.taskId) // decisions 671, 853
         } else if (item.noteType == NoteType.CONVERSATION) {
             openConversation(context, item.noteId, item.openAt)
         } else {
