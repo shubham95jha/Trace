@@ -330,7 +330,7 @@ Sizes: S = small, M = medium, L = large. "(not re-read)" = only the code check s
 | 9 | ✕ deletes the recording at once | `voice/VoiceCapture.kt:166`, `voice/VoiceViewModel.kt:98-99` | S |
 | 10 | `versionCode` is always 1 | `app/build.gradle.kts:34` | S |
 | 11 | `@Transaction` sits on `setCorrectedSpeaker`; `updateLines` has none. Leaving right after Save can skip the learning (second part not re-read) | `data/Corrections.kt:145,175`, `conversation/ConversationActivity.kt:552` | S |
-| 12 | Text typed into an open note is lost if Trace crashes or is force-closed before you leave the note (leaving the note or the app saves it; Home's quick box is safe). Seen on Trace test, 24 Dec; open | | |
+| 12 | Text typed into an open note is lost if Trace crashes or is force-closed before you leave the note (leaving the note or the app saves it; Home's quick box is safe). Seen on Trace test, 24 Dec | `ui/NoteEditorScreen.kt:242` | S |
 
 **Requests (step 3)**
 
