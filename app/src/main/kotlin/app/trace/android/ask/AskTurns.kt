@@ -150,6 +150,27 @@ object AskTurns {
     fun offersChat(turn: AskTurn): Boolean = turn.phase == TurnPhase.DONE && turn.image == null &&
         (turn.path == AnswerFeedback.Path.NOT_FOUND || turn.checked?.let { it.notFound && it.cited.isEmpty() } == true)
 
+    /**
+     * "Ask this note" on something long (decision 896): how much of it Gemma read, or null when it read all of it (or
+     * there's no answer yet). Without this, "I couldn't find that in this note" sounded as if it had read everything.
+     */
+    fun readShare(turn: AskTurn): String? {
+        if (turn.phase != TurnPhase.DONE || turn.byCode || turn.checked == null) return null
+        val source = turn.sources.singleOrNull() ?: return null
+        val note = turn.sourceNotes[source.noteId] ?: return null
+        val length = note.textWithImage.length
+        val read = source.ranges.sumOf { (it.last - it.first + 1).coerceAtLeast(0) }
+        if (length == 0 || read >= length * WHOLE) return null
+        val percent = (read * 100L / length).coerceAtLeast(1)
+        val what = if (note.type == NoteType.CONVERSATION) "conversation" else "note"
+        val parts = if (note.type == NoteType.CONVERSATION && !note.summary.isNullOrBlank()) "its summary and the parts" else "the parts"
+        val line = "Gemma read about $percent % of this $what: $parts closest to your question."
+        return if (turn.checked.notFound) "$line The answer may be in the rest: ask again with a word that was used there." else line
+    }
+
+    /** From here on it counts as all of it: the pieces leave out only spaces and line ends. */
+    private const val WHOLE = 0.97
+
     /** What "Copy" takes (decision 895): the finished answer without its [1] marks, which mean nothing outside Trace. */
     fun copyText(turn: AskTurn): String? = turn.checked?.text
         ?.replace(Regex(" ?\\[\\d+]"), "")?.trim()?.takeIf { it.isNotEmpty() && turn.phase == TurnPhase.DONE }
@@ -272,10 +293,11 @@ fun plainError(t: Throwable, whileLoading: Boolean): String {
 
 /** One row of the chat list. [key] keeps each row's place (and scroll position) as the list grows. */
 sealed class AskRow(val key: String) {
-    class AboutNote(val label: String) : AskRow("about")
+    /** [several]: a tag or a search's notes, not one note. */
+    class AboutNote(val label: String, val several: Boolean) : AskRow("about")
     data object NoModel : AskRow("no-model")
     class Info(val text: String, id: String) : AskRow("info-$id")
-    class Hint(val oneNote: Boolean) : AskRow("hint")
+    class Hint(val oneNote: Boolean, val several: Boolean) : AskRow("hint")
     class Question(val turn: AskTurn) : AskRow("q${turn.id}")
     class Answer(val turn: AskTurn) : AskRow("a${turn.id}")
     class Sources(val turn: AskTurn) : AskRow("s${turn.id}")
@@ -287,13 +309,13 @@ sealed class AskRow(val key: String) {
  * Sources appear once the answer has finished, so the cards don't jump down as the text streams in.
  */
 fun askRows(state: AskState, indexingLine: String?): List<AskRow> = buildList {
-    state.noteOnlyLabel?.let { add(AskRow.AboutNote(it)) }
+    state.noteOnlyLabel?.let { add(AskRow.AboutNote(it, several = state.severalNotes)) }
     if (!state.llmInstalled) add(AskRow.NoModel)
     if (state.llmInstalled && !state.embeddingInstalled && state.noteOnly == null) {
         add(AskRow.Info("Search model not imported: notes are found by their words only, not by meaning.", "search"))
     }
     indexingLine?.let { add(AskRow.Info(it, "indexing")) }
-    if (state.turns.isEmpty() && state.llmInstalled) add(AskRow.Hint(oneNote = state.noteOnly != null))
+    if (state.turns.isEmpty() && state.llmInstalled) add(AskRow.Hint(oneNote = state.oneNote, several = state.severalNotes))
     for (turn in state.turns) {
         add(AskRow.Question(turn))
         add(AskRow.Answer(turn))

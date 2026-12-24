@@ -106,16 +106,16 @@ import kotlinx.coroutines.delay
 
 private val CardShape = RoundedCornerShape(20.dp)
 
-/** "Ask this note": which note the questions are about. */
+/** "Ask this note" and "Ask about these": what the questions are about. */
 @Composable
-internal fun AboutNoteCard(label: String) {
+internal fun AboutNoteCard(label: String, several: Boolean) {
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            SectionLabel("Answers come from this note only")
+            SectionLabel(if (several) "Answers come from these notes only" else "Answers come from this note only")
             Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -154,10 +154,14 @@ internal fun InfoLine(text: String) {
 
 /** Before the first question: what Ask does, and the one habit that makes it work well. */
 @Composable
-internal fun EmptyHint(oneNote: Boolean) {
+internal fun EmptyHint(oneNote: Boolean, several: Boolean = false) {
     Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            if (oneNote) "Ask anything about this note." else "Ask about anything you've saved: notes, voice notes, conversations, screenshots.",
+            when {
+                oneNote -> "Ask anything about this note."
+                several -> "Ask anything about these notes."
+                else -> "Ask about anything you've saved: notes, voice notes, conversations, screenshots."
+            },
             style = MaterialTheme.typography.bodyLarge,
         )
         Text(
@@ -291,6 +295,7 @@ internal fun AnswerBlock(
             }
             else -> Unit
         }
+        if (oneNote) AskTurns.readShare(turn)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
         // A dead end gets a next step (decision 890).
         if (AskTurns.offersChat(turn)) {
             FilledTonalButton(onClick = onAskWithoutNotes, shapes = ButtonDefaults.shapes()) { Text("Ask Gemma without your notes") }

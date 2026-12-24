@@ -42,6 +42,7 @@ import app.trace.android.feedback.AnswerFeedback
 import app.trace.android.feedback.FeedbackLog
 import app.trace.android.feedback.Rating
 import app.trace.android.ai.AiServices
+import app.trace.android.ai.GemmaLoader
 import app.trace.android.errors.ErrorLog
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
@@ -103,6 +104,12 @@ data class AskState(
 ) {
     val loadingModel: Boolean get() = loadingSince != null
 
+    /** Every question here is about one note: opened from it, or from a search that found only it. */
+    val oneNote: Boolean get() = noteOnly != null || scope?.ids?.size == 1
+
+    /** Asking a tag's or a search's notes (decision 896): "this note only" would be wrong. */
+    val severalNotes: Boolean get() = scope != null && !oneNote
+
     /** The newest question is still being answered: Send turns into Stop. */
     val busy: Boolean get() = AskTurns.busy(turns)
 }
@@ -135,7 +142,10 @@ class AskViewModel(
     val state: StateFlow<AskState> = _state.asStateFlow()
 
     private var answerJob: Job? = null
-    private var loadJob: Job? = null
+    private val loader = GemmaLoader(appScope, { ai.llm.isLoaded }, { ai.llm.load() }, SystemClock::elapsedRealtime) { t ->
+        Log.e(TAG, "Gemma failed to load", t)
+        ErrorLog.caught(ErrorLog.Feature.GEMMA_LOAD, t)
+    }
     private var listenJob: Job? = null
     private var holdingGemma = false
     /** Between preload() (screen visible) and release() (screen left). */
@@ -152,7 +162,15 @@ class AskViewModel(
                 if (llm && !wasInstalled && screenOn) preload()
             }
         }
-        viewModelScope.launch { ai.llm.backend.collect { b -> _state.update { it.copy(backend = b) } } }
+        viewModelScope.launch {
+            ai.llm.backend.collect { b ->
+                _state.update { it.copy(backend = b) }
+                if (b != null) loader.clearError() // loaded after all, whoever asked for it
+            }
+        }
+        viewModelScope.launch {
+            loader.state.collect { l -> _state.update { it.copy(loadingSince = l.since, loadError = l.error?.let { t -> plainError(t, whileLoading = true) }) } }
+        }
     }
 
     fun setDraft(text: String) = _state.update { it.copy(draft = text, inputNote = null) }
@@ -198,19 +216,7 @@ class AskViewModel(
             holdingGemma = true
             ai.acquireGemma()
         }
-        if (ai.llm.isLoaded || loadJob?.isActive == true) return
-        _state.update { it.copy(loadingSince = SystemClock.elapsedRealtime(), loadError = null) }
-        loadJob = appScope.launch {
-            try {
-                ai.llm.load()
-            } catch (t: Throwable) {
-                Log.e(TAG, "Gemma failed to load", t)
-                ErrorLog.caught(ErrorLog.Feature.GEMMA_LOAD, t)
-                _state.update { it.copy(loadError = plainError(t, whileLoading = true)) }
-            } finally {
-                _state.update { it.copy(loadingSince = null) }
-            }
-        }
+        loader.start()
     }
 
     /** "Try again" after Gemma failed to load. */
@@ -439,7 +445,12 @@ class AskViewModel(
             }
             if (sources.isEmpty() && noteOnly != null) {
                 // No gate for one note (you chose it): this only happens when it has no text (yet).
-                val message = if (byId.isEmpty()) "This note was deleted." else "This note has no text to ask about yet."
+                val note = byId[noteOnly]
+                val message = when {
+                    note == null -> "This note was deleted."
+                    note.transcriptPending -> "This recording isn't written down yet. Ask again when its transcript is ready."
+                    else -> "This note has no text to ask about yet."
+                }
                 updateTurn(id) { it.copy(phase = TurnPhase.DONE, message = message, path = AnswerFeedback.Path.MESSAGE) }
                 return
             }
@@ -472,6 +483,8 @@ class AskViewModel(
                 holdingGemma = true
                 ai.acquireGemma()
             }
+            // After a failed load, asking tries once more; if that fails too, this question says so.
+            loader.start().await()?.let { loader.clearError(); throw it }
             ai.answering.value = true
             // An answer written in Devanagari anyway is shown romanized (decision 141). In "Ask this note",
             // "couldn't find that in your notes" is shown as "…in this note" (only one note was read).

@@ -282,15 +282,15 @@ private fun AskScreen(state: AskState, indexingLine: String?, actions: AskAction
             ) {
                 items(rows, key = { it.key }) { row ->
                     when (row) {
-                        is AskRow.AboutNote -> AboutNoteCard(row.label)
+                        is AskRow.AboutNote -> AboutNoteCard(row.label, row.several)
                         AskRow.NoModel -> NoModelCard(actions.onOpenModels)
                         is AskRow.Info -> InfoLine(row.text)
-                        is AskRow.Hint -> EmptyHint(oneNote = row.oneNote)
+                        is AskRow.Hint -> EmptyHint(oneNote = row.oneNote, several = row.several)
                         is AskRow.Question -> QuestionBubble(row.turn.question, row.turn.image, onTap = { actions.onEditQuestion(row.turn.id) })
                         is AskRow.Answer -> AnswerBlock(
                             turn = row.turn,
                             gemmaLoading = state.loadingModel,
-                            oneNote = state.noteOnly != null,
+                            oneNote = state.oneNote,
                             onOpenSource = { number -> actions.onOpenSource(row.turn, number) },
                             onAskAgain = { actions.onAskAgain(row.turn.id) },
                             canAskAgain = !state.busy && state.llmInstalled,

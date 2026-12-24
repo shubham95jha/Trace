@@ -15,6 +15,7 @@ import app.trace.ai.chat.GeneralChat
 import app.trace.ai.chat.NotesHint
 import app.trace.android.TraceApplication
 import app.trace.android.ai.AiServices
+import app.trace.android.ai.GemmaLoader
 import app.trace.android.ask.plainError
 import app.trace.android.errors.ErrorLog
 import app.trace.android.feedback.AnswerFeedback
@@ -92,7 +93,7 @@ class ChatViewModel(
 
     private var holdingGemma = false
     private var screenOn = false
-    private var loadJob: Job? = null
+    private val loader = GemmaLoader(appScope, { ai.llm.isLoaded }, { ai.llm.load() }, SystemClock::elapsedRealtime) { ErrorLog.caught(ErrorLog.Feature.GEMMA_LOAD, it) }
     private var answerJob: Job? = null
     private var nextId = 1
     private var peopleNames: List<String>? = null
@@ -103,6 +104,10 @@ class ChatViewModel(
                 _state.update { it.copy(llmInstalled = installed) }
                 if (installed && screenOn) preload()
             }
+        }
+        viewModelScope.launch { ai.llm.backend.collect { if (it != null) loader.clearError() } }
+        viewModelScope.launch {
+            loader.state.collect { l -> _state.update { it.copy(loadingSince = l.since, loadError = l.error?.let { t -> plainError(t, whileLoading = true) }) } }
         }
     }
 
@@ -116,20 +121,7 @@ class ChatViewModel(
             holdingGemma = true
             ai.acquireGemma()
         }
-        if (ai.llm.isLoaded || loadJob?.isActive == true) return
-        _state.update { it.copy(loadingSince = SystemClock.elapsedRealtime(), loadError = null) }
-        loadJob = appScope.launch {
-            try {
-                ai.llm.load()
-            } catch (c: CancellationException) {
-                throw c
-            } catch (t: Throwable) {
-                ErrorLog.caught(ErrorLog.Feature.GEMMA_LOAD, t)
-                _state.update { it.copy(loadError = plainError(t, whileLoading = true)) }
-            } finally {
-                _state.update { it.copy(loadingSince = null) }
-            }
-        }
+        loader.start()
     }
 
     /** Screen gone: stop any answer and let Gemma go (it closes when no screen holds it). */
@@ -199,6 +191,7 @@ class ChatViewModel(
                 holdingGemma = true
                 ai.acquireGemma()
             }
+            loader.start().await()?.let { loader.clearError(); throw it }
             val prompt = withContext(Dispatchers.Default) { GeneralChat.prompt(question, history, LocalDate.now()) }
             ai.answering.value = true
             val streamed = try {
@@ -222,7 +215,7 @@ class ChatViewModel(
             throw c
         } catch (t: Throwable) {
             ErrorLog.caught(ErrorLog.Feature.ASK, t)
-            updateTurn(id) { it.copy(phase = ChatPhase.FAILED, error = plainError(t, whileLoading = false)) }
+            updateTurn(id) { it.copy(phase = ChatPhase.FAILED, error = plainError(t, whileLoading = !ai.llm.isLoaded)) }
         }
     }
 

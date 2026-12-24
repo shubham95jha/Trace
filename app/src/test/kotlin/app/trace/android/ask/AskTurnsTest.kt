@@ -283,4 +283,30 @@ class AskTurnsTest {
         assertEquals("Friday.\n• Rs 6,850", AskTurns.copyText(done))
         assertNull(AskTurns.copyText(AskTurn(1, "q", phase = TurnPhase.DONE, message = "nothing found")))
     }
+
+    // ---- Honest about what was read (decision 896) ----
+
+    @Test
+    fun `a long conversation says how much of it was read`() {
+        val talk = Note(id = 1, text = "x".repeat(1_000), createdAt = 0, type = NoteType.CONVERSATION, summary = "They planned a trip.")
+        val turn = AskTurn(
+            1, "q", phase = TurnPhase.DONE, checked = checked(1),
+            sources = listOf(source(1).copy(ranges = listOf(0..99, 400..449))), sourceNotes = mapOf(1L to talk),
+        )
+        assertEquals("Gemma read about 15 % of this conversation: its summary and the parts closest to your question.", AskTurns.readShare(turn))
+        assertTrue(AskTurns.readShare(turn.copy(checked = checked().copy(notFound = true)))!!.endsWith("ask again with a word that was used there."))
+        assertTrue(AskTurns.readShare(turn.copy(sourceNotes = mapOf(1L to talk.copy(type = NoteType.TEXT))))!!.contains("of this note: the parts"))
+        assertNull("all of it", AskTurns.readShare(turn.copy(sources = listOf(source(1).copy(ranges = listOf(0..999))))))
+        assertNull("no answer yet", AskTurns.readShare(turn.copy(phase = TurnPhase.ANSWERING, checked = null)))
+    }
+
+    @Test
+    fun `only one note is called this note`() {
+        fun about(scope: AskScope?, noteOnly: Long? = null) =
+            askRows(AskState(llmInstalled = true, scope = scope, noteOnly = noteOnly, noteOnlyLabel = "x"), null).filterIsInstance<AskRow.AboutNote>().single().several
+        assertFalse(about(null, noteOnly = 5))
+        assertTrue(about(AskScope(tag = "work")))
+        assertTrue(about(AskScope(ids = setOf(1, 2))))
+        assertFalse(about(AskScope(ids = setOf(1))))
+    }
 }
