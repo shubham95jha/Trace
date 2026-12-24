@@ -8357,3 +8357,37 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Limit:** the note opens as it is now. If you changed it after asking, the line Gemma read may be gone; then it opens at
   the top. After an answer is done, coming back loads Gemma again for the next question, as before with conversations.
 - **Revisit if:** you miss seeing all the parts Gemma read at once.
+
+## 940. Public Hindi conversations as a fair test and as training material: the bars, written before measuring (decided while you were away; review)
+- **Chose:** test on IndicVoices (AI4Bharat, CC BY 4.0), split by speaker into a practice half and a locked half. The
+  locked half is scored twice at most: today's model and the final candidate. Your 60 corrected lines stay the exam that
+  counts most; nothing is trained on them.
+- **Scored separately:** IndicVoices' conversations are phone calls (8 kHz, muffled); its free speech is full quality. Your
+  recordings are full quality, so one mixed number would hide which of the two moved.
+- **Has our model seen the test?** If v1 is at least 3 points better than v5 on the same kind of speech, and a resample over
+  speakers agrees (95 %), only the newer versions count.
+- **Bar for a decoding or cutting change:** at least 1.5 points better on the practice half, clean and made harder, and on
+  your 60 lines.
+- **Bar for a trained model:** at least 1.5 points better than today on your 60 lines **and** on the locked half; at most 0.7
+  points worse on read speech; same size and speed; the score per word separates right from wrong words as well as today
+  (AUC at most 0.02 lower).
+- **Over:** one bar on the public test only. Better on strangers' phone calls doesn't mean better at your table.
+- **Revisit if:** the user corrects a second conversation; then it joins the exam.
+
+## 941. A trained model is written back into today's file instead of exported (decided while you were away; review)
+- **Found:** today's `model.int8.onnx` holds the whole network, so it can be read as a trainable model and written back with
+  new numbers (`scripts/public-hindi/weights.py`). A plain rebuild of the network picks the same token as the file in
+  98.7-100 % of frames on two public clips. Writing it back unchanged gives the same 8-bit matrices and the same text.
+- **Chose:** this. **Over:** PyTorch's ONNX export plus a quantizer: more downloads, and the graph could come out different,
+  slower or unreadable for the app. **Also over:** needing the 0.5 GB `.nemo` file: it's only a cleaner start (no 8-bit
+  rounding), so training can begin without it.
+- **Seen on the way:** a change of 0.0000002 in the input moves scores as much as rewriting the file does. That's the 8-bit
+  arithmetic, and probably part of the ±0.7 points of chance (501).
+- **Revisit if:** training wants a different network shape.
+
+## 942. Averaging several passes to even out the model's 8-bit rounding: no gain (decided while you were away; review)
+- **Tried:** tiny input changes flip about 5 % of the words (501), so averaging the scores of 2 or 4 passes might settle on
+  the right ones. On your 60 lines the error rate went from 26.9 % to 27.9 % with both; on the checked stretch from 34.2 %
+  to 35.7 % (2 passes) and 34.9 % (4).
+- **Chose:** don't use it. **Over:** paying 2-4 times the time for nothing. More words get dropped: unsure ones average away.
+- **Revisit if:** never for this model; a trained one gets the normal test only.

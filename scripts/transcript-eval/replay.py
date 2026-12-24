@@ -17,6 +17,7 @@ Writes <eval dir>/runs/<variant>/:
 Private (family speech): only under local-audio/.
 """
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -35,9 +36,9 @@ SPEECH_TEST = next(p / "speech-test" for p in HERE.parents if (p / "speech-test"
 MODELS = SPEECH_TEST / "models"
 IC = MODELS / "indicconformer-hi"
 SWIFT = MODELS / "hinglish-swift"
-NEMOTRON = Path(__import__("os").environ.get("TRACE_NEMOTRON", SPEECH_TEST.parent / "local-models" / "nemotron-2026-12-16"
+NEMOTRON = Path(os.environ.get("TRACE_NEMOTRON", SPEECH_TEST.parent / "local-models" / "nemotron-2026-12-16"
                                              / "sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11"))
-QWEN3 = Path(__import__("os").environ.get("TRACE_QWEN3", SPEECH_TEST.parent / "local-models" / "qwen3-asr-2026-12-22"))
+QWEN3 = Path(os.environ.get("TRACE_QWEN3", SPEECH_TEST.parent / "local-models" / "qwen3-asr-2026-12-22"))
 VAD = MODELS / "vad" / "silero_vad.onnx"
 
 PHONE_VAD = dict(threshold=0.5, min_silence=0.3, min_speech=0.25, max_speech=20.0)
@@ -73,6 +74,9 @@ VARIANTS = {
     "ctc": {"rec": "ctc"},                       # our own greedy decoder (should match base closely)
     "ctc-blank-0.5": {"rec": "ctc", "blank": 0.5}, "ctc-blank-1": {"rec": "ctc", "blank": 1.0},
     "ctc-blank-2": {"rec": "ctc", "blank": 2.0}, "ctc-blank-3": {"rec": "ctc", "blank": 3.0},
+    # The 8-bit model's rounding changes words by chance (501, 941). Averaging the scores of N passes over the audio, each
+    # with its own +-1 LSB of noise, evens that out, at N times the time.
+    "ctc-avg-2": {"rec": "ctc", "avg": 2}, "ctc-avg-4": {"rec": "ctc", "avg": 4},
     # (d) Hinglish Swift (Whisper) on every piece, for picking per piece afterwards (pick.py)
     "whisper": {"rec": "whisper"},
     # NVIDIA Nemotron 3.5 ASR streaming 0.6B (downloaded 16 Dec with the user's OK), same cuts, language "hi"
@@ -97,7 +101,7 @@ VARIANTS = {
     "dn-gtcrn-vad": {"denoise": "gtcrn", "dn_asr": False},
     "dn-dpdf-vad": {"denoise": "dpdfnet", "dn_asr": False},
 }
-DENOISERS = Path(__import__("os").environ.get("TRACE_DENOISERS", SPEECH_TEST.parent / "local-models" / "denoisers-2026-12-16"))
+DENOISERS = Path(os.environ.get("TRACE_DENOISERS", SPEECH_TEST.parent / "local-models" / "denoisers-2026-12-16"))
 
 
 # ---------- audio ----------
@@ -284,14 +288,21 @@ class Sherpa:
 
 
 class Ctc:
-    def __init__(self, blank=0.0):
+    def __init__(self, blank=0.0, avg=1):
         import ctc
+        self.avg, self.rng = avg, np.random.default_rng(940)
         self.ctc = ctc
         self.m = ctc.Model(IC, THREADS)
         self.blank = blank
 
     def words(self, samples):
         lp = self.m.logprobs(samples)
+        if self.avg > 1 and len(lp):
+            p = np.exp(lp)
+            for _ in range(self.avg - 1):
+                p += np.exp(self.m.logprobs((samples + self.rng.integers(-1, 2, len(samples)) / 32768.0).astype(np.float32)))
+            with np.errstate(divide="ignore"):
+                lp = np.log(p / self.avg)
         toks = self.m.greedy(lp, self.blank)
         out = []
         for w in self.m.words(toks):
@@ -383,7 +394,8 @@ class Whisper:
 # ---------- run ----------
 
 def run(eval_dir: Path, name: str):
-    out = eval_dir / "runs" / name
+    short = os.environ.get("SCORED_ONLY") == "1" and name != "phone"
+    out = eval_dir / "runs" / (name + "-scored" if short else name)  # never over a full run
     out.mkdir(parents=True, exist_ok=True)
     if name == "phone":  # what the phone wrote, line by line (no word times: a line's words are filed under it)
         lines = json.loads((eval_dir / "lines.json").read_text(encoding="utf-8"))
@@ -394,8 +406,24 @@ def run(eval_dir: Path, name: str):
         write_words(eval_dir, out, result)
         print(f"phone: {len(result)} lines", flush=True)
         return
-    v = VARIANTS[name]
     t0 = time.time()
+    jobs = int(os.environ.get("JOBS", "1"))
+    if jobs > 1:  # the pieces shared out: about 0.7 GB of memory per process, so look at what's free first
+        from multiprocessing import Pool
+        with Pool(jobs) as pool:
+            parts = pool.starmap(recognise, [(eval_dir, name, short, k, jobs) for k in range(jobs)])
+    else:
+        parts = [recognise(eval_dir, name, short, 0, 1)]
+    result = sorted((r for p in parts for r in p[0]), key=lambda r: r["id"])
+    (out / "pieces.json").write_text(json.dumps({"variant": name, "spec": VARIANTS[name], "pieces": result}, ensure_ascii=False), encoding="utf-8")
+    write_words(eval_dir, out, result)
+    print(f"{name}: {len(result)} pieces, {sum(len(p['words']) for p in result)} words, {time.time() - t0:.0f} s"
+          f" (recognising {sum(p[1] for p in parts):.0f} s, peak memory {max((p[2] for p in parts), key=str)} MB)", flush=True)
+
+
+def recognise(eval_dir: Path, name: str, short: bool, k: int, jobs: int):
+    """Every jobs-th piece, from the k-th: (results, seconds spent recognising, peak memory)."""
+    v = VARIANTS[name]
     audio = preprocess(read_wav(eval_dir / "audio.wav"), v.get("pre"))
     vad_audio = audio
     if "denoise" in v:
@@ -408,7 +436,13 @@ def run(eval_dir: Path, name: str):
     pieces = vad_pieces(vad_audio, params)
     if "merge" in v:
         pieces = merge_short(pieces, *v["merge"])
-    rec = {"sherpa": Sherpa, "ctc": lambda: Ctc(v.get("blank", 0.0)), "whisper": Whisper,
+    if short:  # skip what no reference covers: same scores, in under half the time
+        meta = json.loads((eval_dir / "meta.json").read_text())
+        lo, hi = (int(t.split(":")[0]) * 60 + int(t.split(":")[1]) for t in meta["range"])
+        spans = [(l["startMs"] / 1000, l["endMs"] / 1000) for l in json.loads((eval_dir / "lines.json").read_text(encoding="utf-8"))
+                 if l["correctedBy"] == "you"] + [(lo, hi)]
+        pieces = [p for p in pieces if any(a < p[1] + 0.3 and b > p[0] - 0.3 for a, b in spans)]
+    rec = {"sherpa": Sherpa, "ctc": lambda: Ctc(v.get("blank", 0.0), v.get("avg", 1)), "whisper": Whisper,
            "nemotron": lambda: Nemotron(v.get("method", "greedy_search"), v.get("hotwords"), v.get("hotwords_score", 1.5),
                                         v.get("lead", 0.0)),
            "qwen3": lambda: Qwen3(v["model"]),
@@ -417,6 +451,8 @@ def run(eval_dir: Path, name: str):
     pad, ctx = v.get("pad", 0.0), v.get("context", 0.0)
     result = []
     for i, (s, e) in enumerate(pieces):
+        if i % jobs != k:
+            continue
         a, b = max(0.0, s - pad - ctx), min(len(audio) / SR, e + pad + ctx)
         samples = apply_gain(audio[int(a * SR):int(b * SR)], v.get("gain"))
         t1 = time.time()
@@ -427,10 +463,7 @@ def run(eval_dir: Path, name: str):
         if ctx:
             words = [w for w in words if s - pad <= w["t"] < e + pad]
         result.append({"id": i, "start": round(s, 3), "end": round(e, 3), "text": " ".join(w["w"] for w in words), "words": words})
-    (out / "pieces.json").write_text(json.dumps({"variant": name, "spec": v, "pieces": result}, ensure_ascii=False), encoding="utf-8")
-    write_words(eval_dir, out, result)
-    print(f"{name}: {len(result)} pieces, {sum(len(p['words']) for p in result)} words, {time.time() - t0:.0f} s"
-          f" (recognising {t_rec:.0f} s, peak memory {peak_mb()} MB)", flush=True)
+    return result, t_rec, peak_mb()
 
 
 def peak_mb():
