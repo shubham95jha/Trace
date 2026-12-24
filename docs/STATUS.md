@@ -3,7 +3,7 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-24 21:30, main at 608d44e (DB v15). **Installed on Trace dev 24 Dec 00:35** (backup
+Last updated: 2026-12-24 22:10, main at 67a1f79 (DB v15). **Installed on Trace dev 24 Dec 00:35** (backup
 `trace-dev-db-backup-2026-12-24-0035`, 37 notes, checks ok): main a8df21a, everything below except the Ask
 merge 740-745. It is a **test build with "unsure words" switched on** (not committed; main has it off). Plan:
 `docs/design/roadmap-100x.md`; the plan for improving what exists is on `claude/app-functionality-improvements-a499bc`.
@@ -22,12 +22,15 @@ merge 740-745. It is a **test build with "unsure words" switched on** (not commi
   is still 7).
 - **On a branch, waiting for the user:** memory profile (760-768, `claude/memory-profile-aa991e`, DB v16). It found
   nothing to propose in the 16 current typed notes.
-- **Merged 24 Dec evening, not on the phone yet:** Undo and Redo while editing a note (806). Five more fixes against
-  losing work and a free-space check before recording (820-825). **The build number now comes from the database versions
-  (1502):** once such a build is installed, the phone refuses older ones. Merge main into that branch; never use
-  `install -d`.
-- **Phone checks for 820-825:** all notes, recordings and images are there after the upgrade; voice note, X, Undo; add a line
-  to today's digest and write it again; the lock-screen note. Never try a full phone or a damaged database on Trace dev.
+- **On Trace dev since 24 Dec 22:02 (main 67a1f79, build number 1502, unsure words on in that build):** Undo and Redo
+  (806), "Ask" greyed out instead of hidden (807), the data-loss fixes (800-804, 820-825), full precision on the GPU (805).
+  The phone now refuses older builds: merge main into a branch first; never use `install -d`.
+- **Checked on the phone 24 Dec:** nothing missing after the upgrade; the tick fix; Undo/Redo with Gboard; voice note, X, Undo;
+  Ask (4 s). Summaries 12, 104, 116, 127 redone: invented numbers like 13625 are gone, but 127 still ties an amount to the
+  wrong thing.
+- **Not checked yet:** lock-screen note, writing a digest again, the long unsure-words run (the phone was too hot).
+- **Heat:** four long summaries in a row took the phone to 46.7 C (thermal status 4) and slowed Gemma from 9 to 3 tokens/s.
+  Do one or two at a time.
 
 **Merged since 22 Dec 22:00 (phone checks still open for all of it):**
 - Actions on ticked search results, combined Share, "Ask about these" (640-646).
