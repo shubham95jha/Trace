@@ -26,14 +26,15 @@ What was measured and not used: "Dead ends" in each map. Read that before propos
 
 ## On branches
 - `claude/app-functionality-improvements-a499bc`: steps 1 and 2 of `docs/design/improve-what-exists.md` are merged
-  (820–829); steps 3–8 wait for the user's yes.
+  (820–829).
+- `claude/holiday-work-plan-826843`: a proposal (`docs/design/holiday-plan.md`, includes steps 3–8), waits for the user there.
 - `claude/memory-profile-aa991e` (760–768), waits for the user: memories proposed from typed notes, off by default. It found
   nothing to propose in 16 notes. **It takes database version 16**: the next schema change is 17, after this merge.
 
 Whoever merges one adds its lines to the maps. Old, don't build on them: `ask-note-answer`, `fix-keys`.
 
-**Next free decision numbers: 840–849** (808–809: lead chat). To see if a branch took them meanwhile:
-`git grep -hE '^## 84[0-9]' $(git for-each-ref --format='%(refname)' refs/heads) -- docs/DECISIONS.md`
+**Next free decision numbers: 930–939** (808–809: lead chat; 840–929: kept for the holiday plan). To see if a branch took them:
+`git grep -hE '^## 93[0-9]' $(git for-each-ref --format='%(refname)' refs/heads) -- docs/DECISIONS.md`
 
 ## Needs testing on the phone
 How to test: `docs/PHONE.md`. Steps per feature: decisions 295, 384, 533, 556, 566, 576, 586, 607, 629, 646, 679, 689,
