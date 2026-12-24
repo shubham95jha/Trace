@@ -1,13 +1,13 @@
 # Holiday plan: 25 Dec 2026 to 4 Jan 2027
 
 **Your ask:** a work plan for the holiday, while your Claude limit counts double. All times are yours (IST).
-**Status:** you said yes on 25 Dec ("Start all three"). Rows 1, 2 and 3 are being built since 00:53; the rest follows in
-this order.
+**Status:** you said yes on 25 Dec ("Start all three"). Rows 1, 2 and 3 are built (01:21) and with the
+lead chat for merging; nothing has run on a phone yet: [the checks](holiday-phone-checks.md). Next: 4, 5 and 6.
 
 ## In short
 
 1. **You get two full budgets:** one when you use your free reset today, and a fresh one on Tue 29 Dec. This plan needs
-   about half of one.
+   only a small part of one.
 2. **So usage no longer limits us. Your phone and your time to try things do.** I'd spend the extra on finishing and
    checking what Trace already has, not on new features.
 3. **By 4 Jan:** steps 3–7 of [the improvement plan](improve-what-exists.md) are built and tried on Trace test, and the
@@ -26,7 +26,8 @@ this order.
   night of work is worth more than the last 5 %.
 - **After the reset, your usual rules are back:** chats stop at 90 % of the 5-hour limit, and at most 4 work at once.
 - **How I sized it:** since Tuesday, about 29 pieces of work used 95 % of a doubled week, so about 3 % each (your other
-  chats are in that number too). This plan has 9 pieces, one of them large. My estimate is 35–50 %.
+  chats are in that number too). That gave 35–50 % for these 9 pieces. **It was too high:** rows 1–3, with the largest
+  piece, took about 3 % together. The whole plan is probably nearer 15 %.
 - **If the reset gets missed:** the same plan starts on Tue 29 Dec at 12:30. It still fits, but with no days to spare.
 
 Source for the dates and rules: [Claude's help page](https://support.claude.com/en/articles/19096155-holiday-2026-usage-promotion).
@@ -125,5 +126,8 @@ Paths are under `app/…/` unless they say otherwise.
 | 7 | `app-and-privacy.md`, `home-and-notes.md` | `ui/NotesScreen.kt`, `ui/NoteCards.kt`, `reminders/`, `timeline/`, `tasks/TasksActivity.kt`, `watcher/WatcherSettingsActivity.kt`, the new Settings screen | 900–909 |
 | 8 | `transcripts.md`, `conversations.md` | `conversation/ConversationActivity.kt`, `conversation/Conversations.kt` | 910–919 |
 | 9 | the map of each part it reads | reads everything; fixes only once 6–8 are merged | 920–929 |
+
+**Left over from 1:** taps on Requests are kept for only 2 days, so "at least half gets a task or a Done" can't be measured
+over a week. A few weekly counters in the watcher's settings file would do it (numbers only, no database change).
 
 `Conversations.kt` goes from 3 to 8, and `NotesScreen.kt` from 2 to 7: the later chat starts from main after the merge.
