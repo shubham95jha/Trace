@@ -7780,6 +7780,23 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   nine have three-digit or longer numbers their transcript lacks ("111", "112", "13625"); those are to be redone.
 - **Revisit if:** Ask feels too slow, or a newer LiteRT-LM fixes half precision.
 
+## 806. Undo and Redo while editing a note (you asked on 24 Dec; the details decided while you were away; review)
+- **Chose:** two arrows in the editor's top bar, grey when there's nothing to undo. They cover the text and the title.
+  - **One step** is a stretch of typing or deleting. A pause of 1.5 seconds starts the next one, and long typing is cut
+    at a word. A paste, a cut, a swiped or autocorrected word and "Checkbox line" are each their own step.
+  - **It lasts while the note is open,** also through rotation and Trace's lock screen. Going back ends it.
+  - **Share and Delete moved into the ⋮ menu while you edit,** to make room. While you read, they are where they were.
+- **How:** it keeps small edits ("at 40, this replaced that"), not copies of the whole text (`EditHistory`, unit
+  tested). So Undo takes back only your typing, and a box ticked elsewhere meanwhile keeps its tick.
+- **Over:**
+  - *Copies of the whole text:* simpler, but Undo would bring back an old tick, and long notes would need much memory.
+  - *Undo for ticks too:* a tap on the box already undoes a tick, and it also has to change the linked task.
+  - *Earlier versions of a note after it's closed:* useful, but it needs a database change.
+- **Limits:** the last 200 steps. After a rotation or when Android closes Trace, only about the last 40,000 letters of
+  changes are kept, so a bigger deletion can't be undone after that. Conversations have their own correction Undo.
+- **Phone check:** still to do, with the real keyboard (Gboard's autocorrect and swipe typing).
+- **Revisit if:** the steps feel too big or too small, or you want to go back to a version from yesterday.
+
 ## 780. A language-aware decoder for Hindi conversations: measured, not built (decided while you were away; review)
 - **The question:** Trace has its own decoder now (Decision 540), so it could pick words with a small language model
   built from your own text, or favour names and words from "My fixes". Does that lower the word error rate (WER)?

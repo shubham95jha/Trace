@@ -550,6 +550,7 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 803 | Emptying a voice note's text keeps the note | review |
 | 804 | Bin while editing, then Undo, brings back what you had typed | review |
 | 805 | Gemma runs in full precision on the phone's GPU: half precision garbled numbers | review |
+| 806 | Undo and Redo while editing a note (you asked on 24 Dec; the details decided while you were away; review) | review |
 | 780 | A language-aware decoder for Hindi conversations: measured, not built | review |
 | 781 | Corrected audio so far: 19 minutes of the 2 hours wanted for fine-tuning | review |
 | 740 | Why Ask misses your real questions: the notes are found, the answer in them is not | review |
