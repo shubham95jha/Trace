@@ -124,6 +124,7 @@ import app.trace.android.ui.detail.RelatedSection
 import app.trace.android.ui.detail.openRelatedNote
 import app.trace.android.ui.detail.rememberRelatedNotes
 import app.trace.android.ui.formatDateTime
+import app.trace.android.search.KeywordSearch
 import app.trace.android.ui.ConversationLanding
 import app.trace.android.ui.OpenAt
 import app.trace.android.ui.ShareText
@@ -258,7 +259,33 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
     val topBarScroll = TopAppBarDefaults.pinnedScrollBehavior()
     // Tap a speaker chip: their lines stay bright, the others fade (new look); tap again for all.
     var focusSpeaker by rememberSaveable { mutableStateOf<Int?>(null) }
-    val marked = MarkedLines(openAt?.words.orEmpty(), landing?.segmentId, landing?.words.orEmpty())
+    // Find in this conversation (decision 852): what's typed (null = closed), the lines with it, and the one shown.
+    var find by rememberSaveable { mutableStateOf<String?>(null) }
+    var foundId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var matches by remember { mutableStateOf<List<Int>>(emptyList()) }
+    // The words the page was opened for stay marked until you look for something else.
+    var openedMarks by rememberSaveable { mutableStateOf(true) }
+    // As shown, in Roman letters; the search itself matches both scripts.
+    val finder = remember(segments, exact, find != null) {
+        if (find == null) null else FindInLines(segments.map { ConversationText.lineText(it, roman = true, exact = exact) })
+    }
+    fun showMatch(line: Int?) {
+        foundId = line?.let { segments.getOrNull(it)?.id }
+        if (line != null) scope.launch { listState.scrollToLine(line, lineLead) }
+    }
+    LaunchedEffect(finder, find) {
+        val query = find ?: return@LaunchedEffect
+        val lines = withContext(Dispatchers.Default) { finder?.matches(query).orEmpty() }
+        matches = lines
+        // Still on a line that matches (another letter typed, a rotation): stay there.
+        val at = segments.indexOfFirst { it.id == foundId }
+        if (at !in lines) showMatch(FindInLines.start(lines, from = (listState.firstVisibleItemIndex - 1).coerceAtLeast(0)))
+    }
+    val marked = when {
+        find != null -> MarkedLines(KeywordSearch.words(find.orEmpty()), foundId)
+        openedMarks -> MarkedLines(openAt?.words.orEmpty(), landing?.segmentId, landing?.words.orEmpty())
+        else -> MarkedLines()
+    }
     // Summary | Transcript (new look): shown once there is both a summary and lines to jump between.
     val showSwitch = current != null && !current.transcriptPending && segments.isNotEmpty() && current.summary != ""
 
@@ -266,7 +293,17 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
         modifier = Modifier.nestedScroll(topBarScroll.nestedScrollConnection),
         topBar = {
             Column {
-            TopAppBar(
+            find?.let { query ->
+                val at = segments.indexOfFirst { it.id == foundId }
+                FindBar(
+                    query,
+                    label = FindInLines.label(query, matches, at),
+                    canStep = matches.isNotEmpty(),
+                    onChange = { find = it },
+                    onStep = { forward -> showMatch(FindInLines.step(matches, at, forward)) },
+                    onClose = { find = null; foundId = null; matches = emptyList() },
+                )
+            } ?: TopAppBar(
                 title = {},
                 // The title and its date · length · speakers line are in the page, at the top of the
                 // transcript (ConversationHeader, UI refresh decision 280); the bar keeps only the buttons.
@@ -277,6 +314,14 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
                 ),
                 scrollBehavior = topBarScroll,
                 actions = {
+                    if (segments.isNotEmpty()) {
+                        IconButton(onClick = {
+                            // Opened from a search: start with its words, so the arrows go through the other lines.
+                            find = openAt?.words.orEmpty().takeIf { openedMarks }.orEmpty().joinToString(" ")
+                            foundId = landing?.segmentId.takeIf { openedMarks }
+                            openedMarks = false
+                        }) { Icon(painterResource(R.drawable.ic_search), contentDescription = "Find in this conversation") }
+                    }
                     if (language == ConversationLanguage.HINDI) {
                         TextButton(onClick = { roman = !roman }, shapes = ButtonDefaults.shapes()) { Text(if (roman) "देवनागरी" else "Roman") }
                     }

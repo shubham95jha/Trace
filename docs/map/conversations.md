@@ -10,7 +10,8 @@ Transcript quality and correcting: `docs/map/transcripts.md`. This map is the re
 - **Service:** `ConversationService` (foreground: records, imports, transcribes, summarises with the screen off).
 - **Screens:** `ConversationModeActivity` (record, import, enrol your voice), `people/PeopleActivity`, `FixListActivity` ("My
   fixes"), and `ConversationActivity` (read, play, correct). Its parts: `SegmentRow`, `SpeakerChips`,
-  `MomentsSection`, `SummarySection`, `PlayerBar`, `SpeakerDialog`, `CorrectDialog`.
+  `MomentsSection`, `SummarySection`, `PlayerBar`, `SpeakerDialog`, `CorrectDialog`; `FindInConversation` (852). Opens at
+  a found line: `ui/OpenAt` (851).
 - **What Share sends:** `ui/ShareText.kt` (210–213).
 - **Pure rules:** `ConversationText`, `SpeakerNames`, `SpeakerSplit`, `PersonMatch`, `Moments`,
   `PeopleText`, `Resampler`.

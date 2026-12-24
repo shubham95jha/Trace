@@ -8162,3 +8162,14 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Limits:** words that are only in a conversation's summary or a note's title leave the page at the top, where those are.
   If an answer shares no word with its source, the first line Gemma read is shown.
 - **Revisit if:** a source often opens at the wrong line.
+
+## 852. Find inside a conversation: a magnifying glass in its top bar (decided while you were away; review)
+- **Chose:** the magnifying glass opens a box in place of the title bar, with "2 of 7" and arrows to the line before and
+  after. It counts lines, not words. The match is outlined and scrolled to; Enter goes to the next one; after the last
+  comes the first again. Back closes it.
+- **It matches like the search on home:** "tamatar" finds टमाटर, and with two words a line must have both.
+- Opened from a search result, it starts with those words, so the arrows walk through the other lines at once.
+- **Over:** an entry in the ⋮ menu (two taps, and easy to miss); hiding the lines that don't match (you'd lose what was
+  said before and after).
+- **Limit:** it looks in the lines, not in the summary. Long typed notes don't have it.
+- **Revisit if:** you want the same in long notes.
