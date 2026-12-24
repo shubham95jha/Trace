@@ -1,0 +1,129 @@
+# Holiday plan: 25 Dec 2026 to 4 Jan 2027
+
+**Your ask:** a work plan for the holiday, while your Claude limit counts double. All times are yours (IST).
+**Status:** you said yes on 25 Dec ("Start all three"). Rows 1, 2 and 3 are being built since 00:53; the rest follows in
+this order.
+
+## In short
+
+1. **You get two full budgets:** one when you use your free reset today, and a fresh one on Tue 29 Dec. This plan needs
+   about half of one.
+2. **So usage no longer limits us. Your phone and your time to try things do.** I'd spend the extra on finishing and
+   checking what Trace already has, not on new features.
+3. **By 4 Jan:** steps 3–7 of [the improvement plan](improve-what-exists.md) are built and tried on Trace test, and the
+   microphone settings are tested. If nothing crashes until then, the real Trace can be upgraded from 8 Jan.
+
+## The budget
+
+| When | What you have |
+|---|---|
+| Now, until you use the reset | The last 5 % of this week (95 % was used on 25 Dec, 00:45) |
+| **By Fri 25 Dec, 13:29** | **You use the free reset** (Settings → Usage). It clears the weekly and the 5-hour limit |
+| From the reset to Tue 29 Dec, 12:30 | A full weekly budget; what you use counts half |
+| Tue 29 Dec, 12:30 to Mon 4 Jan, 05:30 | A fresh one; what you use counts half until the offer ends |
+
+- **Going to bed before the week reaches 100 %? Use the reset first.** Otherwise the chats stop during the night, and a
+  night of work is worth more than the last 5 %.
+- **After the reset, your usual rules are back:** chats stop at 90 % of the 5-hour limit, and at most 4 work at once.
+- **How I sized it:** since Tuesday, about 29 pieces of work used 95 % of a doubled week, so about 3 % each (your other
+  chats are in that number too). This plan has 9 pieces, one of them large. My estimate is 35–50 %.
+- **If the reset gets missed:** the same plan starts on Tue 29 Dec at 12:30. It still fits, but with no days to spare.
+
+Source for the dates and rules: [Claude's help page](https://support.claude.com/en/articles/19096155-holiday-2026-usage-promotion).
+
+## What gets done, in this order
+
+| # | Work | What you'd notice | Size | Starts |
+|---|---|---|---|---|
+| 1 | Evening Requests (step 3) | The list is sorted when the 21:00 reminder comes; a request becomes a task in one tap | small | at once |
+| 2 | Open at the exact line (step 4) | A search result or Ask source opens where the words are; Back returns to where you were. First fix: text typed into an open note survives a crash | large | at once |
+| 3 | Transcribing never starts over (step 6, first half) | Finished parts are kept, real progress, a notice when it's ready or has failed | medium | at once |
+| 4 | Microphone test (step 8, first half) | Possibly better transcripts | small | phone evening 1, once 1 is done |
+| 5 | Phone checks without you (rest of step 2) | At most 8 "please try this" checks left for you | medium | after 1 |
+| 6 | Ask: no dead ends, less waiting (step 5) | General questions get a next step; coming back to Ask is instant | medium | after 2 |
+| 7 | One Settings screen (step 7) | The ⋮ menu goes from 17 items to about 6 | medium | after 1 and 2 |
+| 8 | Correct a short stretch, not every line (step 6, second half) | It opens where you stopped, plays the line, and "This line is right" moves on | medium | after 2 and 3 |
+| 9 | A second look at all code written since 22 Dec | Nothing, if all is well | medium | last |
+
+**Why this order**
+- **1, 2 and 3 start together** because they don't touch the same files. 6, 7 and 8 change the same screens as 2, so they
+  wait for it.
+- **The microphone test moves up from last place.** It's the only cheap idea left for better transcripts, and if a
+  setting helps, your holiday recordings already profit. It may also find nothing.
+- **The second look is new.** About 17,800 lines of code (tests included) came in within three days. That much new code has
+  bugs nobody has met yet, and checking it is what spare budget is good for.
+
+## Calendar
+
+| Days | The chats | You |
+|---|---|---|
+| Fri 25 – Sun 27 Dec | 1, 2 and 3, then 5 | The reset, by 13:29 today. Phone evening 1 (Fri or Sat): open checks of the fast build, the 10-minute unsure-words run, the microphone test |
+| Mon 28 – Wed 30 Dec | 6, 7 and 8 | Phone evening 2 (Mon): 1–3 on Trace test, then on Trace dev; your 45 real questions scored on the phone |
+| Thu 31 Dec – Fri 1 Jan | 9, on the PC only, no installs | Nothing |
+| Sat 2 – Sun 3 Jan | Fixes from 9, and from what you report | Phone evening 3 (Sat): the rest on Trace test, then the holiday's last install on Trace dev |
+| Mon 4 Jan, 05:30 | The offer ends. Nothing is left half-finished | |
+| From Fri 8 Jan | | Upgrade the real Trace, if the fast build had no crash in its first two weeks. Needs your backup and your OK |
+
+## What I need from you
+
+About 40 minutes in all, plus 45 if you also do the last one.
+
+1. **Today:** the reset, and a yes to this plan or what you'd change. Your yes covers rows 1–9. It doesn't cover the real
+   Trace, any download, or the memory profile.
+2. **Three phone evenings,** about 2 hours each (my guess): phone plugged in and unlocked, PC on. You don't have to sit there. For the
+   microphone test, put it next to the laptop in a quiet room with the sound on.
+3. **Copy the release key and the project to a USB drive** (10 minutes, items 10 and 31 in MY-TASKS.md). If I could pick
+   only one thing, it would be this. If the PC dies and the key with it, the real Trace can never be updated again.
+4. **Tap 👍 or 👎 under Ask's answers,** and type the right answer after a 👎. The last round of work on your 45 real
+   questions didn't get more of them right (Decisions 740–745). New real questions show what to fix next.
+5. **Optional:** correct one 5-minute stretch of a conversation once row 8 is on Trace dev (about 45 minutes).
+
+## What I'd leave out, even with budget to spare
+
+- **New features.** Timeline, tasks and the morning card are 2–3 days old. Use them first.
+- **The memory profile** stays on its branch. It found nothing to propose in your 16 typed notes.
+- **Database encryption.** Just before your real notes move is the worst time for it: a mistake there costs notes. Better
+  after the upgrade. Nothing in this plan changes the database.
+- **Live transcript and Play Store.** You said the first isn't needed for now, and the second has no hurry.
+- **More speech models, or a bigger Gemma.** Measured, no gain.
+
+**If budget is left, and it will be,** in this order: fixes for what you report; timing the home screen with 1,000
+made-up notes; automatic screen tests on the PC (a 240 MB download, so I'd ask first). Unused budget is fine too.
+
+## Done on 4 Jan when
+
+- a search result and an Ask source open at the line, and Back returns to the results;
+- an interrupted transcription goes on where it stopped;
+- Requests are sorted when the reminder comes;
+- ⋮ has at most 7 items;
+- none of the 45 questions got worse, also on the phone;
+- at most 8 phone checks are waiting for you, and Trace dev has had no crash since 25 Dec.
+
+---
+
+## For the chats
+
+**Who does what:** the chat that wrote this plan starts the chats and follows them. The lead chat merges, installs, uses the
+phone, and is the only one that asks the user about those. Three of these chats plus the lead chat make four, so 4 and 5
+wait for a free place.
+
+**In every brief:** read the step and its appendix rows in `improve-what-exists.md` (its line numbers are old: search by
+name). No database change, no download. Phone only for 4 and 5, when the lead chat gives you the turn. Edit only your
+own files; if you need another row's file, ask first. **Commit after every finished part, because the limit can stop a chat
+at any moment.**
+
+Paths are under `app/…/` unless they say otherwise.
+
+| # | Map | Files it owns while it runs | Decisions |
+|---|---|---|---|
+| 1 | `watcher.md`, `tasks.md` | `watcher/` | 840–849 |
+| 2 | `home-and-notes.md`, `conversations.md` | `ui/`, `conversation/ConversationActivity.kt`, `ask/AskActivity.kt`, `ask/AskParts.kt`, `timeline/`, `people/`, `tasks/TasksActivity.kt`, `reminders/Reminders.kt` | 850–859 |
+| 3 | `conversations.md` | `speech/…/ConversationTranscriber.kt`, `conversation/Conversations.kt`, `conversation/ConversationService.kt`, `conversation/ConversationModeActivity.kt`, `voice/TranscriptionQueue.kt` | 860–869 |
+| 4 | `transcripts.md`, `benches.md` | `voice/VoiceRecorder.kt` (also: does a phone call record as silence?) | 870–879 |
+| 5 | `docs/PHONE.md` | `scripts/trace-test.py` | 880–889 |
+| 6 | `ask.md`, `search.md` | `ask/`, `chat/`, `ai/`, `ui/NotesViewModel.kt`, and `ai/…/ask/` in the `:ai` module | 890–899 |
+| 7 | `app-and-privacy.md`, `home-and-notes.md` | `ui/NotesScreen.kt`, `ui/NoteCards.kt`, `reminders/`, `timeline/`, `tasks/TasksActivity.kt`, `watcher/WatcherSettingsActivity.kt`, the new Settings screen | 900–909 |
+| 8 | `transcripts.md`, `conversations.md` | `conversation/ConversationActivity.kt`, `conversation/Conversations.kt` | 910–919 |
+| 9 | the map of each part it reads | reads everything; fixes only once 6–8 are merged | 920–929 |
+
+`Conversations.kt` goes from 3 to 8, and `NotesScreen.kt` from 2 to 7: the later chat starts from main after the merge.
