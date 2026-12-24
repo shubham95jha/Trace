@@ -1,5 +1,7 @@
 package app.trace.android.ui
 
+import app.trace.android.errors.attempt
+import app.trace.android.errors.ErrorLog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.DragInteraction
@@ -266,7 +268,7 @@ fun NoteEditorScreen(
         tickLog.boxTapped(note.id, draft.text, toggled, mark, System.currentTimeMillis())
         // A task made from this line is ticked with it (decision 663).
         val before = draft.text
-        traceApp.appScope.launch { traceApp.tasks.noteTextChanged(note.id, before, toggled) }
+        traceApp.appScope.launch { attempt(ErrorLog.Feature.SAVE_TASK) { traceApp.tasks.noteTextChanged(note.id, before, toggled) } }
         history = history.changedUnderneath(before, toggled) // Undo is for typing: it keeps the tick
         draft = draft.copy(text = toggled) // same length, so the cursor position stays valid
         save(toggled)

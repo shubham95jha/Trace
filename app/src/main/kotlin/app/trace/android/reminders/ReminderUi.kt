@@ -1,5 +1,8 @@
 package app.trace.android.reminders
 
+import app.trace.android.errors.attempt
+import app.trace.android.errors.ErrorLog
+import app.trace.android.data.Task
 import android.Manifest
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
@@ -242,7 +245,8 @@ fun TaskFoundBanner(note: Note, text: String, modifier: Modifier = Modifier, hid
                 // Decision 723: a task linked to this line, with the note's task-list day if it has one.
                 TextButton(onClick = {
                     app.appScope.launch {
-                        val made = app.tasks.makeFromLine(note.id, text, note.createdAt, line)
+                        var made: Task? = null
+                        attempt(ErrorLog.Feature.SAVE_TASK) { made = app.tasks.makeFromLine(note.id, text, note.createdAt, line) }
                         withContext(Dispatchers.Main) {
                             Toast.makeText(context, if (made != null) "Made a task. It's in Tasks." else "Couldn't make a task from that line", Toast.LENGTH_SHORT).show()
                         }

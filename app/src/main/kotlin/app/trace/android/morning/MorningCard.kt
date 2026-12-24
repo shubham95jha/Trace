@@ -39,6 +39,9 @@ import androidx.compose.ui.unit.dp
 import app.trace.android.R
 import app.trace.android.TraceApplication
 import app.trace.android.data.Note
+import app.trace.android.checklist.Checklist
+import app.trace.android.errors.ErrorLog
+import app.trace.android.errors.attempt
 import app.trace.android.tasks.TaskRules
 import app.trace.android.tasks.TaskText
 import app.trace.android.tasks.openTasks
@@ -98,7 +101,7 @@ fun MorningCard(notes: List<Note>, modifier: Modifier = Modifier) {
     val zone = now.zone
 
     fun tickLine(noteId: Long, noteCreatedAt: Long?, line: String, done: Boolean) {
-        scope.launch { MorningCardState.setListLine(app, noteId, noteCreatedAt, line, done) }
+        scope.launch { attempt(ErrorLog.Feature.SAVE_TASK) { MorningCardState.setListLine(app, noteId, noteCreatedAt, line, done) } }
     }
 
     Column(
@@ -143,7 +146,7 @@ fun MorningCard(notes: List<Note>, modifier: Modifier = Modifier) {
                     checked = task.done,
                     onCheck = { done ->
                         justTicked = justTicked + task.id
-                        scope.launch { app.tasks.setDone(task, done) }
+                        scope.launch { attempt(ErrorLog.Feature.SAVE_TASK) { app.tasks.setDone(task, done) } }
                     },
                     onClick = { openTasks(context) },
                 )
@@ -283,9 +286,9 @@ object MorningCardState {
     suspend fun setListLine(app: TraceApplication, noteId: Long, noteCreatedAt: Long?, line: String, done: Boolean) {
         val note = app.database.noteDao().notesByIds(listOf(noteId)).firstOrNull()
             ?.takeIf { noteCreatedAt == null || it.createdAt == noteCreatedAt } ?: return
-        val after = TaskRules.setLineDone(note.text, line, done) ?: return
-        val mark = TaskRules.findLine(after, line)?.box?.mark
-        if (mark != null) app.tickLog.boxTapped(noteId, note.text, after, mark, System.currentTimeMillis())
+        val mark = TaskRules.boxToSet(note.text, line, done)?.mark ?: return
+        val after = Checklist.toggle(note.text, mark)
+        app.tickLog.boxTapped(noteId, note.text, after, mark, System.currentTimeMillis())
         app.notes.saveEdit(note, after)
         app.tasks.noteTextChanged(noteId, note.text, after)
     }

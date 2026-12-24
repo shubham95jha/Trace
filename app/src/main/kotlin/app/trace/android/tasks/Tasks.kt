@@ -68,11 +68,14 @@ class Tasks(
         }
     }
 
-    /** Title, day or reminder changed. A reminder set on a task without a day gives it that day. */
+    /**
+     * Title, day or reminder changed. Only those are taken from [task]: it may be older than the saved one, e.g. ticked
+     * from its notification while the dialog was open. A reminder set on a task without a day gives it that day. */
     suspend fun update(task: Task) {
         write {
+            val current = dao.get(task.id) ?: return@write // deleted meanwhile
             val day = task.dueDay ?: task.remindAt?.let { java.time.Instant.ofEpochMilli(it).atZone(zone()).toLocalDate().toString() }
-            val changed = task.copy(dueDay = day, updatedAt = now())
+            val changed = current.copy(title = task.title, dueDay = day, remindAt = task.remindAt, updatedAt = now())
             dao.update(changed)
             onChanged(changed.id, changed)
         }
@@ -98,9 +101,9 @@ class Tasks(
         val noteId = task.noteId ?: return
         val lineText = task.lineText ?: return
         val note = dao.note(noteId)?.takeIf { task.noteCreatedAt == null || it.createdAt == task.noteCreatedAt } ?: return
-        val after = TaskRules.setLineDone(note.text, lineText, task.done) ?: return
+        val mark = TaskRules.boxToSet(note.text, lineText, task.done)?.mark ?: return
+        val after = Checklist.toggle(note.text, mark)
         dao.setNoteText(noteId, after, now())
-        val mark = TaskRules.findLine(after, lineText)?.box?.mark ?: return
         onNoteLineTicked(noteId, note.text, after, mark)
     }
 
