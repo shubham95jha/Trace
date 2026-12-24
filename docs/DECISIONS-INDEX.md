@@ -559,6 +559,7 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 743 | Tried for the real questions and not kept | review |
 | 744 | The bench never reuses an answer whose prompt it can't see; the numbers | review |
 | 745 | Tasks listed by code can be tapped | review |
+| 807 | "Ask" stays in its place, greyed out, while an open note is empty | review |
 | 820 | An older build can't be installed over newer data (24 Dec: you said yes to the fix; the numbering is mine) | chosen |
 | 821 | A rewritten digest keeps your lines (24 Dec: you said yes to the fix; the details are mine) | chosen |
 | 822 | A failed save no longer closes Trace or loses your text (24 Dec: you said yes to the fix; the details are mine) | chosen |

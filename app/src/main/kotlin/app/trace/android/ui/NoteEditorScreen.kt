@@ -298,7 +298,10 @@ fun NoteEditorScreen(
                 canUndo = history.undo.isNotEmpty(),
                 canRedo = history.redo.isNotEmpty(),
                 // While reading, Ask and the image button live in the bottom toolbar; while editing (keyboard up), here.
-                onAsk = onAskNote.takeIf { editing },
+                // Greyed out, not hidden, while there's no text: hiding it moved Undo away just after you deleted
+                // everything (decision 807).
+                onAsk = onAsk?.let { ask -> { ask(text) } }.takeIf { editing },
+                canAsk = onAskNote != null,
                 // While editing: make the cursor's line a checkbox line, or back (decision 333).
                 onChecklist = { changeDraft(toggleChecklist(draft)) }.takeIf { editing },
                 onAttachImage = onAttachImage.takeIf { editing },
@@ -608,6 +611,7 @@ private fun EditorTopBar(
     onDelete: (() -> Unit)?,
     onShare: (() -> Unit)?,
     onAsk: (() -> Unit)?,
+    canAsk: Boolean = true,
     onUndo: (() -> Unit)? = null,
     onRedo: (() -> Unit)? = null,
     canUndo: Boolean = false,
@@ -651,7 +655,7 @@ private fun EditorTopBar(
             }
             // Ask Gemma about this note only (decision 236). A word, not an icon: clearer than any symbol.
             if (onAsk != null) {
-                TextButton(onClick = onAsk, shapes = ButtonDefaults.shapes()) { Text("Ask") }
+                TextButton(onClick = onAsk, enabled = canAsk, shapes = ButtonDefaults.shapes()) { Text("Ask") }
             }
             // Share the text with another app (Claude, ChatGPT, mail…). Hidden while there's no text.
             if (onShare != null) {
