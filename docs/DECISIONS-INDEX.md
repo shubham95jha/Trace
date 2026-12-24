@@ -566,3 +566,7 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 823 | ✕ on a voice recording has an Undo (24 Dec: you said yes to the fix; the details are mine) | chosen |
 | 824 | Free space is checked before recording (24 Dec: you said yes to the fix; the details are mine) | chosen |
 | 825 | A damaged notes database is kept, and nothing is cleaned up until you say so (24 Dec: you said yes to the fix; the details are mine) | chosen |
+| 826 | "Trace test": a third app on the phone, for trying new versions (24 Dec: you said yes to installing it; the details are mine) | chosen |
+| 827 | The PC reads Trace dev's files through a small read-only door, not `run-as` | review |
+| 828 | One script puts new versions on Trace dev | review |
+| 829 | Trace dev becomes a production-style build, once Gemma and speech have run in one (waiting for your yes) | chosen |

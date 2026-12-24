@@ -24,6 +24,11 @@ Last updated: 2026-12-24 22:10, main at 67a1f79 (DB v15). **Installed on Trace d
 - **On Trace dev since 24 Dec 22:02 (main 67a1f79, build number 1502, unsure words on in that build):** Undo and Redo
   (806), "Ask" greyed out instead of hidden (807), the data-loss fixes (800-804, 820-825), full precision on the GPU (805).
   The phone now refuses older builds: merge main into a branch first; never use `install -d`.
+- **Step 2 of the improvement plan merged (826-829), not installed on Trace dev:** a third app, "Trace test"
+  (`app.trace.android.trial`, made-up notes only, on the phone); `scripts/install-dev.py`, the safe way to install Trace dev;
+  a fast "daily" build of Trace dev (opens in 0.18 s instead of 0.56 s, measured on Trace test). **Don't install the daily
+  build** before the user says yes and Gemma and speech have run in such a build.
+- **Known, not fixed:** text typed into an open note is lost if the app is killed before it leaves the screen.
 - **Checked on the phone 24 Dec:** nothing missing after the upgrade; the tick fix; Undo/Redo with Gboard; voice note, X, Undo;
   Ask (4 s). Summaries 12, 104, 116, 127 redone: invented numbers like 13625 are gone, but 127 still ties an amount to the
   wrong thing.
