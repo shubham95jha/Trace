@@ -34,8 +34,8 @@ Waiting:
 
 Whoever merges one adds its lines to the maps. Old, don't build on them: `ask-note-answer`, `fix-keys`.
 
-**Next free decision numbers: 940–949** (808–809: lead chat; 840–939: kept for the holiday plan). To see if a branch took them:
-`git grep -hE '^## 94[0-9]' $(git for-each-ref --format='%(refname)' refs/heads) -- docs/DECISIONS.md`
+**Next free decision numbers: 970–979** (808–809: lead chat; 840–969: kept for the holiday plan). To see if a branch took them:
+`git grep -hE '^## 97[0-9]' $(git for-each-ref --format='%(refname)' refs/heads) -- docs/DECISIONS.md`
 
 ## Needs testing on the phone
 How to test: `docs/PHONE.md`. Steps per feature: decisions 295, 384, 533, 556, 566, 576, 586, 607, 629, 646, 679, 689,
@@ -62,7 +62,7 @@ How to test: `docs/PHONE.md`. Steps per feature: decisions 295, 384, 533, 556, 5
 
 ## Next
 1. The phone steps above, then what's under "On branches", then the improvement plan if the user says yes.
-2. Unsure words passed on the phone (25 Dec); the user decides if main gets it.
+2. Unsure words passed on the phone (25 Dec): stays on in Trace dev unless the user objects; off on main.
 3. A test of microphone and phone placement: many Hindi errors sit in quiet, short turns.
 4. "Waiting for" lists, if the memory profile works.
 5. Fine-tuning the Hindi model once there are about 2 hours of corrected audio (Decision 508; 19 minutes so far).
