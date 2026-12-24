@@ -8411,3 +8411,14 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   9.8 %.
 - **Limit:** v2-v4 could have been seen too, just less clearly. v5 is the newest and the smallest.
 - **Revisit if:** AI4Bharat says what the model was trained on.
+
+## 945. Beam search with a language model of general Hindi: better on public calls, worse on your lines, so not used (decided while you were away; review)
+- **Tried:** a word model from 402,000 words of IndicVoices conversations and free speech (none from test speakers).
+- **Public practice half** (best of 9 settings): conversations 22.5 → 20.8 % wrong, free speech 13.7 → 13.0 %.
+- **Your 60 lines, the two best settings:** 26.9 → 30.3 % and 32.6 %. The milder one fixes 68 of your words and breaks 195.
+- **Why, probably:** the text comes from the same collection as the public test, so it knows that way of talking; at your
+  table it replaces and drops words it finds unlikely. Your reference also leans towards today's decoder (501), but not by
+  3 points.
+- **Chose:** keep today's decoder. **Over:** a weight so small that it changes nothing.
+- **Learnt:** a gain on public speech alone proves little. Nothing passes without your 60 lines.
+- **Revisit if:** there are many hours of your own corrected conversations to learn the word model from.

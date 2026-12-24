@@ -10,6 +10,7 @@ talk/, and gets runs/<set>/<config>/ and results.jsonl. A config is comma-separa
                except the last two, which are ceilings, not candidates):
      own       lines you corrected in OTHER conversations + typed and voice notes + other conversations' fixes
      own+auto  own + the uncorrected transcripts of the other conversations
+     public    general Hindi from the file in LM_PUBLIC, nothing personal
      block     own + this conversation's corrected lines, except the fifth of it being decoded
      cheat     own + this conversation's corrected lines, the answers themselves
   order=3      word n-gram order (0 = letters only: a character 5-gram spells every word)
@@ -177,6 +178,8 @@ def corpus(db_dir, scored, lm):
             sents.append(r["toText"])
     people = {k for r in con.execute("SELECT name FROM people") for k in keys(r["name"]) if len(k) >= 3}
     sents += [r[0] for r in con.execute("SELECT name FROM people")]
+    if lm == "public":  # general Hindi only (LM_PUBLIC: a file with one sentence per line), nothing of the user's (945)
+        sents = Path(os.environ["LM_PUBLIC"]).read_text(encoding="utf-8").splitlines()
     if lm == "own+auto":
         sents += [r[0] for r in con.execute(
             f"SELECT s.text FROM conversation_segments s JOIN notes n ON n.id=s.noteId WHERE s.correctedBy IS NOT 1 "

@@ -162,7 +162,7 @@ LMS = {}
 def beam_decode(job):
     """One cache file through beam search with a language model. how: beam-<a>-<b>[-<width>], see lm_decode.py."""
     from lm_decode import Decoder, NGram, keys
-    file, how, lm = job
+    file, how, lm, wanted = job
     _, a, b, *w = how.split("-")
     if lm not in LMS:
         LMS[lm] = NGram([keys(t) for t in Path(lm).read_text(encoding="utf-8").splitlines()], 3)
@@ -173,6 +173,9 @@ def beam_decode(job):
         ids, lps, bl = z["ids"], z["lps"], z["blank"]
         for r, n in zip(z["rec"], z["sizes"]):
             s = slice(at, at + n)
+            if str(r) not in wanted:
+                at += n
+                continue
             toks = d.decode(ids[s].tolist(), lps[s].tolist(), bl[s].tolist(), blank) if n else []
             out[str(r)].append("".join(vocab[t] for t in toks).replace("▁", " "))
             at += n
@@ -265,7 +268,7 @@ def score(folder, split="practice", by="kind", decoders="greedy", detail="", lm=
             if how.startswith("beam"):
                 from multiprocessing import Pool
                 with Pool(min(3, len(files))) as pool:
-                    for t in pool.map(beam_decode, [(f, how, lm) for f in files]):
+                    for t in pool.map(beam_decode, [(f, how, lm, set(rows)) for f in files]):
                         text.update(t)
             for f in files if not text else ():
                 with np.load(f) as z:
