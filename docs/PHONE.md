@@ -19,8 +19,8 @@ adb shell "dumpsys telephony.registry | grep mCallState; dumpsys power | grep -m
   `/data/local/tmp/trace-test`.
 
 ## Installing on Trace dev
-Trace dev (`app.trace.android.debug`) holds the user's own work. `python scripts/install-dev.py <apk>` does all of this (828;
-new, so watch its first run). By hand: upgrade only, in this order, and stop if a step fails:
+Trace dev (`app.trace.android.debug`) holds the user's own work. `python scripts/install-dev.py <apk>` does all of this (828).
+Trace test may be in use by another chat: ask before installing over it. By hand: upgrade only, in this order, and stop if a step fails:
 1. Checks above: no call, no recording or transcription, Trace dev not in front (or the screen is off).
 2. Pull the review inbox: `python scripts/review-sync.py pull local-audio/review-inbox/<date>-before-install.json`
 3. Copy the databases to the PC and check them:

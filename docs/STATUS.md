@@ -5,8 +5,8 @@ adds a log. How each part works: `docs/map/`. Merging, night routine, review inb
 
 **Last updated:** 24 Dec 2026, 23:50. Main has 830. Database version 15.
 
-**Installed on Trace dev:** main 67a1f79 since 24 Dec 22:02, build number 1502, without 826–829 (backup
-`trace-dev-db-backup-2026-12-24-2202`, 38 notes, checks ok). A **test build with "unsure words" on**; main has it off.
+**Installed on Trace dev:** main cb28651 since 24 Dec 23:46, build number 1502 (backup
+`trace-dev-db-backup-2026-12-24-2346`, 36 notes, checks ok). A **test build with "unsure words" on**; main has it off.
 **Trace test** (`app.trace.android.trial`, made-up notes) is on the phone too: try new versions there first (826).
 **Real Trace:** still its build of 5 Dec (database version 3), until the user says go.
 
@@ -41,7 +41,6 @@ How to test: `docs/PHONE.md`. Steps per feature: decisions 295, 384, 533, 556, 5
   search results, "name:- …" lines split per speaker, morning card, timeline, General chat, ratings, AI filter.
 - [ ] Emoji guard: ask Gemma about a note full of emoji.
 - [ ] A 10-minute unsure-words run ("Transcribe again"): no conversation of the user's has word scores yet.
-- [ ] 830: correct a line, leave at once, come back, search for the new word (Trace test).
 - [ ] A line added to today's digest survives a rewrite; the lock-screen note. Never try a full phone or a damaged database
   on Trace dev.
 - [ ] Gemma and speech in a fast build, on Trace test first (829). **Don't install the "daily" build on Trace dev before
