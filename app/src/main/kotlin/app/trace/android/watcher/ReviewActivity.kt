@@ -127,12 +127,12 @@ private fun ReviewScreen(
         watcher.filter.fixedChecks()
         // On the charger, Gemma sorts what's waiting as soon as the list opens (decision 687). Leaving the
         // screen stops it; what was sorted is kept.
-        if (aiFilter) watcher.filter.sort(needCharging = true)
+        if (aiFilter) watcher.filter.sort(SortPower.CHARGER)
     }
 
     fun sortNow() {
         scope.launch {
-            message = when (watcher.filter.sort(needCharging = false)) {
+            message = when (watcher.filter.sort(SortPower.ANY)) {
                 AiFilter.Outcome.SORTED, AiFilter.Outcome.NOTHING_TO_SORT -> null
                 AiFilter.Outcome.NO_MODEL -> "Gemma isn't imported. Import it in ⋮ → Models first."
                 AiFilter.Outcome.BUSY -> "Trace is busy (recording, transcribing or answering). Try again when it's done."
@@ -274,8 +274,8 @@ internal fun AiFilterDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
                     "To do that, Trace keeps every message from those apps for up to 2 days, not only the requests. " +
                     "They stay on this phone in the watcher's own list, are never backed up, and are deleted when " +
                     "you turn this off.\n\n" +
-                    "Gemma sorts while the phone is charging (at night, or when this list opens on the charger). " +
-                    "Off the charger, tap \"Sort now\". Gemma can be wrong: tap \"Not for me\" or \"For me\" to fix it.",
+                    "Gemma sorts right before the evening reminder (on the charger, or with at least ${FilterRules.MIN_BATTERY} % " +
+                    "battery), and while the phone is charging. At other times, tap \"Sort now\". Gemma can be wrong: tap \"Not for me\" or \"For me\" to fix it.",
             )
         },
         confirmButton = { TextButton(onClick = onConfirm) { Text("Turn on") } },
@@ -290,7 +290,7 @@ private fun OfferCard(onTurnOn: () -> Unit, onNotNow: () -> Unit) {
             Text("New: AI filter", style = MaterialTheme.typography.titleSmall)
             Text(
                 "Gemma can sort your messages into \"For you\" and \"Just conversation\", and suggest a to-do for each request. " +
-                    "It runs on this phone, while charging.",
+                    "It runs on this phone, right before the evening reminder and while charging.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -317,7 +317,7 @@ private fun FilterStatus(progress: AiFilter.Progress?, unsorted: Int, gemmaInsta
             )
             unsorted > 0 -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Gemma sorts these on the charger. Now uses some battery.",
+                    "Gemma sorts these before the evening reminder, or on the charger. Now uses some battery.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),

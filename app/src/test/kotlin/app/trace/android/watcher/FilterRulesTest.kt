@@ -3,7 +3,9 @@ package app.trace.android.watcher
 import app.trace.ai.triage.TriageLabel
 import app.trace.ai.triage.TriageResult
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FilterRulesTest {
@@ -38,7 +40,16 @@ class FilterRulesTest {
         assertEquals(listOf(list[0], list[3]), s.forYou)
         assertEquals(listOf(list[1]), s.unsorted)
         assertEquals(listOf(list[2]), s.conversation)
-        assertEquals(2, FilterRules.forYouCount(list))
+    }
+
+    @Test fun `before the reminder Gemma needs the charger or enough battery`() {
+        val evening = SortPower.CHARGER_OR_BATTERY
+        assertTrue(FilterRules.powerAllows(evening, charging = true, batteryPercent = 5))
+        assertTrue(FilterRules.powerAllows(evening, charging = false, batteryPercent = 30))
+        assertFalse(FilterRules.powerAllows(evening, charging = false, batteryPercent = 29))
+        assertFalse(FilterRules.powerAllows(evening, charging = false, batteryPercent = Int.MIN_VALUE)) // Android can't say
+        assertFalse(FilterRules.powerAllows(SortPower.CHARGER, charging = false, batteryPercent = 100))
+        assertTrue(FilterRules.powerAllows(SortPower.ANY, charging = false, batteryPercent = 5))
     }
 
     @Test fun `without the filter (no AI labels, all rule-caught) everything is for you, as before`() {

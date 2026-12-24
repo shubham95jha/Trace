@@ -8131,3 +8131,16 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Tested on the PC only:** `EditsFinishTest` closes the screen during the first step and checks what was saved.
   `CorrectionsInOneStepTest` breaks a change off before the note's text, on Room's own code and a real database.
 - **Revisit if:** a line and its correction history ever disagree.
+
+## 840. Gemma sorts right before the evening reminder, on battery too (25 Dec, you agreed to this with the holiday plan)
+- **Before:** Gemma sorted only on the charger (687). On 23 Dec at 23:22, 9 messages were still "Not sorted yet".
+- **Chose:** the evening job sorts what is waiting first, when the phone is charging or has at least 30 % battery. Never
+  alongside a recording, a transcription, a summary or Ask: then the reminder comes at once. This replaces the "only on
+  the charger" half of 687; the night job and opening the list still need the charger.
+- **Time limit: 4 minutes**, about 100 messages (1.5–2.3 s each, an estimate). Then the reminder comes anyway and says
+  "9 messages not sorted yet"; what was sorted is kept. It now also comes when nothing is "For you" but some are unsorted.
+- **If Android stops the job, or Gemma crashes the app:** Android runs the job again, and that run reminds without sorting.
+- **Over:** starting a few minutes before 21:00 (messages of the last minutes would be missed, and Android moves the job by
+  some minutes anyway); no limit (Android stops any job after 10 minutes).
+- **Not measured:** the battery this costs, and the time on the phone.
+- **Revisit if:** the reminder often says "not sorted yet", or comes much later than 21:05.

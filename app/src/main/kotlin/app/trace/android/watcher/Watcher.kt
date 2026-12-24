@@ -37,8 +37,8 @@ class Watcher private constructor(private val context: Context) {
 
     fun observePending(): Flow<List<RequestItem>> = dao.observePending()
 
-    /** What the evening reminder counts: items in the "for you" pile (decision 682). */
-    suspend fun forYouCount(): Int = FilterRules.forYouCount(dao.pending())
+    /** What the evening reminder counts: the same piles as the list (decision 682). */
+    suspend fun sections(): FilterRules.Sections = FilterRules.sections(dao.pending())
 
     fun observeExampleCount(): Flow<Int> = dao.observeExampleCount()
 

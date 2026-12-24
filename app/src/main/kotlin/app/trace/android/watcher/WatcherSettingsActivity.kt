@@ -227,7 +227,7 @@ private fun WatcherSettingsScreen(watcher: Watcher, onBack: () -> Unit) {
             // The AI filter (decisions 680-689).
             SwitchRow(
                 title = "AI filter (Gemma)",
-                detail = "Gemma sorts messages into \"For you\" and \"Just conversation\" while the phone charges. " +
+                detail = "Gemma sorts messages into \"For you\" and \"Just conversation\" right before the evening reminder and while the phone charges. " +
                     "Keeps every message from the apps below for up to 2 days, not only requests." +
                     if (!watcher.filter.gemmaInstalled()) " Needs Gemma: import it in ⋮ → Models." else "",
                 checked = aiFilter,

@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -22,11 +23,14 @@ import java.time.Duration
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The evening reminder (DECISIONS.md #125): once a day, at the time you picked
- * (21:00 by default), clear out old items and, if any requests are waiting, post
- * "3 requests to review". Tapping it opens the review screen. No reminder for
+ * (21:00 by default), clear out old items, let the AI filter sort what is waiting
+ * (decision 840) and, if anything is left to look at, post "3 requests to review".
+ * Tapping it opens the review screen. No reminder for
  * the requests themselves, ever: only this one daily nudge.
  *
  * Booked with WorkManager as a one-off job for the next evening; each run books
@@ -53,6 +57,42 @@ object EveningReview {
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
     }
 
+    /**
+     * The longest the reminder waits for sorting: about 100 messages. Android gives a whole job 10 minutes.
+     */
+    internal const val SORT_LIMIT_MS = 4 * 60_000L
+
+    /**
+     * Runs [sort] for at most [limitMs]; whatever happens in it, the reminder still comes. [attempt] is above 0 when
+     * Android stopped this evening's job part-way and runs it again (also after a crash inside Gemma): the reminder
+     * then comes at once, without a second try.
+     */
+    internal suspend fun sortFirst(
+        attempt: Int,
+        limitMs: Long = SORT_LIMIT_MS,
+        onFailed: (Exception) -> Unit = {},
+        sort: suspend () -> Unit,
+    ) {
+        if (attempt > 0) return
+        try {
+            withTimeoutOrNull(limitMs) { sort() }
+        } catch (e: CancellationException) {
+            throw e // the job itself was stopped
+        } catch (e: Exception) {
+            onFailed(e)
+        }
+    }
+
+    /** The reminder's title and text; null = nothing to look at, no reminder. No names or message text. */
+    internal fun reminderText(forYou: Int, unsorted: Int): Pair<String, String>? = when {
+        forYou == 0 && unsorted == 0 -> null
+        forYou == 0 -> "${messages(unsorted)} not sorted yet" to "Tap to look through them"
+        else -> (if (forYou == 1) "1 request to review" else "$forYou requests to review") to
+            if (unsorted == 0) "Things people asked you for today" else "${messages(unsorted)} not sorted yet"
+    }
+
+    private fun messages(n: Int) = if (n == 1) "1 message" else "$n messages"
+
     /** Minutes from [now] until the next [time] (tomorrow's if today's has passed). */
     internal fun minutesUntil(time: LocalTime, now: LocalDateTime = LocalDateTime.now()): Long {
         var next = now.toLocalDate().atTime(time)
@@ -71,8 +111,8 @@ object EveningReview {
         WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, request(time))
     }
 
-    /** Posts "N requests to review". No names, no message text: safe on the lock screen. */
-    internal fun notify(context: Context, count: Int) {
+    /** Posts [reminderText]: safe on the lock screen. */
+    internal fun notify(context: Context, title: String, text: String) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = context.getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL) == null) {
@@ -89,8 +129,8 @@ object EveningReview {
         )
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_check_circle)
-            .setContentTitle(if (count == 1) "1 request to review" else "$count requests to review")
-            .setContentText("Things people asked you for today")
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(open)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -106,9 +146,16 @@ class EveningReviewWorker(context: Context, params: WorkerParameters) : Coroutin
             val watcher = Watcher.get(applicationContext)
             if (!watcher.settings.enabled) return Result.success() // turned off: nothing booked after this
             watcher.cleanUp()
-            watcher.filter.fixedChecks() // "Ritu, can you…" in a group doesn't count as yours (decision 683)
-            val count = watcher.forYouCount()
-            if (count > 0) EveningReview.notify(applicationContext, count)
+            EveningReview.sortFirst(runAttemptCount, onFailed = { ErrorLog.caught(ErrorLog.Feature.WATCHER_AI, it) }) {
+                watcher.filter.fixedChecks() // "Ritu, can you…" in a group doesn't count as yours (decision 683)
+                Log.i(Watcher.TAG, "Before the reminder: ${watcher.filter.sort(SortPower.CHARGER_OR_BATTERY)}")
+            }
+            // Turned off while it was sorting: no reminder, nothing booked after this.
+            if (!watcher.settings.enabled) return Result.success()
+            val sections = watcher.sections()
+            EveningReview.reminderText(sections.forYou.size, sections.unsorted.size)?.let { (title, text) ->
+                EveningReview.notify(applicationContext, title, text)
+            }
             // While it's awake anyway: automatic backups on but none for 3 days? (decision 318)
             AutoBackup(applicationContext).warnIfStale()
             EveningReview.bookNextFromWorker(applicationContext, watcher.settings.reviewTime)
