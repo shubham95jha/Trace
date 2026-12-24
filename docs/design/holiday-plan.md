@@ -1,7 +1,8 @@
 # Holiday plan: 25 Dec 2026 to 4 Jan 2027
 
 **Your ask:** a work plan for the holiday, while your Claude limit counts double. All times are yours (IST).
-**Status (25 Dec):** a proposal. Nothing starts before your yes.
+**Status:** you said yes on 25 Dec ("Start all three"). Rows 1, 2 and 3 are being built since 00:53; the rest follows in
+this order.
 
 ## In short
 
