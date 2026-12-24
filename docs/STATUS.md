@@ -34,8 +34,8 @@ Waiting:
 
 Whoever merges one adds its lines to the maps. Old, don't build on them: `ask-note-answer`, `fix-keys`.
 
-**Next free decision numbers: 930–939** (808–809: lead chat; 840–929: kept for the holiday plan). To see if a branch took them:
-`git grep -hE '^## 93[0-9]' $(git for-each-ref --format='%(refname)' refs/heads) -- docs/DECISIONS.md`
+**Next free decision numbers: 940–949** (808–809: lead chat; 840–939: kept for the holiday plan). To see if a branch took them:
+`git grep -hE '^## 94[0-9]' $(git for-each-ref --format='%(refname)' refs/heads) -- docs/DECISIONS.md`
 
 ## Needs testing on the phone
 How to test: `docs/PHONE.md`. Steps per feature: decisions 295, 384, 533, 556, 566, 576, 586, 607, 629, 646, 679, 689,
