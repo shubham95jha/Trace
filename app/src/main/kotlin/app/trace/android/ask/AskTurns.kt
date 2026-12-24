@@ -150,6 +150,10 @@ object AskTurns {
     fun offersChat(turn: AskTurn): Boolean = turn.phase == TurnPhase.DONE && turn.image == null &&
         (turn.path == AnswerFeedback.Path.NOT_FOUND || turn.checked?.let { it.notFound && it.cited.isEmpty() } == true)
 
+    /** What "Copy" takes (decision 895): the finished answer without its [1] marks, which mean nothing outside Trace. */
+    fun copyText(turn: AskTurn): String? = turn.checked?.text
+        ?.replace(Regex(" ?\\[\\d+]"), "")?.trim()?.takeIf { it.isNotEmpty() && turn.phase == TurnPhase.DONE }
+
     /** Stop pressed: an unfinished turn keeps what it has so far and is marked stopped. */
     fun stop(turn: AskTurn): AskTurn = if (turn.inProgress) turn.copy(phase = TurnPhase.STOPPED) else turn
 

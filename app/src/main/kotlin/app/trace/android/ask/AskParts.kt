@@ -2,6 +2,8 @@
 
 package app.trace.android.ask
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.os.SystemClock
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
@@ -56,6 +58,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -268,7 +271,18 @@ internal fun AnswerBlock(
                     if (turn.byCode) "Worked out by Trace, not Gemma: tap a number to check" else "Can be wrong: tap a number to check",
                     turn.timing,
                 ).joinToString(" · ")
-                Text(footer, style = MaterialTheme.typography.labelSmall, color = muted)
+                val context = LocalContext.current
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(footer, style = MaterialTheme.typography.labelSmall, color = muted, modifier = Modifier.weight(1f))
+                    // A button, not selectable text as in the chat: a tap on the answer opens its source, and a selection
+                    // container would hide the answer from phone QA (decision 296). Android itself says "Copied".
+                    AskTurns.copyText(turn)?.let { text ->
+                        TextButton(
+                            onClick = { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Answer", text)) },
+                            shapes = ButtonDefaults.shapes(),
+                        ) { Text("Copy") }
+                    }
+                }
             }
             TurnPhase.STOPPED, TurnPhase.FAILED -> Row(verticalAlignment = Alignment.CenterVertically) {
                 if (turn.phase == TurnPhase.STOPPED) Text("Stopped.", style = MaterialTheme.typography.bodyMedium, color = muted)

@@ -274,4 +274,13 @@ class AskTurnsTest {
         assertFalse("still writing", AskTurns.offersChat(gemma.copy(phase = TurnPhase.ANSWERING)))
         assertFalse("an empty note", AskTurns.offersChat(AskTurn(1, "q", phase = TurnPhase.DONE, message = "x", path = AnswerFeedback.Path.MESSAGE)))
     }
+
+    // ---- Copy (decision 895) ----
+
+    @Test
+    fun `copy takes the answer without its source numbers`() {
+        val done = AskTurn(1, "q", phase = TurnPhase.DONE, checked = CheckedAnswer("Friday [1][3].\n• Rs 6,850 [2]", emptyList(), listOf(1), false))
+        assertEquals("Friday.\n• Rs 6,850", AskTurns.copyText(done))
+        assertNull(AskTurns.copyText(AskTurn(1, "q", phase = TurnPhase.DONE, message = "nothing found")))
+    }
 }
