@@ -744,7 +744,8 @@ def in_the_middle(seen, labels):
 
 
 def titles(where="1"):
-    return {t for (t,) in rows(f"SELECT title FROM notes WHERE title IS NOT NULL AND {where}")}
+    """What lists call each note: its title, or its first line if it has none."""
+    return {(title or text or "").strip().split("\n")[0] for title, text in rows(f"SELECT title, text FROM notes WHERE {where}")} - {""}
 
 
 def note_id(text):
@@ -770,7 +771,7 @@ def open_note(note):
 
 
 def new_note(text):
-    """Writes a note from Home; its id."""
+    """Writes a note from Home; its id. Begin with a capital: the keyboard makes the first letter one anyway."""
     tap("New note")
     tap("Text note")
     write(text)
@@ -872,13 +873,13 @@ def notice_opens_the_conversation():
 
 @about("850")
 def typing_survives_a_forced_close():
-    new_note(f"paper lamp {STAMP}")
-    tap(f"paper lamp {STAMP}")
+    new_note(f"Paper lamp {STAMP}")
+    tap(f"Paper lamp {STAMP}")
     tap("Edit note")
     write(" test")
     time.sleep(2.5)
     home()  # closes Trace by force first
-    expect(f"paper lamp {STAMP} test")
+    expect(f"Paper lamp {STAMP} test")
     return "typed, closed by force 2.5 seconds later: still there"
 
 
@@ -953,9 +954,9 @@ def find_in_a_conversation():
 def searched_note_stays_open():
     home()
     word = f"mango{STAMP}"
-    note = new_note(f"basket {word}")
+    note = new_note(f"Basket {word}")
     search(word)
-    tap(f"basket {word}")
+    tap(f"Basket {word}")
     tap("Edit note")
     act("input keyevent " + " ".join(["DEL"] * len(word)))
     time.sleep(2.5)
@@ -1055,7 +1056,7 @@ def bin_from_tasks():
 @about("854, 850")
 def turning_the_phone():
     home()
-    text = f"wooden boat {STAMP}"
+    text = f"Wooden boat {STAMP}"
     new_note(text)
     tap(text)
     tap("Edit note")
@@ -1103,7 +1104,7 @@ def screenshots_are_black():
 def opened_from_outside():
     """Exactly what the widget's note and the "New note" tile send; the tile itself isn't tapped."""
     home()
-    text = f"clay pot {STAMP}"
+    text = f"Clay pot {STAMP}"
     mine = new_note(text)
     tap(text)
     tap("Edit note")
@@ -1487,11 +1488,11 @@ def fix_reaches_a_voice_note():
 @about("829, 370")
 def text_in_an_attached_image():
     home()
-    note = new_note(f"shop sign {STAMP}")
+    note = new_note(f"Shop sign {STAMP}")
     said = helper("picture", timeout=90, note=note, text="BRASS KETTLE|SHOP 4711")
     must(said == "ATTACHED", f"attaching said {said}")
     search("kettle")
-    tap(f"shop sign {STAMP}")
+    tap(f"Shop sign {STAMP}")
     expect("Hide text in image", "KETTLE")
     return "attached (without Android's picker), read, found by its text"
 
@@ -1566,7 +1567,7 @@ def task_reminder():
 def note_reminder_during_an_edit():
     other = note_id("Root canal")
     home()
-    text = f"tin drum {STAMP}"
+    text = f"Tin drum {STAMP}"
     mine = new_note(text)
     helper("remind-note", note=other, seconds=20)
     tap(text)
@@ -1767,7 +1768,7 @@ def low_battery_reminds_without_sorting():
 @about("665, 678, 679")
 def make_a_checklist():
     home()
-    note = new_note(f"task for tomorrow * get external drive * call bank {STAMP}")
+    note = new_note(f"Task for tomorrow * get external drive * call bank {STAMP}")
     open_note(note)
     expect("a list of 2 tasks")
     tap("Make checklist")
@@ -1783,10 +1784,10 @@ def add_a_task():
     home()
     tap("Tasks")
     tap("Add a task")
-    write(f"buy rope {STAMP}")
+    write(f"Buy rope {STAMP}")
     tap("Tomorrow")
     tap("Add task")
-    due = wait_for(lambda: rows(f"SELECT dueDay FROM tasks WHERE title = 'buy rope {STAMP}'"), 6, "the task", every=1)[0][0]
+    due = wait_for(lambda: rows(f"SELECT dueDay FROM tasks WHERE title = 'Buy rope {STAMP}'"), 6, "the task", every=1)[0][0]
     must(due, "it has no day")
     return f"saved for {due}"
 
@@ -1804,7 +1805,7 @@ def ticking_a_task_ticks_its_box():
 @about("620, 629")
 def own_title():
     home()
-    text = f"plain words {STAMP}"
+    text = f"Plain words {STAMP}"
     note = new_note(text)
     open_note(note)
     tap("Edit note")
@@ -1843,7 +1844,7 @@ def timeline_filter():
     if not find("Clear"):
         back()
     seen = expect("Clear")
-    must(in_the_middle(seen, titles("type = 'CONVERSATION'")), "no conversation is there")
+    must(any(n[0].startswith("Conversation ") for n in seen), "no conversation is there")
     must(not find("Grocery list", seen), "a typed note is still there")
     tap("Clear", seen=seen)
     return "only conversations, and Clear brings the rest back"
