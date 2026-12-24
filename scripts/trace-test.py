@@ -1795,13 +1795,16 @@ def make_task_with_its_day():
     requests_page()
     press_button("kal call karna", "Make task")
     seen = expect("Task made", "Tomorrow", "Pick day")
-    must(day() == str(today + datetime.timedelta(days=1)), f"\"kal\" gave the day {day()}")
-    tap("Today", seen=seen)
-    wait_for(lambda: day() == str(today), 6, "the day changed to today", every=1)
+    night = datetime.datetime.now().hour < 5  # then "kal" means the day that has just begun (decision 561)
+    kal = today if night else today + datetime.timedelta(days=1)
+    must(day() == str(kal), f"\"kal\" gave the day {day()}, not {kal}")
+    if not night:
+        tap("Today", seen=seen)
+        wait_for(lambda: day() == str(today), 6, "the day changed to today", every=1)
     tap("Undo")
     wait_for(lambda: day() == "no task", 6, "the task gone again", every=1)
     must(any(t == "kal call karna" for _, t, *_ in caught()), "Undo didn't bring the request back")
-    return "made for tomorrow, moved to today, Undo took the task away and brought the request back"
+    return f"made for {kal}{'' if night else ', moved to today'}, Undo took the task away and brought the request back"
 
 
 @about("843")
