@@ -93,7 +93,7 @@ class AiServices(
     val summarizing = MutableStateFlow(false)
 
     /** Who holds Gemma (the Ask screen, a summary being written); see [acquireGemma]. */
-    private val gemmaUsers = GemmaUsers(appScope, isLow = ::memoryLow) { llm.close() }
+    private val gemmaUsers = GemmaUsers(appScope, isLow = ::memoryLow) { stillWanted -> llm.close(stillWanted) }
 
     private val onScreen = OnScreen()
 

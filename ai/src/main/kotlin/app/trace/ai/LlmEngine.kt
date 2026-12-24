@@ -246,13 +246,16 @@ class LiteRtLlm(
      * A generation still running is told to stop, and the engine is closed only after it has finished and
      * closed its conversation (decision 553). Before, leaving Ask mid-answer could close the engine while
      * its conversation was still decoding: native code then works on freed memory, which aborts the app.
+     *
+     * [stillWanted] is asked again once it's this close's turn, which can be long after the call (a load was running):
+     * if you came back meanwhile, Gemma stays.
      */
-    suspend fun close() = withContext(Dispatchers.Default + NonCancellable) {
-        activeConversation?.let { runCatching { it.cancelProcess() } }
+    suspend fun close(stillWanted: () -> Boolean = { false }) = withContext(Dispatchers.Default + NonCancellable) {
+        if (!stillWanted()) activeConversation?.let { runCatching { it.cancelProcess() } }
         generationLock.withLock {
             NativeModels.heavy.withLock {
                 mutex.withLock {
-                    if (engine != null) {
+                    if (engine != null && !stillWanted()) {
                         NativeModels.during(NativeModels.Step.GEMMA_CLOSING) { engine?.close() }
                         engine = null
                         _backend.value = null
