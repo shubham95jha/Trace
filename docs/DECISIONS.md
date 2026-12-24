@@ -8536,6 +8536,17 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Not shown yet:** the recording screen and its notification belong to other files.
 - **Revisit if:** a phone turns up whose microphone gives exact zeros in a quiet room.
 
+## 808. Reading text in images works in the fast builds again, and a check guards it (decided while you were away; review)
+- **Found** on 25 Dec in Trace test: no text was found in any image, and importing a screenshot failed. ML Kit starts three
+  of its classes by name; R8, which shrinks the release, trial and daily builds, removed their constructors. All three
+  builds had it, so also Trace dev since it became the fast build (829).
+- **Chose:** a keep rule in `app/proguard-rules.pro`, and `scripts/check-shrunk.py`: it fails when any class named in the
+  finished manifest lost its constructor. Run on the old builds it names exactly those three.
+- **Over:** only the rule. It's the second thing the shrinker broke without an error (the first: 829's self-check clip).
+- **Limit:** the check sees names in the manifest, not files or classes that code looks up by name.
+- **Images added in a fast build meanwhile** have no text, or a failed import: they may need reading again.
+- **Revisit if:** a library is added that starts classes by name in another way.
+
 ## 920. Work in the background looks for free memory before it loads Gemma (decided while you were away; review)
 - **Found:** on 25 Dec at 02:19 Android closed Trace dev for lack of memory while Gemma was loading. Android's record says
   "foreground service"; only the conversation service is one, so it was a summary, not one of the two night jobs. Nothing that

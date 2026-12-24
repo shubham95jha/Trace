@@ -3,7 +3,7 @@
 Only "now" belongs here, in at most 5 KB: at every merge the lead chat replaces lines and removes finished ones, and never
 adds a log. How each part works: `docs/map/`. Merging, night routine, review inbox: `docs/COORDINATOR.md`.
 
-**Last updated:** 25 Dec 2026, 03:00. Database version 15.
+**Last updated:** 25 Dec 2026, 04:05. Database version 15.
 
 **Installed on Trace dev:** the fast "daily" build (829) of main a118dcd plus the self-check fix, since 25 Dec 00:14, build
 number 1502 (backup `trace-dev-db-backup-2026-12-25-0014`, 36 notes, checks ok). Built with **unsure words on** (one
@@ -25,8 +25,8 @@ Everything in `docs/map/` is built and on main. Numbers worth knowing:
 What was measured and not used: "Dead ends" in each map. Read that before proposing an idea.
 
 ## On branches
-Being worked on: the holiday plan, `docs/design/holiday-plan.md` (which chat owns which files). Rows 1–3 (840–844, 850–855,
-860–866) are merged, not on the phone.
+Being worked on: the holiday plan, `docs/design/holiday-plan.md` (which chat owns which files). Merged, not on Trace dev: 840–844,
+850–855, 860–866, 870–879 (microphone test), 890–899 and 930–933 (Ask).
 
 Waiting:
 - `claude/memory-profile-aa991e` (760–768), waits for the user: memories proposed from typed notes, off by default. It found
@@ -34,7 +34,7 @@ Waiting:
 
 Whoever merges one adds its lines to the maps. Old, don't build on them: `ask-note-answer`, `fix-keys`.
 
-**Next free decision numbers: 970–979** (808–809: lead chat; 840–969: kept for the holiday plan). To see if a branch took them:
+**Next free decision numbers: 970–979** (809: lead chat; 840–969: kept for the holiday plan). To see if a branch took them:
 `git grep -hE '^## 97[0-9]' $(git for-each-ref --format='%(refname)' refs/heads) -- docs/DECISIONS.md`
 
 ## Needs testing on the phone
@@ -44,7 +44,8 @@ How to test: `docs/PHONE.md`. Steps per feature: decisions 295, 384, 533, 556, 5
   search results, "name:- …" lines split per speaker, morning card, timeline, General chat, ratings, AI filter.
 - [ ] Emoji guard: ask Gemma about a note full of emoji.
 - [ ] The lock-screen note. Never try a full phone or a damaged database on Trace dev.
-- [ ] 840–866, on Trace test first: `docs/design/holiday-phone-checks.md`. Section 1 passed (862 works). Then Trace dev.
+- [ ] 840–933, on Trace test first: `docs/design/holiday-phone-checks.md` (section 1 passed), and Ask: low memory, Trace closed
+  behind the photo picker, a photographed Hindi bill. Then Trace dev.
 - [ ] In the fast build, not tried yet: microphone recording, OCR, widgets, notifications, a long real conversation.
 - [ ] App lock checklist, 16 points, also Ask while locked. **user**
 - [ ] Ask: rotate while an answer streams. Screenshots: zoom, auto-import, 10 images at once. **user**

@@ -7,7 +7,7 @@ The lead chat merges, installs, plans and starts sessions. Other chats don't nee
    manifest.
 2. Merge on main, one branch at a time. A conflict in `docs/DECISIONS-INDEX.md`: run `scripts/decision-index.sh`. A conflict in
    `docs/DECISIONS.md`: keep both blocks.
-3. Run the full check (`CLAUDE.md`, "Before you commit code") and `python scripts/check-docs.py`.
+3. Run the full check (`CLAUDE.md`, "Before you commit code") `python scripts/check-shrunk.py` (808) and `python scripts/check-docs.py`.
 4. Run `scripts/decision-index.sh`, update `docs/STATUS.md` (replace lines, don't add a log), commit.
 5. Push main and unfinished branches only, never `push --all`. Delete a branch on GitHub once it's merged.
 
