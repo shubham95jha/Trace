@@ -38,7 +38,8 @@ decides which, and connects them to `NotesViewModel`. Everything else (Ask, conv
 - **Nothing typed may be lost.** An open note saves itself when Trace leaves the screen or another note is asked for
   (320, 418); the capture box and the Correct box keep drafts (330–331). A new text box needs the same.
 - Delete is instant, with Undo (19, 336), except on a conversation's own page, which asks first and has no Undo. Undo must
-  bring back everything tied to the note: see `docs/map/data-and-backup.md`.
+  bring back everything tied to the note (`docs/map/data-and-backup.md`), and what was typed when the bin was pressed (804).
+- An open note follows a tick made elsewhere, unless you typed something: `OpenNoteText` (800).
 - Writes go through `NoteRepository` in the app scope, so closing a screen can't cancel them (23).
 - Home, Related, timeline and search must call a note by the same title: use the functions in `NoteLabels`.
 - Search text comes from a function (`searchQuery()`), read only inside the top bar, so typing doesn't redraw the list.
@@ -53,10 +54,10 @@ a two-column card grid with a switch to a compact list (690–697). Mock-ups: `d
 
 ## Tests
 `:app` `ui/*Test`: `NoteLabelsTest`, `CardTextTest`, `HomeSectionsTest`, `DayGroupsTest`, `SelectionRulesTest`,
-`ShareTextTest`, `DraftsTest`, `ListScrollTest`; `checklist/*Test`, `shortcuts/*Test`. There are no Compose UI tests: check
+`ShareTextTest`, `DraftsTest`, `ListScrollTest`, `OpenNoteTextTest`; `checklist/*Test`, `shortcuts/*Test`. There are no Compose UI tests: check
 a screen with `uiautomator dump` on the phone (`docs/PHONE.md`).
 
 ## Decisions
 Basics 19–25 · share 116, 210–214 · keep your place 230–235 · refresh 270–285, 300–304 · shortcuts and tile 308–309, 319 ·
-saving and drafts 320, 328, 330–331 · checklists 332–334, 665, 678 · pin and select 335–339, 640–646 · widget, tile, lock-screen
+saving and drafts 320, 328, 330–331, 800, 803–804 · checklists 332–334, 665, 678 · pin and select 335–339, 640–646 · widget, tile, lock-screen
 note 410–418 · look 610–619 · titles 620–623 · cards 690–697.

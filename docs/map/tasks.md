@@ -24,9 +24,12 @@ sit on a note or a task.
 - Old checklist lines were not turned into tasks. Open boxes from recent lists only show under "In your notes" (662, 667).
 
 ## Common jobs
-- **New button on a task's notification:** in `TaskReminders`, next to `doneAction` (keep `setAuthenticationRequired`), a
-  receiver like `TaskDoneReceiver` with `android:exported="false"`, and the change itself as a function in `Tasks`.
-- **New quick time** ("Tomorrow morning"): `ReminderChoice` and `ReminderTimes`. One dialog serves notes and tasks.
+- **New button on a task's notification:** in `TaskReminders`, next to `doneAction` (which asks for the screen lock: 661),
+  a receiver with `android:exported="false"`, and the change itself as a function in `Tasks`. If two buttons share a
+  receiver, each needs its own action: Android ignores extras when it compares PendingIntents. Tapping a button doesn't
+  close the notification, so cancel it yourself.
+- **New quick time in "Remind me":** `ReminderChoice` and `ReminderTimes`. One dialog serves notes and tasks. `MORNING`
+  means *today* at 9 until 9 am (327), so it isn't always "tomorrow".
 - **New field on a task:** `data/Task.kt`, then the steps in `docs/map/data-and-backup.md`.
 - **New section in Tasks:** `TaskRules.sections`, then `TasksActivity`.
 - **New kind of timeline row:** `TimelineKind`, a function in `TimelineRows`, its call in `TimelineSource.extras`.
@@ -41,7 +44,7 @@ sit on a note or a task.
 - Nothing found by Gemma becomes a task or a reminder by itself; the user taps (382).
 - The morning card is plain code, never Gemma, and needs no database change (701, 708).
 - The timeline shows only what is stored, page by page. Never load full conversation texts into a row: they reach 60 KB.
-- A list titled "tomorrow" but written before 5 am means that same day (561). See `TaskLists.dayOf` before touching dates.
+- A list titled "tomorrow" but written before 5 am means that same day (561). `TaskLists.dayOf` has the rule, for `:ai` only.
 
 ## Tests
 `:app`: `tasks/*Test`, `reminders/*Test`, `morning/MorningTest`, `timeline/*Test`. `:ai`: `TaskListsTest`,

@@ -31,7 +31,9 @@ In a path, `…` stands for the folders between: `app/…/ask/` is `app/src/main
 `ai/src/main/kotlin/app/trace/ai/`, `speech/…/` is `speech/src/main/kotlin/app/trace/speech/`. Tests: same package under
 `src/test/kotlin/`.
 
-After that, look things up only when you need them:
+**Then read just in time.** Start editing once you know which lines change. A small change needs one map and about 40 KB of
+code. Look at callers, tests and neighbouring features when you reach them, not up front. For a wide question ("where is
+this used, and how?") send an Explore agent: only its answer fills your context. Look things up when you need them:
 - **What's merged, installed, being worked on or next:** `docs/STATUS.md`.
 - **Why it's built this way:** maps give decision numbers, often as a range. Read the titles first, then print only the
   one or two you need (Git Bash):

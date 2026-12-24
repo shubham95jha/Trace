@@ -22,8 +22,8 @@ What is *said* right or wrong (transcript quality, correcting) is in `docs/map/t
   `app/…/ai/GemmaSummarizer.kt`.
 
 ## From microphone to note
-1. The service writes `conv-….wav.part`; `finish` makes it a WAV and a note with `transcriptPending`. After a crash
-   `recover()` picks up the `.part` file. Imports are converted to 16 kHz mono first.
+1. The service writes `conv-….wav.part`; `finish` makes it a WAV and a note with `transcriptPending`. After a crash, or if
+   the note can't be saved (802), `recover()` picks up the `.part` file. Imports are converted to 16 kHz mono first.
 2. `ConversationTranscriber`, in 10-minute windows: who speaks when (pyannote + CAM++) → cut at pauses into pieces of at
    most 20 s → text → speaker per piece → a voiceprint per speaker.
    Hindi (IndicConformer): the whole piece is recognised, then its words are split between speakers by time.
@@ -41,11 +41,11 @@ Diarization 0.8 is the only setting where all three labelled recordings come out
 
 ## Don't break
 - Installing a build kills a running recording or transcription. Check before you install.
-- Audio and models are big: 3.2 GB of memory while summarising a 42-min talk. Speech models are closed before Gemma loads.
+- Audio and models are big: 3.2 GB of memory while summarising a 42-min talk, 0.7 GB more since 805. Speech models are closed before Gemma loads.
 - Changes to lines go through `write { }` in `Conversations`, so a screen closing can't cut them off.
 - "Transcribe again" keeps corrections, split lines, names and stars (rows in `bookmarks`, by time in the recording). Any new
   thing tied to a line must survive it too.
-- A run that fails must leave the old lines, with the corrections in them, as they were.
+- A run that fails or hears nothing leaves the old lines as they were (801).
 - `conversation_segments.text` is what the model wrote, never overwritten. What you corrected sits beside it.
 - Names are shown through `ConversationText.speakerName`; "Speaker 2" in stored text is rewritten when you rename.
 - One conversation has one title everywhere: `conversationTitle` in `ui/NoteLabels.kt`.

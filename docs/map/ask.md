@@ -33,6 +33,7 @@ Of a note, Gemma reads `Note.textWithImage`: the text, then "Title: …", then i
   `AskRetrieval` or `AnswerStyle` (`docs/map/benches.md`), and count both newly right and newly wrong answers.
 - Every string that reaches Gemma goes through `GemmaText.forPrompt` (inside `LiteRtLlm`). One emoji crashes the whole
   app in LiteRT-LM 0.20.1, not just the answer.
+- Gemma runs in full precision on the phone's GPU (805). Half precision is faster but garbles numbers in long prompts.
 - Native work takes `NativeModels.heavy`. Order: generation lock → heavy → engine lock. Searches don't take it.
 - The indexer waits while Gemma answers. Closing Gemma waits until the running answer has stopped.
 - Answers are always in Roman letters, in the question's language. `[n]` in the prompt is only for citations.
@@ -56,5 +57,5 @@ Of a note, Gemma reads `Note.textWithImage`: the text, then "Title: …", then i
 ## Decisions
 Basics 53–56, 100–103 · language and length 140–144, 155–158 · number check 159, 180 · one note 236 · screen 290–296 ·
 image 430–434 · scope 465–467 · assistant lab 490–499 · filters, sums, prompt size 520–533 · freeze and crash fixes
-550–556 · tasks 560–563 · General chat 570–576 · ratings 580–586 · emoji guard 685, 720–721 · tasks, months, ticks 730–739.
+550–556 · tasks 560–563 · General chat 570–576 · ratings 580–586 · emoji guard 685, 720–721 · tasks, months, ticks 730–739 · precision 805.
 Design: `docs/design/ask.md`, last three sections; "Built" is about speed.

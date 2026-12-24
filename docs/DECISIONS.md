@@ -3605,7 +3605,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
     - "Later today (in 3 hours)": 3 hours from now, to the minute.
     - "This evening (7 pm)": today at 7 pm. From 7 pm on, it's tomorrow at 7 pm.
     - "Tomorrow morning (9 am)": tomorrow at 9 am. Before 4 am it means today at 9 am, because you haven't slept
-      yet and "tomorrow morning" is the one coming.
+      yet and "tomorrow morning" is the one coming. (Replaced by 327: until 9 am.)
     - "Pick a time": Android's date dialog, then its clock dialog. A time that has already passed is refused.
   - Under each choice the dialog shows when that actually is ("Tomorrow 7:00 pm"), so the rules above are never a
     surprise.

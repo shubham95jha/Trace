@@ -31,9 +31,11 @@ What counts as related: similarity at least 0.60 and within 0.10 of the best hit
 writes a note has to remember the index. It waits while Gemma answers or summarises.
 
 ## Common jobs
-- **New filter chip:** a field in `SearchFilter` (used in `active` and `matches`), a chip in `SearchFilterChips`, a case in
+- **New filter chip:** a field in `SearchFilter` (used in `active`, and in `matches` above the date check, which can return early), a chip in `SearchFilterChips`, a case in
   `SearchFilterTest`. The list and `HybridSearch` get it through `check`, so nothing else changes. Kinds combine with "or",
-  different fields with "and". The "Tasks" group is hidden while any filter is on: chips are about notes.
+  different fields with "and". The "Tasks" group is hidden while any filter is on: chips are about notes. The timeline
+  uses the date part of `SearchFilter` for its own chips. **Trap:** `NotesRoute` finds the open note in the filtered list, so
+  if an open note stops matching (unpinned, say), its editor closes and unsaved typing can be lost.
 - **Search one more text field:** in `NoteMatcher.searchedText` **and** in `Note.searchableText` (embeds every note again).
 - **What counts as related:** `SearchTuning`, with `capturesearch` before and after.
 

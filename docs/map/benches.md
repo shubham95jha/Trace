@@ -1,7 +1,9 @@
 # Map: measuring on the PC
 
 Trace's rule: **measure before building, and write the bar down before seeing the result.** The benches compile the app's own
-Kotlin, so a PC result holds for the phone (speed and memory don't).
+Kotlin, so a PC result mostly holds for the phone. Not speed and memory, and not always Gemma: the PC runs it on the
+processor, the phone on its GPU, where half precision garbled numbers (805). `:ai-bench` can replay a run's saved prompts
+on the phone (`Bench.prompts`).
 
 ## Before you run one
 - Real notes, recordings and everything made from them stay in `C:/Users/Shubham/Desktop/second/local-audio/`, in the main
