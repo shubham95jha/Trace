@@ -41,10 +41,9 @@ How to test: `docs/PHONE.md`. Steps per feature: decisions 295, 384, 533, 556, 5
   search results, "name:- …" lines split per speaker, morning card, timeline, General chat, ratings, AI filter.
 - [ ] Emoji guard: ask Gemma about a note full of emoji.
 - [ ] A 10-minute unsure-words run ("Transcribe again"): no conversation of the user's has word scores yet.
-- [ ] A line added to today's digest survives a rewrite; the lock-screen note. Never try a full phone or a damaged database
-  on Trace dev.
-- [ ] Gemma and speech in a fast build, on Trace test first (829). **Don't install the "daily" build on Trace dev before
-  that and the user's yes.**
+- [ ] The lock-screen note. Never try a full phone or a damaged database on Trace dev.
+- [ ] The fast "daily" build (829): Gemma, speech and search work in it on Trace test. **Install it on Trace dev only after the
+  user's yes**, with unsure words on, as now.
 - [ ] App lock checklist, 16 points, also Ask while locked. **user**
 - [ ] Ask: rotate while an answer streams. Screenshots: zoom, auto-import, 10 images at once. **user**
 - [ ] A live recording in Conversation mode, 1–2 min with someone. **user**
