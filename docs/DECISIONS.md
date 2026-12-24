@@ -8403,3 +8403,12 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   lines that open the microphone exist twice, with the same rate and buffer.
 - **Revisit if:** a setting wins; then `VoiceRecorder` changes and this can go.
 
+## 875. A recording notices a microphone that gives nothing (decided while you were away; review)
+- **Problem:** during a phone call Android may hand Trace only zeros. Recording goes on and nobody finds out until the transcript
+  is empty.
+- **Chose:** `VoiceRecorder` tells its caller after 3 seconds of nothing but zeros, with the time where it began, and again when
+  sound is back. A real microphone never gives exact zeros, not even in a silent room.
+- **Over:** a loudness limit (a quiet room would set it off); asking Android whether it silenced us (it doesn't cover every
+  case, for example a broken microphone).
+- **Not shown yet:** the recording screen and its notification belong to other files.
+- **Revisit if:** a phone turns up whose microphone gives exact zeros in a quiet room.
