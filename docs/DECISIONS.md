@@ -8537,15 +8537,18 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** a phone turns up whose microphone gives exact zeros in a quiet room.
 
 ## 920. Work in the background looks for free memory before it loads Gemma (decided while you were away; review)
-- **Found:** on 25 Dec at 02:19 Android closed Trace dev for lack of memory while Gemma was loading. Nothing that loads Gemma
-  without being asked looked at the free memory first.
-- **Chose:** the nightly digest, the watcher's own sorting, summaries and screenshot titles load Gemma only if 3.5 GB are free
-  (Gemma's 3 GB, Decision 805, and a bit), or if Trace is on screen and Android sees no shortage. Otherwise:
+- **Found:** on 25 Dec at 02:19 Android closed Trace dev for lack of memory while Gemma was loading. Android's record says
+  "foreground service"; only the conversation service is one, so it was a summary, not one of the two night jobs. Nothing that
+  loads Gemma without being asked looked at the free memory first.
+- **Chose:** the nightly digest, the watcher's own sorting, summaries and screenshot titles load Gemma only if 3,000 MB are free
+  (Gemma takes about 2,900), or if Trace is on screen and Android sees no shortage. Otherwise:
   - the digest and the sorting wait for their next run, two hours later;
   - a summary waits up to 5 minutes, then until Trace is next opened; it doesn't count as failed;
   - titles go on the next time Trace is on screen.
 - **Also:** titles stop when you leave Trace (they went on in the background, against Decision 376), and load Gemma once for all
   waiting screenshots instead of once for each.
 - **Not:** Ask, the chat and "Sort now" never wait for this; you're looking at them.
-- **Not known:** which job it was that night, and whether 3.5 GB is right for the Pixel 9. Each refusal is in the log ("Gemma waits").
-- **Revisit if:** digests or summaries keep not coming: then 3.5 GB is too strict.
+- **Over:** 3,500 MB, for a margin: the phone had 3,125 MB available on an idle night with nothing loaded, so nothing would ever
+  have been written in the background.
+- **Not known:** how much was free at 02:19, and by day (one reading so far). Each refusal is in the log ("Gemma waits").
+- **Revisit if:** summaries or digests keep not coming (too strict), or Android closes Trace again while Gemma loads (too loose).

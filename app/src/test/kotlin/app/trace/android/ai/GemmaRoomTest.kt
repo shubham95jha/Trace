@@ -14,6 +14,11 @@ class GemmaRoomTest {
     }
 
     @Test
+    fun `the Pixel 9 lying idle has room, or summaries and digests would never come`() {
+        assertTrue(GemmaRoom.enough(3_199_728L * 1024, low = false, visible = false, loaded = false))
+    }
+
+    @Test
     fun `with Trace on screen only Android's own alarm counts`() {
         assertTrue(GemmaRoom.enough(gb(2.5), low = false, visible = true, loaded = false))
         assertFalse(GemmaRoom.enough(gb(2.5), low = true, visible = true, loaded = false))
