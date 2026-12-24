@@ -77,7 +77,7 @@ class TimelineViewModel(
             try {
                 range = filter.millis(LocalDate.now(zone), zone)
                 extras = withContext(Dispatchers.Default) { source.extras(filter, range, clock()) }
-                loadPage(filter, replace = true, atLeast)
+                loadPage(filter, atLeast)
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
@@ -94,7 +94,7 @@ class TimelineViewModel(
         job = viewModelScope.launch {
             _state.update { it.copy(loading = true) }
             try {
-                loadPage(s.filter, replace = false)
+                loadPage(s.filter)
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
@@ -104,7 +104,10 @@ class TimelineViewModel(
         }
     }
 
-    private suspend fun loadPage(filter: TimelineFilter, replace: Boolean, atLeast: Int = 0) {
+    private suspend fun loadPage(filter: TimelineFilter, atLeast: Int = 0) {
+        // The first page replaces what's shown, also when it comes after a reload that failed: added below the old
+        // rows, the same rows would be there twice, which closes the app.
+        val replace = cursor == null
         val items = mutableListOf<TimelineItem>()
         do {
             val after = cursor
