@@ -79,6 +79,20 @@ Today's speech model on strangers it has never heard, about 21,400 words of clea
   reached it through another chat. It didn't look for a way around that. It rebuilt the model from the file Trace already uses;
   98.6 % of its answers are the same, so training can start.
 
+### A language model for Hindi: tried and dropped (945)
+The idea: a small program that knows which Hindi words usually follow each other, to help the speech model choose.
+
+| Words wrong | Today | With it |
+|---|---|---|
+| Strangers on the phone | 22.5 % | 20.8 % |
+| **Your 60 corrected lines** | **26.9 %** | **30.3 %** |
+
+- **Why it's dropped:** in your lines it fixed 68 words and broke 195. It had learned from the same collection as the strangers'
+  test, so it knew how those people talk and bent your family's words towards that.
+- **What this teaches us:** better on public speech alone proves little. That goes for the trained model too, so your own lines
+  stay the exam that decides.
+- **Ready for training:** 42.7 hours of transcribed Hindi, without anyone who speaks in the test. On 16 Dec we had 15 minutes.
+
 ### What we learned
 - **Summaries were only ever tested on a made-up conversation,** never on a real one. That gap is now in the plan.
 - **Our 45 test questions hide some transcript mistakes,** because they were written from the transcripts themselves.
