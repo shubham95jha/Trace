@@ -104,7 +104,6 @@ import app.trace.android.screenshots.rememberImageAttacher
 import app.trace.android.ui.detail.DetailHeader
 import app.trace.android.ui.detail.DetailText
 import app.trace.android.ui.detail.RelatedSection
-import app.trace.android.ui.detail.openRelatedNote
 import app.trace.android.ui.detail.rememberRelatedNotes
 import app.trace.android.ui.components.SectionLabel
 import app.trace.android.ui.components.sectionLabelGap
@@ -291,10 +290,6 @@ fun NoteEditorScreen(
     // While this screen is shown, the system back gesture saves and closes
     // (instead of leaving the app).
     BackHandler { onClose(edit()) }
-    // A tapped reminder for another note: save this one first, as back does (ui/OpenNoteRequests.kt).
-    SaveBeforeOpeningAnother(note.id) { onClose(edit()) }
-    // The widget's Note or Voice button (or the tile) while this note is open: save it and go to the list (decision 418).
-    SaveBeforeNewCapture { onClose(edit()) }
     // Leaving Trace with an edit not yet saved: an app shortcut (which restarts Trace's screens) or swiping
     // Trace away from Recents would otherwise lose it (decision 320). ON_STOP = no longer on screen.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
@@ -398,12 +393,8 @@ fun NoteEditorScreen(
                 onToggleBox = ::toggleBox,
                 onReplaceText = ::replaceText,
                 openAt = openAt,
-                onOpenRelated = { other ->
-                    // Another text, voice or screenshot note replaces this one: save this one first, as back does.
-                    // A conversation opens on top instead, and back returns here.
-                    if (other.type != NoteType.CONVERSATION) onClose(edit())
-                    openRelatedNote(context, other, fromOutsideMain = false)
-                },
+                // On top of this one, which saves itself as it leaves the screen; back returns here (decision 854).
+                onOpenRelated = { other -> openNote(context, other) },
             )
         }
     }

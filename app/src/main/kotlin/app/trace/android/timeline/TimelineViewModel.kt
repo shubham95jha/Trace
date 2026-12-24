@@ -66,8 +66,8 @@ class TimelineViewModel(
         reload()
     }
 
-    /** From the top again: a new filter, or back on the screen after a note was added or changed. */
-    fun reload() {
+    /** From the top again: a new filter, or back on the screen; then [atLeast] as many rows as you had, to keep your place. */
+    fun reload(atLeast: Int = 0) {
         job?.cancel()
         job = viewModelScope.launch {
             // The rows shown stay until the new ones are ready: no blank flash when coming back to the screen.
@@ -77,7 +77,7 @@ class TimelineViewModel(
             try {
                 range = filter.millis(LocalDate.now(zone), zone)
                 extras = withContext(Dispatchers.Default) { source.extras(filter, range, clock()) }
-                loadPage(filter, replace = true)
+                loadPage(filter, replace = true, atLeast)
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
@@ -104,21 +104,25 @@ class TimelineViewModel(
         }
     }
 
-    private suspend fun loadPage(filter: TimelineFilter, replace: Boolean) {
-        val after = cursor
-        val page = withContext(Dispatchers.Default) {
-            val (notes, notesDone) = source.notes(filter, range, after, PAGE)
-            TimelinePages.page(notes, notesDone, extras, after)
-        }
-        cursor = page.next
-        _state.update { it.copy(items = (if (replace) emptyList() else it.items) + page.items, loading = false, done = page.next == null) }
+    private suspend fun loadPage(filter: TimelineFilter, replace: Boolean, atLeast: Int = 0) {
+        val items = mutableListOf<TimelineItem>()
+        do {
+            val after = cursor
+            val page = withContext(Dispatchers.Default) {
+                val (notes, notesDone) = source.notes(filter, range, after, PAGE)
+                TimelinePages.page(notes, notesDone, extras, after)
+            }
+            cursor = page.next
+            items += page.items
+        } while (items.size < atLeast && cursor != null)
+        _state.update { it.copy(items = (if (replace) emptyList() else it.items) + items, loading = false, done = cursor == null) }
     }
 
     private var shownBefore = false
 
     /** The screen is shown again (back from a note): reload, since a note may have changed. Not the first time. */
     fun onScreenShown() {
-        if (shownBefore) reload() else shownBefore = true
+        if (shownBefore) reload(atLeast = _state.value.items.size) else shownBefore = true
     }
 
     companion object {

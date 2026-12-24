@@ -52,7 +52,8 @@ import app.trace.android.R
 import app.trace.android.conversation.openConversation
 import app.trace.android.data.NoteType
 import app.trace.android.lock.setLockedContent
-import app.trace.android.reminders.Reminders
+import app.trace.android.ui.AfterOpenNote
+import app.trace.android.ui.openNote
 import app.trace.android.search.DateFilter
 import app.trace.android.ui.MenuChip
 import app.trace.android.ui.components.kindIcon
@@ -100,13 +101,15 @@ class TimelineActivity : ComponentActivity() {
         setLockedContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
             val context = LocalContext.current
-            TimelineScreen(
-                state,
-                onBack = ::finish,
-                onFilter = viewModel::setFilter,
-                onLoadMore = viewModel::loadMore,
-                onOpen = { item -> open(context, item) },
-            )
+            AfterOpenNote {
+                TimelineScreen(
+                    state,
+                    onBack = ::finish,
+                    onFilter = viewModel::setFilter,
+                    onLoadMore = viewModel::loadMore,
+                    onOpen = { item -> open(context, item) },
+                )
+            }
         }
     }
 
@@ -121,8 +124,7 @@ class TimelineActivity : ComponentActivity() {
         } else if (item.noteType == NoteType.CONVERSATION) {
             openConversation(context, item.noteId, item.openAt)
         } else {
-            // The notes screen opens it, the same way a tapped reminder does (ui/OpenNoteRequests.kt).
-            context.startActivity(Reminders.openIntent(context, item.noteId))
+            openNote(context, item.noteId, item.openAt) // on top: back returns here (decision 854)
         }
     }
 }

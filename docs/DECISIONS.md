@@ -8183,3 +8183,27 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** opening the task's edit box straight away: Back would first close the box and then Tasks, and ticking, the most
   likely wish, isn't in it.
 - **Revisit if:** you mostly want to change the task, not tick it.
+
+## 854. An open note is a screen of its own, so Back returns to where you were (decided while you were away; review)
+- **Before:** the note page was drawn inside the home screen. Tasks, Timeline and a person's page could only show a note by
+  closing themselves and asking home for it, so Back ended on home. A note you had open was replaced the same way.
+- **Chose:** a small activity, `NoteActivity`, holds the note page. Everything inside Trace opens it on top (`openNote`),
+  and Android's own stack does the rest: Back shows Tasks, the timeline, the search or the related note you came from,
+  scrolled as you left it. The page itself (`NoteEditorScreen`) is the same code as before.
+- **Saving, deleting and Undo** moved out of home's ViewModel into `OpenNotes`, which lives as long as Trace: a note that
+  closes can't cut its own save short. "Note deleted · Undo" shows on whichever screen you come back to, and an edit that
+  couldn't be saved opens the note again with your text (822).
+- **From outside** (reminder, widget, tile, "New note"): as before, through home, which then opens the note or the capture
+  box (312, 411, 418). Android closes an open note for that, and it saves itself as it goes. So the two "save before…"
+  helpers in the page are gone.
+- **App lock and screenshots:** `setLockedContent`, like every screen; not exported. `ManifestSecurityTest` checks both.
+- **Over:**
+  - *Drawing the note page inside Tasks, Timeline, People and Ask too:* no new activity, but five copies of "which note is
+    open", and Back and rotation handled five times.
+  - *One activity for all of Trace with a navigation library:* the modern way, and it would move every screen at once, for
+    the same result.
+  - *Remembering "came from Tasks" and reopening Tasks on Back:* its scroll position and open boxes would be lost.
+- **Changes 284:** a related note opens on top of the one you're in, instead of replacing it.
+- **Limit:** a note you have emptied, and then leave through the widget or a reminder instead of Back, keeps its old text
+  instead of being deleted.
+- **Revisit if:** opening a note feels slower than before.

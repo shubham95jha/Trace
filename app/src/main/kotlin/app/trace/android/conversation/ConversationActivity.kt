@@ -121,12 +121,13 @@ import app.trace.android.ui.conversationTitle
 import app.trace.android.ui.detail.DetailHeader
 import app.trace.android.ui.detail.DetailText
 import app.trace.android.ui.detail.RelatedSection
-import app.trace.android.ui.detail.openRelatedNote
 import app.trace.android.ui.detail.rememberRelatedNotes
 import app.trace.android.ui.formatDateTime
 import app.trace.android.search.KeywordSearch
 import app.trace.android.ui.ConversationLanding
+import app.trace.android.ui.AfterOpenNote
 import app.trace.android.ui.OpenAt
+import app.trace.android.ui.openNote
 import app.trace.android.ui.ShareText
 import app.trace.android.ui.highlightMatches
 import app.trace.android.ui.shareText
@@ -166,7 +167,7 @@ class ConversationActivity : ComponentActivity() {
         val noteId = intent.getLongExtra(EXTRA_NOTE_ID, -1)
         val conversations = (application as TraceApplication).conversations
         val openAt = OpenAt.from(intent)
-        setLockedContent { ConversationRoute(conversations, noteId, openAt, onBack = ::finish) }
+        setLockedContent { AfterOpenNote { ConversationRoute(conversations, noteId, openAt, onBack = ::finish) } }
     }
 }
 
@@ -566,7 +567,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
                     }
                 },
                 footer = {
-                    RelatedSection(related, onOpen = { openRelatedNote(context, it, fromOutsideMain = true) }, Modifier.padding(top = 12.dp))
+                    RelatedSection(related, onOpen = { openNote(context, it) }, Modifier.padding(top = 12.dp))
                 },
             )
         }

@@ -53,7 +53,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +73,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -81,7 +81,6 @@ import app.trace.android.R
 import app.trace.android.TraceApplication
 import app.trace.android.ask.openAsk
 import app.trace.android.chat.openChat
-import app.trace.android.ask.openAskAbout
 import app.trace.android.backup.ui.BackupHost
 import app.trace.android.digest.DigestDialog
 import app.trace.android.digest.DigestMenuItem
@@ -89,7 +88,6 @@ import app.trace.android.backup.ui.BackupMenuItems
 import app.trace.android.backup.ui.backupViewModel
 import app.trace.android.conversation.ConversationMenuItem
 import app.trace.android.conversation.ConversationStatusLine
-import app.trace.android.conversation.openConversation
 import app.trace.android.conversation.openConversationMode
 import app.trace.android.conversation.openFixList
 import app.trace.android.people.openPeople
@@ -159,7 +157,6 @@ import app.trace.android.ui.theme.TraceLoading
 import app.trace.android.ui.theme.WavyProgress
 import app.trace.android.ui.theme.rowColour
 import java.time.Instant
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -185,26 +182,9 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     // "Today: 3 older notes related to …" (decision 275), or null.
     val today by viewModel.today.collectAsStateWithLifecycle()
 
-    // Which note is open in the editor; null = show the list. This is the
-    // whole "navigation": two screens don't need a navigation library.
-    // rememberSaveable keeps it through rotation, and even if Android kills
-    // the app in the background and restores it later.
-    var openNoteId by rememberSaveable { mutableStateOf<Long?>(null) }
-    // The search the open note came from: it opens at those words (decision 851). null = at the top.
-    var openedFrom by rememberSaveable(stateSaver = OpenAt.Saver) { mutableStateOf(null) }
-    // The open note by its id, not from the list: while searching the list holds only matches, so an edit that took the
-    // searched word out used to close the note under your fingers (decision 853). The list's copy is there at once.
-    val conversations = (LocalContext.current.applicationContext as TraceApplication).conversations
-    val liveNote by remember(openNoteId) { openNoteId?.let(conversations::observeNote) ?: flowOf(null) }.collectAsStateWithLifecycle(initialValue = null)
-    val openNote = openNoteId?.let { id -> liveNote?.takeIf { it.id == id } ?: notes?.find { it.id == id } }
-
-    // Where the list is scrolled to (decision 234). Created here, not inside NotesScreen: while a note is
-    // open, NotesScreen isn't drawn at all, and everything it remembered was thrown away, so closing a
-    // note always landed on the top note. Here it lives on, and keeps its place by note (key), not by row.
+    // Where the list is scrolled to (decision 234): kept by note (key), not by row.
     val listState = rememberLazyStaggeredGridState()
-    // The list's other remembered things (the note you were typing in the box) are kept the same way
-    // while a note is open: a "state holder" stores them under "list" and hands them back.
-    val listHolder = rememberSaveableStateHolder()
+    val conversations = (LocalContext.current.applicationContext as TraceApplication).conversations
 
     // Android's "Save to…" file picker (Storage Access Framework). The user
     // chooses a folder and name; we get back a link (Uri) that lets us write
@@ -267,142 +247,102 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     val work by conversations.work.collectAsStateWithLifecycle()
     val working = work.noteId?.let { id -> workLabel(work)?.let { label -> NoteWork(id, label, work.progress) } }
 
-    // A related note or a tapped reminder asks for a note: open it (ui/OpenNoteRequests.kt).
-    HandleOpenNoteRequest(
-        notes = notes,
-        allNotesShown = results?.words?.isEmpty() == true,
-        noteOpen = openNote != null,
-        clearSearch = { viewModel.setSearchQuery(null) },
-        open = { note ->
-            openedFrom = null
-            if (note.type == NoteType.CONVERSATION) openConversation(context, note.id) else openNoteId = note.id
-        },
-    )
+    // A tapped reminder or widget title, the digest and the morning card ask for a note: open it (ui/OpenNoteRequests.kt).
+    HandleOpenNoteRequest()
 
     // The widget, tile or shortcut asks for a new note or voice note while the search or the ticking bar
     // covers the capture box: close them, so the box and its mic button come back and take it (decision 418).
     val captureAsked by NewNoteShortcut.anyPending.collectAsStateWithLifecycle(initialValue = false)
-    LaunchedEffect(captureAsked, openNote == null) {
-        if (captureAsked && openNote == null) {
+    LaunchedEffect(captureAsked) {
+        if (captureAsked) {
             if (viewModel.searchText != null) viewModel.setSearchQuery(null)
             if (viewModel.selected.isNotEmpty()) viewModel.clearSelection()
         }
     }
 
-    // An edit that couldn't be saved: the note opens again with it (decision 822), once no other note is open.
-    val unsaved = viewModel.unsavedEdit
-    LaunchedEffect(unsaved, openNoteId == null) {
-        if (unsaved != null && openNoteId == null) openNoteId = unsaved.note.id
+    // What an open note left to say (decision 854): "Note deleted · Undo" joins the list's own messages, and an edit that
+    // couldn't be saved opens its note again (822).
+    val openNotes = OpenNotes.of(context)
+    val deletedNote by openNotes.deleted.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.RESUMED)
+    LaunchedEffect(deletedNote) {
+        deletedNote?.let { viewModel.noteDeleted(it.note, it.undoFailed); openNotes.shown(it) }
     }
-    LaunchedEffect(unsaved) {
-        if (unsaved != null) Toast.makeText(context, "Couldn't save the note. Your text is still here.", Toast.LENGTH_LONG).show()
-    }
+    ReopenUnsavedNote()
 
-    if (openNote != null) {
-        NoteEditorScreen(
-            note = openNote,
-            openAt = openedFrom,
-            unsaved = unsaved?.takeIf { it.note.id == openNote.id }?.let { it.text to it.title },
-            onClose = { edit ->
-                viewModel.saveEdit(openNote, edit)
-                openNoteId = null
+    NotesScreen(
+        title = appName,
+        notes = notes,
+        relatedIds = results?.relatedIds.orEmpty(),
+        taskHits = taskHits,
+        listWords = results?.words.orEmpty(),
+        listState = listState,
+        message = message,
+        // A function, not the text itself: only the search bar reads it, so only the search bar
+        // redraws for each letter typed, not this whole screen (decision 322).
+        searchQuery = { viewModel.searchText },
+        onSearchQueryChange = viewModel::setSearchQuery,
+        filter = viewModel.filter,
+        onFilterChange = viewModel::changeFilter,
+        // A search for exactly one #tag (and no filter) asks every note with that tag; otherwise the
+        // notes on screen, both tiers (decision 465).
+        onAskAbout = { shown ->
+            val tag = askTag(viewModel.searchText).takeIf { !viewModel.filter.active }
+            if (tag != null) openAskTag(context, tag) else openAskNotes(context, shown.map { it.id })
+        },
+        warning = { DamagedDatabaseCard((context.applicationContext as TraceApplication).damagedDatabase, onRestore = { backup.restore() }) },
+        onAddNote = viewModel::addNote, // function reference, like Java's this::method
+        // On top of this screen (decision 854); from a search, at the words found (851).
+        onOpenNote = { note -> openNote(context, note, results?.openAt(note.id, viewModel.searchText)) },
+        // Suggested file name, e.g. "Trace notes 2026-12-04.md"; the user can change it.
+        onExport = { askExport = true },
+        onUndoDelete = viewModel::undoDelete,
+        onUndoDeleteMany = viewModel::undoDeleteMany,
+        onMessageShown = viewModel::messageShown,
+        // Long-press a note to tick several, then delete or pin them together (decisions 335-336).
+        selection = NoteSelection(
+            selected = viewModel.selected,
+            onStart = viewModel::startSelecting,
+            onToggle = viewModel::toggleSelected,
+            onSelectAll = viewModel::selectAll,
+            onClear = viewModel::clearSelection,
+            onDelete = viewModel::deleteSelected,
+            onPin = viewModel::pinSelected,
+            // Combined share and Ask about the ticked notes only (decisions 642-643). Selecting stops,
+            // as after Pin and Delete: the action is done.
+            onShare = { picked ->
+                viewModel.clearSelection()
+                shareScope.launch { shareText(context, selectionShareText(context, picked), if (picked.size == 1) "Note" else "${picked.size} notes") }
             },
-            onDelete = { edit ->
-                viewModel.deleteOpen(openNote, edit)
-                openNoteId = null
+            onAsk = { picked ->
+                viewModel.clearSelection()
+                openAskNotes(context, picked.map { it.id })
             },
-            // Ask about this note only (decision 236). Saves the edit first, so Gemma reads what you see;
-            // the note stays open, and back from the Ask screen returns here.
-            onAsk = { edit ->
-                viewModel.saveDraft(openNote, edit)
-                openAskAbout(context, openNote.id)
-            },
-            onSave = { edit -> viewModel.saveDraft(openNote, edit) },
-        )
-    } else listHolder.SaveableStateProvider("list") {
-        NotesScreen(
-            title = appName,
-            notes = notes,
-            relatedIds = results?.relatedIds.orEmpty(),
-            taskHits = taskHits,
-            listWords = results?.words.orEmpty(),
-            listState = listState,
-            message = message,
-            // A function, not the text itself: only the search bar reads it, so only the search bar
-            // redraws for each letter typed, not this whole screen (decision 322).
-            searchQuery = { viewModel.searchText },
-            onSearchQueryChange = viewModel::setSearchQuery,
-            filter = viewModel.filter,
-            onFilterChange = viewModel::changeFilter,
-            // A search for exactly one #tag (and no filter) asks every note with that tag; otherwise the
-            // notes on screen, both tiers (decision 465).
-            onAskAbout = { shown ->
-                val tag = askTag(viewModel.searchText).takeIf { !viewModel.filter.active }
-                if (tag != null) openAskTag(context, tag) else openAskNotes(context, shown.map { it.id })
-            },
-            warning = { DamagedDatabaseCard((context.applicationContext as TraceApplication).damagedDatabase, onRestore = { backup.restore() }) },
-            onAddNote = viewModel::addNote, // function reference, like Java's this::method
-            // Conversations open their own screen (speakers, times, tap to play).
-            onOpenNote = { note ->
-                val at = results?.openAt(note.id, viewModel.searchText)
-                if (note.type == NoteType.CONVERSATION) {
-                    openConversation(context, note.id, at)
-                } else {
-                    openedFrom = at
-                    openNoteId = note.id
-                }
-            },
-            // Suggested file name, e.g. "Trace notes 2026-12-04.md"; the user can change it.
-            onExport = { askExport = true },
-            onUndoDelete = viewModel::undoDelete,
-            onUndoDeleteMany = viewModel::undoDeleteMany,
-            onMessageShown = viewModel::messageShown,
-            // Long-press a note to tick several, then delete or pin them together (decisions 335-336).
-            selection = NoteSelection(
-                selected = viewModel.selected,
-                onStart = viewModel::startSelecting,
-                onToggle = viewModel::toggleSelected,
-                onSelectAll = viewModel::selectAll,
-                onClear = viewModel::clearSelection,
-                onDelete = viewModel::deleteSelected,
-                onPin = viewModel::pinSelected,
-                // Combined share and Ask about the ticked notes only (decisions 642-643). Selecting stops,
-                // as after Pin and Delete: the action is done.
-                onShare = { picked ->
-                    viewModel.clearSelection()
-                    shareScope.launch { shareText(context, selectionShareText(context, picked), if (picked.size == 1) "Note" else "${picked.size} notes") }
-                },
-                onAsk = { picked ->
-                    viewModel.clearSelection()
-                    openAskNotes(context, picked.map { it.id })
-                },
-            ),
-            quickActions = QuickActions(
-                onConversation = { openConversationMode(context) },
-                onImportImages = screenshots.pickImages,
-                onAsk = { openAsk(context) },
-                onChat = { openChat(context) },
-                onPeople = { openPeople(context) },
-                onTasks = { app.trace.android.tasks.openTasks(context) },
-                onNewTask = { app.trace.android.tasks.openTasks(context, add = true) },
-            ),
-            working = working,
-            today = today,
-            extraMenuItems = { closeMenu ->
-                ConversationMenuItem(closeMenu)
-                // Chat left the toolbar for Tasks (decision 666).
-                DropdownMenuItem(text = { Text("Chat with Gemma (no notes)") }, onClick = { closeMenu(); openChat(context) })
-                app.trace.android.timeline.TimelineMenuItem(closeMenu) // decision 607
-                ScreenshotMenuItems(screenshots, closeMenu)
-                BackupMenuItems(backup, closeMenu)
-                LockMenuItem(closeMenu)
-                app.trace.android.errors.ErrorLogMenuItem(closeMenu) // decision 458
-                WatcherMenuItem(closeMenu)
-                DigestMenuItem(onOpen = { digestOpen = true }, closeMenu)
-                app.trace.android.feedback.FeedbackMenuItem(onOpen = { feedbackOpen = true }, closeMenu) // decision 584
-            },
-        )
-    }
+        ),
+        quickActions = QuickActions(
+            onConversation = { openConversationMode(context) },
+            onImportImages = screenshots.pickImages,
+            onAsk = { openAsk(context) },
+            onChat = { openChat(context) },
+            onPeople = { openPeople(context) },
+            onTasks = { app.trace.android.tasks.openTasks(context) },
+            onNewTask = { app.trace.android.tasks.openTasks(context, add = true) },
+        ),
+        working = working,
+        today = today,
+        extraMenuItems = { closeMenu ->
+            ConversationMenuItem(closeMenu)
+            // Chat left the toolbar for Tasks (decision 666).
+            DropdownMenuItem(text = { Text("Chat with Gemma (no notes)") }, onClick = { closeMenu(); openChat(context) })
+            app.trace.android.timeline.TimelineMenuItem(closeMenu) // decision 607
+            ScreenshotMenuItems(screenshots, closeMenu)
+            BackupMenuItems(backup, closeMenu)
+            LockMenuItem(closeMenu)
+            app.trace.android.errors.ErrorLogMenuItem(closeMenu) // decision 458
+            WatcherMenuItem(closeMenu)
+            DigestMenuItem(onOpen = { digestOpen = true }, closeMenu)
+            app.trace.android.feedback.FeedbackMenuItem(onOpen = { feedbackOpen = true }, closeMenu) // decision 584
+        },
+    )
 }
 
 /**

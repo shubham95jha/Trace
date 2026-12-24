@@ -6,7 +6,7 @@
   `(context.applicationContext as TraceApplication).notes`.
 - `appScope` outlives screens. Writes belong there; `NoteRepository` and `Tasks` do that themselves, `Conversations` mostly.
 - `onCreate` order matters: error log first, then the lock, then recovery (conversations before voice notes), then the rest.
-- `MainActivity` holds Home and the open note. Every other screen is its own activity with an `openX(context)` function.
+- `MainActivity` holds Home. Every other screen is its own activity with an `openX(context)` function.
 - Modules: `:app` → `:speech`, `:ai`. The last two have no UI and don't know Room entities of the app.
 - Background work: WorkManager for jobs, `ConversationService` for conversations, `appScope` for voice notes. No exact
   alarms.

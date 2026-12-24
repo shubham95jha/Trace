@@ -70,7 +70,9 @@ import app.trace.android.TraceApplication
 import app.trace.android.data.Task
 import app.trace.android.lock.setLockedContent
 import app.trace.android.reminders.ReminderChoicesDialog
-import app.trace.android.reminders.Reminders
+import app.trace.android.ui.AfterOpenNote
+import app.trace.android.ui.OpenAt
+import app.trace.android.ui.openNote
 import app.trace.android.ui.components.SectionLabel
 import app.trace.android.errors.ErrorLog
 import app.trace.android.errors.attempt
@@ -116,7 +118,7 @@ class TasksActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_ADD, false)) focusAdd++
         show = shownTask(intent)
-        setLockedContent { TasksScreen(onBack = ::finish, focusAdd = focusAdd, show = show) }
+        setLockedContent { AfterOpenNote { TasksScreen(onBack = ::finish, focusAdd = focusAdd, show = show) } }
     }
 
     private fun shownTask(intent: Intent): Long? = intent.getLongExtra(EXTRA_SHOW, -1L).takeIf { it >= 0 }
@@ -153,7 +155,8 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int, show: Long? = null) {
     // Tasks whose note line was edited or deleted: "Line changed in note" under them (decision 726).
     val linkedNotes by remember { tasks.observeLinkedNotes() }.collectAsState(initial = emptyList())
     val changed = remember(all, linkedNotes) { TaskRules.changedLines(all, linkedNotes.associate { it.id to (it.text to it.createdAt) }) }
-    val openNote = { id: Long -> context.startActivity(Reminders.openIntent(context, id)) }
+    // On top, at the task's line: back returns here (decisions 851, 854).
+    val openItsNote = { task: Task -> task.noteId?.let { openNote(context, it, lineAt(task.lineText)) } ?: Unit }
     val snackbar = remember { SnackbarHostState() }
     var editing by remember { mutableStateOf<Task?>(null) }
     var showDone by rememberSaveable { mutableStateOf(false) }
@@ -215,15 +218,15 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int, show: Long? = null) {
                 }
             }  }
             val onTick = { task: Task, value: Boolean -> change { tasks.setDone(task, value) } }
-            section("Today", sections.today, today, zone, changed, show, openNote, onTick) { editing = it }
-            section("Upcoming", sections.upcoming, today, zone, changed, show, openNote, onTick) { editing = it }
-            section("No date", sections.noDate, today, zone, changed, show, openNote, onTick) { editing = it }
+            section("Today", sections.today, today, zone, changed, show, openItsNote, onTick) { editing = it }
+            section("Upcoming", sections.upcoming, today, zone, changed, show, openItsNote, onTick) { editing = it }
+            section("No date", sections.noDate, today, zone, changed, show, openItsNote, onTick) { editing = it }
             if (noteLines.isNotEmpty()) {
                 item(key = "notes-label") {
                     SectionLabel("In your notes", Modifier.padding(start = 12.dp, top = 20.dp, bottom = 8.dp), hint = "open boxes from the last 2 weeks")
                 }
                 itemsIndexed(noteLines, key = { _, l -> "line:${l.noteId}:${l.line}" }) { i, line ->
-                    GroupedRow(i, noteLines.size, onClick = { context.startActivity(Reminders.openIntent(context, line.noteId)) }) {
+                    GroupedRow(i, noteLines.size, onClick = { openNote(context, line.noteId, lineAt(line.line)) }) {
                         Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
                             Text(line.line, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(line.noteTitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
@@ -249,7 +252,7 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int, show: Long? = null) {
                 }
                 if (showDone) {
                     itemsIndexed(done, key = { _, t -> "done:${t.id}" }) { i, task ->
-                        TaskRow(task, i, done.size, today, zone, task.id in changed, task.id == show, openNote, onTick = { onTick(task, it) }, onOpen = { editing = task })
+                        TaskRow(task, i, done.size, today, zone, task.id in changed, task.id == show, openItsNote, onTick = { onTick(task, it) }, onOpen = { editing = task })
                     }
                 }
             }
@@ -271,10 +274,13 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int, show: Long? = null) {
             onClose = { editing = null },
             onSave = { change { tasks.update(it) }; editing = null },
             onDelete = { editing = null; delete(task) },
-            onOpenNote = { id -> editing = null; context.startActivity(Reminders.openIntent(context, id)) },
+            onOpenNote = { editing = null; openItsNote(it) },
         )
     }
 }
+
+/** Opens a note at the checklist line a task came from. */
+private fun lineAt(line: String?): OpenAt? = line?.let { OpenAt(passages = listOf(TaskRules.titleFromLine(it))) }
 
 /** The Tasks list's rows as numbers, to find one that isn't on screen. Pure: TaskRowsTest. */
 internal data class TaskRows(val groups: List<List<Long>>, val noteLines: Int, val done: List<Long>) {
@@ -303,7 +309,7 @@ private fun LazyListScope.section(
     zone: ZoneId,
     changed: Set<Long>,
     show: Long?,
-    onOpenNote: (Long) -> Unit,
+    onOpenNote: (Task) -> Unit,
     onTick: (Task, Boolean) -> Unit,
     onOpen: (Task) -> Unit,
 ) {
@@ -362,7 +368,7 @@ private fun TaskRow(
     zone: ZoneId,
     lineChanged: Boolean,
     found: Boolean, // the one you came for: marked
-    onOpenNote: (Long) -> Unit,
+    onOpenNote: (Task) -> Unit,
     onTick: (Boolean) -> Unit,
     onOpen: () -> Unit,
 ) {
@@ -394,7 +400,7 @@ private fun TaskRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
-                    modifier = Modifier.clickable(onClickLabel = "Open its note") { onOpenNote(noteId) }.padding(vertical = 4.dp),
+                    modifier = Modifier.clickable(onClickLabel = "Open its note") { onOpenNote(task) }.padding(vertical = 4.dp),
                 )
             }
         }
@@ -403,7 +409,7 @@ private fun TaskRow(
 
 /** Tap a task: its title, day, reminder, its note, Delete. */
 @Composable
-private fun TaskDialog(task: Task, onClose: () -> Unit, onSave: (Task) -> Unit, onDelete: () -> Unit, onOpenNote: (Long) -> Unit) {
+private fun TaskDialog(task: Task, onClose: () -> Unit, onSave: (Task) -> Unit, onDelete: () -> Unit, onOpenNote: (Task) -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as TraceApplication
     var title by rememberSaveable(task.id) { mutableStateOf(task.title) }
@@ -450,7 +456,7 @@ private fun TaskDialog(task: Task, onClose: () -> Unit, onSave: (Task) -> Unit, 
                     TextButton(onClick = { choosingReminder = true }) { Text(if (remindAt == null) "Remind me" else "Change") }
                 }
                 when {
-                    task.noteId != null && noteExists -> TextButton(onClick = { onOpenNote(task.noteId) }) { Text("Open its note") }
+                    task.noteId != null && noteExists -> TextButton(onClick = { onOpenNote(task) }) { Text("Open its note") }
                     task.noteCreatedAt != null -> Text("From a deleted note", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

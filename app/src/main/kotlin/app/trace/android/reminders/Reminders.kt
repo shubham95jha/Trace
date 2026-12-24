@@ -177,7 +177,8 @@ class Reminders(private val context: Context) {
         }
 
         /**
-         * Opens the notes screen, which then opens the note (ui/OpenNoteRequests.kt) once Trace is unlocked.
+         * From outside Trace (a notification, a widget): opens home, which then opens the note (ui/OpenNoteRequests.kt)
+         * once Trace is unlocked. Inside Trace use ui/openNote, which keeps the screen you're on (decision 854).
          * Clear top + single top: an open Trace returns to its notes screen and gets this intent there (the note
          * you were in is saved first); a closed Trace starts fresh.
          */

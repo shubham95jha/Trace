@@ -66,7 +66,9 @@ import app.trace.android.data.Person
 import app.trace.android.lock.setLockedContent
 import app.trace.android.ui.components.SectionLabel
 import app.trace.android.ui.conversationTitle
-import app.trace.android.ui.detail.openRelatedNote
+import app.trace.android.ui.AfterOpenNote
+import app.trace.android.ui.OpenAt
+import app.trace.android.ui.openNote
 import app.trace.android.ui.formatShortDate
 import app.trace.android.ui.rowText
 import app.trace.android.voice.formatDuration
@@ -92,7 +94,9 @@ class PeopleActivity : ComponentActivity() {
         val conversations = (application as TraceApplication).conversations
         val personId = intent.getLongExtra(EXTRA_PERSON, -1L).takeIf { it >= 0 }
         setLockedContent {
-            if (personId == null) PeopleList(conversations, onBack = ::finish) else PersonPage(conversations, personId, onBack = ::finish)
+            AfterOpenNote {
+                if (personId == null) PeopleList(conversations, onBack = ::finish) else PersonPage(conversations, personId, onBack = ::finish)
+            }
         }
     }
 }
@@ -176,7 +180,7 @@ private fun PersonPage(conversations: Conversations, personId: Long, onBack: () 
                 SectionLabel("Conversations", Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp))
             }
             itemsIndexed(talks, key = { _, it -> "c${it.id}" }) { i, note ->
-                GroupedRow(i, talks.size, onClick = { openRelatedNote(context, note, fromOutsideMain = true) }) {
+                GroupedRow(i, talks.size, onClick = { openNote(context, note) }) {
                     KindShapeIcon(NoteType.CONVERSATION)
                     Column(Modifier.weight(1f)) {
                         Text(conversationTitle(note), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -205,7 +209,7 @@ private fun PersonPage(conversations: Conversations, personId: Long, onBack: () 
             }
             val found = mentions.orEmpty()
             itemsIndexed(found, key = { _, it -> "n${it.id}" }) { i, note ->
-                GroupedRow(i, found.size, onClick = { openRelatedNote(context, note, fromOutsideMain = true) }) {
+                GroupedRow(i, found.size, onClick = { openNote(context, note, name?.let { OpenAt(words = listOf(it)) }) }) {
                     KindShapeIcon(note.type)
                     Column(Modifier.weight(1f)) {
                     val row = rowText(note)

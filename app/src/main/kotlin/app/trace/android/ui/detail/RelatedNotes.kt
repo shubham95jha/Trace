@@ -1,7 +1,6 @@
 package app.trace.android.ui.detail
 
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.util.Log
 import androidx.compose.runtime.Composable
@@ -13,10 +12,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.trace.ai.ChunkHit
 import app.trace.ai.EmbedKind
 import app.trace.ai.SearchTuning
-import app.trace.android.MainActivity
 import app.trace.android.TraceApplication
 import app.trace.android.ai.AiServices
-import app.trace.android.conversation.openConversation
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
 import app.trace.android.errors.ErrorLog
@@ -182,29 +179,10 @@ fun rememberRelatedNotes(note: Note?): List<Note> {
 }
 
 /**
- * A request to open a note in the notes screen, from a "Related" row (decision 284). The notes screen
- * (NotesRoute in ui/NotesScreen.kt) watches it, opens that note and clears it. A process-wide value
- * rather than an Intent extra, so MainActivity needs no change, and a note screen inside MainActivity
- * can use it without starting anything.
+ * A request to open a note from outside Trace (a reminder, a widget title), or from a card on home (decisions 284, 854).
+ * Home watches it (ui/OpenNoteRequests.kt), opens that note and clears it, so it waits behind the app lock. A screen
+ * inside Trace uses [app.trace.android.ui.openNote] instead.
  */
 object OpenNoteRequest {
     val pending = MutableStateFlow<Long?>(null)
-}
-
-/**
- * Opens a related note: a conversation on its own screen (on top, so back returns here); any other note
- * in the notes screen, via [OpenNoteRequest]. From a conversation that means going back to the notes
- * screen first ([fromOutsideMain]: Android's "clear top" closes the screens above it).
- */
-fun openRelatedNote(context: Context, note: Note, fromOutsideMain: Boolean) {
-    if (note.type == NoteType.CONVERSATION) {
-        openConversation(context, note.id)
-        return
-    }
-    OpenNoteRequest.pending.value = note.id
-    if (fromOutsideMain) {
-        context.startActivity(
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-        )
-    }
 }
