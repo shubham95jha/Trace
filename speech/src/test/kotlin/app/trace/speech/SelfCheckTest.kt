@@ -7,7 +7,9 @@ import org.junit.Test
 
 class SelfCheckTest {
     @Test fun clipIsBundled() {
-        val bytes = OwnIndicConformer::class.java.getResourceAsStream("selfcheck-hi.pcm")!!.use { it.readBytes() }
+        // A full path: release builds rename the class, and a path next to it would point nowhere (seen 25 Dec).
+        assertTrue(OwnIndicConformer.SELF_CHECK_CLIP.startsWith("/app/trace/speech/"))
+        val bytes = OwnIndicConformer::class.java.getResourceAsStream(OwnIndicConformer.SELF_CHECK_CLIP)!!.use { it.readBytes() }
         assertEquals(148992, bytes.size) // 4.66 s of 16 kHz 16-bit mono
         assertTrue(IndicCtc.fbank(OwnIndicConformer.pcmToFloats(bytes)).size > 400)
     }

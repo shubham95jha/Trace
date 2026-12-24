@@ -33,7 +33,7 @@ import devfiles  # noqa: E402  (scripts/devfiles.py)
 
 PACKAGE = "app.trace.android.debug"
 REPO = Path(__file__).resolve().parent.parent
-APK = REPO / "app/build/outputs/apk/debug/app-debug.apk"
+APK = REPO / "app/build/outputs/apk/daily/app-daily.apk"  # the fast build (decision 829)
 DATABASES = ("trace.db", "inbox.db", "vectors.db")
 SDK = Path(os.environ.get("LOCALAPPDATA", "")) / "Android/Sdk"
 

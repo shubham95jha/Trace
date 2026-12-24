@@ -23,15 +23,10 @@ Trace dev (`app.trace.android.debug`) holds the user's own work. `python scripts
 Trace test may be in use by another chat: ask before installing over it. By hand: upgrade only, in this order, and stop if a step fails:
 1. Checks above: no call, no recording or transcription, Trace dev not in front (or the screen is off).
 2. Pull the review inbox: `python scripts/review-sync.py pull local-audio/review-inbox/<date>-before-install.json`
-3. Copy the databases to the PC and check them:
-```
-D=local-audio/trace-dev-db-backup-$(date +%Y-%m-%d-%H%M); mkdir -p $D
-for f in $(adb shell run-as app.trace.android.debug ls databases/ | tr -d '\r'); do
-  adb exec-out run-as app.trace.android.debug cat databases/$f > $D/$f; done
-```
-   Open a **copy** of that folder with Python's `sqlite3`: `pragma quick_check` must say ok. Note the number of notes and
-   `pragma user_version`.
-4. `adb install -r app/build/outputs/apk/debug/app-debug.apk`. Anything but "Success": stop. Never uninstall to fix it, never
+3. `python scripts/install-dev.py <apk> --check` copies the databases to `local-audio/trace-dev-db-backup-<time>/`, checks and
+   counts them, and installs nothing. (`run-as` no longer works: Trace dev isn't debuggable since 829. Read single files with
+   `scripts/devfiles.py`.)
+4. `adb install -r app/build/outputs/apk/daily/app-daily.apk` (from `:app:assembleDaily`). Anything but "Success": stop. Never uninstall to fix it, never
    add `-d`. A refused older build means its branch lacks the newest database: merge main into it (820).
 5. Copy the database again: same number of notes, the expected version. Check that the real Trace's `lastUpdateTime`
    (`adb shell dumpsys package app.trace.android`) hasn't changed.
@@ -52,7 +47,7 @@ for f in $(adb shell run-as app.trace.android.debug ls databases/ | tr -d '\r');
 
 ## Models and downloads
 - The app has no internet. Copy a model over USB to a folder in the phone's Download, then import it: ⋮ → Models → Choose
-  folder. Trace dev only: `scripts/push-speech-models.sh` puts speech models straight into the app.
+  folder. `scripts/push-speech-models.sh` needs a debug build of Trace dev.
 - Downloads on this PC (with the user's OK): GitHub release files can time out, because the first address GitHub gives
   (185.199.109.133) can't be reached. Fetch the file with `curl` directly, and still check its SHA-256.
 

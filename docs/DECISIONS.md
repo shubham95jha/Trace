@@ -8039,7 +8039,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **`--again`** allows a second install on a day, for a fix that can't wait. `--check` does everything except installing.
 - **Revisit if:** it refuses something it should allow.
 
-## 829. Trace dev becomes a production-style build, once Gemma and speech have run in one (waiting for your yes)
+## 829. Trace dev is a production-style build (your yes, 25 Dec)
 - **Measured** (24 Dec 23:12-23:16, Trace test, same notes, builds taken in turn, two runs each, phone at 39.5-39.8 °C
   with light throttling):
 
@@ -8051,7 +8051,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   | Slowest 1 in 100 frames, home / conversation | 35 / 28 ms | 12 / 10 ms |
 
   The bar was 30 % better. Opening takes about a third of the time.
-- **Proposed:** `./gradlew :app:assembleDaily`, a build of Trace dev made like the release app. Same app id, key, notes,
+- **Chose:** `./gradlew :app:assembleDaily`, a build of Trace dev made like the release app. Same app id, key, notes,
   models and PC doors; it installs as a normal update, and the debug build installs over it to switch back. On Trace test
   both directions kept every note.
 - **Over:** staying on the debug build; or moving to the real Trace now (step 8 of the plan).
@@ -8061,6 +8061,11 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   labels; Gemma loaded on the GPU (70 s the first time) and wrote a title; the meaning-search model loaded. No crash.
   At 23:48, on a fast build of main cb28651, Ask answered "9 January at 3 pm" correctly with its sources (14 s on the GPU),
   and Trace wrote a daily digest twice.
+- **Installed on Trace dev** 25 Dec 00:14 with `scripts/install-dev.py` (main a118dcd plus the self-check fix below, unsure
+  words on; backup `trace-dev-db-backup-2026-12-25-0014`): 36 notes, 1,174 lines, 121 corrections, 2 tasks before and after.
+- **Found on the way:** the shrinker renames classes, so the unsure-words engine couldn't find its self-check clip and was
+  silently skipped. Fixed with a full path (`OwnIndicConformer.SELF_CHECK_CLIP`); then all test lines got word scores.
+- **Not tried in a fast build yet:** recording from the microphone, OCR, widgets, notifications, a long real conversation.
 - **Changes for the PC:** `run-as` stops working on Trace dev, so anything not using `scripts/devfiles.py` breaks:
   `scripts/push-speech-models.sh` and the instrumented tests need the debug build. Crash reports show shortened names;
   `install-dev.py` keeps each build's `mapping.txt` next to the backup.

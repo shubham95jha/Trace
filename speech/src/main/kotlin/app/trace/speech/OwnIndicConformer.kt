@@ -52,7 +52,7 @@ class OwnIndicConformer(model: File, tokens: File, threads: Int) : Closeable {
      * the transcriber keeps sherpa-onnx. About 0.3 s.
      */
     fun selfCheck(): Boolean {
-        val bytes = OwnIndicConformer::class.java.getResourceAsStream("selfcheck-hi.pcm")?.use { it.readBytes() } ?: return false
+        val bytes = OwnIndicConformer::class.java.getResourceAsStream(SELF_CHECK_CLIP)?.use { it.readBytes() } ?: return false
         return selfCheckPasses(recognize(pcmToFloats(bytes)).map { it.text })
     }
 
@@ -61,6 +61,9 @@ class OwnIndicConformer(model: File, tokens: File, threads: Int) : Closeable {
     companion object {
         /** The model's 4x subsampling needs at least this many feature frames. */
         private const val MIN_FRAMES = 9
+
+        /** From the root ("/"), not next to this class: release builds rename the class, and then the clip isn't found. */
+        const val SELF_CHECK_CLIP = "/app/trace/speech/selfcheck-hi.pcm"
 
         /** What sherpa-onnx (and this decoder, on the PC) writes for the self-check clip. */
         const val SELF_CHECK_TEXT = "क्या इसका स्वाद अच्छा है"

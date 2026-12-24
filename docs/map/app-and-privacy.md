@@ -46,8 +46,9 @@ entry (speech: also `SpeechModels` and the mode lists), the text in `ModelsActiv
 - minSdk 33, target 37, arm64 only. Libraries are pinned; Gradle works `--offline`.
 - Release builds run R8. Native libraries that call back into Kotlin need keep rules: `ai/` and `speech/consumer-rules.pro`.
   Try a release build after touching either.
-- Trace dev = `debug` build (`.debug` suffix), Trace = `release`, signed with the user's key. `trial` = Trace test, made-up notes
-  from `app/src/trial/` (826). `daily` = Trace dev built like the release, not in use yet (829).
+- Trace dev = `daily` build: made like the release, `.debug` suffix, not debuggable (829); `debug` still installs over it.
+  Trace = `release`, signed with the user's key. `trial` = Trace test, made-up notes
+  from `app/src/trial/` (826). R8 renames classes: load resources by full path.
 - `scripts/trace-test.py` drives Trace test: `install`, `fill`, `check` (its screens), `measure`, `models` (copies them in; slow
   build only) and `try-models` (a real transcription and answer).
 - `libsherpa-onnx-jni.so` isn't in git (`scripts/get-sherpa-onnx.sh` downloads it: ask first, or copy it, see `CLAUDE.md`).

@@ -418,7 +418,9 @@ def transcribe_clip():
             said = done[0][0].replace("\n", " / ")
             if said.count("svaad accha hai") != 3 and said.count("स्वाद अच्छा है") != 3:
                 raise Unexpected(f"transcribed, but not what was said: {said!r}")
-            return said
+            scored = rows("SELECT COUNT(wordScores), COUNT(*) FROM conversation_segments WHERE noteId = "
+                          "(SELECT MAX(id) FROM notes WHERE type = 'CONVERSATION')")[0]
+            return f"{said} - lines with word scores: {scored[0]} of {scored[1]} (none is right when unsure words is off)"
     raise Unexpected("no transcript after 2 minutes")
 
 
