@@ -5,6 +5,7 @@
     python scripts/trace-test.py fill              empty it and fill it with the made-up notes; prints the long note's id
     python scripts/trace-test.py measure <label>   speed of the main screens, one JSON line in build/trace-test-speed.jsonl
     python scripts/trace-test.py compare           the measured labels side by side
+    python scripts/trace-test.py check             walk through the screens and say what's wrong; writes one made-up note
 
 It can only touch Trace test (app.trace.android.trial): the package name is fixed below, and never Trace dev or the real
 Trace. Before every tap or swipe it checks that no call is on and that Trace test is the app in front; otherwise it stops.
@@ -156,6 +157,155 @@ def measure(args):
     print(json.dumps(row, indent=1))
 
 
+# ---- check: walks through the screens like a person would ----
+
+def nodes():
+    """Everything on screen: [(text or description, centre x, centre y)], top to bottom."""
+    import xml.etree.ElementTree as ET
+    for _ in range(3):
+        raw = devfiles.run("exec-out", "uiautomator", "dump", "/dev/tty", timeout=60).stdout.decode("utf-8", errors="replace")
+        if "<hierarchy" in raw:
+            tree = ET.fromstring(raw[raw.index("<hierarchy"):raw.rindex("</hierarchy>") + len("</hierarchy>")])
+            found = []
+            for n in tree.iter("node"):
+                x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", n.get("bounds", "[0,0][0,0]")))
+                for label in {n.get("text"), n.get("content-desc")} - {None, ""}:
+                    found.append((label, (x1 + x2) // 2, (y1 + y2) // 2))
+            return found
+        time.sleep(1)  # something was still moving
+    raise Unexpected("the screen never stood still")
+
+
+class Unexpected(Exception):
+    pass
+
+
+def find(label, seen=None):
+    seen = nodes() if seen is None else seen
+    return next((n for n in seen if n[0] == label), None) or next((n for n in seen if label.lower() in n[0].lower()), None)
+
+
+def expect(*labels, seconds=8):
+    """Waits until every label is on screen."""
+    end = time.time() + seconds
+    while True:
+        seen = nodes()
+        missing = [x for x in labels if not find(x, seen)]
+        if not missing:
+            return seen
+        if time.time() > end:
+            raise Unexpected(f"not on screen: {missing}. There is: {[n[0][:40] for n in seen][:14]}")
+
+
+def tap(label, hold=False):
+    at = find(label, expect(label))
+    in_front()
+    shell(f"input swipe {at[1]} {at[2]} {at[1]} {at[2]} 800" if hold else f"input tap {at[1]} {at[2]}")
+    time.sleep(0.6)
+
+
+def write(text):
+    in_front()
+    shell("input text " + text.replace(" ", "%s"))
+    time.sleep(0.4)
+
+
+def back():
+    in_front()
+    shell("input keyevent BACK")
+    time.sleep(0.6)
+
+
+def home():
+    shell(f"am force-stop {PACKAGE}")
+    shell(f"am start -W -n {MAIN}")
+    expect("More options")
+
+
+def menu_screens():
+    """Every ⋮ item that only opens a screen or a window. The ones that open Android's file picker are left out."""
+    seen = []
+    for item in ("Timeline", "Models", "My fixes", "Requests to review", "Colours", "Answer ratings", "Chat with Gemma"):
+        home()
+        tap("More options")
+        if not find(item):  # further down the menu
+            in_front()
+            shell("input swipe 800 1800 800 700 300")
+            time.sleep(0.6)
+        tap(item)
+        expect(item.split(" ")[0])
+        seen.append(item)
+    return ", ".join(seen)
+
+
+def people_and_tasks():
+    home()
+    tap("People")
+    expect("Priya")
+    home()
+    tap("Tasks")
+    expect("Add task")
+    return "People and Tasks open"
+
+
+def write_undo_redo():
+    home()
+    tap("New note" if find("New note") else "Add")
+    if find("Text note"):
+        tap("Text note")
+    write("the green kite")
+    expect("the green kite")
+    tap("Undo")
+    if find("the green kite"):
+        raise Unexpected("Undo left the text")
+    tap("Redo")
+    expect("the green kite")
+    back(); back()
+    expect("the green kite")
+    return "typed, undone, redone, saved"
+
+
+def find_it():
+    tap("Search notes")
+    write("green kite")
+    expect("the green kite")
+    return "found by search"
+
+
+def delete_with_undo():
+    home()
+    tap("the green kite", hold=True)
+    tap("Delete")
+    tap("Undo")
+    expect("the green kite")
+    return "deleted and brought back"
+
+
+def long_conversation():
+    shell(f"am start -W -n {MAIN} --el {OPEN_NOTE} {STATE.read_text()}")
+    expect("A long evening at home")
+    return "opens"
+
+
+def check(_):
+    ready()
+    since = shell("date '+%m-%d %H:%M:%S.000'").strip()
+    bad = 0
+    for step in (menu_screens, people_and_tasks, write_undo_redo, find_it, delete_with_undo, long_conversation):
+        try:
+            print(f"ok    {step.__name__}: {step()}", flush=True)
+        except Unexpected as e:
+            bad += 1
+            print(f"WRONG {step.__name__}: {e}", flush=True)
+    crash = shell(f"logcat -b crash -d -T '{since}'")
+    if PACKAGE in crash:
+        bad += 1
+        print("CRASHED:", " | ".join(crash.splitlines()[:8]))
+    shell(f"am force-stop {PACKAGE}")
+    print("all fine" if not bad else f"{bad} things to look at")
+    return 1 if bad else 0
+
+
 def compare(_):
     rows = [json.loads(line) for line in RESULTS.read_text(encoding="utf-8").splitlines()]
     print(f"{'label':<14}{'runs':>5}{'open ms':>9}  {'home: late %, p50/p90/p95/p99 ms':<36}{'conversation: the same'}")
@@ -178,8 +328,11 @@ def main():
     p.add_argument("label")
     p.set_defaults(run=measure)
     sub.add_parser("compare").set_defaults(run=compare)
+    sub.add_parser("check").set_defaults(run=check)
     args = parser.parse_args()
-    args.run(args)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
+    sys.exit(args.run(args) or 0)
 
 
 if __name__ == "__main__":

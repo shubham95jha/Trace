@@ -2,7 +2,8 @@
 
 **Your ask:** improve the functionality Trace already has, rather than add features.
 **Status (24 Dec):** step 1 is built (decisions 800–804 and 820–825): you said yes to its last five fixes and the
-free-space check. They still need a try on the phone. Steps 2–8 are a plan. If you agree, it goes ahead of the new features in `roadmap-100x.md`; the measured
+free-space check. Step 2 is approved and half done: "Trace test" is on the phone, and the install script and the fast build of
+Trace dev are ready (826–828). Its speed isn't measured yet, and Trace dev hasn't changed. Steps 3–8 are a plan. If you agree, it goes ahead of the new features in `roadmap-100x.md`; the measured
 dead ends listed there still stand.
 
 ## In short
