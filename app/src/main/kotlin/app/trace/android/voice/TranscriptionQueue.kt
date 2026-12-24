@@ -3,6 +3,7 @@ package app.trace.android.voice
 import android.util.Log
 import app.trace.android.data.NoteRepository
 import app.trace.android.errors.ErrorLog
+import app.trace.android.errors.attempt
 import app.trace.speech.SpeechModels
 import app.trace.speech.Transcriber
 import java.io.File
@@ -55,15 +56,22 @@ class TranscriptionQueue(
      */
     fun start() {
         appScope.launch {
-            repository.observePendingTranscripts().distinctUntilChanged().collect { waiting ->
-                if (waiting > 0) kick()
+            attempt(ErrorLog.Feature.VOICE_TRANSCRIPTION) {
+                repository.observePendingTranscripts().distinctUntilChanged().collect { waiting ->
+                    if (waiting > 0) kick()
+                }
             }
         }
     }
 
     /** Transcribes every pending note. Returns at once; the work runs in the app scope. */
     fun kick() {
-        appScope.launch { mutex.withLock { transcribePending() } }
+        appScope.launch {
+            mutex.withLock {
+                // E.g. the transcript couldn't be saved: the note keeps waiting, and Trace stays open (decision 822).
+                attempt(ErrorLog.Feature.VOICE_TRANSCRIPTION, onFailed = { _status.value = Status.IDLE }) { transcribePending() }
+            }
+        }
     }
 
     /** New models were imported: drop the loaded one (it may be the old version) and try again. */

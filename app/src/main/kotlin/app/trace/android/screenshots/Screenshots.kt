@@ -41,6 +41,8 @@ class Screenshots(
     // "Import images", "Save to Trace" and when Trace comes on screen; never from the background watch or at
     // process start (a background job can start the process too).
     private val onNewNotes: () -> Unit = {},
+    /** True while the notes database is freshly damaged: images "without a note" stay (decision 825). */
+    private val keepUnused: () -> Boolean = { false },
 ) {
     val store = ImageStore(File(context.filesDir, "screenshots"))
     private val inbox = Inbox(File(context.filesDir, "screenshots-inbox"))
@@ -330,7 +332,8 @@ class Screenshots(
     /** At app start (background): finish images left waiting, delete images of deleted notes. */
     suspend fun recoverAndClean() = withContext(Dispatchers.IO) {
         inbox.cleanLeftovers()
-        store.cleanUnused(notes.allImageFiles(), System.currentTimeMillis())
+        val referenced = notes.allImageFiles() // before asking keepUnused: reading the notes is what finds the damage
+        if (!keepUnused()) store.cleanUnused(referenced, System.currentTimeMillis())
         if (inbox.count() > 0) processInbox()
     }
 

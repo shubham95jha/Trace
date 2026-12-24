@@ -6,8 +6,11 @@ import app.trace.android.ai.GemmaSummarizer
 import app.trace.android.conversation.Conversations
 import app.trace.android.conversation.VoiceprintStore
 import app.trace.android.conversation.speakerDir
+import app.trace.android.data.DamagedDatabase
 import app.trace.android.data.NoteRepository
 import app.trace.android.data.TraceDatabase
+import app.trace.android.errors.ErrorLog
+import app.trace.android.errors.attempt
 import app.trace.android.lock.AppLock
 import app.trace.android.reminders.Reminders
 import app.trace.android.screenshots.ScreenshotTitles
@@ -49,7 +52,10 @@ class TraceApplication : Application() {
      * and the result is reused after that (thread-safe). Startup stays fast,
      * and there is never a second copy of the database open.
      */
-    val database: TraceDatabase by lazy { TraceDatabase.create(this) }
+    val database: TraceDatabase by lazy { TraceDatabase.create(this, damagedDatabase) }
+
+    /** Keeps a damaged notes database instead of deleting it, and stops the clean-ups meanwhile (decision 825). */
+    val damagedDatabase: DamagedDatabase by lazy { DamagedDatabase.of(this) }
 
     /**
      * What screens use to read and write notes. Deleting a note cancels its reminder; Undo brings it back.
@@ -57,6 +63,13 @@ class TraceApplication : Application() {
     val notes: NoteRepository by lazy {
         NoteRepository(database.noteDao(), appScope, onDeleted = { reminders.noteDeleted(it) }, onRestored = { reminders.noteRestored(it) })
     }
+
+    /**
+     * Adds [text] as a note; if that fails, puts it in the box on Trace's first screen (decision 822). For the card on
+     * the phone's lock screen, which may add but never read (decision 416): it learns only whether the note was saved.
+     */
+    suspend fun addNoteOrKeep(text: String): Boolean =
+        attempt(ErrorLog.Feature.SAVE, onFailed = { app.trace.android.ui.Drafts.of(this).captureFailed(text) }) { notes.addText(text) }
 
     /**
      * Tasks, apart from notes (tasks/, decisions 660–667). A task ticked from Tasks ticks its note line, and that
@@ -107,7 +120,7 @@ class TraceApplication : Application() {
     val transcription: TranscriptionQueue by lazy { TranscriptionQueue(appScope, notes, speechModels, voiceDir) }
 
     /** Recording files and their life cycle (see VoiceNotes). */
-    val voiceNotes: VoiceNotes by lazy { VoiceNotes(voiceDir, notes, transcription) }
+    val voiceNotes: VoiceNotes by lazy { VoiceNotes(voiceDir, notes, transcription, keepUnused = { damagedDatabase.keepEverything }) }
 
     /** Conversation mode: recording, import, transcription queue, your voiceprint (conversation/). */
     val conversations: Conversations by lazy {
@@ -116,7 +129,7 @@ class TraceApplication : Application() {
     }
 
     /** Screenshot notes: import, OCR, auto-import (screenshots/). */
-    val screenshots: Screenshots by lazy { Screenshots(this, notes, appScope, onNewNotes = { screenshotTitles.kick() }) }
+    val screenshots: Screenshots by lazy { Screenshots(this, notes, appScope, keepUnused = { damagedDatabase.keepEverything }, onNewNotes = { screenshotTitles.kick() }) }
 
     /** AI titles and key details for screenshot notes, by Gemma when it's imported (decision 376). */
     val screenshotTitles: ScreenshotTitles by lazy { ScreenshotTitles(ai, database.noteDao(), appScope) }
@@ -143,6 +156,12 @@ class TraceApplication : Application() {
         runCatching { packageManager.getPackageInfo(packageName, 0).let { "${it.versionName} (${it.longVersionCode})" } }.getOrDefault("?")
     }
 
+    /**
+     * One thing Trace does at every start. If it fails, the others still run and Trace opens; without this, one
+     * failure closed Trace at every start (decision 822). Returns whether it worked.
+     */
+    private suspend fun startStep(block: suspend () -> Unit): Boolean = attempt(ErrorLog.Feature.START_UP, block = block)
+
     override fun onCreate() {
         super.onCreate()
         // First: from here on crashes and failures go to the private error log (errors/ErrorLog.kt, decision 450).
@@ -158,22 +177,22 @@ class TraceApplication : Application() {
         // (Waiting conversations are started from MainActivity: their foreground
         // service may only be started while Trace is on screen.)
         appScope.launch {
-            conversations.recover()
-            voiceNotes.recoverAndClean()
-            transcription.start()
+            // The clean-up only after a recovery that worked: it must see the recovered notes.
+            if (startStep { conversations.recover() }) startStep { voiceNotes.recoverAndClean() }
+            startStep { transcription.start() }
             // Once after the fix rules change (decision 510): every conversation's fix-list lines redone.
-            conversations.applyFixRulesOnce()
+            startStep { conversations.applyFixRulesOnce() }
         }
         // Screenshots left waiting by a crash get read; images of deleted notes go.
-        appScope.launch { screenshots.recoverAndClean() }
+        appScope.launch { startStep { screenshots.recoverAndClean() } }
         // Task reminders still ahead are booked (WorkManager keeps them, but a restore adds new ones; decision 672).
-        appScope.launch { taskReminders.rebookAll() }
+        appScope.launch { startStep { taskReminders.rebookAll() } }
         // The morning notification, if it's on and somehow not booked (decision 706).
-        appScope.launch { app.trace.android.morning.MorningNotice.ensureBooked(this@TraceApplication) }
+        appScope.launch { startStep { app.trace.android.morning.MorningNotice.ensureBooked(this@TraceApplication) } }
         // The tasks widget, if there is one, follows open tasks, the day and the app lock (decisions 668-669).
-        appScope.launch { app.trace.android.tasks.TasksWidget.follow(this@TraceApplication) }
+        appScope.launch { startStep { app.trace.android.tasks.TasksWidget.follow(this@TraceApplication) } }
         // The home-screen widget, if there is one, follows the newest notes and the app lock (decision 413).
-        appScope.launch { QuickCaptureWidget.follow(this@TraceApplication) }
+        appScope.launch { startStep { QuickCaptureWidget.follow(this@TraceApplication) } }
         // Keeps search vectors up to date in the background whenever the search
         // model is imported; does nothing otherwise (decision 98).
         ai.start()

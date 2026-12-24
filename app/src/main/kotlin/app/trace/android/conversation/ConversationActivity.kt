@@ -133,6 +133,8 @@ import app.trace.speech.HindiText
 import app.trace.speech.Romanizer
 import app.trace.speech.SpeakerLabels
 import java.io.File
+import app.trace.android.errors.ErrorLog
+import app.trace.android.errors.attempt
 import kotlinx.coroutines.launch
 
 /** Opens one conversation (from the notes list). */
@@ -546,17 +548,24 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, onBack
             onDismiss = { player.pause(); drafts.clearCorrection(s.id); editingId = null; editingStart = null },
             onSave = { text, speaker ->
                 player.pause()
-                drafts.clearCorrection(s.id)
                 editingId = null
                 editingStart = null
                 scope.launch {
-                    // "me:- kya ye sab? preeti bhabhi:- haa…" splits the line by speaker (decision 630).
-                    val split = conversations.splitIfMarked(s, text, speaker)
-                    if (split != null) {
-                        splitUndo = split.undo
-                        learned = split.learned
-                    } else {
-                        learned = conversations.correctLine(s, text, speaker)
+                    // Not saved: the box opens again with what you typed, from its draft (decision 822).
+                    val saved = attempt(ErrorLog.Feature.SAVE) {
+                        // "me:- kya ye sab? preeti bhabhi:- haa…" splits the line by speaker (decision 630).
+                        val split = conversations.splitIfMarked(s, text, speaker)
+                        if (split != null) {
+                            splitUndo = split.undo
+                            learned = split.learned
+                        } else {
+                            learned = conversations.correctLine(s, text, speaker)
+                        }
+                        drafts.clearCorrection(s.id)
+                    }
+                    if (!saved) {
+                        if (editingId == null) editingId = s.id
+                        Toast.makeText(context, "Couldn't save the correction. It's still in the box.", Toast.LENGTH_LONG).show()
                     }
                 }
             },

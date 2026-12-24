@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.widget.Toast
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -21,6 +22,7 @@ import androidx.core.content.ContextCompat
 import app.trace.android.R
 import app.trace.android.TraceApplication
 import app.trace.android.errors.ErrorLog
+import app.trace.android.voice.RecordingSpace
 import app.trace.android.voice.VoiceRecorder
 import app.trace.android.voice.Wav
 import app.trace.speech.ConversationLanguage
@@ -109,27 +111,36 @@ class ConversationService : Service() {
             stopIfIdle()
             return
         }
+        val startedAt = System.currentTimeMillis()
+        val part = conversations.newRecordingFile(startedAt, language)
+        val maxMs = RecordingSpace.longestMs(part, Conversations.MAX_DURATION_MS)
+        if (maxMs == null) {
+            // Said on the spot too: a transcription in progress soon replaces the message on the screen (decision 824).
+            Toast.makeText(this, RecordingSpace.MESSAGE, Toast.LENGTH_LONG).show()
+            if (processingJob?.isActive != true) conversations.importFailed(RecordingSpace.MESSAGE)
+            ensureForeground(workNotification("Not enough free space to record"), microphone = false)
+            stopIfIdle()
+            return
+        }
         // A new recording comes first: a transcription in progress is stopped and
         // simply runs again afterwards (its note stays waiting).
         processingJob?.cancel()
         processingJob = null
 
-        val startedAt = System.currentTimeMillis()
-        conversations.setRecording(ConversationRecording.Active(startedAt, 0, 0f))
+        conversations.setRecording(ConversationRecording.Active(startedAt, 0, 0f, maxMs))
         if (!ensureForeground(recordingNotification(), microphone = true)) {
             conversations.setRecording(ConversationRecording.Idle)
             stopIfIdle()
             return
         }
         acquireWakeLock()
-        val part = conversations.newRecordingFile(startedAt, language)
-        val rec = VoiceRecorder(part, Conversations.MAX_DURATION_MS)
+        val rec = VoiceRecorder(part, maxMs)
         recorder = rec
         recordingJob = scope.launch {
             try {
                 @Suppress("MissingPermission") // checked above
                 val durationMs = rec.run { elapsed, level ->
-                    conversations.setRecording(ConversationRecording.Active(startedAt, elapsed, level))
+                    conversations.setRecording(ConversationRecording.Active(startedAt, elapsed, level, maxMs))
                 }
                 conversations.finish(part, durationMs, startedAt)
             } catch (e: Exception) {
@@ -189,8 +200,21 @@ class ConversationService : Service() {
                 conversations.importFailed("Couldn't import that file: ${e.message ?: "Android couldn't decode it"}")
                 notifyImportFailed()
             }
-            conversations.transcribePending()
+            transcribePending()
         }.also { job -> job.invokeOnCompletion { onWorkDone(job) } }
+    }
+
+    /** If even noting a failure can't be saved (a full phone), the conversation waits; Trace stays open (decision 822). */
+    private suspend fun transcribePending() {
+        try {
+            conversations.transcribePending()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Working on conversations failed", e)
+            ErrorLog.caught(ErrorLog.Feature.CONVERSATION_SERVICE, e)
+            conversations.setWork(ConversationWork())
+        }
     }
 
     private fun startProcessing() {
@@ -201,7 +225,7 @@ class ConversationService : Service() {
         }
         if (!ensureForeground(workNotification("Working on conversations…"), microphone = false)) return stopIfIdle()
         acquireWakeLock()
-        processingJob = scope.launch { conversations.transcribePending() }
+        processingJob = scope.launch { transcribePending() }
             .also { job -> job.invokeOnCompletion { onWorkDone(job) } }
     }
 

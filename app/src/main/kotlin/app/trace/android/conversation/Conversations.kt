@@ -51,7 +51,8 @@ import kotlinx.coroutines.flow.first
 /** What the conversation recorder is doing (shown on the screens and in the notification). */
 sealed interface ConversationRecording {
     data object Idle : ConversationRecording
-    data class Active(val startedAt: Long, val elapsedMs: Long, val level: Float) : ConversationRecording
+    /** [maxMs]: when it stops by itself (3 hours, or less when the phone is nearly full, decision 824). */
+    data class Active(val startedAt: Long, val elapsedMs: Long, val level: Float, val maxMs: Long) : ConversationRecording
 }
 
 /**
