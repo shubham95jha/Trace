@@ -1,13 +1,21 @@
 package app.trace.android.ask
 
+import app.trace.android.chat.chatWaitingLine
+import app.trace.android.conversation.ConversationWork
+import app.trace.android.ai.GemmaWork
+import app.trace.android.chat.ChatUiTurn
+import app.trace.android.chat.ChatState
+import app.trace.android.chat.ChatPhase
 import app.trace.ai.ask.AskFilter
 import app.trace.ai.ask.AskSource
 import app.trace.ai.ask.CheckedAnswer
+import app.trace.ai.ask.Citations
 import app.trace.ai.ask.CitationMark
 import app.trace.ai.ask.FilterPart
 import app.trace.ai.ask.NoteKind
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
+import app.trace.android.feedback.AnswerFeedback
 import java.io.FileNotFoundException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -257,4 +265,107 @@ class AskTurnsTest {
 
     @Test
     fun `a source without its note has no place to open at`() = assertEquals(null, AskTurns.openAt(AskTurn(1, "q"), source(1)))
+
+    // ---- After "couldn't find" (decision 890) ----
+
+    @Test
+    fun `a question the notes can't answer can go on in the chat`() {
+        val notFound = CheckedAnswer("I couldn't find that in your notes.", emptyList(), emptyList(), notFound = true)
+        val gemma = AskTurn(1, "capital of India?", phase = TurnPhase.DONE, checked = notFound)
+        assertTrue(AskTurns.offersChat(gemma))
+        // No note matched at all: no Gemma call was made, only a message.
+        assertTrue(AskTurns.offersChat(AskTurn(1, "q", phase = TurnPhase.DONE, message = "nothing", path = AnswerFeedback.Path.NOT_FOUND)))
+        assertFalse("an answer", AskTurns.offersChat(gemma.copy(checked = checked(1))))
+        assertFalse("half an answer", AskTurns.offersChat(gemma.copy(checked = notFound.copy(cited = listOf(1)))))
+        assertTrue("its image goes along (decision 931)", AskTurns.offersChat(gemma.copy(image = TurnImage("Total 490", null))))
+        assertFalse("still writing", AskTurns.offersChat(gemma.copy(phase = TurnPhase.ANSWERING)))
+        assertFalse("an empty note", AskTurns.offersChat(AskTurn(1, "q", phase = TurnPhase.DONE, message = "x", path = AnswerFeedback.Path.MESSAGE)))
+    }
+
+    // ---- Copy (decision 895) ----
+
+    @Test
+    fun `copy takes the answer without its source numbers`() {
+        val done = AskTurn(1, "q", phase = TurnPhase.DONE, checked = CheckedAnswer("Friday [1][3].\n• Rs 6,850 [2]", emptyList(), listOf(1), false))
+        assertEquals("Friday.\n• Rs 6,850", AskTurns.copyText(done))
+        assertNull(AskTurns.copyText(AskTurn(1, "q", phase = TurnPhase.DONE, message = "nothing found")))
+    }
+
+    // ---- Honest about what was read (decision 896) ----
+
+    @Test
+    fun `a long conversation says how much of it was read`() {
+        val talk = Note(id = 1, text = "x".repeat(1_000), createdAt = 0, type = NoteType.CONVERSATION, summary = "They planned a trip.")
+        val turn = AskTurn(
+            1, "q", phase = TurnPhase.DONE, checked = checked(1),
+            sources = listOf(source(1).copy(ranges = listOf(0..99, 400..449))), sourceNotes = mapOf(1L to talk),
+        )
+        assertEquals("Gemma read about 15 % of this conversation: its summary and the parts closest to your question.", AskTurns.readShare(turn))
+        assertTrue(AskTurns.readShare(turn.copy(checked = checked().copy(notFound = true)))!!.endsWith("ask again with a word that was used there."))
+        assertTrue(AskTurns.readShare(turn.copy(sourceNotes = mapOf(1L to talk.copy(type = NoteType.TEXT))))!!.contains("of this note: the parts"))
+        assertNull("all of it", AskTurns.readShare(turn.copy(sources = listOf(source(1).copy(ranges = listOf(0..999))))))
+        assertNull("no answer yet", AskTurns.readShare(turn.copy(phase = TurnPhase.ANSWERING, checked = null)))
+    }
+
+    @Test
+    fun `only one note is called this note`() {
+        fun about(scope: AskScope?, noteOnly: Long? = null) =
+            askRows(AskState(llmInstalled = true, scope = scope, noteOnly = noteOnly, noteOnlyLabel = "x"), null).filterIsInstance<AskRow.AboutNote>().single().several
+        assertFalse(about(null, noteOnly = 5))
+        assertTrue(about(AskScope(tag = "work")))
+        assertTrue(about(AskScope(ids = setOf(1, 2))))
+        assertFalse(about(AskScope(ids = setOf(1))))
+    }
+
+    // ---- The screen stays on (decision 892) ----
+
+    @Test
+    fun `the screen stays on only while Gemma loads or writes`() {
+        val turn = AskTurn(1, "q")
+        assertTrue(AskState(loadingSince = 1).keepsScreenOn)
+        assertTrue(AskState(turns = listOf(turn.copy(phase = TurnPhase.ANSWERING))).keepsScreenOn)
+        assertFalse("reading the answer", AskState(turns = listOf(turn.copy(phase = TurnPhase.DONE))).keepsScreenOn)
+        assertFalse("typing", AskState(draft = "when").keepsScreenOn)
+        assertTrue(ChatState(turns = listOf(ChatUiTurn(1, "q"))).keepsScreenOn)
+        assertTrue(ChatState(loadingSince = 1).keepsScreenOn)
+        assertFalse(ChatState(turns = listOf(ChatUiTurn(1, "q", phase = ChatPhase.DONE))).keepsScreenOn)
+    }
+
+    // ---- What a question waits for (decision 894) ----
+
+    @Test
+    fun `a waiting question says what Gemma is still writing`() {
+        val summary = GemmaWork.describe(true, ConversationWork(ConversationWork.Phase.SUMMARIZING, 0.4f))
+        val turn = AskTurn(1, "q", phase = TurnPhase.ANSWERING, sources = listOf(source(1)))
+        assertEquals("Gemma is still writing a conversation summary (40 % done). Your question comes next…", AskTurns.progressLine(turn, false, summary))
+        // Its turn: the summary now waits for the question, not the other way round.
+        assertEquals("Reading 1 note…", AskTurns.progressLine(turn.copy(reading = true), false, summary))
+        assertTrue(AskTurns.progressLine(turn, gemmaLoading = true, summary)!!.startsWith("Waiting for Gemma to load"))
+        assertEquals("a conversation summary", GemmaWork.describe(false, ConversationWork(ConversationWork.Phase.SUMMARIZING)))
+        assertTrue(GemmaWork.describe(true, ConversationWork())!!.contains("digest"))
+        assertNull("only a transcription: that isn't Gemma", GemmaWork.describe(false, ConversationWork(ConversationWork.Phase.TRANSCRIBING)))
+        val chat = ChatUiTurn(1, "q")
+        assertTrue(chatWaitingLine(chat, false, summary).contains("a conversation summary"))
+        assertEquals("Thinking…", chatWaitingLine(chat.copy(reading = true), false, summary))
+        assertEquals("Loading Gemma…", chatWaitingLine(chat, true, null))
+    }
+
+    // ---- Short follow-ups (decision 898) ----
+
+    @Test
+    fun `a follow-up goes on from finished answers only`() {
+        val done = AskTurn(
+            1, "When is the dentist?", phase = TurnPhase.DONE, sources = listOf(source(1), source(2)),
+            checked = Citations.check("On 26 Dec [2].", 2),
+        )
+        val before = AskTurns.askedBefore(done)!!
+        assertEquals(listOf(done.sources[1].noteId), before.noteIds)
+        assertEquals("When is the dentist?", before.full)
+        assertEquals("the whole question behind a follow-up", "When is the dentist what time?", AskTurns.askedBefore(done.copy(question = "what time?", full = "When is the dentist what time?"))!!.full)
+        assertNull("still being written", AskTurns.askedBefore(done.copy(phase = TurnPhase.ANSWERING)))
+        assertEquals(1, AskTurns.askedBefore(listOf(done)).size)
+        // "It" would mean the stopped question, not the one before it.
+        assertTrue(AskTurns.askedBefore(listOf(done, AskTurn(2, "And the bill?", phase = TurnPhase.STOPPED))).isEmpty())
+        assertTrue(AskTurns.askedBefore(emptyList()).isEmpty())
+    }
 }

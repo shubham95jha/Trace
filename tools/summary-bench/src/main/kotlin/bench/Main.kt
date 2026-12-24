@@ -113,6 +113,7 @@ fun main(args: Array<String>) {
     if (args.firstOrNull() == "digest") return digestBench(args.drop(1)) // daily digest: DigestBench.kt (private input)
     if (args.firstOrNull() == "todos") return todoBench(args.drop(1)) // suggested reminders: TodoBench.kt (private input)
     if (args.firstOrNull() == "vision") return visionBench(args.drop(1)) // OCR text vs Gemma vision: VisionBench.kt
+    if (args.firstOrNull() == "chatimage") return chatImageBench(args.drop(1)) // a picture's text in the chat: ChatImageBench.kt
     if (args.firstOrNull() == "cleanup") return cleanupBench(args.drop(1)) // transcript clean-up: CleanupBench.kt (private input)
     if (args.firstOrNull() == "captureindex") return captureIndexBench(args.drop(1)) // capture test: CaptureTestBench.kt
     if (args.firstOrNull() == "capturesearch") return captureSearchBench(args.drop(1))

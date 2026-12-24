@@ -1,8 +1,27 @@
 # Holiday plan: 25 Dec 2026 to 4 Jan 2027
 
 **Your ask:** a work plan for the holiday, while your Claude limit counts double. All times are yours (IST).
-**Status:** you said yes on 25 Dec ("Start all three"). Rows 1, 2 and 3 are built (01:21) and with the
-lead chat for merging; nothing has run on a phone yet: [the checks](holiday-phone-checks.md). Next: 4, 5 and 6.
+**Status:** you said yes on 25 Dec ("Start all three"). Rows 1, 2 and 3 are merged, and the full check
+of all three passed. You used the reset on 25 Dec, about 02:30. Rows 4 and 5 are being built since 02:37; 6, 10 and 15 are built. The phone is
+connected tonight: the deciding check passed (a 3½-minute transcription in Trace test), and
+[the others](holiday-phone-checks.md) are running. You asked for images in the chat with Gemma: 10 goes with 6, 11 follows.
+Next: the new order below.
+
+## Changed on 25 Dec, about 03:50: transcription first
+
+You said that transcription has to be right first, then the summary, and that you have little time for testing.
+
+| # | Work | Needs you? | Starts |
+|---|---|---|---|
+| 12 | **Hindi transcripts: a fair test.** Nearly everything was measured on one 15-minute car recording. Unscripted Hindi conversations from the internet, with transcripts written by people, show how good Trace really is | You said yes to 26 GB | running |
+| 13 | **Hindi transcripts: teach the model.** Trace's own speech model learns from such conversations. Your corrected lines are the final exam and are never trained on | no | after 12 |
+| 14 | **Summaries that get what was meant.** Checked on real conversations. New to try: the bigger Gemma, which is on this PC already, and letting Gemma hear the audio | no | after 12 |
+| 15 | **The story of Trace,** to read when you have time: [the diary](../story/diary.md), and chapters about how it came to this | no | now |
+
+- **The second look (9) runs now,** not last, so that fewer bugs reach you.
+- **Moved back:** 7 (Settings), 8 (easier correcting: you won't have time to correct, so it matters less) and 11 (photos).
+- **Less for you:** the chats try things in Trace test and with public audio. What only you can do is at the top of
+  `MY-TASKS.md`; everything else there is optional now.
 
 ## In short
 
@@ -45,6 +64,8 @@ Source for the dates and rules: [Claude's help page](https://support.claude.com/
 | 7 | One Settings screen (step 7) | The ⋮ menu goes from 17 items to about 6 | medium | after 1 and 2 |
 | 8 | Correct a short stretch, not every line (step 6, second half) | It opens where you stopped, plays the line, and "This line is right" moves on | medium | after 2 and 3 |
 | 9 | A second look at all code written since 22 Dec | Nothing, if all is well | medium | last |
+| 10 | Images in the chat with Gemma, text only (you asked for it on 25 Dec) | The same image button as in Ask. Gemma gets the text the phone reads in the picture | small | with 6 |
+| 11 | Can Gemma look at a photo itself? A test with about 20 of your photos | Nothing at first. If it passes: a "Look at the picture" button in Ask and the chat | medium | after 6 and 10 |
 
 **Why this order**
 - **1, 2 and 3 start together** because they don't touch the same files. 6, 7 and 8 change the same screens as 2, so they
@@ -59,7 +80,7 @@ Source for the dates and rules: [Claude's help page](https://support.claude.com/
 | Days | The chats | You |
 |---|---|---|
 | Fri 25 – Sun 27 Dec | 1, 2 and 3, then 5 | The reset, by 13:29 today. Phone evening 1 (Fri or Sat): open checks of the fast build, the 10-minute unsure-words run, the microphone test |
-| Mon 28 – Wed 30 Dec | 6, 7 and 8 | Phone evening 2 (Mon): 1–3 on Trace test, then on Trace dev; your 45 real questions scored on the phone |
+| Mon 28 – Wed 30 Dec | 6, 7, 8 and 11 | Phone evening 2 (Mon): 1–3 on Trace test, then on Trace dev; your 45 real questions scored on the phone. By then, about 20 photos for 11 |
 | Thu 31 Dec – Fri 1 Jan | 9, on the PC only, no installs | Nothing |
 | Sat 2 – Sun 3 Jan | Fixes from 9, and from what you report | Phone evening 3 (Sat): the rest on Trace test, then the holiday's last install on Trace dev |
 | Mon 4 Jan, 05:30 | The offer ends. Nothing is left half-finished | |
@@ -67,7 +88,7 @@ Source for the dates and rules: [Claude's help page](https://support.claude.com/
 
 ## What I need from you
 
-About 40 minutes in all, plus 45 if you also do the last one.
+Since the change above, only 1 to 3 matter. 4 to 6 are optional.
 
 1. **Today:** the reset, and a yes to this plan or what you'd change. Your yes covers rows 1–9. It doesn't cover the real
    Trace, any download, or the memory profile.
@@ -77,11 +98,14 @@ About 40 minutes in all, plus 45 if you also do the last one.
    only one thing, it would be this. If the PC dies and the key with it, the real Trace can never be updated again.
 4. **Tap 👍 or 👎 under Ask's answers,** and type the right answer after a 👎. The last round of work on your 45 real
    questions didn't get more of them right (Decisions 740–745). New real questions show what to fix next.
-5. **Optional:** correct one 5-minute stretch of a conversation once row 8 is on Trace dev (about 45 minutes).
+5. **About 20 photos for row 11** (5 minutes; without them, free photos from the internet will do): photos you'd really ask about, in an album called "Gemma test" on your phone.
+   They stay there. On the phone evening you ask about them in Trace test and tap 👍 or 👎 (about 15 minutes, my guess).
+6. **Optional:** correct one 5-minute stretch of a conversation once row 8 is on Trace dev (about 45 minutes).
 
 ## What I'd leave out, even with budget to spare
 
-- **New features.** Timeline, tasks and the morning card are 2–3 days old. Use them first.
+- **New features.** Timeline, tasks and the morning card are 2–3 days old. Use them first. The one exception is images in
+  the chat with Gemma, because you asked for it (10 and 11).
 - **The memory profile** stays on its branch. It found nothing to propose in your 16 typed notes.
 - **Database encryption.** Just before your real notes move is the worst time for it: a mistake there costs notes. Better
   after the upgrade. Nothing in this plan changes the database.
@@ -98,6 +122,7 @@ made-up notes; automatic screen tests on the PC (a 240 MB download, so I'd ask f
 - Requests are sorted when the reminder comes;
 - ⋮ has at most 7 items;
 - none of the 45 questions got worse, also on the phone;
+- the chat with Gemma reads the text in an image, and we know whether Gemma can look at photos;
 - at most 8 phone checks are waiting for you, and Trace dev has had no crash since 25 Dec.
 
 ---
@@ -126,8 +151,22 @@ Paths are under `app/…/` unless they say otherwise.
 | 7 | `app-and-privacy.md`, `home-and-notes.md` | `ui/NotesScreen.kt`, `ui/NoteCards.kt`, `reminders/`, `timeline/`, `tasks/TasksActivity.kt`, `watcher/WatcherSettingsActivity.kt`, the new Settings screen | 900–909 |
 | 8 | `transcripts.md`, `conversations.md` | `conversation/ConversationActivity.kt`, `conversation/Conversations.kt` | 910–919 |
 | 9 | the map of each part it reads | reads everything; fixes only once 6–8 are merged | 920–929 |
+| 10 | `ask.md`, `images.md` | those of 6: the same chat builds it | 930–934 |
+| 11 | `ask.md`, `images.md`, `docs/PHONE.md` | those of 6, once 6 and 10 are merged | 935–939 |
+| 12, 13 | `transcripts.md`, `benches.md` | `scripts/transcript-eval/`, `scripts/public-hindi/` (new), `tools/transcript-score/` | 940–954 |
+| 14 | `conversations.md`, `benches.md` | `ai/…/summary/`, `tools/summary-bench/` | 955–964 |
+| 15 | none | `docs/story/`; the diary belongs to the chat that wrote this plan | none |
 
 **Left over from 1:** taps on Requests are kept for only 2 days, so "at least half gets a task or a Done" can't be measured
 over a week. A few weekly counters in the watcher's settings file would do it (numbers only, no database change).
+
+**Found on the way, for 9:** on 25 Dec at 02:19 Android closed Trace dev for low memory while a background job was loading
+Gemma on the GPU (2.1 GB in use then). Which job isn't confirmed; the nightly one is a guess. Worth looking at: checking
+for free memory before any background work with Gemma.
+
+**Row 11 is a test first.** Decisions 373 and 374: on printed pages Gemma did better with the text (27 of 27) than looking at
+the picture (23), so looking is for pictures with little or no text. Only in Trace test until it passes; the photos stay on
+the phone. Write the bar down before measuring: right answers (the user judges), seconds per answer, memory, and whether
+Android closes the app. The model file already has the part that looks at pictures, so no download.
 
 `Conversations.kt` goes from 3 to 8, and `NotesScreen.kt` from 2 to 7: the later chat starts from main after the merge.

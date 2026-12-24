@@ -16,7 +16,10 @@ import app.trace.android.ui.theme.TraceTopBar
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -62,8 +65,11 @@ import app.trace.ai.chat.GeneralChat
 import app.trace.android.feedback.Rating
 import app.trace.android.feedback.RatingRow
 import app.trace.android.R
+import app.trace.android.ask.ImageChip
+import app.trace.android.ask.KeepScreenOn
 import app.trace.android.ask.NoModelCard
 import app.trace.android.ask.QuestionBubble
+import app.trace.android.ask.TurnImage
 import app.trace.android.ask.openAskWith
 import app.trace.android.lock.setLockedContent
 import app.trace.android.models.openSpeechModels
@@ -73,6 +79,18 @@ import androidx.activity.ComponentActivity
 fun openChat(context: Context) {
     context.startActivity(Intent(context, ChatActivity::class.java))
 }
+
+/** Opens the chat and asks [question] at once: Ask's "Ask Gemma without your notes" (decision 890). */
+fun openChatWith(context: Context, question: String, image: TurnImage? = null) {
+    carriedImage = image
+    context.startActivity(Intent(context, ChatActivity::class.java).putExtra(EXTRA_QUESTION, question).putExtra(EXTRA_WITH_IMAGE, image != null))
+}
+
+private const val EXTRA_QUESTION = "question"
+private const val EXTRA_WITH_IMAGE = "with_image"
+
+/** Ask's image on its way to the chat (decision 931): in memory, like the chat itself; too big for an Intent. */
+private var carriedImage: TurnImage? = null
 
 /**
  * The general chat (decisions 570–575): ask Gemma about anything, offline, with follow-ups. Not about notes:
@@ -84,9 +102,20 @@ class ChatActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // From Ask's "Ask Gemma without your notes": ask it once, not again after a rotation.
+        if (savedInstanceState == null) {
+            val image = carriedImage.also { carriedImage = null }
+            intent.getStringExtra(EXTRA_QUESTION)?.takeIf { it.isNotBlank() }?.let { question ->
+                // Its image got lost (Android closed Trace in between): then only fill the box, the answer would miss it.
+                if (intent.getBooleanExtra(EXTRA_WITH_IMAGE, false) && image == null) viewModel.setDraft(question) else viewModel.askCarried(question, image)
+            }
+        }
         setLockedContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
             val context = LocalContext.current
+            KeepScreenOn(state.keepsScreenOn)
+            // As in Ask: Android's photo picker, no permission, Trace sees only the image you pick.
+            val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia(), viewModel::picked)
             ChatScreen(
                 state,
                 ChatActions(
@@ -98,6 +127,13 @@ class ChatActivity : ComponentActivity() {
                     onAskNotes = { question -> openAskWith(context, question) },
                     onOpenModels = { openSpeechModels(context) },
                     onRate = viewModel::rate,
+                    onEditQuestion = viewModel::editQuestion,
+                    onAttach = {
+                        viewModel.pickingImage()
+                        pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    onRemoveImage = viewModel::removeImage,
+                    onSaveImage = viewModel::saveImage,
                 ),
             )
         }
@@ -124,6 +160,11 @@ class ChatActions(
     val onOpenModels: () -> Unit,
     /** 👍 / 👎 under an answer (decision 582). */
     val onRate: (turnId: Int, rating: Rating, rightAnswer: String?) -> Unit = { _, _, _ -> },
+    val onEditQuestion: (turnId: Int) -> Unit = {},
+    /** The picture button and its chip (decision 930). */
+    val onAttach: () -> Unit = {},
+    val onRemoveImage: () -> Unit = {},
+    val onSaveImage: () -> Unit = {},
 )
 
 @Composable
@@ -163,7 +204,7 @@ fun ChatScreen(state: ChatState, actions: ChatActions) {
                     item(key = "empty") {
                         Text(
                             "Ask about anything. Gemma answers from what it learned, on this phone, with no internet. " +
-                                "It can't see your notes: for those, use Ask.",
+                                "It can't see your notes: for those, use Ask. In an image it reads only the text.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -172,7 +213,7 @@ fun ChatScreen(state: ChatState, actions: ChatActions) {
                 state.loadError?.let { error ->
                     item(key = "load-error") { Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
                 }
-                items(state.turns, key = { it.id }) { turn -> TurnBlock(turn, gemmaLoading = state.loadingSince != null, actions) }
+                items(state.turns, key = { it.id }) { turn -> TurnBlock(turn, gemmaLoading = state.loadingSince != null, state.gemmaBusy, actions) }
             }
             ChatInput(state, actions)
         }
@@ -180,15 +221,15 @@ fun ChatScreen(state: ChatState, actions: ChatActions) {
 }
 
 @Composable
-private fun TurnBlock(turn: ChatUiTurn, gemmaLoading: Boolean, actions: ChatActions) {
+private fun TurnBlock(turn: ChatUiTurn, gemmaLoading: Boolean, gemmaBusy: String?, actions: ChatActions) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // Tapping your question puts it back in the box, to change and send again.
-        QuestionBubble(turn.question, image = null, onTap = { actions.onDraftChange(turn.question) })
+        QuestionBubble(turn.question, turn.image, onTap = { actions.onEditQuestion(turn.id) })
         if (turn.notesHint) {
             TextButton(onClick = { actions.onAskNotes(turn.question) }) { Text("Looks like it's about your notes: Ask your notes instead") }
         }
         // Every answer is labelled (decision 572), next to Trace's burst shape (new look).
-        AnswerByline(GeneralChat.LABEL)
+        AnswerByline(if (turn.withImage) GeneralChat.IMAGE_LABEL else GeneralChat.LABEL)
         if (turn.answer.isNotEmpty()) {
             SelectionContainer {
                 Text(turn.answer, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
@@ -198,7 +239,7 @@ private fun TurnBlock(turn: ChatUiTurn, gemmaLoading: Boolean, actions: ChatActi
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TraceContainedLoading(size = 48.dp)
                 Text(
-                    if (gemmaLoading) "Loading Gemma…" else "Thinking…",
+                    chatWaitingLine(turn, gemmaLoading, gemmaBusy),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 12.dp),
@@ -222,14 +263,22 @@ private fun ChatInput(state: ChatState, actions: ChatActions) {
         actions.onSend()
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        state.inputNote?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp))
+        }
+        state.image?.let { ImageChip(it, actions.onRemoveImage, actions.onSaveImage, ChatViewModel::imageCut) }
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // Not while answering, as in Ask: the picker covers the screen, and leaving the screen stops the answer.
+            IconButton(onClick = actions.onAttach, enabled = state.llmInstalled && !state.busy, shapes = IconButtonDefaults.shapes()) {
+                Icon(painterResource(R.drawable.ic_image), contentDescription = "Attach an image")
+            }
             // A filled pill, like Ask's (new look).
             TextField(
                 value = state.draft,
                 onValueChange = actions.onDraftChange,
                 modifier = Modifier.weight(1f),
                 enabled = state.llmInstalled,
-                placeholder = { Text(if (state.llmInstalled) "Ask Gemma anything" else "Import Gemma to chat") },
+                placeholder = { Text(if (!state.llmInstalled) "Import Gemma to chat" else if (state.image?.usable == true) "Ask about the image…" else "Ask Gemma anything") },
                 shape = RoundedCornerShape(28.dp),
                 colors = pillFieldColors(),
                 maxLines = 4,

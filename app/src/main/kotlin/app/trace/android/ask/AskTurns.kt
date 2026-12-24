@@ -3,8 +3,10 @@ package app.trace.android.ask
 import app.trace.ai.ask.AskFilter
 import app.trace.ai.ask.AskImage
 import app.trace.ai.ask.AskSource
+import app.trace.ai.ask.AskedBefore
 import app.trace.ai.ask.TaskSources
 import app.trace.ai.ask.CheckedAnswer
+import app.trace.android.ai.GemmaWork
 import app.trace.android.data.Note
 import app.trace.android.feedback.AnswerFeedback
 import app.trace.android.feedback.FeedbackScreen
@@ -36,6 +38,8 @@ data class AskTurn(
     val phase: TurnPhase = TurnPhase.FINDING,
     /** The answer as it streams in (already in Roman letters), before checking. */
     val answer: String = "",
+    /** Gemma has started reading: before that, the question waits for it to load or to finish something else (decision 894). */
+    val reading: Boolean = false,
     /** The finished answer with its [n] markers checked (null while streaming). */
     val checked: CheckedAnswer? = null,
     /** Numbers in the answer that aren't in the notes (decision 159): shown with a warning. */
@@ -59,6 +63,11 @@ data class AskTurn(
     val filterChosen: Boolean = false,
     /** The question's filter matched no note, so all notes were read; says so under the chips. */
     val filterDropped: Boolean = false,
+    /** Taken as going on from the question before (decision 898); [full] is what it was searched as. */
+    val followUp: Boolean = false,
+    val full: String? = null,
+    /** The search model is there but failed: the notes were found by their words only (decision 893). */
+    val wordsOnly: Boolean = false,
     /** Counted or added up by Trace's code, not written by Gemma (decisions 522–523). */
     val byCode: Boolean = false,
     /** A sentence under the answer about an amount read from a "7…" in a screenshot (decision 523). */
@@ -97,7 +106,7 @@ object AskTurns {
             if (said.isEmpty()) c.text else said.distinct().joinToString(" ")
         }
         // Without the [1] marks: a "1" in the note would look like a match.
-        return OpenAt(passages = passages, about = listOfNotNull(turn.question, answer).joinToString(" ").replace(CITATION, " "))
+        return OpenAt(passages = passages, about = listOfNotNull(turn.full ?: turn.question, answer).joinToString(" ").replace(CITATION, " "))
     }
 
     private val CITATION = Regex("\\[\\d+]")
@@ -118,7 +127,7 @@ object AskTurns {
             id = id,
             time = now,
             screen = FeedbackScreen.ASK,
-            question = turn.question,
+            question = turn.full ?: turn.question, // "and tomorrow?" alone would mean nothing in the log
             answer = answer,
             citedNoteIds = cited,
             readNoteIds = turn.sources.map { it.noteId }.filter { it != TaskSources.SOURCE_ID }.distinct(),
@@ -143,6 +152,50 @@ object AskTurns {
     fun update(turns: List<AskTurn>, id: Int, change: (AskTurn) -> AskTurn): List<AskTurn> =
         turns.map { if (it.id == id) change(it) else it }
 
+    /**
+     * "Ask Gemma without your notes" (decision 890): your notes don't have it, but Gemma may simply know it. An attached
+     * image goes along (decision 931).
+     */
+    fun offersChat(turn: AskTurn): Boolean = turn.phase == TurnPhase.DONE &&
+        (turn.path == AnswerFeedback.Path.NOT_FOUND || turn.checked?.let { it.notFound && it.cited.isEmpty() } == true)
+
+    /**
+     * "Ask this note" on something long (decision 896): how much of it Gemma read, or null when it read all of it (or
+     * there's no answer yet). Without this, "I couldn't find that in this note" sounded as if it had read everything.
+     */
+    fun readShare(turn: AskTurn): String? {
+        if (turn.phase != TurnPhase.DONE || turn.byCode || turn.checked == null) return null
+        val source = turn.sources.singleOrNull() ?: return null
+        val note = turn.sourceNotes[source.noteId] ?: return null
+        val length = note.textWithImage.length
+        val read = source.ranges.sumOf { (it.last - it.first + 1).coerceAtLeast(0) }
+        if (length == 0 || read >= length * WHOLE) return null
+        val percent = (read * 100L / length).coerceAtLeast(1)
+        val what = if (note.type == NoteType.CONVERSATION) "conversation" else "note"
+        val parts = if (note.type == NoteType.CONVERSATION && !note.summary.isNullOrBlank()) "its summary and the parts" else "the parts"
+        val line = "Gemma read about $percent % of this $what: $parts closest to your question."
+        return if (turn.checked.notFound) "$line The answer may be in the rest: ask again with a word that was used there." else line
+    }
+
+    /** From here on it counts as all of it: the pieces leave out only spaces and line ends. */
+    private const val WHOLE = 0.97
+
+    /** What "Copy" takes (decision 895): the finished answer without its [1] marks, which mean nothing outside Trace. */
+    fun copyText(turn: AskTurn): String? = turn.checked?.text
+        ?.replace(Regex(" ?\\[\\d+]"), "")?.trim()?.takeIf { it.isNotEmpty() && turn.phase == TurnPhase.DONE }
+
+    /** A finished answer as the next question may go on from it (decision 898), or null when there is none. */
+    fun askedBefore(turn: AskTurn): AskedBefore? {
+        val checked = turn.checked?.takeIf { turn.phase == TurnPhase.DONE && turn.image == null } ?: return null
+        val used = turn.sources.filter { checked.cited.isEmpty() || it.number in checked.cited }.map { it.noteId }.filter { it != TaskSources.SOURCE_ID }
+        val counted = turn.path == AnswerFeedback.Path.COUNT || turn.path == AnswerFeedback.Path.SUM
+        return AskedBefore(turn.question, turn.full ?: turn.question, checked.text, used, counted)
+    }
+
+    /** What a question after [turns] may go on from. Nothing when the last one was stopped or failed: "it" would then mean an older one. */
+    fun askedBefore(turns: List<AskTurn>): List<AskedBefore> =
+        if (turns.lastOrNull()?.let(::askedBefore) == null) emptyList() else turns.mapNotNull(::askedBefore)
+
     /** Stop pressed: an unfinished turn keeps what it has so far and is marked stopped. */
     fun stop(turn: AskTurn): AskTurn = if (turn.inProgress) turn.copy(phase = TurnPhase.STOPPED) else turn
 
@@ -153,10 +206,11 @@ object AskTurns {
      * The small grey line shown under a question while there is no answer text yet,
      * or null when there is nothing to say (the answer itself is showing).
      */
-    fun progressLine(turn: AskTurn, gemmaLoading: Boolean): String? = when {
+    fun progressLine(turn: AskTurn, gemmaLoading: Boolean, gemmaBusy: String? = null): String? = when {
         turn.phase == TurnPhase.FINDING -> "Looking through your notes…"
         turn.phase != TurnPhase.ANSWERING || turn.answer.isNotEmpty() -> null
-        gemmaLoading -> "Waiting for Gemma to load (the first time after an update can take 2 minutes)…"
+        !turn.reading && !gemmaLoading && gemmaBusy != null -> GemmaWork.waitingLine(gemmaBusy)
+        !turn.reading && gemmaLoading -> "Waiting for Gemma to load (the first time after an update can take 2 minutes)…"
         turn.image != null && turn.sources.isEmpty() -> "Reading the image's text…"
         turn.image != null -> "Reading the image's text and ${notes(turn.sources.size)}…"
         else -> "Reading ${notes(turn.sources.size)}…"
@@ -173,19 +227,19 @@ object AskTurns {
      * the image is still being read, or Gemma can't use it (no text, or it couldn't be opened). The
      * question stays in the box; removing the image asks the notes instead.
      */
-    fun imageNotReady(attached: Boolean, reading: Boolean, usable: Boolean): String? = when {
+    fun imageNotReady(attached: Boolean, reading: Boolean, usable: Boolean, without: String = "to ask your notes"): String? = when {
         !attached || usable -> null
         reading -> "Still reading the image. Send again in a moment."
-        else -> "Gemma can only use the text in an image, and Trace found none in this one. Remove the image (×) to ask your notes."
+        else -> "Gemma can only use the text in an image, and Trace found none in this one. Remove the image (×) $without."
     }
 
-    fun imageChipLines(reading: Boolean, error: String?, text: String, expanded: Boolean): Pair<String, String> = when {
+    fun imageChipLines(reading: Boolean, error: String?, text: String, expanded: Boolean, isCut: Boolean = AskImage.forModel(text).cut): Pair<String, String> = when {
         reading -> "Reading the text in the image…" to "On this phone, like screenshot notes."
         error != null -> "Couldn't use this image" to error
         text.isBlank() -> "No text found in this image" to "Gemma reads only the text in images for now, so questions won't use this one."
         else -> {
             val words = text.split(Regex("""\s+""")).count { it.isNotEmpty() }
-            val cut = if (AskImage.forModel(text).cut) " · Gemma reads the first part" else ""
+            val cut = if (isCut) " · Gemma reads the first part" else ""
             "Text read from image" to "${if (words == 1) "1 word" else "$words words"}$cut · tap to ${if (expanded) "hide" else "show"}"
         }
     }
@@ -261,10 +315,11 @@ fun plainError(t: Throwable, whileLoading: Boolean): String {
 
 /** One row of the chat list. [key] keeps each row's place (and scroll position) as the list grows. */
 sealed class AskRow(val key: String) {
-    class AboutNote(val label: String) : AskRow("about")
+    /** [several]: a tag or a search's notes, not one note. */
+    class AboutNote(val label: String, val several: Boolean) : AskRow("about")
     data object NoModel : AskRow("no-model")
     class Info(val text: String, id: String) : AskRow("info-$id")
-    class Hint(val oneNote: Boolean) : AskRow("hint")
+    class Hint(val oneNote: Boolean, val several: Boolean) : AskRow("hint")
     class Question(val turn: AskTurn) : AskRow("q${turn.id}")
     class Answer(val turn: AskTurn) : AskRow("a${turn.id}")
     class Sources(val turn: AskTurn) : AskRow("s${turn.id}")
@@ -276,13 +331,13 @@ sealed class AskRow(val key: String) {
  * Sources appear once the answer has finished, so the cards don't jump down as the text streams in.
  */
 fun askRows(state: AskState, indexingLine: String?): List<AskRow> = buildList {
-    state.noteOnlyLabel?.let { add(AskRow.AboutNote(it)) }
+    state.noteOnlyLabel?.let { add(AskRow.AboutNote(it, several = state.severalNotes)) }
     if (!state.llmInstalled) add(AskRow.NoModel)
     if (state.llmInstalled && !state.embeddingInstalled && state.noteOnly == null) {
         add(AskRow.Info("Search model not imported: notes are found by their words only, not by meaning.", "search"))
     }
     indexingLine?.let { add(AskRow.Info(it, "indexing")) }
-    if (state.turns.isEmpty() && state.llmInstalled) add(AskRow.Hint(oneNote = state.noteOnly != null))
+    if (state.turns.isEmpty() && state.llmInstalled) add(AskRow.Hint(oneNote = state.oneNote, several = state.severalNotes))
     for (turn in state.turns) {
         add(AskRow.Question(turn))
         add(AskRow.Answer(turn))

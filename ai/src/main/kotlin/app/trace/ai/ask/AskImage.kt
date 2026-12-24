@@ -45,6 +45,22 @@ object AskImage {
         return ForModel(trimmed.substring(0, end).trimEnd(), cut = true)
     }
 
+    /** [text] trimmed and cut on a word boundary to [tokens], counted as Gemma counts ([PromptTokens]). For the chat (decision 930). */
+    fun cutTo(text: String, tokens: Int): ForModel {
+        val trimmed = text.trim()
+        if (PromptTokens.estimate(trimmed) <= tokens) return ForModel(trimmed, cut = false)
+        val ends = trimmed.indices.filter { trimmed[it].isWhitespace() }
+        // The estimate only grows with the text: search for the last end that fits.
+        var low = -1
+        var high = ends.size
+        while (high - low > 1) {
+            val mid = (low + high) / 2
+            if (PromptTokens.estimate(trimmed.subSequence(0, ends[mid])) <= tokens) low = mid else high = mid
+        }
+        val end = if (low >= 0) ends[low] else tokens.coerceAtMost(trimmed.length) // one huge "word"
+        return ForModel(trimmed.substring(0, end).trimEnd(), cut = true)
+    }
+
     /**
      * What the notes may still use of [noteBudget] once the image's text is in the prompt: the two share
      * one budget, so a question with an image fits Gemma's 4,096-token context exactly as one without.

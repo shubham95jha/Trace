@@ -4,10 +4,15 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
+import android.util.Log
 import app.trace.android.screenshots.Ocr
 import app.trace.android.screenshots.ScreenshotRules
 import app.trace.android.screenshots.Screenshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** How "Save to Trace" on the attached image went (decision 434). */
@@ -20,8 +25,8 @@ enum class ImageSave { NONE, SAVING, SAVED, ALREADY, FAILED }
 data class AttachedImage(
     /** Picking another image replaces this one; the id tells a late result for the old one apart. */
     val id: Int,
-    /** The photo picker's address for the image: read again only by "Save to Trace". */
-    val uri: Uri,
+    /** The photo picker's address for the image: read again only by "Save to Trace". null: not known any more, no saving. */
+    val uri: Uri?,
     val thumbnail: Bitmap? = null,
     val reading: Boolean = true,
     /** Everything the phone read in the image (the chip shows it all; Gemma gets up to AskImage.MAX_TOKENS). */
@@ -35,7 +40,85 @@ data class AttachedImage(
 }
 
 /** The image's part in one question: what the question bubble shows and what Gemma read. */
-data class TurnImage(val text: String, val thumbnail: Bitmap?)
+data class TurnImage(
+    val text: String,
+    val thumbnail: Bitmap?,
+    val uri: Uri? = null,
+    /** The chat only (decision 930): Gemma got the first part of the text. */
+    val cut: Boolean = false,
+)
+
+/**
+ * The image above the input box of Ask and of the chat (decisions 430, 930): picked, read in the background, saved.
+ * It lives in the screen's own state, which [change] updates.
+ */
+class ImageAttacher(
+    private val scope: CoroutineScope,
+    /** The app's scope: leaving the screen doesn't stop a save half-way. */
+    private val appScope: CoroutineScope,
+    private val images: AskImageReader,
+    private val change: ((AttachedImage?) -> AttachedImage?) -> Unit,
+) {
+    private var nextId = 1
+    private var job: Job? = null
+
+    /** An image came back from the photo picker: read its text in the background. Replaces any earlier one. */
+    fun attach(uri: Uri) {
+        job?.cancel()
+        val id = nextId++
+        change { AttachedImage(id, uri) }
+        job = scope.launch {
+            val read = try {
+                images.read(uri)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Log.w(TAG, "Attached image not readable", t)
+                update(id) { it.copy(reading = false, error = plainError(t)) }
+                return@launch
+            }
+            update(id) { it.copy(reading = false, text = read.text, thumbnail = read.thumbnail) }
+        }
+    }
+
+    /** The image of a question that is put back in the box: already read. null takes away what is there. */
+    fun putBack(image: TurnImage?) {
+        job?.cancel()
+        val id = nextId++
+        change { image?.let { AttachedImage(id, it.uri, it.thumbnail, reading = false, text = it.text) } }
+    }
+
+    /** The × on the image chip. Questions already asked keep what they read. */
+    fun remove() = putBack(null)
+
+    /** "Save to Trace" on the chip: a screenshot note, as "Import images" makes (decision 434). */
+    fun save(image: AttachedImage?) {
+        val uri = image?.uri ?: return
+        if (image.save == ImageSave.SAVING || image.save == ImageSave.SAVED || image.save == ImageSave.ALREADY) return
+        update(image.id) { it.copy(save = ImageSave.SAVING) }
+        appScope.launch {
+            val result = try {
+                images.save(uri)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Saving the attached image failed", t)
+                ImageSave.FAILED
+            }
+            update(image.id) { it.copy(save = result) }
+        }
+    }
+
+    private fun update(id: Int, with: (AttachedImage) -> AttachedImage) = change { if (it?.id == id) with(it) else it }
+
+    private fun plainError(t: Throwable): String = when (t) {
+        is OutOfMemoryError -> "This image is too big for the phone's memory right now. Try a smaller one."
+        is java.io.IOException, is ImageDecoder.DecodeException, is SecurityException -> "Couldn't open this image. Try picking it again."
+        else -> "Couldn't read the text in this image (${(t.message ?: t.javaClass.simpleName).take(80)})."
+    }
+
+    private companion object {
+        const val TAG = "TraceAsk"
+    }
+}
 
 /**
  * Reads an image picked on the Ask screen: decodes it the way screenshot import does (rotation applied,

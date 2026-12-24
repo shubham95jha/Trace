@@ -2,6 +2,8 @@
 
 package app.trace.android.ask
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.os.SystemClock
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
@@ -29,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
@@ -40,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -55,6 +59,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -73,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.trace.ai.ask.AskImage
 import app.trace.ai.ask.AskSource
 import app.trace.ai.ask.CheckedAnswer
 import app.trace.ai.ask.FilterPart
@@ -102,16 +109,26 @@ import kotlinx.coroutines.delay
 
 private val CardShape = RoundedCornerShape(20.dp)
 
-/** "Ask this note": which note the questions are about. */
+/** Keeps the phone's screen on while [on] (decision 892), as while recording a voice note. */
 @Composable
-internal fun AboutNoteCard(label: String) {
+internal fun KeepScreenOn(on: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(view, on) {
+        view.keepScreenOn = on
+        onDispose { view.keepScreenOn = false }
+    }
+}
+
+/** "Ask this note" and "Ask about these": what the questions are about. */
+@Composable
+internal fun AboutNoteCard(label: String, several: Boolean) {
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            SectionLabel("Answers come from this note only")
+            SectionLabel(if (several) "Answers come from these notes only" else "Answers come from this note only")
             Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -150,15 +167,19 @@ internal fun InfoLine(text: String) {
 
 /** Before the first question: what Ask does, and the one habit that makes it work well. */
 @Composable
-internal fun EmptyHint(oneNote: Boolean) {
+internal fun EmptyHint(oneNote: Boolean, several: Boolean = false) {
     Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            if (oneNote) "Ask anything about this note." else "Ask about anything you've saved: notes, voice notes, conversations, screenshots.",
+            when {
+                oneNote -> "Ask anything about this note."
+                several -> "Ask anything about these notes."
+                else -> "Ask about anything you've saved: notes, voice notes, conversations, screenshots."
+            },
             style = MaterialTheme.typography.bodyLarge,
         )
         Text(
-            "English, Hindi or Hinglish. Each question is answered on its own, so say what it's about: " +
-                "\"What did I decide about the job offer?\" works better than \"what about that?\".",
+            "English, Hindi or Hinglish. Say what it's about: \"What did I decide about the job offer?\". " +
+                "After an answer you can go on briefly: \"and tomorrow?\", \"what time?\".",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -189,7 +210,7 @@ internal fun QuestionBubble(question: String, image: TurnImage?, onTap: () -> Un
                         Thumbnail(image.thumbnail, 32.dp)
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            "With the image's text",
+                            if (image.cut) "With the first part of the image's text" else "With the image's text",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
@@ -206,11 +227,14 @@ internal fun QuestionBubble(question: String, image: TurnImage?, onTap: () -> Un
 internal fun AnswerBlock(
     turn: AskTurn,
     gemmaLoading: Boolean,
+    gemmaBusy: String?,
     oneNote: Boolean,
     onOpenSource: (Int) -> Unit,
     onAskAgain: () -> Unit,
     canAskAgain: Boolean,
     onRemoveFilter: (FilterPart) -> Unit = {},
+    onAskWithoutNotes: () -> Unit = {},
+    onAskAlone: () -> Unit = {},
     onRate: (Rating, String?) -> Unit = { _, _ -> },
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -219,7 +243,13 @@ internal fun AnswerBlock(
         // No bubble around the answer (new look): Trace's burst and name, then the text like a page.
         AnswerByline()
         FilterChips(turn, onRemoveFilter, enabled = canAskAgain)
-        AskTurns.progressLine(turn, gemmaLoading)?.let { line ->
+        if (turn.followUp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Goes on from your last question.", style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.weight(1f))
+                TextButton(onClick = onAskAlone, enabled = canAskAgain, shapes = ButtonDefaults.shapes()) { Text("Ask it on its own") }
+            }
+        }
+        AskTurns.progressLine(turn, gemmaLoading, gemmaBusy)?.let { line ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Before any words: the big morphing shape in its circle; while words stream: a small one.
                 if (turn.answer.isEmpty()) TraceContainedLoading(size = 48.dp) else TraceLoading(size = 24.dp)
@@ -241,7 +271,7 @@ internal fun AnswerBlock(
                 )
             } else {
                 AnswerText(checked, MaterialTheme.colorScheme.primary, onOpenSource)
-                if (checked.uncited) {
+                if (checked.uncited && !turn.byCode) { // code that counted none has nothing to cite
                     Text("No note cited: double-check this answer.", style = MaterialTheme.typography.bodySmall, color = error)
                 }
             }
@@ -266,7 +296,18 @@ internal fun AnswerBlock(
                     if (turn.byCode) "Worked out by Trace, not Gemma: tap a number to check" else "Can be wrong: tap a number to check",
                     turn.timing,
                 ).joinToString(" · ")
-                Text(footer, style = MaterialTheme.typography.labelSmall, color = muted)
+                val context = LocalContext.current
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(footer, style = MaterialTheme.typography.labelSmall, color = muted, modifier = Modifier.weight(1f))
+                    // A button, not selectable text as in the chat: a tap on the answer opens its source, and a selection
+                    // container would hide the answer from phone QA (decision 296). Android itself says "Copied".
+                    AskTurns.copyText(turn)?.let { text ->
+                        TextButton(
+                            onClick = { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Answer", text)) },
+                            shapes = ButtonDefaults.shapes(),
+                        ) { Text("Copy") }
+                    }
+                }
             }
             TurnPhase.STOPPED, TurnPhase.FAILED -> Row(verticalAlignment = Alignment.CenterVertically) {
                 if (turn.phase == TurnPhase.STOPPED) Text("Stopped.", style = MaterialTheme.typography.bodyMedium, color = muted)
@@ -274,6 +315,14 @@ internal fun AnswerBlock(
                 TextButton(onClick = onAskAgain, enabled = canAskAgain, shapes = ButtonDefaults.shapes()) { Text("Ask again") }
             }
             else -> Unit
+        }
+        if (turn.wordsOnly) {
+            Text("The search model didn't work, so Ask looked for your words only, not for what you meant.", style = MaterialTheme.typography.bodySmall, color = muted)
+        }
+        if (oneNote) AskTurns.readShare(turn)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
+        // A dead end gets a next step (decision 890).
+        if (AskTurns.offersChat(turn)) {
+            FilledTonalButton(onClick = onAskWithoutNotes, shapes = ButtonDefaults.shapes()) { Text("Ask Gemma without your notes") }
         }
         // 👍 / 👎 under every finished answer, "couldn't find" included (decision 582).
         if (turn.rateable) RatingRow(turn.rating, turn.rightAnswer, onRate)
@@ -584,10 +633,10 @@ private fun TranscribingBox() {
  * × to remove it, and "Save to Trace" to keep it as a screenshot note.
  */
 @Composable
-private fun ImageChip(image: AttachedImage, onRemove: () -> Unit, onSave: () -> Unit) {
+internal fun ImageChip(image: AttachedImage, onRemove: () -> Unit, onSave: () -> Unit, isCut: (String) -> Boolean = { AskImage.forModel(it).cut }) {
     val colors = MaterialTheme.colorScheme
     var expanded by rememberSaveable(image.id) { mutableStateOf(false) }
-    val lines = AskTurns.imageChipLines(image.reading, image.error, image.text, expanded)
+    val lines = AskTurns.imageChipLines(image.reading, image.error, image.text, expanded, remember(image.text) { isCut(image.text) })
     Surface(
         shape = CardShape,
         color = colors.surfaceContainerLow,
@@ -629,7 +678,7 @@ private fun ImageChip(image: AttachedImage, onRemove: () -> Unit, onSave: () -> 
                         .padding(top = 6.dp, end = 8.dp),
                 )
             }
-            if (!image.reading) {
+            if (!image.reading && image.uri != null) {
                 val note = Modifier.padding(vertical = 12.dp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     when (image.save) {

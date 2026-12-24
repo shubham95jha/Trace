@@ -8358,6 +8358,72 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   the top. After an answer is done, coming back loads Gemma again for the next question, as before with conversations.
 - **Revisit if:** you miss seeing all the parts Gemma read at once.
 
+## 808. Reading text in images works in the fast builds again, and a check guards it (decided while you were away; review)
+- **Found** on 25 Dec in Trace test: no text was found in any image, and importing a screenshot failed. ML Kit starts three
+  of its classes by name; R8, which shrinks the release, trial and daily builds, removed their constructors. All three
+  builds had it, so also Trace dev since it became the fast build (829).
+- **Chose:** a keep rule in `app/proguard-rules.pro`, and `scripts/check-shrunk.py`: it fails when any class named in the
+  finished manifest lost its constructor. Run on the old builds it names exactly those three.
+- **Over:** only the rule. It's the second thing the shrinker broke without an error (the first: 829's self-check clip).
+- **Limit:** the check sees names in the manifest, not files or classes that code looks up by name.
+- **Images added in a fast build meanwhile** have no text, or a failed import: they may need reading again.
+- **Revisit if:** a library is added that starts classes by name in another way.
+
+## 870. Microphone test: which clips, and "changed words" instead of "wrong words" (decided while you were away; review)
+- **Found:** no Hindi clip in `speech-test/` or `test-audio/` has a text that a person checked. There are only the models' own.
+- **Chose:** count the words that come out different from the text of the clean clip. The same model reads both, so every
+  difference comes from the air and the microphone, and the clean clip itself is 0 %.
+- **The clips:** 1.7 minutes, 236 words, 7 speakers, cut into 14 pieces of 3 to 14 seconds: two everyday recordings and five
+  read sentences from Common Voice.
+- **Left out:** the family recordings (private, and this plays aloud), "meeting snippet" (a work call with other people) and
+  "hindi and english" (mostly English, which this model can't write).
+- **You can turn it into real wrong words:** correct `labels-draft.md` in `local-audio/mic-test/`, save it as `labels.md`, and
+  run `score` again. About 10 minutes, and only worth it if a setting comes close to the bar.
+- **Limit:** a PC speaker isn't a room full of people. This finds a clearly better setting, not a small gain.
+- **Revisit if:** there is Hindi audio with checked text that may be played aloud.
+
+## 871. The bar for a microphone setting: 5 points, in every round (decided while you were away; review)
+- **Chose, before anything was recorded:** after 3 rounds, a setting must change at least 5 points fewer words than today's
+  `VOICE_RECOGNITION`, be better in every single round, and lead by more than twice what today's setting differs from itself.
+- **Why this size:** in a made-up noisy room (38 recordings of all clips, nothing changed but the noise itself), one pass moves
+  by 1.4 points when 19 % of the words change, and by 2.5 when 29 % do. With four settings, chance gets one of them past 5
+  points in every round in about 1 test of 170; past 4 points it would be 1 in 28. Five points is about what 3 dB less noise
+  brings. A real room is less tidy than a made-up one, hence the other two conditions.
+- **Not too easy, not too hard:** if today's setting changes under 12 % or over 35 % of the words, there is no answer, only
+  "move the phone". In a rehearsal at 42 %, a setting that was no better came out 5.4 points ahead, and only the
+  every-round rule stopped it.
+- **Passing isn't adopting:** the winner has to pass once more from another place before the app changes.
+- **Over:** the 1.5 points of the transcript bench (501). That one compares the same recording twice; here every recording is new.
+- **Revisit if:** today's setting, recorded twice, differs by more than the simulation said.
+
+## 872. Every clip is recorded with all settings back to back, in a changing order (decided while you were away; review)
+- **Chose:** clip 1 with all six, then clip 2, and so on. The order is a balanced square: over the clips every setting is
+  equally often first, second and so on, and equally often right after each other one. Today's setting is in there twice.
+- **Over:** a whole round per setting: a warmer phone or a passing car would hit one setting only.
+- **Loudness:** the script plays a few clips quieter and quieter with today's setting until about one word in five changes.
+  Those recordings don't count, or the loudness would be picked where today's setting was unlucky.
+- **A call, or a stop halfway:** that clip is recorded again with all its settings. The rest is kept.
+- **Limit:** pieces of a few seconds don't show what a setting does after minutes (automatic gain, for example).
+- **Revisit if:** the order still matters in the results.
+
+## 873. The recorder is a small screen in Trace test only (decided while you were away; review)
+- **Chose:** `MicTestActivity` in `app/src/trial/`, started over adb and closed to other apps (`DUMP`, like 826). The sound comes
+  back through the PC door that exists (827).
+- **Why a screen:** Android gives an app that isn't on screen only silence from the microphone.
+- **Over:** a setting inside `VoiceRecorder`, which would put test code into the daily and the release build. The price: about 20
+  lines that open the microphone exist twice, with the same rate and buffer.
+- **Revisit if:** a setting wins; then `VoiceRecorder` changes and this can go.
+
+## 875. A recording notices a microphone that gives nothing (decided while you were away; review)
+- **Problem:** during a phone call Android may hand Trace only zeros. Recording goes on and nobody finds out until the transcript
+  is empty.
+- **Chose:** `VoiceRecorder` tells its caller after 3 seconds of nothing but zeros, with the time where it began, and again when
+  sound is back. A real microphone never gives exact zeros, not even in a silent room.
+- **Over:** a loudness limit (a quiet room would set it off); asking Android whether it silenced us (it doesn't cover every
+  case, for example a broken microphone).
+- **Not shown yet:** the recording screen and its notification belong to other files.
+- **Revisit if:** a phone turns up whose microphone gives exact zeros in a quiet room.
+
 ## 880. The phone checks tap only inside Trace test; a helper in it does the rest (decided while you were away; review)
 - **Chose:** a helper that exists only in Trace test and answers only the PC. It presses Trace test's own notifications, shows its two
   widgets in a box, makes sound files and pictures, and sets a reminder to the second.
@@ -8402,3 +8468,126 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** leaving it to you, or a PIN in a script.
 - **Limit:** Android's own fingerprint sheet isn't tried. Only Trace test has this helper.
 - **Revisit if:** the lock's screen changes.
+
+## 890. "Ask Gemma without your notes" under "couldn't find" (decided while you were away; review)
+- **Chose:** the button under every "I couldn't find that", also in "Ask this note". It opens the chat and asks the same
+  question there. The chat then leaves out its "Ask your notes instead" hint for that question: that is where it came from.
+- **Over:** answering from Gemma's own knowledge inside Ask: then you couldn't tell what came from your notes.
+- **Not** with an attached image: the chat can't read it.
+- **Revisit if:** the button is in the way under questions that are clearly about you.
+
+## 891. Gemma stays loaded for one minute after Ask and the chat (decided while you were away; review)
+- **Chose:** only while a Trace screen is visible. It is freed at once when you leave Trace, when a conversation is recorded,
+  and when a recording is written down. A summary that runs in that minute doesn't shorten it. Replaces the limit in 855.
+- **Exception:** an answer still being written while you look at a source is finished first, also if you then leave Trace
+  (855); Gemma is freed right after.
+- **Over:** keeping it as long as Trace is open: 3 GB for nothing most of the time.
+- **Revisit if:** Android closes Trace or other apps more often, or a minute is too short.
+
+## 892. The screen stays on while Gemma loads or writes (decided while you were away; review)
+- **Chose:** Ask and the chat hold the screen on during a load and an answer, not while you read or type. The phone's 60 s
+  time-out counted as leaving the screen, which cancelled the answer.
+- **Over:** letting the answer go on with the screen off: it needs a permanent notification to be safe from Android.
+
+## 893. Search shows the word matches first, "Related" when it's ready (decided while you were away; review)
+- **Chose:** if the meaning model takes longer than 0.2 s (the first search after a pause: about 1.8 s), the word matches are
+  shown at once. They then keep their order for this search, and "Related" comes in below, so nothing moves under your finger.
+  With the model loaded (about 0.05 s) the list comes once, in the measured order (135).
+- **Price:** in such a first search the word matches are ordered by words only, not by words and meaning together.
+- **Also:** a new search no longer waits for the model to finish with the old one. If the meaning model fails, Ask goes on
+  with word matches and says so; before, every question failed.
+- **Over:** sorting again when the meaning is ready: better order, but you tap the wrong note.
+
+## 894. Ask and the chat say what they wait for (decided while you were away; review)
+- **Chose:** "Gemma is still writing a conversation summary (40 % done). Your question comes next…". It really does come next:
+  Gemma takes a question between two parts of a summary. Digests and screenshot titles are named together, as one line.
+- **Over:** stopping the summary for a question: the part being written would be lost each time.
+- **Not done:** a length limit for one part of a summary. It is only bounded by Gemma's window.
+
+## 895. "Copy" under an answer (decided while you were away; review)
+- **Chose:** a button that copies the whole answer without its [1] marks.
+- **Over:** selecting text as in the chat: here a tap on the answer opens a source, and selectable text would hide the answer
+  from the phone checks (296).
+
+## 896. Ask says what it read, and a failed load can be tried again (decided while you were away; review)
+- **Chose:** for one long note: "Gemma read about 15 % of this conversation: its summary and the parts closest to your
+  question", and after "couldn't find" the tip to ask with a word that was used there. "These notes only" for a tag or a
+  search. A recording without a transcript says so instead of "no text".
+- **Load:** "Try again" and the next question both load again; the red line goes as soon as Gemma is loaded.
+- **Over:** reading a long talk in several rounds: 5-8 times the waiting for each question.
+
+## 897. "What reminders do I have?" is answered by code from the reminders (decided while you were away; review)
+- **Chose:** the reminders on tasks and on notes, soonest first, each with a tap to its note or to Tasks. A day in the question
+  ("today", "kal", "Friday", "this week" up to Sunday) also shows what already rang. "Tasks and reminders" gives both lists.
+- **One thing** ("the reminder for the passport"): by code only when a *note's* reminder is about it, because Gemma never saw
+  those. For a task's reminder Gemma answers as measured (735).
+- **Over:** giving Gemma the list: it miscounts, and mixes up dates (522).
+- **Bar and result:** none of the 45 real, 102 made-up and 16 held-out questions may get worse. All 163 kept exactly the same prompt and
+  answer (real: 29 right, 6 partly, 10 wrong; made-up: 101 of 102). None of the real ones asks about reminders.
+
+## 898. Short follow-ups in Ask: "and tomorrow?" goes on from the last question (decided while you were away; review)
+- **Chose:** the way of Decision 497, all in code, with no extra Gemma call. A question of at most 8 words that starts by
+  going on ("and …", "what about …", "aur …"), points back ("uska", "when will he …") or names nothing at all ("what
+  time?") is searched, dated and counted as the last question plus this one. The notes behind the last answer come
+  first, and Gemma sees the last two questions and answers, a line each. A new day replaces the old one ("my tasks for
+  today" + "and tomorrow?"); after a sum or count, a new thing replaces the old one. The answer says "Goes on from your
+  last question." with "Ask it on its own" next to it. After a stopped or failed question nothing is borrowed.
+- **Over:** (a) Gemma rewriting the question first: 2-4 s more each time. (b) Sending the earlier questions along with
+  every question: it would change prompts that are measured and work. (c) Guessing silently: a wrong guess needs a way out.
+- **Bar, written before the first run:** (1) `scripts/capture-test/followups.json`: at least 10 of the 12 building
+  questions and 6 of the 8 held-out ones right, and more than the same questions get without this. (2) None of the 45
+  real, 102 made-up and 16 held-out questions is taken for a follow-up, and all their prompts and answers stay identical.
+- **Result:** (1) building questions 12 of 12 (first run 11; words such as "next" and "hafte" were added after it), held-out ones
+  7 of 8, the same before and after that change. Without this: 6 and 4. (2) Held: none of the 163 is taken for one, prompts and
+  answers identical. The held-out miss: "Which tasks are due this week?" isn't understood by the task list code, also when it is
+  asked in full.
+- **Limits:** a follow-up that names one new thing ("which floor?") is searched on its own. Two things in one line are joined as
+  they stand, so the searched text isn't a neat sentence; Gemma sees your own words.
+- **Revisit if:** "Goes on from your last question." shows up under questions that don't.
+
+## 899. Gemma's minute also ends when the phone runs low on memory (decided while you were away; review)
+- **Chose:** the minute of Decision 891 ends at once on any memory warning from Android, and doesn't start while the phone is
+  low. Since Android 14 an app on screen no longer gets that warning, so Trace also looks itself, every 5 seconds of that minute.
+  A load that still waits for its turn is dropped when you have left the screen; before, it loaded 3 GB for nobody.
+- **Not:** an answer or a summary being written is still finished first (855).
+- **Why:** on 25 Dec at 02:19 Android closed Trace dev while Gemma was loading in the background. The minute isn't in that
+  version and never loads anything. What does load Gemma at night by design: the digest (`DigestWorker`) and the watcher's
+  sorting (`AiFilterWorker`), both only on the charger with the phone idle. Which of them it was isn't confirmed.
+- **Revisit if:** the review finds that night work should check the free memory first; this change doesn't touch it.
+
+## 930. An image in the chat: Gemma gets the text the phone reads in it (you decided this; the details are ours)
+- **Chose:** Ask's picker, reader and chip, shared. The picture belongs to the message it was sent with, and its text stays in
+  the chat, so "and the date?" works without attaching it again. When Gemma's window is full, older turns go first; the newest
+  picture's text stays, even if the message it came with had to go. Up to 1,800 tokens of a picture (Ask: 600, because of the notes).
+- **Bar, written before the first run:** (1) without a picture the prompt is the same as before, character for character (a
+  test). (2) The 27 questions on the 6 made-up pictures of 373: at least as many right through the chat's prompt as through
+  Ask's prompt with the same text. (3) 5 follow-ups without attaching the picture again, and 4 questions about what only an eye
+  can see (colours, people): reported, all should be right.
+- **Result:** (1) held. (2) 27 of 27 through the chat, 27 of 27 through Ask. (3) Follow-ups 5 of 5. What only an eye can see: 2 of
+  4 at first; Gemma took a name in the text for a person in the picture, and a stricter rule didn't help (4 new questions: 2
+  of 4). Now code recognises such a question and adds one line after it: 11 of 12 say that Gemma can't see the picture, the
+  last one reads out the text instead of guessing. 4 of the 12 were written for this step, 3 of those 4 are right.
+- **Limit:** the pictures' text here is perfect. How well the phone reads a real photo is a check on the phone.
+
+## 931. How the image behaves in the chat, and "Ask Gemma without your notes" takes it along (decided while you were away; review)
+- **Chose:** above the answer: "From the text in the image and Gemma's general knowledge…", as long as a picture's text is in
+  the chat; "Ask your notes instead" then stays away. Tapping an old question puts it back in the box with its picture. While a
+  picture is still being read, or has no text, Send says so and keeps the question (555).
+- **Ask's button** (890) now also shows with an attached image and takes its text along, in memory, without reading it again.
+- **Over:** keeping it attached as in Ask (431): the chat remembers, so it would be sent twice.
+
+## 932. The chat is kept while the photo picker is open (decided while you were away; review)
+- **Chose:** draft, finished turns and picture texts go into the state Android keeps for a screen, only for the time the picker
+  is open, so they come back even if Android closes Trace behind it. Restored pictures show an icon instead of a thumbnail.
+- **Over:** saving the chat always: it's meant to be gone when you close it (570).
+- **Limit:** the newest 60,000 characters; Android allows no more.
+
+## 933. One wrong amount from a summary: cause found, not fixed here (decided while you were away; review)
+- **Cause:** the transcript. Two amounts are asked for in one breath, and the answer with the second one was misheard, so it isn't
+  there as a number. The summary then gave the first amount to both. Ask had the right note and the right lines, but repeated the
+  summary; with the same notes and no summary it says "I couldn't find that". The number check can't catch it: the amount is in
+  the note, only for something else.
+- **Chose:** no change now. Correcting that line and writing the summary again is the fix for this one note.
+- **A real fix** belongs in the summary writer: a rule that an amount goes only with the thing it was said for, or "amount not
+  clear". It changes every summary, so it needs its own bench on real conversations first.
+- **Over:** letting Ask trust the transcript over the summary: it would touch every answer about a conversation, and wasn't measured.

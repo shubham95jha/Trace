@@ -17,6 +17,7 @@ import app.trace.android.TraceApplication
 import app.trace.android.ai.AiServices
 import app.trace.android.ai.HybridSearch
 import app.trace.android.ai.NoteResults
+import app.trace.android.ai.SearchSteps
 import app.trace.android.data.DeletedNotes
 import app.trace.android.data.Note
 import app.trace.android.data.NoteRepository
@@ -53,6 +54,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 
 /**
@@ -176,7 +178,13 @@ class NotesViewModel(
             // टमाटर and "tamaatar" (decision 150).
             val keywordHits = shown.map { all -> matcher.search(all, words) }
             if (hybrid == null) keywordHits.map { NoteResults(it, words = words) }
-            else keywordHits.mapLatest { hits -> hybrid.search(query, words, hits, keep).copy(words = words) }
+            // The word matches at once, "Related" when the meaning model is ready (decision 893).
+            else SearchSteps.results(
+                keywordHits,
+                viewModelScope + Dispatchers.Default,
+                wordsOnly = { hybrid.wordsOnly(words, it) },
+                full = { hybrid.search(query, words, it, keep) },
+            ).map { it.copy(words = words) }
         }
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialValue = null)

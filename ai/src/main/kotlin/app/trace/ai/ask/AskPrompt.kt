@@ -100,6 +100,7 @@ object AskPrompt {
         language: QuestionLanguage? = null,
         imageText: String? = null,
         hint: String? = null,
+        earlier: List<String> = emptyList(),
     ): String = buildString {
         val image = imageText?.trim()?.takeIf { it.isNotEmpty() }
         append("<notes>\n")
@@ -122,6 +123,12 @@ object AskPrompt {
             append("<image>\n").append(IMAGE_HEADER).append("\n")
             append(defuse(image)).append("\n</image>\n\n")
         }
+        if (earlier.isNotEmpty()) {
+            // Only for a follow-up (decision 898); any other prompt is exactly what it was.
+            append("Earlier (only to understand the question; take facts from the notes):\n")
+            earlier.forEach { append(defuse(it)).append('\n') }
+            append("This question goes on from there. ")
+        }
         append("Question: ").append(question.trim())
         if (hint != null) append("\n\n").append(hint) // for one kind of question only, e.g. [TaskSources.STATE_HINT]
         if (language != null) append("\n\n").append(language.instruction)
@@ -133,5 +140,5 @@ object AskPrompt {
     private val TITLE_LINE = Regex("(?:^|\\n\\n)Title: ([^\\n]+)")
 
     /** Tags can't end a block early, and square brackets stay for citations only. */
-    private fun defuse(text: String) = text.replace("<", "‹").replace(">", "›").replace('[', '(').replace(']', ')')
+    internal fun defuse(text: String) = text.replace("<", "‹").replace(">", "›").replace('[', '(').replace(']', ')')
 }

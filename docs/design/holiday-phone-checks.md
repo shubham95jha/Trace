@@ -17,8 +17,8 @@ Trace test filled earlier already? `top-up` instead of `fill` keeps its notes, m
 
 | | Command | Minutes | What it checks |
 |---|---|---|---|
-| [ ] | `first` | 3 | 3 minutes transcribed, the percentage climbs, the notice opens it (860, 862, 863). **Crash: stop, install nothing.** The others refuse to run until it passed |
-| [ ] | `check` | 2 | menu screens, write, undo, find, delete |
+| [x] | `first` | 3 | 3 minutes transcribed, the percentage climbs, the notice opens it (860, 862, 863). **Crash: stop, install nothing.** The others refuse to run until it passed |
+| [x] | `check` | 2 | menu screens, write, undo, find, delete |
 | [ ] | `search` | 4 | results open at the line, find box, image text, task, saving (850-853) |
 | [ ] | `back` | 4 | Back to the same place, bin, rotation, black screenshot, opening from outside (854) |
 | [ ] | `images` | 2 | text recognition, attached and as a screenshot |

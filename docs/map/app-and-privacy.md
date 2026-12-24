@@ -48,7 +48,8 @@ entry (speech: also `SpeechModels` and the mode lists), the text in `ModelsActiv
   Try a release build after touching either.
 - Trace dev = `daily` build: made like the release, `.debug` suffix, not debuggable (829); `debug` still installs over it.
   Trace = `release`, signed with the user's key. `trial` = Trace test, made-up notes
-  from `app/src/trial/` (826). R8 renames classes: load resources by full path.
+  from `app/src/trial/` (826). R8 renames classes: load resources by full path. It also
+  removes what is only started by name: rules in `app/proguard-rules.pro`, check with `scripts/check-shrunk.py` (808).
 - `scripts/trace-test.py` drives Trace test: `install`, `fill`, `measure`, `models` (slow build only) and the phone checks
   (`docs/design/holiday-phone-checks.md`). Changed a text on a screen? `scripts/test_trace_test.py` says if they look for it (880-885).
 - `libsherpa-onnx-jni.so` isn't in git (`scripts/get-sherpa-onnx.sh` downloads it: ask first, or copy it, see `CLAUDE.md`).

@@ -1,6 +1,9 @@
 package app.trace.android.ai
 
+import android.app.ActivityManager
+import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.res.Configuration
 import android.util.Log
 import app.trace.ai.AiModelFiles
 import app.trace.ai.AiModels
@@ -12,15 +15,16 @@ import app.trace.ai.LiteRtLlm
 import app.trace.ai.NoteIndexer
 import app.trace.ai.VectorIndex
 import app.trace.ai.db.VectorDatabase
+import app.trace.android.TraceApplication
+import app.trace.android.conversation.ConversationRecording
+import app.trace.android.conversation.ConversationWork
 import app.trace.android.data.Note
 import app.trace.android.data.NoteRepository
 import app.trace.android.data.searchableText
 import app.trace.android.errors.ErrorLog
+import app.trace.android.voice.TranscriptionQueue
 import java.io.File
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -30,6 +34,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -87,9 +92,15 @@ class AiServices(
     /** true while Gemma writes part of a conversation summary: the indexer waits then too. */
     val summarizing = MutableStateFlow(false)
 
-    /** How many users hold Gemma (the Ask screen, a summary being written); see [acquireGemma]. */
-    private val gemmaUsers = AtomicInteger()
-    private val gemmaUsersLock = Mutex()
+    /** Who holds Gemma (the Ask screen, a summary being written); see [acquireGemma]. */
+    private val gemmaUsers = GemmaUsers(appScope, isLow = ::memoryLow) { llm.close() }
+
+    /** Android's own bar for "low": it is about to close apps in the background. */
+    private fun memoryLow(): Boolean = context.getSystemService(ActivityManager::class.java)
+        ?.let { m -> ActivityManager.MemoryInfo().also(m::getMemoryInfo).lowMemory } == true
+
+    /** Loads Gemma for a screen that holds it. Not when the screen was left while the load still waited for its turn (decision 899). */
+    suspend fun loadGemma() = llm.load(stillWanted = gemmaUsers::inUse)
 
     /**
      * Says "I need Gemma": it stays loaded until every holder has called
@@ -97,13 +108,25 @@ class AiServices(
      * when it left; now a summary running in the background keeps it alive, and
      * the last of the two to finish frees the memory.
      */
-    fun acquireGemma() {
-        gemmaUsers.incrementAndGet()
-    }
+    fun acquireGemma() = gemmaUsers.acquire()
 
-    suspend fun releaseGemma() {
-        gemmaUsers.updateAndGet { (it - 1).coerceAtLeast(0) }
-        gemmaUsersLock.withLock { if (gemmaUsers.get() == 0) llm.close() }
+    /** [keep]: you may be back in a moment, so Gemma stays loaded for a minute if nothing else needs the memory (decision 891). */
+    suspend fun releaseGemma(keep: Boolean = false) = gemmaUsers.release(keep)
+
+    /** Gemma's minute after Ask: only while Trace is visible, and never beside a recording or the speech models. */
+    private fun followRoomForGemma(app: TraceApplication) {
+        val onScreen = OnScreen().also(app::registerActivityLifecycleCallbacks)
+        app.registerComponentCallbacks(object : ComponentCallbacks2 {
+            // Every level counts: "screen hidden" too, Gemma has nothing to do there.
+            override fun onTrimMemory(level: Int) = gemmaUsers.onLowMemory()
+            @Deprecated("Android calls onTrimMemory now") override fun onLowMemory() = gemmaUsers.onLowMemory()
+            override fun onConfigurationChanged(newConfig: Configuration) = Unit
+        })
+        appScope.launch {
+            combine(onScreen.visible, app.conversations.recording, app.conversations.work, app.transcription.status) { visible, recording, work, voice ->
+                visible && recording !is ConversationRecording.Active && work.phase !in SPEECH_WORK && voice != TranscriptionQueue.Status.WORKING
+            }.distinctUntilChanged().collect(gemmaUsers::setMayKeep)
+        }
     }
 
     /** Runs [block] with Gemma held (loaded on first use inside it), and lets go afterwards. */
@@ -131,6 +154,7 @@ class AiServices(
     /** Starts watching the notes and indexing them whenever the embedding model is present. */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun start() {
+        (context as? TraceApplication)?.let(::followRoomForGemma)
         appScope.launch {
             modelsVersion.collect { refreshModels() }
         }
@@ -194,5 +218,8 @@ class AiServices(
 
     private companion object {
         const val TAG = "TraceAi"
+
+        /** A conversation being decoded or written down: the speech models need the memory. */
+        val SPEECH_WORK = setOf(ConversationWork.Phase.IMPORTING, ConversationWork.Phase.LOADING_MODELS, ConversationWork.Phase.TRANSCRIBING)
     }
 }
