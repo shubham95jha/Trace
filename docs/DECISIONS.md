@@ -8104,3 +8104,25 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Limits:** two small jobs, one run each. A big job still needs more code. The 77,000 tokens at the start stay.
 - **Revisit if:** maps go stale (the check finds wrong names, not wrong sentences), or new chats still read for long before
   their first edit.
+
+## 830. Corrections in a conversation finish even if you leave the screen (24 Dec, decided while you were away; review)
+- **Before:** taking a correction off, "Always fix this", "Only here" and Delete in My fixes are several database steps,
+  and the screen itself ran them. Leaving straight away stopped them halfway: the history could say a correction was
+  taken off while the line still showed it, or a fix could reach some conversations and not others. Found by reading
+  the code; not seen on the phone. Saving from the Correct box was already safe on the screen's side (822).
+- **Chose:** they run in the app's own scope, like splits, names and merges, and the screen waits for the result, so the
+  "Learned" card still appears. In `Conversations`: `correctLine`, `undoCorrection`, `setFixMode`, `deleteFix`,
+  `forgetUnplaced`, and also `retranscribe`, `redoSummary` and `delete` (they could stop before starting the work, or
+  before cancelling the note's reminder) and `refreshFixes` (runs when a conversation opens; cut off, it could leave
+  search with the old words for good).
+- **Also (24 Dec, you said yes):** changed lines and the note's searchable text are now saved together or not at all, so
+  Android closing the app between the two can't leave search with the old words. `updateLines` in `CorrectionDao` said
+  it did this, but its `@Transaction` had ended up on the function above it. The other multi-step functions there
+  (`updateSpeaker`, `replaceLines`) already had theirs. The database's structure doesn't change.
+- **Over:** `attempt { }` around each button (822). It also survives leaving, but the next button someone adds would
+  have to remember it; inside `Conversations` every caller is covered.
+- **Not covered:** Android closing the app between two steps (history, then line, then fix list): each is whole, but the
+  later ones don't happen. And a failed save on these smaller buttons (822 says so too).
+- **Tested on the PC only:** `EditsFinishTest` closes the screen during the first step and checks what was saved.
+  `CorrectionsInOneStepTest` breaks a change off before the note's text, on Room's own code and a real database.
+- **Revisit if:** a line and its correction history ever disagree.

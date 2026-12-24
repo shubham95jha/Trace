@@ -42,8 +42,7 @@ Diarization 0.8 (in `ConversationTranscriber`) is the only setting where all thr
 - Installing a build kills a running recording or transcription.
 - Audio and models are big: 3.2 GB of memory while summarising a 42-min talk, 0.7 GB more since 805. The
   service closes its speech models before Gemma loads; Ask doesn't wait for that.
-- Put changes to lines in `write { }` in `Conversations`, so a closing screen can't cut them off. `correctLine`,
-  `undoCorrection`, `setFixMode` and `deleteFix` don't do that yet.
+- Put every edit a screen can start in `write { }` in `Conversations`, so a closing screen can't cut it off (830).
 - "Transcribe again" keeps corrections, split lines, stars (`bookmarks`, by time) and names (if half of that voice's talk
   matches). Any new thing tied to a line must survive it too.
 - A run that fails or hears nothing leaves the old lines as they were (801).

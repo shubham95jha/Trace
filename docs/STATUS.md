@@ -3,10 +3,10 @@
 Only "now" belongs here, in at most 5 KB: at every merge the lead chat replaces lines and removes finished ones, and never
 adds a log. How each part works: `docs/map/`. Merging, night routine, review inbox: `docs/COORDINATOR.md`.
 
-**Last updated:** 24 Dec 2026, 23:50. Main is abf7b04 plus docs. Database version 15.
+**Last updated:** 24 Dec 2026, 23:50. Main has 830. Database version 15.
 
-**Installed on Trace dev:** main 67a1f79 since 24 Dec 22:02, build number 1502, without 826–829 (backup
-`trace-dev-db-backup-2026-12-24-2202`, 38 notes, checks ok). A **test build with "unsure words" on**; main has it off.
+**Installed on Trace dev:** main cb28651 since 24 Dec 23:46, build number 1502 (backup
+`trace-dev-db-backup-2026-12-24-2346`, 36 notes, checks ok). A **test build with "unsure words" on**; main has it off.
 **Trace test** (`app.trace.android.trial`, made-up notes) is on the phone too: try new versions there first (826).
 **Real Trace:** still its build of 5 Dec (database version 3), until the user says go.
 
@@ -24,7 +24,6 @@ Everything in `docs/map/` is built and on main. Numbers worth knowing:
 What was measured and not used: "Dead ends" in each map. Read that before proposing an idea.
 
 ## On branches
-- `claude/loving-lovelace-4e7f2e`, **working**: corrections finish even if the screen closes (`Conversations.correctLine`).
 - `claude/app-functionality-improvements-a499bc`: steps 1 and 2 of `docs/design/improve-what-exists.md` are merged
   (820–829); steps 3–8 wait for the user's yes.
 - `claude/memory-profile-aa991e` (760–768), waits for the user: memories proposed from typed notes, off by default. It found
