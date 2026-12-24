@@ -324,7 +324,7 @@ private fun WatcherSettingsScreen(watcher: Watcher, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmOff = false },
             title = { Text("Turn off?") },
-            text = { Text("Trace stops catching requests and deletes the ones waiting for review, and any corrections kept as test examples. Saved notes stay.") },
+            text = { Text("Trace stops catching requests and deletes the ones waiting for review, and any corrections kept as test examples. Tasks you made stay.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmOff = false

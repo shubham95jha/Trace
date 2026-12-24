@@ -28,12 +28,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,9 +51,13 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.trace.android.R
 import app.trace.android.TraceApplication
+import app.trace.android.errors.ErrorLog
+import app.trace.android.errors.attempt
 import app.trace.android.lock.setLockedContent
 import app.trace.android.ui.formatDateTime
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The ⋮ menu entry: the review list (which leads to the settings when the watcher is off). */
 @Composable
@@ -65,7 +72,7 @@ fun openReview(context: Context) {
 
 /**
  * The evening review: requests caught from your messages, oldest first, each
- * with Save as note / Done / Dismiss. With the AI filter on (decisions 680-689): "For you"
+ * with Make task / Done / Dismiss. A handled one stays as one line with Undo until the list closes. With the AI filter on (decisions 680-689): "For you"
  * first, then "Not sorted yet" and "Just conversation", both collapsed. Opened from the evening notification or the
  * ⋮ menu. Behind the app lock like every Trace screen with your data.
  */
@@ -114,8 +121,11 @@ private fun ReviewScreen(
     var confirmFilter by remember { mutableStateOf(false) }
     var showConversation by remember { mutableStateOf(false) }
     var showUnsorted by remember { mutableStateOf(false) }
+    val handled = remember { mutableStateMapOf<Long, HandledRequest>() }
+    val snackbar = remember { SnackbarHostState() }
     LifecycleResumeEffect(Unit) {
         enabled = watcher.settings.enabled
+        if (!enabled) handled.clear() // turned off: nothing caught stays behind, here either
         hasAccess = watcher.hasAccess()
         aiFilter = watcher.settings.aiFilter
         gemmaInstalled = watcher.filter.gemmaInstalled()
@@ -143,7 +153,41 @@ private fun ReviewScreen(
         }
     }
 
+    /**
+     * Shows [start] at once, then what [block] made of it; null = the request is back in the list. If saving failed,
+     * the row returns to what it was and a message says so.
+     */
+    fun handle(start: HandledRequest, block: suspend () -> HandledRequest?) {
+        val id = start.item.id
+        val before = handled[id]
+        if (before?.working == true) return // a second tap while the first is being saved
+        handled[id] = start.copy(working = true)
+        act {
+            var after: HandledRequest? = null
+            val saved = attempt(ErrorLog.Feature.SAVE_TASK) { after = block() }
+            withContext(Dispatchers.Main) {
+                val row = if (saved) after?.copy(working = false) else before
+                if (row != null) handled[id] = row else handled.remove(id)
+            }
+            if (!saved) scope.launch { snackbar.showSnackbar("Couldn't save that. Try again.") }
+        }
+    }
+
+    fun makeTask(item: RequestItem) {
+        val start = HandledRequest(item, HandledRequest.What.TASK)
+        handle(start) { start.copy(task = checkNotNull(watcher.actions.makeTask(item)) { "No task made" }) }
+    }
+
+    fun undo(row: HandledRequest) = handle(row) {
+        val back = when (row.what) {
+            HandledRequest.What.TASK -> watcher.actions.undoTask(row.item, checkNotNull(row.task))
+        }
+        if (!back) scope.launch { snackbar.showSnackbar("This message is already deleted, so it can't come back.") }
+        if (back) null else row
+    }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TraceTopBar(
                 "Requests",
@@ -205,7 +249,8 @@ private fun ReviewScreen(
                 }
             }
             val list = items
-            if (list != null && sections.forYou.isEmpty() && enabled) {
+            val rows = ReviewRow.rows(sections.forYou, handled)
+            if (list != null && rows.isEmpty() && enabled) {
                 item {
                     Text(
                         if (list.isEmpty()) "Nothing waiting. Requests from your messages show up here." else "Nothing for you right now.",
@@ -214,14 +259,24 @@ private fun ReviewScreen(
                     )
                 }
             }
-            if (aiFilter && sections.forYou.isNotEmpty()) {
+            if (aiFilter && rows.isNotEmpty()) {
                 item { Text("For you", style = MaterialTheme.typography.titleMedium) }
             }
-            items(sections.forYou, key = { it.id }) { item ->
-                RequestCard(
+            // One key for both looks of a row, apart from the sections below, where "Not for me" puts the same item.
+            items(rows, key = { "for-you:${it.item.id}" }) { row ->
+                val item = row.item
+                if (row is ReviewRow.Handled) {
+                    HandledCard(
+                        row.handled,
+                        onDay = { day ->
+                            handle(row.handled) { row.handled.copy(task = watcher.actions.setDay(checkNotNull(row.handled.task), day) ?: row.handled.task) }
+                        },
+                        onUndo = { undo(row.handled) },
+                    )
+                } else RequestCard(
                     item,
                     appName = watcher.appLabel(item.packageName),
-                    onSave = { act { watcher.saveAsNote(item) } },
+                    onTask = { makeTask(item) },
                     onDone = { act { watcher.resolve(item, RequestStatus.DONE) } },
                     onDismiss = { act { watcher.resolve(item, RequestStatus.DISMISSED) } },
                     onNotForMe = if (aiFilter) ({ act { watcher.filter.correct(item, TriagePile.CONVERSATION) } }) else null,
@@ -360,7 +415,7 @@ private fun SmallCard(item: RequestItem, appName: String, button: String, onMove
 private fun RequestCard(
     item: RequestItem,
     appName: String,
-    onSave: () -> Unit,
+    onTask: () -> Unit,
     onDone: () -> Unit,
     onDismiss: () -> Unit,
     onNotForMe: (() -> Unit)?,
@@ -381,7 +436,7 @@ private fun RequestCard(
             item.aiTodo?.let { Text("To do: $it", style = MaterialTheme.typography.titleSmall) }
             item.aiReason?.let { Text("Gemma: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onSave) { Text("Save as note") }
+                Button(onClick = onTask) { Text("Make task") }
                 OutlinedButton(onClick = onDone) { Text("Done") }
                 TextButton(onClick = onDismiss) { Text("Dismiss") }
             }

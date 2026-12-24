@@ -8144,3 +8144,23 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   some minutes anyway); no limit (Android stops any job after 10 minutes).
 - **Not measured:** the battery this costs, and the time on the phone.
 - **Revisit if:** the reminder often says "not sorted yet", or comes much later than 21:05.
+
+## 841. "Make task" on a request, in place of "Save as note" (25 Dec, agreed with the holiday plan; details decided while you were away; review)
+- **Chose:** one tap makes the task, the same way as "Make task" on suggested reminders (724). Its words are Gemma's to-do, else the
+  message, with who asked: "Buy sweets (Mummy)". The message is wiped at once (200), so the name has to be in the task.
+- **The day comes after the tap:** the card shrinks to "Task made: …" with Today, Tomorrow and Pick day. Tapping the
+  chosen day again takes it off.
+- **Over:** asking for the day first (two or more taps for every task, also when the message says it); keeping "Save as note" as well (a
+  fourth button; you can still write a note).
+- **Lost with it:** the whole message is no longer kept anywhere, when Gemma wrote a to-do. Undo brings it back while
+  the list is open.
+- **Revisit if:** you miss the full message in a task.
+
+## 842. The task's day is read from the message by fixed rules (decided while you were away; review)
+- **Chose:** `RequestTask.day` knows aaj, kal, parso, weekdays and dates like "5 Jan" and "5 tarikh", in English, Hinglish and
+  Hindi. It counts from the day the message was sent: "kal" in yesterday's message is today.
+- **No day** when the message names none, names two ("aaj ya kal"), or talks about the past ("kal bheja tha"): a wrong
+  day is worse than none, and setting one is a tap.
+- **Over:** Ask's date reader (it looks back in time: "Monday" is last Monday there); asking Gemma (another call for
+  every message, and off for those who don't use the filter).
+- **Revisit if:** it often picks the wrong day.

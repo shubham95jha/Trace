@@ -74,7 +74,4 @@ object FilterRules {
 
     fun pileOf(result: TriageResult): TriagePile =
         if (result.label == TriageLabel.FOR_YOU) TriagePile.FOR_YOU else TriagePile.CONVERSATION
-
-    /** The note made by "Save as note" starts with the AI's to-do when there is one. */
-    fun noteText(base: String, todo: String?): String = if (todo.isNullOrBlank()) base else "To do: ${todo.trim().trimEnd('.')}\n$base"
 }

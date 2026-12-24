@@ -69,12 +69,6 @@ class FilterRulesTest {
         assertEquals(TriagePile.CONVERSATION, FilterRules.pileOf(TriageResult(1, TriageLabel.CONVERSATION, "chat", null)))
     }
 
-    @Test fun `saved note starts with the to-do when there is one`() {
-        assertEquals("To do: Buy sweets\nRequest from Mummy: …", FilterRules.noteText("Request from Mummy: …", "Buy sweets."))
-        assertEquals("Request from Mummy: …", FilterRules.noteText("Request from Mummy: …", null))
-        assertEquals("Request from Mummy: …", FilterRules.noteText("Request from Mummy: …", " "))
-    }
-
     @Test fun `messages from inbox items keep chat, sender, group and order`() {
         val m = FilterRules.message(item(text = "hi", group = true, sender = "Neha", chat = "Family"))
         assertEquals("Family", m.chat)

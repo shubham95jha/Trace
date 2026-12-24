@@ -3,8 +3,6 @@ package app.trace.android.watcher
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * One message pulled out of a notification, before anything is stored.
@@ -142,17 +140,4 @@ object WatchRules {
 
     /** Resolved items resolved before this time are deleted. */
     fun resolvedCutoff(now: Long): Long = now - RESOLVED_KEEP_MS
-
-    private val NOTE_TIME = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH)
-
-    /**
-     * The text of the note made by "Save as note", e.g.
-     * "Request from Rahul (WhatsApp, 6 Dec, 21:14): can you send me the photos?"
-     * In a group: "Request from Rahul in Family (WhatsApp, …): …".
-     */
-    fun noteText(sender: String, conversation: String, appName: String, receivedAt: Long, text: String, zone: ZoneId = ZoneId.systemDefault()): String {
-        val where = if (conversation.isNotBlank() && conversation != sender) " in $conversation" else ""
-        val time = Instant.ofEpochMilli(receivedAt).atZone(zone).format(NOTE_TIME)
-        return "Request from $sender$where ($appName, $time): $text"
-    }
 }
