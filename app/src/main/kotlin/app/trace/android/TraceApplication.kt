@@ -65,6 +65,13 @@ class TraceApplication : Application() {
     }
 
     /**
+     * Adds [text] as a note; if that fails, puts it in the box on Trace's first screen (decision 822). For the card on
+     * the phone's lock screen, which may add but never read (decision 416): it learns only whether the note was saved.
+     */
+    suspend fun addNoteOrKeep(text: String): Boolean =
+        attempt(ErrorLog.Feature.SAVE, onFailed = { app.trace.android.ui.Drafts.of(this).captureFailed(text) }) { notes.addText(text) }
+
+    /**
      * Tasks, apart from notes (tasks/, decisions 660–667). A task ticked from Tasks ticks its note line, and that
      * tick gets its time in the timeline like a tap in the note does (decision 604).
      */

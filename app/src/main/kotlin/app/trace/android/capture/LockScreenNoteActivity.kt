@@ -41,9 +41,6 @@ import androidx.compose.ui.unit.dp
 import app.trace.android.R
 import app.trace.android.TraceApplication
 import app.trace.android.lock.LockExempt
-import app.trace.android.errors.ErrorLog
-import app.trace.android.errors.attempt
-import app.trace.android.ui.Drafts
 import app.trace.android.ui.theme.TraceTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -58,6 +55,8 @@ import kotlinx.coroutines.withContext
  * - showWhenLocked (manifest): drawn on top of the phone's lock screen, without unlocking it.
  * - not exported: only Trace itself (the tile) can open it.
  * - LockExempt: the app lock is for reading notes; this screen has none to read (like "Save to Trace", #69).
+ * - If the note can't be saved, TraceApplication.addNoteOrKeep keeps the text; it gives this screen nothing back but
+ *   whether it worked (decision 822).
  * - Its text lives only in this screen, not in the drafts store (ui/Drafts.kt), because the drafts store
  *   holds what you were typing in Trace, and showing that here would be reading a note.
  *
@@ -111,7 +110,7 @@ class LockScreenNoteActivity : ComponentActivity(), LockExempt {
                 val name = getString(R.string.app_name)
                 app.appScope.launch {
                     // Not saved: the text waits in the box on Trace's first screen, behind the app lock (decision 822).
-                    val saved = attempt(ErrorLog.Feature.SAVE, onFailed = { Drafts.of(app).captureFailed(typed) }) { app.notes.addText(typed) }
+                    val saved = app.addNoteOrKeep(typed)
                     // applicationContext: the toast outlives this screen. It never repeats the note's words.
                     withContext(Dispatchers.Main) {
                         val text = if (saved) "Saved to $name" else "Couldn't save the note. Open $name: your text is in the box."
