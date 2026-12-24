@@ -1,6 +1,6 @@
 # 2. Hearing Hindi
 
-*4 to 24 December 2026. About 8 minutes.*
+*4 to 24 December 2026. About 7 minutes.*
 
 This is the part with the most attempts and the fewest wins. It is also the part you called most important.
 
@@ -61,13 +61,13 @@ have built first: a feature that teaches the model your names. It could have gai
 
 ## Everything we tried
 
-Before each test we wrote down how much better it had to be, usually 1.5 points. That matters, because of a surprise: adding noise
-far too faint to hear changes about 5 % of the words by itself, and moves the score by about 0.7 points. Without knowing
+Before most tests we wrote down how much better it had to be, usually 1.5 points. That matters, because of a surprise: adding noise
+far too faint to hear changes about 5 % of the words by itself, and moves the score by up to about 0.7 points. Without knowing
 that, we would have celebrated luck. (Decision 501)
 
 | Idea | What happened | Decision |
 |---|---|---|
-| Gemma, the AI model, cleans up the text | fixed 18 words, broke 41 | 167 |
+| Gemma, the AI model from [chapter 4](04-gemma.md), cleans up the text | fixed 18 words, broke 41 | 167 |
 | Gemma only suggests, you approve | 11 to 19 % of suggestions right | 167 |
 | Use the sound between the lines | brought back 1 of 116 dropped words | 250 |
 | Make quiet parts louder | nothing; the model evens out loudness itself | 502 |
@@ -122,7 +122,7 @@ phone since 25 December and is switched on in Trace dev only. (Decisions 506, 54
   10 points that's fine. For small ones we can't know whether they would hold elsewhere.
 - **"Training isn't possible yet" was partly a missed link.** On 16 December we wrote that the trainable version of the model
   sits behind a login. On 25 December it turned out that its makers also offer it without one. (Decision 508, and
-  the diary)
+  the [diary](diary.md))
 
 ## Still open
 

@@ -1,6 +1,6 @@
 # 4. Gemma: summaries, answers and garbled numbers
 
-*5 to 24 December 2026. About 8 minutes.*
+*5 to 24 December 2026. About 7 minutes.*
 
 ## What we wanted
 
@@ -35,9 +35,9 @@ after the question. Then it answered in English instead: our rule said "Roman (E
 finds the amounts, adds them, and shows each line with its note. The same goes for dates: code reads "last week" and turns
 it into two dates. (Decisions 491 and 498)
 
-**It breaks on emoji.** On 23 December we found that a 😂 in the text closes the whole app. The mistake is in the library, not in
-Gemma. All text now passes through one function that turns emoji into words like "(laughing)" before Gemma sees it. Your notes
-aren't changed. (Decision 720)
+**It breaks on emoji.** On 23 December we found on the PC that a 😂 in the text crashes the whole program that runs Gemma. On the
+phone that would be Trace itself. The log doesn't say where exactly the mistake sits. All text now passes through one function
+that turns emoji into words like "(laughing)" before Gemma sees it. Your notes aren't changed. (Decision 720)
 
 **It repeats itself.** Sometimes it writes the same line until its limit. Trace now notices and stops it. (Decision 551)
 
@@ -59,8 +59,8 @@ This is the best detective story of the project.
 | Graphics chip, 32-bit numbers | **29** | **0** |
 
 By default the chip calculates with 16-bit numbers, to be faster. If you know `float` and `double` in Java, this is one step below
-`float`. With short prompts that is enough. With long ones the small rounding errors pile up, and digits come out wrong. The fix was
-one setting. It costs up to half as much time again for long answers, and 0.7 GB more memory. (Decision 805)
+`float`. With short prompts that is enough. With long ones digits come out wrong, probably because small rounding errors pile up. The
+fix was one setting. It costs up to half as much time again for long answers, and 0.7 GB more memory. (Decision 805)
 
 **What Claude got wrong:** every score until then had been measured on the PC, while you used the phone. The suspicion was
 written down on 7 December and nobody followed it up for 17 days. Summaries written before the fix can still contain wrong
@@ -68,8 +68,8 @@ numbers: four of nine had suspicious ones.
 
 ## Is Ask any good? The real test
 
-At first Ask was tried with a few made-up questions. On 16 December we wrote 45 questions about your real notes,
-with the right answers, and graded by hand:
+At first Ask was tried with a few made-up questions. On 16 December Claude wrote 45 questions about your real notes,
+with the right answers, and graded the results by hand. You haven't checked these questions yet, as far as we know.
 
 | When | Right | Partly | Wrong |
 |---|---|---|---|
@@ -116,7 +116,7 @@ questions about India, 14 were right. (Decisions 499 and 570 to 573)
 ## Still open
 
 - **Summaries of real conversations were never properly tested,** only a made-up one. On 25 December one turned out to mix up two
-  payments.
+  facts.
 - **The 45 questions run on the PC.** They haven't been scored on the phone yet.
 - **Can Gemma look at pictures?** It can. On test images, reading the text first was better, 27 against 23 of 27, and faster. Photos
   without text are untested. (Decisions 373 and 374)

@@ -1,6 +1,6 @@
 # 9. How we work, and the accidents behind our rules
 
-*4 to 25 December 2026. About 8 minutes.*
+*4 to 25 December 2026. About 6 minutes.*
 
 ## The setup
 
@@ -8,7 +8,7 @@ You decide the direction. Claude writes the code. But "Claude" isn't one long co
 without any memory of the others. It's a bit like a company where everybody is new every morning. Most rules in this chapter are
 about that.
 
-In numbers, from 4 to 25 December: about 460 saved changes, 585 written decisions, 11 days with nothing at all, and about 69,000 lines
+In numbers, from 4 to 25 December: about 460 saved changes, 585 written decisions, 9 days on which nothing was saved, and about 69,000 lines
 of Kotlin, tests included. Most of the work happened at night: the busiest hours are midnight to 2 am.
 
 ## Many chats at once
@@ -22,19 +22,19 @@ its own branch). One of them, the lead chat, merges the results, installs them a
   range. The gaps in the numbers come from that.
 - **Two chats could change the database differently.** Now only one may do it at a time.
 - **Too many at once.** You set the limit on 6 December: four chats at the same time.
-- **The same part built three times** (chapter 8). Now a plan says which files belong to which chat.
+- **The same small parts built three times** ([chapter 8](08-how-it-looks.md)). Now a plan says which files belong to which chat.
 
 ## The memory of the project
 
 A chat that knows nothing has to read first. The project's status file and decisions grew, until reading them ate up much of what a chat can
 hold.
 
-We measured it on 41 earlier chats. Half of each chat's room before its first change went to things it couldn't avoid. The
-rest was reading: typically 23,000 characters of documents and 91,000 of code. Since 24 December there is a small map for each part
+We measured it on 41 earlier chats. When a chat made its first change, half of what it had taken in was unavoidable, such as the
+descriptions of its tools. The rest was mostly reading: typically 23,000 characters of documents and 91,000 of code. Since 24 December there is a small map for each part
 of the app, at most 5 KB, and a new chat reads one of them. The status file shrank from 26 to 5 KB. (Decision 810)
 
 **Why write down decisions at all?** Because a new chat would otherwise suggest the same ideas again. Each entry says what we chose,
-what we didn't, why, and when to think again. The maps also have a list of dead ends, so that nobody tests a noise remover for the third time.
+what we didn't, why, and when to think again. The maps also have a list of dead ends, so that nobody tests the same noise removers again.
 
 ## Three copies of the app
 
@@ -45,8 +45,8 @@ what we didn't, why, and when to think again. The maps also have a list of dead 
 | Trace test | made-up notes only; may break at any time | 24 Dec |
 
 **Why three?** Two were planned: one real, one for trying things. But around 10 December you began to use Trace dev for your real daily notes
-and corrections. From then on it wasn't a test copy any more, and we went on treating it like one for two weeks: 11 installs in 71 minutes
-on 22 December, one of which made it crash ([chapter 6](06-never-losing-anything.md)). The third copy came after that.
+and corrections. From then on it wasn't a test copy any more. We never cleared it, but we still tried every new version on it: 11 installs in 71
+minutes on 22 December, one of which made it crash ([chapter 6](06-never-losing-anything.md)). The third copy came after that.
 (Decisions 17, 480 and 826)
 
 ## Measuring before building
@@ -83,7 +83,7 @@ Each of these sounded good. Without the test, some of them would be in the app t
 
 ## Who decides
 
-Until 10 December you reviewed many decisions yourself. Then you had little time, and asked Claude to decide until the following week. That
+In the first week you reviewed some decisions yourself. Then you had little time, and asked Claude to decide until the following week. That
 arrangement has mostly stayed. 523 of the 585 decisions still carry the word "review", which means that you haven't confirmed them.
 
 That is worth knowing. It isn't a problem for most of them, since they are small. But the big ones deserve a look from you, and the
@@ -94,7 +94,7 @@ Three things always need your yes: the real Trace, downloads, and anything that 
 ## Too fast
 
 The plan of 24 December says it openly: Trace has grown faster than it has been tested. In 20 days came about 44,000 lines of app code and
-18 screens. At that moment 53 checks on the phone were waiting, most of them for you.
+18 screens. At that moment 53 checks on the phone were waiting for you.
 
 You had said on 23 December that Trace should first get better at what it already does. So that is the plan now: fewer new features, more finishing.
 On 25 December you added that testing is a chore, so the chats should do as much of it as they can.

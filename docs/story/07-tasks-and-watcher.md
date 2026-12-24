@@ -13,7 +13,7 @@ If you allow it, Trace sees the notifications of messaging apps you choose, and 
 evening it shows one list. It does nothing by itself: no reply, no reminder. (Decision 120)
 
 **Reading other people's words is delicate,** so the rules are strict. It's off until you turn it on. The messages are kept in a separate
-database and are never in the backup. After seven days at most, what you didn't look at is deleted. When you have dealt
+database and are never in the backup. What you didn't look at is deleted after seven days (you can choose 3 or 14). When you have dealt
 with a request, its text is wiped. (Decisions 124 and 126)
 
 A security review found a hole in this on 7 December: the text was wiped, but the names of the sender and of the chat stayed for two more
@@ -41,8 +41,8 @@ told exactly that and still got it wrong 8 times. A few lines of code did better
 So the AI filter was built. It's off by default, because it has a price in privacy: it has to keep all messages from the
 chosen apps for up to two days, not only the requests. (Decisions 680, 681 and 683)
 
-**It then came too late.** To save battery, Gemma only sorted while the phone was charging. On the evening of 23 December, nine messages were
-still unsorted when you would have looked. Since 25 December it sorts right before the evening reminder, on battery too if
+**It then came too late.** To save battery, Gemma only sorted while the phone was charging. On 23 December at 23:22, nine messages were
+still unsorted. Since 25 December it sorts right before the evening reminder, on battery too if
 there is at least 30 % left, and for four minutes at most. (Decision 840)
 
 ## Reminders that may be late
@@ -58,9 +58,9 @@ Tasks weren't planned as a thing of their own. They grew in steps:
 1. **8 December:** a note can have a reminder. If a line looks like something to do, Trace offers one. (Decisions 310 to 314)
 2. **9 December:** checklists. A line that starts with `[ ]` gets a box you can tap. It's still plain text, so search, sharing and
    export work without any change. (Decision 332)
-3. **22 December, morning:** "What are my tasks for today?" went wrong in Ask. Gemma picked a conversation from another day. It
-   can't know which list is the newest, or that `[x]` means done. So normal code answers this question now. (Decision 560)
-4. **22 December, night:** you asked for tasks as their own thing. They got their own table, screen, widget and reminders.
+3. **15 December:** a question about that day's tasks went wrong in Ask. Gemma answered from a conversation of another day. It
+   can't know which list is the newest, or that `[x]` means done. Since 22 December normal code answers this. (Decision 560)
+4. **22 December:** you asked for tasks as their own thing. They got their own table, screen, widget and reminders.
 
 **The options for step 4:**
 

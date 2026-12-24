@@ -16,7 +16,7 @@ We took the simple one. An index is faster, but only matters with something like
 that can get out of step. You had fewer than a hundred. The entry says when to change it: if a search takes longer than about a
 tenth of a second. (Decisions 44 and 46)
 
-**Your spelling isn't fixed, and that's fine.** Hindi in Roman letters has no official spelling: "tamatar", "tamaatar", "tamatr".
+**Your spelling isn't fixed, and that's fine.** Hindi in Roman letters has no official spelling: "tamatar", "tamaatar".
 And a transcript may contain "टमाटर". So Trace makes a simplified key of every word, for notes and for your search: Devanagari
 becomes Roman, "ee" becomes "i", "oo" becomes "u", "w" becomes "v", and double letters become single. Then it compares the keys.
 It's like comparing with `toLowerCase()`, only with more rules. "bank" now finds "बैंक". (Decision 150)
@@ -73,8 +73,8 @@ then runs in the background. In JavaScript you'd call that *debouncing*. (Decisi
 ## Filters, and asking about the results
 
 Since 10 December you can narrow a search to a kind of note, a date or a language. And "Ask about these" sends exactly the
-notes on the screen to Gemma. That second one is stronger than it looks: in our tests, giving Gemma only the right notes fixed
-answers that nothing else fixed. (Decisions 460, 465 and 491)
+notes on the screen to Gemma. That second one is stronger than it looks: in our tests, giving Gemma only the right notes turned
+three wrong answers into right ones. (Decisions 460, 465 and 491)
 
 ## How good is it now?
 

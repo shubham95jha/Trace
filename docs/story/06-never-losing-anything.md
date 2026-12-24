@@ -1,6 +1,6 @@
 # 6. Never losing anything
 
-*4 to 25 December 2026. About 7 minutes.*
+*4 to 25 December 2026. About 6 minutes.*
 
 ## What we wanted
 
@@ -44,7 +44,7 @@ Other choices:
 
 ## The backup that stopped, and nobody knew
 
-On 7 December at 02:32 the first nightly backup appeared. It was also the last one for a while.
+On 7 December at 02:32 the first nightly backup appeared. In the nights after that there was none.
 
 It had been set up with a test folder. Then Claude put "delete the test folder" on your list. You did. The backup had nowhere
 to write any more. It tried three times each night, noted the error in a line nobody looks at, and gave up.
@@ -56,7 +56,7 @@ fails quietly is worse than none, because you rely on it. (Decisions 305, 306 an
 ## The crash of 22 December
 
 On the evening of 22 December many new versions were put on your phone, in "Trace dev", the copy you use every day: 11 installs
-in 71 minutes. At 23:08 one of them was *older* than the data. It had been built from a branch that didn't know the newest database yet.
+in 71 minutes. At 23:08 one of them was *older* than the data on the phone: it didn't know the newest version of the database.
 Trace crashed every time it started.
 
 No notes were lost. That is thanks to the first decision in this chapter: the app refused to open what it didn't understand. With the
@@ -72,7 +72,7 @@ What changed afterwards:
 
 ## Reading the code with one question
 
-After that evening one chat read the whole code with a single question: how can something you made disappear? It found nine
+After that evening one chat went through the code with a single question: how can something you made disappear? It found nine
 ways. Some of them:
 
 | What could happen | What happens now |

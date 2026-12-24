@@ -15,7 +15,7 @@ Android shows when you select text. (Decision 1)
 
 **The options:** let a server or a PC at home do the heavy work, or do everything on the phone.
 
-A server can run a far bigger AI model, so its answers would be better. But the app would hold recordings of your family and,
+A server can run a far bigger AI model, so its answers would be better. But the app would hold recordings of private conversations and,
 if you allow it, every message that arrives. We chose the phone, because privacy is the whole point. The price is real and shows
 up in almost every later chapter: the AI model that answers your questions is small, and it makes mistakes that a big one
 would not. The entry says when to look again: if the small model turns out too weak for daily use. (Decision 2)

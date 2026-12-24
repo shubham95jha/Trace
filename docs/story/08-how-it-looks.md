@@ -4,8 +4,8 @@
 
 ## What we wanted
 
-The first wish was calm and simple. The second, three weeks later, was "not boring". Both were right at their time, so
-the app has been redesigned twice.
+The first design was calm and flat. Three weeks later you wanted something "not boring". So the app has been redesigned
+twice.
 
 ## The starting point
 
@@ -41,11 +41,12 @@ part of the library Trace uses, so nothing had to be downloaded. (Decision 610)
 One rule keeps it calm: **only things you touch may bounce.** Text and answers just fade in. If you switched off animations on your
 phone, Trace respects that. (Decision 615)
 
-**Colours:** by default they still come from your wallpaper. Our own colours, "Trace ink", are there as a choice in the settings. The other way
-round would have made Trace the only app that doesn't fit your phone. (Decision 611)
+**Colours:** by default they still come from your wallpaper. Our own colours, "Trace ink", are there as a choice in the settings. The entry
+gives no reason for this order. In the first redesign the reason was that own colours lose the match with your wallpaper and need a
+dark version tuned by hand. (Decisions 270 and 611)
 
-**What had to go:** four buttons on the home screen disappeared behind one "+". Search, Ask and People moved to a floating
-bar at the bottom. Later that night Tasks took the fourth place on it, instead of the general chat, because you'd open tasks every day
+**What had to go:** four buttons on the home screen disappeared behind one "+". Search, Ask, the general chat and People moved to a
+floating bar at the bottom. Later that night Tasks took the place of the chat there, because you'd open tasks every day
 and the chat rarely. (Decisions 616 and 666)
 
 ## The home screen, again, the same night
@@ -69,8 +70,8 @@ Two details from that night:
 ## Small things that count more than style
 
 - **Titles and several pictures per note,** as in Google Keep, since 22 December. (Decisions 620 and 624)
-- **Undo and Redo while writing,** since 24 December, because you asked. The arrows go in steps as you'd expect: a word or a short
-  burst of typing, not single letters. (Decision 806)
+- **Undo and Redo while writing,** since 24 December, because you asked. One step back is a stretch of typing,
+  not a single letter. (Decision 806)
 - **Going back brings you back** to the same place in the list, since 7 December. (Decision 234)
 - **Speed.** Until 24 December the copy you used every day was a slow development build. The same app, built like a finished one, opens in
   about 0.18 seconds instead of 0.55, and stutters far less when scrolling. That may be the biggest improvement in this

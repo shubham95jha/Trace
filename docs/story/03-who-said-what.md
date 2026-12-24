@@ -65,7 +65,7 @@ and afterwards sort the words by their time. Same text as before, right speakers
 
 ## A better model?
 
-We had written down that turning the limits again would only fit them to three recordings. The next step had to be a better
+We had written down that changing the limits again would only fit them to the recordings we had. The next step had to be a better
 voiceprint model. On 10 December four others were tested: two from a project called WeSpeaker and two from 3D-Speaker. The biggest is
 almost four times the size of today's.
 
@@ -77,7 +77,7 @@ seconds of a voice simply don't hold enough. So nothing was changed. (Decisions 
 
 **A wrong call on the way:** on 9 December the phone showed "Me" and three others for the car conversation, and we ticked that off
 as expected. One day later the test showed that the third is most likely you, split off: that voice is 0.94 to 0.95 alike to
-yours. Two others would have been right. We left it, because repairing it means turning a limit for one recording.
+yours. Two others would have been right. We left it, because repairing it means changing a limit for one recording.
 (Decision 364)
 
 ## Real names
