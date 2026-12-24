@@ -201,9 +201,10 @@ data class NoteLanding(val marks: List<IntRange>, val line: IntRange?, val scrol
                 val marks = Landing.marks(text, at.words)
                 return NoteLanding(marks, null, marks.firstOrNull { it.last >= line.first }?.first ?: line.first)
             }
-            val covered = at.passages.mapNotNull { p ->
-                val piece = p.trim()
-                text.indexOf(piece).takeIf { it >= 0 && piece.isNotEmpty() }?.let { it until it + piece.length }
+            fun place(piece: String) = text.indexOf(piece).takeIf { it >= 0 && piece.isNotEmpty() }?.let { it until it + piece.length }
+            // A piece can run on into the title and the images' text (Note.textWithImage): then line by line.
+            val covered = at.passages.flatMap { p ->
+                place(p.trim())?.let(::listOf) ?: p.lines().mapNotNull { place(it.trim().removePrefix(IMAGE_TEXT)) }
             }
             val inside = lines.filter { l -> covered.any { it.first <= l.last && l.first <= it.last } }
             if (inside.isEmpty()) return null
@@ -222,6 +223,7 @@ data class NoteLanding(val marks: List<IntRange>, val line: IntRange?, val scrol
         }.filter { r -> !r.isEmpty() && text.substring(r.first, r.last + 1).isNotBlank() }
 
         private const val LONG_LINE = 200
+        private const val IMAGE_TEXT = "Text in the attached image: " // as Note.textWithImage writes it
         private val SENTENCE_END = Regex("[.!?।]\\s+")
     }
 }

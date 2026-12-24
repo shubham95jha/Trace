@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -49,7 +47,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -57,19 +54,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
@@ -400,24 +392,6 @@ fun NoteEditorScreen(
     }
 }
 
-/** How often the page scrolls to the words it opened for, 150 ms apart. */
-private const val LANDING_TRIES = 8
-
-/** [text] with the found words marked as in the search list, on a light tint over the whole sentence. */
-@Composable
-private fun rememberLandingMarks(text: String, landing: NoteLanding?): AnnotatedString {
-    val tint = MaterialTheme.colorScheme.surfaceContainerHighest
-    val background = MaterialTheme.colorScheme.tertiaryContainer
-    val foreground = MaterialTheme.colorScheme.onTertiaryContainer
-    return remember(text, landing?.marks, landing?.line, tint, background, foreground) {
-        buildAnnotatedString {
-            append(text)
-            landing?.line?.let { addStyle(SpanStyle(background = tint), it.first, it.last + 1) }
-            for (r in landing?.marks.orEmpty()) addStyle(SpanStyle(background = background, color = foreground), r.first, r.last + 1)
-        }
-    }
-}
-
 /** How long typing must pause before the open note is saved. */
 private const val TYPING_PAUSE_MS = 1_000L
 
@@ -511,7 +485,8 @@ private fun ReadView(
         // Screenshot notes: the image (tap to zoom) above the text read from it. A text note's attached images
         // (decisions 370, 624) show the same way, each with its own text folded under it, apart from what you typed.
         if (note.type == NoteType.SCREENSHOT) note.imageFile?.let { ScreenshotImage(it, Modifier.padding(top = 12.dp)) }
-        if (note.type == NoteType.TEXT) AttachedImages(note)
+        // Found only in an image's text: that text is unfolded, and the page opens there.
+        if (note.type == NoteType.TEXT) AttachedImages(note, openAt = openAt.takeIf { landing == null }, landed = landed, onLanded = { landed = true })
         if (attacher.busy) AttachingImageLine(Modifier.padding(top = 12.dp))
         // A screenshot's key details written by Gemma (decision 376), above the text they came from.
         val details = remember(note.type, note.summary) { DetailText.screenshotDetails(note) }
@@ -675,28 +650,7 @@ internal fun TappableText(
     onLanded: () -> Unit = {},
 ) {
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    val requester = remember { BringIntoViewRequester() }
-    val scrollTo = landing?.scrollTo?.coerceAtMost(text.length)
-    val done by rememberUpdatedState(onLanded)
-    if (scrollTo != null) {
-        val above = with(LocalDensity.current) { 96.dp.toPx() }
-        val below = with(LocalDensity.current) { 200.dp.toPx() } // clear of the floating toolbar
-        LaunchedEffect(scrollTo, layout != null) {
-            if (layout == null) return@LaunchedEffect
-            // For a moment, not once: an image above loads after the text and pushes it down again.
-            repeat(LANDING_TRIES) {
-                layout?.let { l ->
-                    if (scrollTo <= l.layoutInput.text.length) {
-                        val at = l.getCursorRect(scrollTo)
-                        requester.bringIntoView(Rect(0f, at.top - above, 1f, at.bottom + below))
-                    }
-                }
-                delay(150)
-            }
-            done()
-        }
-    }
-    val marked = rememberLandingMarks(text, landing)
+    val marked = landingMarks(text, landing)
     fun at(position: Offset) = layout?.getOffsetForPosition(position) ?: text.length
     Text(
         marked,
@@ -704,7 +658,7 @@ internal fun TappableText(
         onTextLayout = { layout = it },
         modifier = modifier
             .fillMaxWidth()
-            .bringIntoViewRequester(requester)
+            .landAt(landing, layout, onLanded)
             .pointerInput(text) { detectTapGestures(onTap = { onTapAt(at(it)) }, onLongPress = { onTapAt(at(it)) }) }
             .semantics { onClick(label = "Edit") { onTapAt(text.length); true } },
     )

@@ -2,6 +2,9 @@ package app.trace.android.ui
 
 import app.trace.android.ai.NoteResults
 import app.trace.android.data.ConversationSegment
+import app.trace.android.data.Note
+import app.trace.android.data.NoteType
+import app.trace.android.data.textWithImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -89,6 +92,14 @@ class LandingTest {
         val hit = NoteLanding.find(OpenAt(passages = listOf(text), about = "when does the plumber come?"), text)!!
         assertEquals(text.indexOf("The plumber"), hit.scrollTo)
         assertEquals(listOf("plumber"), hit.marks.map { text.substring(it.first, it.last + 1) })
+    }
+
+    @Test
+    fun `a piece that runs on into an image's text is found in both`() {
+        val whole = Note(id = 1, type = NoteType.TEXT, createdAt = 1, text = note, imageText = "Total 450\nPaid by card", title = "Papers")
+        val at = OpenAt(passages = listOf(whole.textWithImage), about = "how much was the total? 450")
+        assertEquals("Total 450", NoteLanding.find(at, "Total 450\nPaid by card")?.line?.let { "Total 450\nPaid by card".substring(it.first, it.last + 1) })
+        assertEquals("the loan line of the typed text", note.indexOf("Loan"), NoteLanding.find(at.copy(about = "loan papers"), note)?.scrollTo)
     }
 
     @Test

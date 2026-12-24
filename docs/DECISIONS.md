@@ -8207,3 +8207,16 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Limit:** a note you have emptied, and then leave through the widget or a reminder instead of Back, keeps its old text
   instead of being deleted.
 - **Revisit if:** opening a note feels slower than before.
+
+## 855. Every Ask source opens on its own screen (decided while you were away; review)
+- **Before:** a source opened a pop-up with the note's text, from its top, that you could only close. It left out the
+  title, the images and the recording. Only a conversation could be opened from there.
+- **Chose:** a tap on a source, or on its [1] in the answer, opens the note itself at the line the answer comes from (851),
+  to edit, tick or play. Back returns to the answer (854). The pop-up is gone, also for conversations: one tap less.
+- **Text found only in an attached image** is unfolded and scrolled to, from Ask and from the search.
+- **An answer that is still being written goes on** while you look at a source; Gemma's memory is freed when it is done
+  (102 stopped the answer as soon as another screen came on top).
+- **Over:** keeping the pop-up with an "Open" button: two taps, and it showed less than the note does.
+- **Limit:** the note opens as it is now. If you changed it after asking, the line Gemma read may be gone; then it opens at
+  the top. After an answer is done, coming back loads Gemma again for the next question, as before with conversations.
+- **Revisit if:** you miss seeing all the parts Gemma read at once.

@@ -42,7 +42,7 @@ data class AskTurn(
     val unverifiedNumbers: List<String> = emptyList(),
     /** The notes (and parts of them) Gemma read for this question. */
     val sources: List<AskSource> = emptyList(),
-    /** The notes behind [sources], for the source cards and the "open note" dialog. */
+    /** The notes behind [sources], for the source cards and to open them. */
     val sourceNotes: Map<Long, Note> = emptyMap(),
     /** A plain sentence instead of (or after) an answer: nothing found, an error. */
     val message: String? = null,

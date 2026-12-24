@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
@@ -70,7 +69,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -96,7 +94,6 @@ import app.trace.android.data.Note
 import app.trace.android.data.NoteType
 import app.trace.android.ui.components.SectionLabel
 import app.trace.android.ui.components.kindIcon
-import app.trace.android.ui.formatDateTime
 import app.trace.android.voice.formatDuration
 import kotlinx.coroutines.delay
 
@@ -580,35 +577,6 @@ private fun TranscribingBox() {
             Text("Writing down what you said…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-}
-
-/** The whole note, with the parts the model read highlighted. */
-@Composable
-internal fun SourceDialog(source: AskSource, note: Note, onClose: () -> Unit, onOpenConversation: () -> Unit) {
-    val highlight = MaterialTheme.colorScheme.tertiaryContainer
-    val text = remember(note.text, source.ranges) {
-        buildAnnotatedString {
-            var at = 0
-            for (r in source.ranges.filter { it.last < note.text.length }.sortedBy { it.first }) {
-                if (r.first < at) continue
-                append(note.text.substring(at, r.first))
-                withStyle(SpanStyle(background = highlight)) { append(note.text.substring(r.first, r.last + 1)) }
-                at = r.last + 1
-            }
-            append(note.text.substring(at))
-        }
-    }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("[${source.number}] ${formatDateTime(note.createdAt)}", textAlign = TextAlign.Start) },
-        text = { Text(text, modifier = Modifier.verticalScroll(rememberScrollState())) },
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
-        dismissButton = if (note.type == NoteType.CONVERSATION) {
-            { TextButton(onClick = onOpenConversation) { Text("Open conversation") } }
-        } else {
-            null
-        },
-    )
 }
 
 /**
