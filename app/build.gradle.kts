@@ -99,7 +99,7 @@ android {
         release {
             isMinifyEnabled = true   // R8: removes unused code, shortens names
             isShrinkResources = true // then removes resources nothing refers to
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") // null = unsigned
         }
         // "Trace test" (decision 826): the release app's settings with made-up notes (src/trial). New versions are
