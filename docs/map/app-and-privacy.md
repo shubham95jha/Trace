@@ -32,8 +32,8 @@
   the user chooses (205).
 
 ## Error log (`errors/`)
-In every `catch` that hides a failure, next to the `Log` call: `ErrorLog.caught(ErrorLog.Feature.X, t)`. Add a `Feature` for a
-new area. Messages pass `Redact`, which drops every word it doesn't know, so don't put details in them. The log is in
+In every `catch` that hides a failure, next to the `Log` call: `ErrorLog.caught(ErrorLog.Feature.X, t)`. For a save or a start-up
+step use `attempt(feature, onFailed)`, which does both (822). Add a `Feature` for a new area. Messages pass `Redact`, which drops every word it doesn't know, so don't put details in them. The log is in
 `no_backup/error-log/`, shown under ⋮ → Error log, and copied to the PC by `scripts/review-sync.py pull`.
 
 ## Models

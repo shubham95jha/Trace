@@ -12,7 +12,7 @@ sit on a note or a task.
 - **`morning/`**: `Morning` (what the card holds, pure), `MorningCard`, `MorningNotice` (notification), `MorningSettingsUi`.
 - **`timeline/`**: `TimelineSource` (collects rows), `TimelineDao` (read-only queries), `Timeline` (days, filters, paging),
   `TickLog` (when boxes were ticked), `TimelineActivity`.
-- **`digest/`**: `Digests` (daily, weekly, nightly job); prompts in `ai/…/summary/DigestWriter.kt`.
+- **`digest/`**: `Digests` (daily, weekly, nightly job), `DigestText` (a rewrite keeps the user's lines: 821); prompts in `ai/…/summary/DigestWriter.kt`.
 - Ask's task answers: `ai/…/ask/TaskLists.kt`, `TaskSources.kt`. Search's "Tasks" group: `search/TaskMatcher.kt`.
 
 ## How tasks and note lines are tied together
@@ -58,5 +58,5 @@ sit on a note or a task.
 Open-loops list ("who promised what") from conversations: Gemma missed the bar of 2 of 3 right (470–471, 481).
 
 ## Decisions
-Reminders 310–314, 327, 329 · suggested reminders 380–384 · on this day 385 · digest 386–389 · timeline 600–607, 645 · tasks
+Reminders 310–314, 327, 329 · suggested reminders 380–384 · on this day 385 · digest 386–389, 821 · timeline 600–607, 645 · tasks
 660–679 · morning 700–709 · shortcut, "Make task", widget at midnight 722–727. Design: `docs/design/tasks-and-reminders.md`.

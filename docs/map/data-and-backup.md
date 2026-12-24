@@ -11,6 +11,8 @@ you. No brief: read "On branches" in `docs/STATUS.md`. If a branch there holds t
 - `backup/Backups.kt` (back up, open, preview, restore), `RestorePlanner` (pure: what a restore adds), `BackupFile` and
   `BackupKey` (encryption), `BackupPayload` (the zip inside), `AutoBackup` (nightly, keeps 7), `BackupProblem` and
   `BackupAlert` (warnings), `backup/ui/`.
+- `data/DamagedDatabase.kt`: a damaged `trace.db` is set aside, and while `keepEverything` is true no file or old backup may be
+  deleted (825). Any new clean-up must check it.
 - `export/MarkdownExport.kt` (not encrypted, and the dialog says so).
 
 **Kept outside `trace.db`:** `vectors.db` (rebuildable), `inbox.db` (watcher, own migrations), note reminders, drafts, tick
@@ -48,12 +50,13 @@ Examples to copy, about 12 KB each (without the folders they print 50–75 KB). 
 - SQLite reuses the highest free id. Undo can bring a note back under a new id (337), so nothing outside the database should
   rely on ids alone; tasks also store the note's creation time.
 - `v3-era.tracebackup` in the tests was written by the old code. Never regenerate it.
-- Installed builds can't go back to an older schema. After a new version is on the phone, that number is taken.
+- Installed builds can't go back to an older schema. The build number comes from the two database versions (820), so the
+  phone refuses an older build: merge main into that branch first.
 
 ## Tests
 `:app` `data/*Test` (Undo: `BatchDeleteRepositoryTest`), `backup/*Test`, `export/*Test`. `BulkDeleteTest` and `NoteSearchTest` run on the phone: see the
 `connectedAndroidTest` rule in `CLAUDE.md`.
 
 ## Decisions
-Storage 5, 10–12, 21, 23 · backup 38–43 · upgrade safety 190–193 · warnings 305–307, 317–318 · export 24, 191, 204 · schema per
+Storage 5, 10–12, 21, 23 · backup 38–43 · upgrade safety 190–193, 820, 825 · warnings 305–307, 317–318 · export 24, 191, 204 · schema per
 version: 31, 58, 88, 110, 146, 161, 174, 335, 370, 390, 542, 624–625, 660, 674. Design: `docs/design/backup.md` (still true).

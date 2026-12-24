@@ -94,6 +94,10 @@ object ErrorLog {
         FOREGROUND("Couldn't start recording or processing in the foreground"),
         AUDIO_IMPORT("Audio import failed"),
         ENROLLMENT("Voice enrollment failed"),
+        SAVE("Saving a change to your notes failed"),
+        SAVE_TASK("Saving a task failed"),
+        START_UP("A start-up step failed"),
+        DATABASE("The notes database was damaged; it is kept, and Trace started an empty one"),
     }
 
     /** Everything that exists only after [install]: before it (and in PC tests) every call does nothing. */

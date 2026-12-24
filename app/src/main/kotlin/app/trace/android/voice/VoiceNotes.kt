@@ -18,11 +18,15 @@ import java.io.File
  *     last moment of audio, never the recording.
  *  4. Deleting a note leaves its file for now, so Undo can bring the note back
  *     with its audio. Files no note refers to are deleted on the next start.
+ *  5. ✕ while recording renames the file to `voice-<start time>.wav.cancelled`, so Undo can still save it
+ *     (decision 823). It is deleted when the Undo is gone, at the latest on the next start.
  */
 class VoiceNotes(
     val voiceDir: File,
     private val repository: NoteRepository,
     private val transcription: TranscriptionQueue,
+    /** True while the notes database is freshly damaged: recordings "without a note" stay (decision 825). */
+    private val keepUnused: () -> Boolean = { false },
 ) {
     /** A new file to record into. The name holds the start time, which becomes the note's date. */
     fun newRecordingFile(startedAt: Long): File {
@@ -54,6 +58,20 @@ class VoiceNotes(
         part.delete()
     }
 
+    /** ✕ on a recording: kept under another name for [bringBack]. Null when it couldn't be (then it's deleted). */
+    fun setAside(part: File): File? {
+        val aside = File(part.path.removeSuffix(PART) + CANCELLED)
+        if (part.renameTo(aside)) return aside
+        part.delete()
+        return null
+    }
+
+    /** Undo for [setAside]: the recording becomes a note after all. Null as for [finish]; the recording is kept. */
+    suspend fun bringBack(aside: File, durationMs: Long): Note? {
+        val part = File(aside.path.removeSuffix(CANCELLED) + PART)
+        return if (aside.renameTo(part)) finish(part, durationMs) else null
+    }
+
     /**
      * Runs once at app start: saves recordings cut off by a crash, and deletes
      * audio files that no note refers to any more (deleted notes).
@@ -64,7 +82,10 @@ class VoiceNotes(
             Log.i(TAG, "Recovering cut-off recording ${part.name}")
             finish(part, Wav.repair(part))
         }
+        // Cancelled recordings whose Undo ended with the last run of Trace.
+        files.filter { it.name.startsWith(PREFIX) && it.name.endsWith(CANCELLED) }.forEach { it.delete() }
         val referenced = repository.allAudioFiles()
+        if (keepUnused()) return // asked after reading the notes: that is what finds the damage
         val now = System.currentTimeMillis()
         for (file in unusedAudio(voiceDir.listFiles()?.toList().orEmpty(), referenced, now)) {
             Log.i(TAG, "Deleting unused audio ${file.name}")
@@ -76,6 +97,7 @@ class VoiceNotes(
         private const val TAG = "Trace"
         const val PREFIX = "voice-"
         const val PART = ".part"
+        const val CANCELLED = ".cancelled"
         const val MIN_DURATION_MS = 500L
 
         /** "voice-<ms>.wav.part". DECISIONS.md #81: builds before 6 Dec 2026 left out ".wav". */

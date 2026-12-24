@@ -6,6 +6,26 @@ plugins {
     alias(libs.plugins.room)                // Room's Gradle plugin: exports the database schema
 }
 
+/**
+ * The version of the Room database declared in [path]: its `version = N`, read from the source itself, so the build
+ * number below can't be forgotten when a database changes. Gradle notices when the file changes.
+ */
+fun databaseVersion(path: String): Int {
+    val source = providers.fileContents(layout.projectDirectory.file(path)).asText.get()
+    val found = Regex("""\bversion = (\d+)\b""").findAll(source).map { it.groupValues[1].toInt() }.toList()
+    return found.singleOrNull() ?: error("Expected one \"version = N\" in $path, found ${found.size}")
+}
+
+/**
+ * The build number (decision 820): trace.db's version, then inbox.db's in two digits. 15 and 2 make 1502.
+ *
+ * Android refuses to install a lower number over a higher one. So an older build, which can't read a newer database
+ * and would crash at every start, can't replace a newer one (it did on 22 Dec 2026). Builds with the same database
+ * versions have the same number and can replace each other freely.
+ */
+val buildNumber: Int = databaseVersion("src/main/kotlin/app/trace/android/data/TraceDatabase.kt") * 100 +
+    databaseVersion("src/main/kotlin/app/trace/android/watcher/InboxDatabase.kt").also { check(it < 100) { "inbox.db's version no longer fits in two digits" } }
+
 android {
     // Kotlin/Java package of the code and of the generated R class (resource IDs).
     namespace = "app.trace.android"
@@ -31,7 +51,7 @@ android {
         // (privacy, background limits, edge-to-edge) to the app.
         targetSdk = 37
 
-        versionCode = 1        // integer Android uses to tell which build is newer
+        versionCode = buildNumber // integer Android uses to tell which build is newer (see above)
         versionName = "0.1.0"  // human-readable version shown in Settings
 
         // Only 64-bit ARM phones (every phone Trace targets, the Pixel 9 included). The speech
@@ -95,6 +115,9 @@ room {
     // so a future schema change upgrades your notes instead of losing them.
     schemaDirectory("$projectDir/schemas")
 }
+
+// The build number, for BuildNumberTest: PC tests can't see the app's manifest.
+tasks.withType<Test>().configureEach { systemProperty("trace.buildNumber", buildNumber) }
 
 dependencies {
     // Compose: the BOM pins every Compose library to versions that work together.

@@ -30,7 +30,8 @@ for f in $(adb shell run-as app.trace.android.debug ls databases/ | tr -d '\r');
 ```
    Open a **copy** of that folder with Python's `sqlite3`: `pragma quick_check` must say ok. Note the number of notes and
    `pragma user_version`.
-4. `adb install -r app/build/outputs/apk/debug/app-debug.apk`. Anything but "Success": stop. Never uninstall to fix it.
+4. `adb install -r app/build/outputs/apk/debug/app-debug.apk`. Anything but "Success": stop. Never uninstall to fix it, never
+   add `-d`. A refused older build means its branch lacks the newest database: merge main into it (820).
 5. Copy the database again: same number of notes, the expected version. Check that the real Trace's `lastUpdateTime`
    (`adb shell dumpsys package app.trace.android`) hasn't changed.
 6. Write the install into `docs/STATUS.md` (lead chat).

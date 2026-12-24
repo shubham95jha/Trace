@@ -7,6 +7,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import app.trace.android.errors.ErrorLog
 
 /**
  * The database: which tables exist (entities) and the schema version.
@@ -95,10 +97,12 @@ abstract class TraceDatabase : RoomDatabase() {
      * Called as TraceDatabase.create(context).
      */
     companion object {
-        fun create(context: Context): TraceDatabase =
+        fun create(context: Context, damaged: DamagedDatabase = DamagedDatabase.of(context)): TraceDatabase =
             // File: /data/data/<applicationId>/databases/trace.db
             // (app-private; other apps cannot read it)
-            Room.databaseBuilder(context, TraceDatabase::class.java, "trace.db")
+            Room.databaseBuilder(context, TraceDatabase::class.java, DamagedDatabase.NAME)
+                // A damaged file is kept, not deleted (decision 825).
+                .openHelperFactory(damaged.protect(FrameworkSQLiteOpenHelperFactory()) { ErrorLog.caught(ErrorLog.Feature.DATABASE, it) })
                 .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
                 .addCallback(AdoptAttachedImages)
                 .build()

@@ -43,8 +43,8 @@ import kotlinx.coroutines.sync.withLock
  *   the job, and Gemma (about 3 GB) stops with it. It writes the day's digest once a night between 22:00 and
  *   06:00, and on Sunday nights the week's digest too.
  *
- * Writing a digest for a day that already has one replaces its text (same note), so "write again" never
- * makes a second note.
+ * Writing a digest for a day that already has one replaces Trace's text in the same note and keeps the lines you
+ * added (DigestText, decision 821). Only when Trace can't tell which lines are yours does it make a second note.
  */
 class Digests(private val app: TraceApplication) {
 
@@ -97,12 +97,18 @@ class Digests(private val app: TraceApplication) {
             val text = gemma.holding { body(writer) } ?: return Result(Outcome.NOTHING)
             val full = "$title\n\n$text\n\n#digest"
             val existing = app.notes.allOldestFirst().lastOrNull { isDigest(it) && it.text.lineSequence().first() == title }
-            if (existing != null) {
-                app.notes.saveEdit(existing, full)
+            // What Trace wrote last; its first line says which day or week it was for.
+            val key = if (title.startsWith(WEEKLY_PREFIX)) KEY_WRITTEN_WEEK else KEY_WRITTEN_DAY
+            val written = prefs.getString(key, null)?.takeIf { it.lineSequence().first() == title }
+            val rewritten = existing?.let { DigestText.rewrite(it.text, written, edited = it.editedAt != null, new = full) }
+            val result = if (existing != null && rewritten != null) {
+                app.notes.saveEdit(existing, rewritten)
                 Result(Outcome.UPDATED, existing)
             } else {
                 Result(Outcome.SAVED, app.notes.addText(full))
             }
+            prefs.edit().putString(key, full).apply()
+            result
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -147,6 +153,9 @@ class Digests(private val app: TraceApplication) {
         private const val TAG = "TraceDigest"
         private const val KEY_NIGHTLY = "nightly"
         private const val KEY_LAST_NIGHT = "lastNight"
+        /** The daily and weekly digest as Trace last wrote them, to tell your lines from Trace's (decision 821). */
+        private const val KEY_WRITTEN_DAY = "writtenDay"
+        private const val KEY_WRITTEN_WEEK = "writtenWeek"
         private const val WORK = "nightly-digest"
         private const val NIGHT_START = 22
         private const val NIGHT_END = 6

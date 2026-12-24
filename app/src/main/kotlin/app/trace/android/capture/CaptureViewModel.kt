@@ -14,6 +14,9 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import app.trace.android.TraceApplication
 import app.trace.android.data.Note
 import app.trace.android.data.NoteRepository
+import app.trace.android.errors.ErrorLog
+import app.trace.android.errors.attempt
+import app.trace.android.ui.Drafts
 import kotlinx.coroutines.launch
 
 /**
@@ -28,7 +31,11 @@ import kotlinx.coroutines.launch
  * The ViewModel survives rotation, so the note is saved exactly once even if
  * the popup is rebuilt.
  */
-class CaptureViewModel(private val repository: NoteRepository) : ViewModel() {
+class CaptureViewModel(
+    private val repository: NoteRepository,
+    /** Text that couldn't be saved goes to the box on Trace's first screen (decision 822). */
+    private val keepUnsaved: (String) -> Unit = {},
+) : ViewModel() {
 
     sealed interface State {
         /** The insert is running (a few milliseconds). Nothing is drawn yet. */
@@ -42,7 +49,7 @@ class CaptureViewModel(private val repository: NoteRepository) : ViewModel() {
     }
 
     /** Toasts shown as the popup closes. The activity turns them into text. */
-    enum class Notice { NOTHING_TO_SAVE, REMOVED }
+    enum class Notice { NOTHING_TO_SAVE, REMOVED, NOT_SAVED, NOT_REMOVED }
 
     /*
      * Compose's own state holders instead of StateFlow (which NotesViewModel
@@ -65,18 +72,19 @@ class CaptureViewModel(private val repository: NoteRepository) : ViewModel() {
         if (started) return
         started = true
         viewModelScope.launch {
-            val note = text?.let { repository.addText(it) }
+            var note: Note? = null
+            val saved = attempt(ErrorLog.Feature.SAVE, onFailed = { text?.let(keepUnsaved) }) { note = text?.let { repository.addText(it) } }
             // The user may have closed the popup while we were saving; then
             // leave the state alone (the note is saved either way).
             if (state == State.Saving) {
-                state = if (note != null) State.Saved(note) else State.Finished(Notice.NOTHING_TO_SAVE)
+                state = note?.let { State.Saved(it) } ?: State.Finished(if (saved) Notice.NOTHING_TO_SAVE else Notice.NOT_SAVED)
             }
         }
     }
 
     fun undo() {
         val current = state as? State.Saved ?: return // `as?` = cast, or null if it isn't one
-        finishAfter {
+        finishAfter(onFailed = { Notice.NOT_REMOVED }) {
             repository.delete(current.note)
             Notice.REMOVED
         }
@@ -102,7 +110,7 @@ class CaptureViewModel(private val repository: NoteRepository) : ViewModel() {
      */
     fun close() {
         when (val current = state) {
-            is State.Editing -> finishAfter {
+            is State.Editing -> finishAfter(onFailed = { keepUnsaved(draft.text); Notice.NOT_SAVED }) {
                 val result = repository.saveEdit(current.note, draft.text)
                 if (result == NoteRepository.EditResult.DELETED) Notice.REMOVED else null
             }
@@ -112,16 +120,20 @@ class CaptureViewModel(private val repository: NoteRepository) : ViewModel() {
     }
 
     /** Hides the card at once, runs [write], then asks the activity to close. */
-    private fun finishAfter(write: suspend () -> Notice?) {
+    private fun finishAfter(onFailed: () -> Notice, write: suspend () -> Notice?) {
         state = State.Closing
-        viewModelScope.launch { state = State.Finished(write()) }
+        viewModelScope.launch {
+            var notice: Notice? = null
+            attempt(ErrorLog.Feature.SAVE, onFailed = { notice = onFailed() }) { notice = write() }
+            state = State.Finished(notice)
+        }
     }
 
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as TraceApplication
-                CaptureViewModel(app.notes)
+                CaptureViewModel(app.notes, keepUnsaved = { Drafts.of(app).captureFailed(it) })
             }
         }
     }

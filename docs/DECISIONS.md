@@ -7782,6 +7782,23 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   nine have three-digit or longer numbers their transcript lacks ("111", "112", "13625"); those are to be redone.
 - **Revisit if:** Ask feels too slow, or a newer LiteRT-LM fixes half precision.
 
+## 806. Undo and Redo while editing a note (you asked on 24 Dec; the details decided while you were away; review)
+- **Chose:** two arrows in the editor's top bar, grey when there's nothing to undo. They cover the text and the title.
+  - **One step** is a stretch of typing or deleting. A pause of 1.5 seconds starts the next one, and long typing is cut
+    at a word. A paste, a cut, a swiped or autocorrected word and "Checkbox line" are each their own step.
+  - **It lasts while the note is open,** also through rotation and Trace's lock screen. Going back ends it.
+  - **Share and Delete moved into the ⋮ menu while you edit,** to make room. While you read, they are where they were.
+- **How:** it keeps small edits ("at 40, this replaced that"), not copies of the whole text (`EditHistory`, unit
+  tested). So Undo takes back only your typing, and a box ticked elsewhere meanwhile keeps its tick.
+- **Over:**
+  - *Copies of the whole text:* simpler, but Undo would bring back an old tick, and long notes would need much memory.
+  - *Undo for ticks too:* a tap on the box already undoes a tick, and it also has to change the linked task.
+  - *Earlier versions of a note after it's closed:* useful, but it needs a database change.
+- **Limits:** the last 200 steps. After a rotation or when Android closes Trace, only about the last 40,000 letters of
+  changes are kept, so a bigger deletion can't be undone after that. Conversations have their own correction Undo.
+- **Phone check:** still to do, with the real keyboard (Gboard's autocorrect and swipe typing).
+- **Revisit if:** the steps feel too big or too small, or you want to go back to a version from yesterday.
+
 ## 780. A language-aware decoder for Hindi conversations: measured, not built (decided while you were away; review)
 - **The question:** Trace has its own decoder now (Decision 540), so it could pick words with a small language model
   built from your own text, or favour names and words from "My fixes". Does that lower the word error rate (WER)?
@@ -7915,6 +7932,69 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   Before, only the list's note had a card.
 - **Over:** one source per task. The Tasks screen shows them all anyway.
 - **Revisit if:** a tap should open that one task.
+
+## 820. An older build can't be installed over newer data (24 Dec: you said yes to the fix; the numbering is mine)
+- **Chose:** the build number is made of the two database versions: trace.db 15 and inbox.db 2 give 1502. Gradle reads
+  them from the code, so nobody can forget to raise it. Android refuses a lower number over a higher one.
+- **Over:** a number typed by hand (forgotten sooner or later); counting commits (two branches with the same database
+  couldn't replace each other, though that's harmless).
+- **Why:** on 22 Dec an older build went over newer data and Trace crashed at every start.
+- **Limits:** `adb install -r -d` still forces it, so never use `-d`. Builds made before this have number 1, so they are
+  refused too. A build from a branch that lacks the newest database is refused: merge main into it first.
+- **Revisit if:** Trace goes on the Play Store, which wants a higher number for every upload.
+
+## 821. A rewritten digest keeps your lines (24 Dec: you said yes to the fix; the details are mine)
+- **Chose:** Trace remembers the digest text it wrote last. When it writes that digest again, every line that isn't in
+  that text is yours and goes to the end of the new one, above `#digest`. A line of Trace's that you corrected counts
+  as yours, so it stays next to the new wording.
+- **When it can't tell** (the digest was edited, and was written before this change or came from a backup), it leaves
+  that note alone and saves the new digest as a second note.
+- **Over:** never rewriting an edited digest (the evening's notes would be missing); marking your lines in the note.
+- **Revisit if:** corrected lines showing twice annoys you.
+
+## 822. A failed save no longer closes Trace or loses your text (24 Dec: you said yes to the fix; the details are mine)
+- **Chose:** every change on the home screen goes through one helper that catches the failure, writes it to the error
+  log and gives the text back:
+  - a new note: back in the box, before anything typed since; the kept draft goes only once the note is saved;
+  - an edited note: it opens again with your text;
+  - the lock-screen note and the share popup: the text waits in the box on Trace's first screen;
+  - a new task: back in its box;
+  - a correction in a conversation: the Correct box opens again with it.
+  Each says so. "Saved to Trace" on the lock screen now shows after the save, not before.
+- **Also:** a failed Undo offers Undo again, and keeps the note's images. Each start-up step is on its own, so one that
+  fails doesn't close Trace at every start. The background transcription keeps the note waiting.
+- **Over:** a handler that swallows every error in the app (it would hide real bugs).
+- **Not covered:** the smaller buttons in a conversation (names, "always fix this"), a task edited in its box (Trace says
+  it failed, but the new text must be typed again), and a box ticked inside an open note.
+- **Revisit if:** the error log shows "Saving a change to your notes failed" on a phone that isn't full.
+
+## 823. ✕ on a voice recording has an Undo (24 Dec: you said yes to the fix; the details are mine)
+- **Chose:** ✕ sets the recording aside and shows "Recording deleted · Undo" for 10 seconds, like a deleted note. It is
+  deleted when the message goes, or at the latest at the next start. Under half a second nothing is offered.
+- **Over:** asking "Are you sure?" (a tap more every time).
+- **Revisit if:** 10 seconds turns out too short.
+
+## 824. Free space is checked before recording (24 Dec: you said yes to the fix; the details are mine)
+- **Chose:** 50 MB always stays free for the notes. If less than a minute of sound fits besides that, Trace says there is
+  no room and doesn't start. If less than the usual limit fits (10 minutes, or 3 hours for a conversation), it stops and
+  saves by itself in time, and the screen says when.
+- **Over:** a fixed minimum such as 400 MB (it would refuse a one-minute note for no reason).
+- **Limits:** measured at the start only; another app filling the phone meanwhile can still cut a recording short. What
+  was recorded is kept then, as before.
+- **Revisit if:** a recording stops early although the phone has room.
+
+## 825. A damaged notes database is kept, and nothing is cleaned up until you say so (24 Dec: you said yes to the fix; the details are mine)
+- **Before:** Android's default deletes a damaged database and starts an empty one. Trace then saw every recording and
+  image as "without a note" and deleted them, and seven nightly backups of the empty one replaced the good ones.
+- **Chose:** the damaged file moves to the folder `files/damaged-database/`, and Trace never deletes it. A red card on the
+  home screen says what happened, with "Restore a backup" and "Done". Until Done, no recording, image or automatic
+  backup is deleted.
+- **Over:** repairing the file on the phone (Android's SQLite has no repair tool); restoring the newest backup by itself
+  (it may be older than you think, so that's your choice).
+- **Not covered:** the search index (rebuilt by itself) and the requests list `inbox.db` keep Android's default.
+- **Tested on the PC only:** moving the files, the clean-up pause and the handler. A really damaged database has not been
+  tried on a phone; that needs a test app, never Trace dev.
+- **Revisit if:** the card ever shows up.
 
 ## 810. New chats read one small map, not the project's history (decided while you were away; review)
 - **Your ask:** new chats and sub-chats shouldn't use up their context just to understand the project.

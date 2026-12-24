@@ -165,6 +165,9 @@ private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationMod
                                 "You can turn the screen off or use other apps; Stop is also in the notification.",
                                 style = MaterialTheme.typography.bodySmall,
                             )
+                            if (r.maxMs < Conversations.MAX_DURATION_MS) {
+                                Text("The phone is nearly full: this stops and saves by itself at ${formatDuration(r.maxMs)}.", style = MaterialTheme.typography.bodySmall)
+                            }
                             Button(
                                 onClick = viewModel::stopRecording,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),

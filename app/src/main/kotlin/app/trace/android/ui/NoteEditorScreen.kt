@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FabPosition
@@ -45,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -125,6 +127,8 @@ fun NoteEditorScreen(
     onAsk: ((String) -> Unit)? = null,
     // Trace left the screen (home, another app, an app shortcut): save the text, keep the note open (decision 320).
     onLeaveScreen: (String, String?) -> Unit = { _, _ -> },
+    // Text and title that couldn't be saved a moment ago: the editor starts with them (decision 822).
+    unsaved: Pair<String, String?>? = null,
 ) {
     // The text being edited, with the cursor (TextFieldValue = text + selection). Survives rotation and
     // Trace's lock screen; keyed on note.id so a different note never inherits another one's draft. Also
@@ -132,22 +136,29 @@ fun NoteEditorScreen(
     // over from the transcript. (Otherwise the empty draft from before would be saved over it on back,
     // deleting the note.)
     var draft by rememberSaveable(note.id, note.transcriptPending, stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(note.text))
+        mutableStateOf(TextFieldValue(unsaved?.first ?: note.text))
     }
+    // Undo and Redo (decision 806): kept while the note is open, through rotation and the lock screen like the
+    // draft, and started over with it when a transcript arrives.
+    var history by rememberSaveable(note.id, note.transcriptPending, stateSaver = EditHistorySaver) { mutableStateOf(EditHistory()) }
     // The saved text the draft started from. When the note changes underneath (a task ticked on the widget or the
     // Tasks screen ticks its line here) and nothing was typed, the draft follows it; otherwise going back would
     // save the old text over that tick (decision 800).
     var savedText by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf(note.text) }
     LaunchedEffect(note.id, note.transcriptPending, note.text) {
         OpenNoteText.follow(base = savedText, draft = draft.text, saved = note.text)?.let { new ->
+            history = history.changedUnderneath(draft.text, new)
             draft = TextFieldValue(new, TextRange(draft.selection.start.coerceAtMost(new.length)))
         }
         savedText = note.text
     }
+    val unsavedTitle = unsaved != null && unsaved.second != note.title
     // The Title line (decision 620), like Google Keep's. A screenshot without a title of yours starts with
     // Gemma's (decision 622), so you can change it; left as it is, nothing is saved.
-    var titleDraft by rememberSaveable(note.id) { mutableStateOf(DetailText.editableTitle(note)) }
-    var titleTouched by rememberSaveable(note.id) { mutableStateOf(false) }
+    var titleDraft by rememberSaveable(note.id) {
+        mutableStateOf(if (unsavedTitle) unsaved?.second.orEmpty() else DetailText.editableTitle(note))
+    }
+    var titleTouched by rememberSaveable(note.id) { mutableStateOf(unsavedTitle) }
     // Reading or editing. Every note opens for reading; kept through the lock screen like the draft.
     var editing by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf(false) }
     // Where the cursor goes when editing starts: the title (tapped the title) or the text.
@@ -158,6 +169,28 @@ fun NoteEditorScreen(
     val noteTasks = app.trace.android.tasks.rememberNoteTasks(note, draft.text)
     val text = draft.text
     val title = DetailText.titleToSave(note, titleDraft, titleTouched)
+
+    // Every change you make while editing goes through these two, so Undo knows it.
+    fun changeDraft(new: TextFieldValue) {
+        history = history.record(EditHistory.Field.TEXT, draft.text, draft.selection.min, new.text, new.selection.min, System.currentTimeMillis())
+        draft = new
+    }
+    fun changeTitle(new: String) {
+        history = history.record(EditHistory.Field.TITLE, titleDraft, titleDraft.length, new, new.length, System.currentTimeMillis())
+        titleDraft = new
+        titleTouched = true
+    }
+    fun show(change: EditHistory.Change?) {
+        if (change == null) {
+            history = EditHistory() // the steps don't fit the text any more: better no Undo than a wrong one
+            return
+        }
+        history = change.history
+        when (change.field) {
+            EditHistory.Field.TEXT -> draft = TextFieldValue(change.text, TextRange(change.cursor))
+            EditHistory.Field.TITLE -> { titleDraft = change.text; titleTouched = true }
+        }
+    }
 
     fun startEditing(at: Int) {
         if (!canEdit) return
@@ -185,6 +218,7 @@ fun NoteEditorScreen(
         // A task made from this line is ticked with it (decision 663).
         val before = draft.text
         traceApp.appScope.launch { traceApp.tasks.noteTextChanged(note.id, before, toggled) }
+        history = history.changedUnderneath(before, toggled) // Undo is for typing: it keeps the tick
         draft = draft.copy(text = toggled) // same length, so the cursor position stays valid
         onLeaveScreen(toggled, title)
     }
@@ -192,7 +226,7 @@ fun NoteEditorScreen(
     // "Make checklist" and its Undo (decision 665): the whole text changes while reading, saved at once like a tick.
     fun replaceText(new: String) {
         if (!canEdit || new == draft.text) return
-        draft = TextFieldValue(new, TextRange(new.length))
+        changeDraft(TextFieldValue(new, TextRange(new.length)))
         onLeaveScreen(new, title)
     }
 
@@ -256,15 +290,26 @@ fun NoteEditorScreen(
             EditorTopBar(
                 editing = editing,
                 onBack = { onClose(text, title) },
-                onDelete = { onDelete(text, title) },
-                onShare = onShare,
+                // While editing, Share and Delete move into ⋮ to make room for Undo and Redo (decision 806).
+                onDelete = { onDelete(text, title) }.takeIf { !editing },
+                onShare = onShare.takeIf { !editing },
+                onUndo = { show(history.undo(titleDraft, draft.text)) }.takeIf { editing },
+                onRedo = { show(history.redo(titleDraft, draft.text)) }.takeIf { editing },
+                canUndo = history.undo.isNotEmpty(),
+                canRedo = history.redo.isNotEmpty(),
                 // While reading, Ask and the image button live in the bottom toolbar; while editing (keyboard up), here.
                 onAsk = onAskNote.takeIf { editing },
                 // While editing: make the cursor's line a checkbox line, or back (decision 333).
-                onChecklist = { draft = toggleChecklist(draft) }.takeIf { editing },
+                onChecklist = { changeDraft(toggleChecklist(draft)) }.takeIf { editing },
                 onAttachImage = onAttachImage.takeIf { editing },
                 // ⋮ > Remind me (reminders/ReminderUi.kt), Make tasks (tasks/NoteTasksUi.kt, decision 664)
-                menu = { ReminderMenuButton(note) { close -> noteTasks?.MenuItems(close) } },
+                menu = { ReminderMenuButton(note) { close ->
+                    noteTasks?.MenuItems(close)
+                    if (editing) {
+                        if (onShare != null) DropdownMenuItem(text = { Text("Share note") }, onClick = { close(); onShare() })
+                        DropdownMenuItem(text = { Text("Delete note") }, onClick = { close(); onDelete(text, title) })
+                    }
+                } },
                 scrollBehavior = topBarScroll,
             )
         },
@@ -284,8 +329,8 @@ fun NoteEditorScreen(
         if (editing) {
             // continueChecklist: Enter on a box line starts the next box (decision 333).
             EditView(
-                note, draft, onChange = { draft = continueChecklist(draft, it) }, innerPadding, voicePlayer, attacher,
-                title = titleDraft, onTitleChange = { titleDraft = it; titleTouched = true }, focusTitle = focusTitle,
+                note, draft, onChange = { changeDraft(continueChecklist(draft, it)) }, innerPadding, voicePlayer, attacher,
+                title = titleDraft, onTitleChange = ::changeTitle, focusTitle = focusTitle,
             )
         } else {
             ReadView(
@@ -546,6 +591,9 @@ internal fun TappableText(text: String, style: TextStyle, onTapAt: (Int) -> Unit
     )
 }
 
+/** Lets rememberSaveable keep the undo history: Android can store lists of texts and numbers, not our class. */
+private val EditHistorySaver = listSaver<EditHistory, Any>(save = { it.toSaved() }, restore = { EditHistory.fromSaved(it) })
+
 /**
  * What TalkBack (and a uiautomator dump) calls the top bar's back arrow (decision 328). While reading there's
  * nothing to save, so it's just "Back"; while editing, back saves the text first.
@@ -557,9 +605,13 @@ internal fun backButtonLabel(editing: Boolean): String = if (editing) "Save and 
 private fun EditorTopBar(
     editing: Boolean,
     onBack: () -> Unit,
-    onDelete: () -> Unit,
+    onDelete: (() -> Unit)?,
     onShare: (() -> Unit)?,
     onAsk: (() -> Unit)?,
+    onUndo: (() -> Unit)? = null,
+    onRedo: (() -> Unit)? = null,
+    canUndo: Boolean = false,
+    canRedo: Boolean = false,
     onChecklist: (() -> Unit)? = null,
     onAttachImage: (() -> Unit)? = null,
     menu: @Composable () -> Unit = {},
@@ -574,6 +626,17 @@ private fun EditorTopBar(
             }
         },
         actions = {
+            // While editing: take the last step back, or put it back again (decision 806).
+            if (onUndo != null) {
+                IconButton(onClick = onUndo, enabled = canUndo, shapes = IconButtonDefaults.shapes()) {
+                    Icon(painterResource(R.drawable.ic_undo), contentDescription = "Undo")
+                }
+            }
+            if (onRedo != null) {
+                IconButton(onClick = onRedo, enabled = canRedo, shapes = IconButtonDefaults.shapes()) {
+                    Icon(painterResource(R.drawable.ic_redo), contentDescription = "Redo")
+                }
+            }
             // While editing: the cursor's line becomes a checkbox line ("[ ] "), or stops being one.
             if (onChecklist != null) {
                 IconButton(onClick = onChecklist, shapes = IconButtonDefaults.shapes()) {
@@ -596,8 +659,10 @@ private fun EditorTopBar(
                     Icon(painterResource(R.drawable.ic_share), contentDescription = "Share note")
                 }
             }
-            IconButton(onClick = onDelete, shapes = IconButtonDefaults.shapes()) {
-                Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete note")
+            if (onDelete != null) {
+                IconButton(onClick = onDelete, shapes = IconButtonDefaults.shapes()) {
+                    Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete note")
+                }
             }
             menu()
         },

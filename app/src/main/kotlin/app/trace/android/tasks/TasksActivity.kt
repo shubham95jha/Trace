@@ -69,6 +69,9 @@ import app.trace.android.lock.setLockedContent
 import app.trace.android.reminders.ReminderChoicesDialog
 import app.trace.android.reminders.Reminders
 import app.trace.android.ui.components.SectionLabel
+import app.trace.android.errors.ErrorLog
+import app.trace.android.errors.attempt
+import app.trace.android.ui.Drafts
 import app.trace.android.ui.theme.GroupedRow
 import app.trace.android.ui.theme.TraceLargeTopBar
 import java.time.Instant
@@ -137,11 +140,19 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int) {
     var editing by remember { mutableStateOf<Task?>(null) }
     var showDone by rememberSaveable { mutableStateOf(false) }
 
+    /** Every change to an existing task: a failed save says so instead of closing Trace (decision 822). */
+    fun change(block: suspend () -> Unit) {
+        scope.launch { if (!attempt(ErrorLog.Feature.SAVE_TASK, block = block)) snackbar.showSnackbar("Couldn't save the change") }
+    }
+
     fun delete(task: Task) {
         scope.launch {
-            tasks.delete(task)
+            if (!attempt(ErrorLog.Feature.SAVE_TASK) { tasks.delete(task) }) {
+                snackbar.showSnackbar("Couldn't delete the task")
+                return@launch
+            }
             val result = snackbar.showSnackbar("Task deleted", actionLabel = "Undo", withDismissAction = true)
-            if (result == SnackbarResult.ActionPerformed) tasks.restore(task)
+            if (result == SnackbarResult.ActionPerformed) change { tasks.restore(task) }
         }
     }
 
@@ -155,8 +166,13 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int) {
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = 24.dp),
         ) {
-            item(key = "add") { AddTask(focusAdd) { title, day -> scope.launch { tasks.add(title, day) } } }
-            val onTick = { task: Task, value: Boolean -> scope.launch { tasks.setDone(task, value) }; Unit }
+            item(key = "add") { AddTask(focusAdd) { title, day, putBack ->
+                scope.launch {
+                    val saved = attempt(ErrorLog.Feature.SAVE_TASK, onFailed = putBack) { tasks.add(title, day) }
+                    if (!saved) snackbar.showSnackbar("Couldn't save the task. It's back in the box.")
+                }
+            }  }
+            val onTick = { task: Task, value: Boolean -> change { tasks.setDone(task, value) } }
             section("Today", sections.today, today, zone, changed, openNote, onTick) { editing = it }
             section("Upcoming", sections.upcoming, today, zone, changed, openNote, onTick) { editing = it }
             section("No date", sections.noDate, today, zone, changed, openNote, onTick) { editing = it }
@@ -211,7 +227,7 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int) {
         TaskDialog(
             task,
             onClose = { editing = null },
-            onSave = { scope.launch { tasks.update(it) }; editing = null },
+            onSave = { change { tasks.update(it) }; editing = null },
             onDelete = { editing = null; delete(task) },
             onOpenNote = { id -> editing = null; context.startActivity(Reminders.openIntent(context, id)) },
         )
@@ -236,7 +252,7 @@ private fun LazyListScope.section(
 }
 
 @Composable
-private fun AddTask(focus: Int, onAdd: (String, LocalDate?) -> Unit) {
+private fun AddTask(focus: Int, onAdd: (title: String, day: LocalDate?, putBack: () -> Unit) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     var day by rememberSaveable { mutableStateOf(AddDay.TODAY) }
     val focusRequester = remember { FocusRequester() }
@@ -244,8 +260,12 @@ private fun AddTask(focus: Int, onAdd: (String, LocalDate?) -> Unit) {
     fun add() {
         if (text.isBlank()) return
         val today = LocalDate.now()
-        onAdd(text, when (day) { AddDay.TODAY -> today; AddDay.TOMORROW -> today.plusDays(1); AddDay.NONE -> null })
+        val typed = text
         text = ""
+        // Not saved: back in the box (decision 822).
+        onAdd(typed, when (day) { AddDay.TODAY -> today; AddDay.TOMORROW -> today.plusDays(1); AddDay.NONE -> null }) {
+            text = Drafts.putBack(typed, text)
+        }
     }
     Column(Modifier.padding(top = 8.dp)) {
         OutlinedTextField(

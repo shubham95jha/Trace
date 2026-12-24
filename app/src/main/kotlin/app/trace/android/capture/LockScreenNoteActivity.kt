@@ -42,7 +42,9 @@ import app.trace.android.R
 import app.trace.android.TraceApplication
 import app.trace.android.lock.LockExempt
 import app.trace.android.ui.theme.TraceTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The lock-screen note (decisions 415-417): a small card with one text box, opened by the "New note"
@@ -53,6 +55,8 @@ import kotlinx.coroutines.launch
  * - showWhenLocked (manifest): drawn on top of the phone's lock screen, without unlocking it.
  * - not exported: only Trace itself (the tile) can open it.
  * - LockExempt: the app lock is for reading notes; this screen has none to read (like "Save to Trace", #69).
+ * - If the note can't be saved, TraceApplication.addNoteOrKeep keeps the text; it gives this screen nothing back but
+ *   whether it worked (decision 822).
  * - Its text lives only in this screen, not in the drafts store (ui/Drafts.kt), because the drafts store
  *   holds what you were typing in Trace, and showing that here would be reading a note.
  *
@@ -103,9 +107,16 @@ class LockScreenNoteActivity : ComponentActivity(), LockExempt {
             if (typed.isNotBlank()) {
                 val app = application as TraceApplication
                 // The app's scope, not this screen's: the insert finishes even though the screen closes now.
-                app.appScope.launch { app.notes.addText(typed) }
-                // applicationContext: the toast outlives this screen. It never repeats the note's words.
-                Toast.makeText(applicationContext, "Saved to ${getString(R.string.app_name)}", Toast.LENGTH_SHORT).show()
+                val name = getString(R.string.app_name)
+                app.appScope.launch {
+                    // Not saved: the text waits in the box on Trace's first screen, behind the app lock (decision 822).
+                    val saved = app.addNoteOrKeep(typed)
+                    // applicationContext: the toast outlives this screen. It never repeats the note's words.
+                    withContext(Dispatchers.Main) {
+                        val text = if (saved) "Saved to $name" else "Couldn't save the note. Open $name: your text is in the box."
+                        Toast.makeText(app, text, if (saved) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
+                    }
+                }
             }
         }
         finish()

@@ -9,14 +9,14 @@ Transcript quality and correcting: `docs/map/transcripts.md`. This map is the re
   (`renameSpeaker`, `mergeSpeaker`, `suggestions`), moments (`addBookmark`).
 - **Service:** `ConversationService` (foreground: records, imports, transcribes, summarises with the screen off).
 - **Screens:** `ConversationModeActivity` (record, import, enrol your voice), `people/PeopleActivity`, `FixListActivity` ("My
-  fixes"), and `ConversationActivity` (read, play, correct; its own ⋮ menu). Its parts: `SegmentRow`, `SpeakerChips`,
+  fixes"), and `ConversationActivity` (read, play, correct). Its parts: `SegmentRow`, `SpeakerChips`,
   `MomentsSection`, `SummarySection`, `PlayerBar`, `SpeakerDialog`, `CorrectDialog`.
 - **What Share sends:** `ui/ShareText.kt` (210–213).
-- **Pure rules** (tested on the PC): `ConversationText`, `SpeakerNames`, `SpeakerSplit`, `PersonMatch`, `Moments`,
+- **Pure rules:** `ConversationText`, `SpeakerNames`, `SpeakerSplit`, `PersonMatch`, `Moments`,
   `PeopleText`, `Resampler`.
 - **`:speech` module:** `ConversationTranscriber` (the pipeline), `SpeakerLabels` (linking, "Me", folding, each with
   its reason), `Voiceprints` (CAM++), `ModelCatalog` (exact files and checksums), `Transcriber` (voice notes).
-- **Voice notes:** `voice/`: `VoiceCapture` (UI), `VoiceViewModel`, `VoiceRecorder`, `TranscriptionQueue`, `Playback`
+- **Voice notes:** `voice/`: `VoiceCapture` (UI), `VoiceViewModel`, `VoiceRecorder`, `RecordingSpace` (824), `TranscriptionQueue`, `Playback`
   (shared player that keeps your place), `Wav`.
 - **Summaries:** `ai/…/summary/ConversationSummaryWriter` (chunks, then merge), `TodoFinder` (suggested reminders), glue in
   `app/…/ai/GemmaSummarizer.kt`.
@@ -57,9 +57,9 @@ Diarization 0.8 (in `ConversationTranscriber`) is the only setting where all thr
 
 ## Dead ends
 Four other voiceprint models (360), checking "Me" piece by piece (217), an open-loops list from talks (470–471, 481),
-Google's on-device recogniser (75–79).
+Google's recogniser (75–79).
 
 ## Decisions
-Voice notes 30–37, 81 · conversation mode 57–66, 73–74 · speakers 130–134, 215–224 · English
+Voice notes 30–37, 81, 823–824 · conversation mode 57–66, 73–74 · speakers 130–134, 215–224 · English
 meeting 107, 145–149 · summaries 110–119 · player and place 230–235 · voiceprints 360–365 · suggested reminders 380–384 ·
 people, names, moments 390–397 · lines split by speaker 630–638. Design: `docs/design/conversation-summary.md`.

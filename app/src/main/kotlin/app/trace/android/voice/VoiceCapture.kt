@@ -130,7 +130,7 @@ fun VoiceCapture(
             context.startActivity(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
             )
-        }, onImportModels = { openSpeechModels(context) })
+        }, onImportModels = { openSpeechModels(context) }, onUndoCancel = viewModel::undoCancel, onDropCancelled = viewModel::dropCancelled)
         viewModel.messageShown(current)
     }
 
@@ -178,8 +178,8 @@ private fun RecordingBar(state: RecorderState.Recording, onStop: () -> Unit, onC
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     color = MaterialTheme.colorScheme.error,
                 )
-                if (state.elapsedMs > VoiceViewModel.MAX_DURATION_MS - 60_000) {
-                    Text("Stops by itself at ${formatDuration(VoiceViewModel.MAX_DURATION_MS)}", style = MaterialTheme.typography.labelSmall)
+                if (state.elapsedMs > state.maxMs - 60_000) {
+                    Text("Stops by itself at ${formatDuration(state.maxMs)}", style = MaterialTheme.typography.labelSmall)
                 }
             }
             FilledIconButton(onClick = onStop, modifier = Modifier.width(56.dp)) {
@@ -214,8 +214,16 @@ private suspend fun showVoiceMessage(
     message: VoiceMessage,
     onOpenSettings: () -> Unit,
     onImportModels: () -> Unit,
+    onUndoCancel: () -> Unit,
+    onDropCancelled: () -> Unit,
 ) {
     when (message) {
+        VoiceMessage.CANCELLED -> {
+            // Long = 10 seconds, like Undo for a deleted note.
+            val result = host.showSnackbar("Recording deleted", actionLabel = "Undo", duration = SnackbarDuration.Long)
+            if (result == SnackbarResult.ActionPerformed) onUndoCancel() else onDropCancelled()
+        }
+        VoiceMessage.NO_SPACE -> host.showSnackbar(RecordingSpace.MESSAGE, duration = SnackbarDuration.Long)
         VoiceMessage.NOT_SAVED_YET -> host.showSnackbar("Couldn't save the note. The recording is kept; Trace tries again when it next starts.")
         VoiceMessage.TOO_SHORT -> host.showSnackbar("Too short to save. Tap the mic, speak, then tap stop.")
         VoiceMessage.MIC_FAILED -> host.showSnackbar("The microphone couldn't be used. Is another app recording?")
