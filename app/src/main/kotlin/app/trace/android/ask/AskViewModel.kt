@@ -379,6 +379,10 @@ class AskViewModel(
             // It shares the notes' budget, and its start helps find related notes (decision 433).
             val budget = AskImage.noteBudget(if (noteOnly != null) AskRetrieval.NOTE_ONLY_BUDGET else style.noteBudget, imageForModel)
             val searchText = AskImage.searchText(question, image?.text)
+            val meaning = QuestionVector(ai.embedder.value?.let { e -> { e.embed(searchText, EmbedKind.QUERY) } }) { t ->
+                Log.e(TAG, "The search model failed; words only", t)
+                ErrorLog.caught(ErrorLog.Feature.EMBEDDING, t)
+            }
             val today = LocalDate.now().format(promptDate)
             val system = AskPrompt.systemInstruction(today, style, image = imageForModel != null)
             // The whole prompt must fit Gemma's 4,096 tokens with the answer (decision 525): if the estimate says
@@ -390,7 +394,7 @@ class AskViewModel(
                 AskPrompt.userMessage(TaskSources.forGemma(sources, stateTasks.isNotEmpty()).map { s -> s.copy(text = modelText(s.text, question)) }, question, style.language, imageForModel, stateHint())
             val (sources, byId) = if (noteOnly != null) {
                 PromptTokens.fit<Pair<List<AskSource>, Map<Long, Note>>>(budget, system, style.maxAnswerTokens, { userMessage(it.first) }) { b ->
-                    retrieveInNote(noteOnly, question, searchText, b)
+                    retrieveInNote(noteOnly, question, meaning, b)
                 }
             } else {
                 // With a scope only its notes are read, so only they can be cited (decision 467).
@@ -445,10 +449,11 @@ class AskViewModel(
                 val matchingTasks = withContext(Dispatchers.Default) { TaskSources.match(question, planned, Romanizer::romanize) { LooseRoman.key(it).key } }
                 if (TaskSources.stateByCode(question, matchingTasks)) stateTasks = matchingTasks
                 PromptTokens.fit<Pair<List<AskSource>, Map<Long, Note>>>(budget, system, style.maxAnswerTokens, { userMessage(it.first) }) { b ->
-                    val (found, notesById) = retrieve(searchText, b, narrowed, words)
+                    val (found, notesById) = retrieve(meaning, b, narrowed, words)
                     (found + listOfNotNull(TaskSources.source(found.size + 1, matchingTasks))) to notesById
                 }
             }
+            if (meaning.failed) updateTurn(id) { it.copy(wordsOnly = true) }
             if (sources.isEmpty() && noteOnly != null) {
                 // No gate for one note (you chose it): this only happens when it has no text (yet).
                 val note = byId[noteOnly]
@@ -612,7 +617,7 @@ class AskViewModel(
      * Hybrid retrieval over every note (AskRetrieval); the embedding model is optional. [words]: the question's
      * keywords, romanized too and without the words a filter used (decision 524).
      */
-    private suspend fun retrieve(searchText: String, tokenBudget: Int, allowed: Set<Long>?, words: List<String>): Pair<List<AskSource>, Map<Long, Note>> = withContext(Dispatchers.Default) {
+    private suspend fun retrieve(meaning: QuestionVector, tokenBudget: Int, allowed: Set<Long>?, words: List<String>): Pair<List<AskSource>, Map<Long, Note>> = withContext(Dispatchers.Default) {
         // Off the main thread: scanning every note's text for the keywords takes a moment with thousands of notes.
         // [allowed]: "Ask about these" (decision 467): the other notes aren't even candidates.
         val notes = (ai.allNotes.value ?: emptyList()).filter { !it.transcriptPending && it.textWithImage.isNotBlank() && (allowed == null || it.id in allowed) }
@@ -621,7 +626,7 @@ class AskViewModel(
         // The summary goes separately: retrieval shows it whole and drops vector chunks that fall inside it.
         val retrievalNotes = notes.map(::retrievalNote)
         // By meaning: the question, plus the start of an attached image's text (decision 433).
-        val queryVector = ai.embedder.value?.embed(searchText, EmbedKind.QUERY)
+        val queryVector = meaning.get()
         // In a scope, 4× as many chunks are fetched and the ones from other notes dropped.
         val hits = queryVector?.let {
             ai.index.search(it, SearchTuning.VECTOR_DEPTH * (if (allowed == null) 1 else 4), SearchTuning.SIMILARITY_FLOOR, SearchTuning.RELATIVE_WINDOW)
@@ -648,10 +653,10 @@ class AskViewModel(
      * "Ask this note": what Gemma reads of one note (AskRetrieval.selectInNote). Empty sources with
      * the note in the map = the note has no text yet; an empty map = the note is gone.
      */
-    private suspend fun retrieveInNote(noteId: Long, question: String, searchText: String, tokenBudget: Int): Pair<List<AskSource>, Map<Long, Note>> = withContext(Dispatchers.Default) {
+    private suspend fun retrieveInNote(noteId: Long, question: String, meaning: QuestionVector, tokenBudget: Int): Pair<List<AskSource>, Map<Long, Note>> = withContext(Dispatchers.Default) {
         val note = ai.allNotes.value?.firstOrNull { it.id == noteId } ?: return@withContext emptyList<AskSource>() to emptyMap()
         if (note.transcriptPending) return@withContext emptyList<AskSource>() to mapOf(note.id to note)
-        val queryVector = ai.embedder.value?.embed(searchText, EmbedKind.QUERY)
+        val queryVector = meaning.get()
         // Every chunk of the note scored against the question (empty without the search model).
         val scored = queryVector?.let { q ->
             ai.index.chunksOf(noteId).map { c -> ChunkHit(noteId, c.ordinal, c.start, c.end, Vectors.dot(q, c.vector)) }

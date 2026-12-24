@@ -307,6 +307,9 @@ internal fun AnswerBlock(
             }
             else -> Unit
         }
+        if (turn.wordsOnly) {
+            Text("The search model didn't work, so Ask looked for your words only, not for what you meant.", style = MaterialTheme.typography.bodySmall, color = muted)
+        }
         if (oneNote) AskTurns.readShare(turn)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
         // A dead end gets a next step (decision 890).
         if (AskTurns.offersChat(turn)) {

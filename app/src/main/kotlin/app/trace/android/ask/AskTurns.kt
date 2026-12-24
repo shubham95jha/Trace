@@ -59,6 +59,8 @@ data class AskTurn(
     val filterChosen: Boolean = false,
     /** The question's filter matched no note, so all notes were read; says so under the chips. */
     val filterDropped: Boolean = false,
+    /** The search model is there but failed: the notes were found by their words only (decision 893). */
+    val wordsOnly: Boolean = false,
     /** Counted or added up by Trace's code, not written by Gemma (decisions 522–523). */
     val byCode: Boolean = false,
     /** A sentence under the answer about an amount read from a "7…" in a screenshot (decision 523). */

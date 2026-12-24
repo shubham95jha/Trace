@@ -12,6 +12,14 @@ import app.trace.android.data.Note
 import app.trace.android.data.searchableText
 import app.trace.android.errors.ErrorLog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * What the notes list shows: [notes] in order, of which the ones in
@@ -46,9 +54,25 @@ data class NoteResults(
 class HybridSearch(private val ai: AiServices) {
 
     // The last query's vector: the notes list re-emits after every database change,
-    // and re-embedding the same query each time would waste ~50 ms.
-    private var lastQuery: String? = null
-    private var lastVector: FloatArray? = null
+    // and re-embedding the same query each time would waste ~50 ms. One value, because a search
+    // that was cancelled may still be finishing on another thread (decision 893).
+    @Volatile private var last: Pair<String, FloatArray>? = null
+
+    /** The word matches alone, best first: what the list shows while the meaning model is still busy (decision 893). */
+    fun wordsOnly(words: List<String>, keywordHits: List<Note>): NoteResults {
+        val byId = keywordHits.associateBy { it.id }
+        return NoteResults(keywordOrder(words, keywordHits).mapNotNull { byId[it] })
+    }
+
+    private fun keywordOrder(words: List<String>, keywordHits: List<Note>): List<Long> {
+        val ranked = AskRetrieval.keywordRanking(
+            keywordHits.map { RetrievalNote(it.id, it.searchableText, it.createdAt, "") },
+            words.map { it.lowercase() },
+        )
+        // Keyword hits that keywordRanking couldn't score (it is a little stricter
+        // about case than SQLite) keep their database order at the end.
+        return ranked + keywordHits.map { it.id }.filter { it !in ranked }
+    }
 
     /**
      * [keep]: the search filters (decision 461), or null. [keywordHits] have passed them already; the
@@ -61,10 +85,7 @@ class HybridSearch(private val ai: AiServices) {
         if (query.isBlank()) return keywordOnly
         val all = ai.allNotes.value ?: return keywordOnly
         return try {
-            val vector = if (query == lastQuery) lastVector!! else embedder.embed(query, EmbedKind.QUERY).also {
-                lastQuery = query
-                lastVector = it
-            }
+            val vector = last?.takeIf { it.first == query }?.second ?: embedder.embed(query, EmbedKind.QUERY).also { last = query to it }
             val hits = ai.index.search(
                 vector,
                 if (keep == null) SearchTuning.VECTOR_DEPTH else SearchTuning.VECTOR_DEPTH * FILTERED_DEPTH,
@@ -73,13 +94,7 @@ class HybridSearch(private val ai: AiServices) {
                 shortChunk = SearchTuning.SHORT_CHUNK_BAR,
             )
             val vectorNotes = VectorIndex.notesOf(hits)
-            val keywordRanked = AskRetrieval.keywordRanking(
-                keywordHits.map { RetrievalNote(it.id, it.searchableText, it.createdAt, "") },
-                words.map { it.lowercase() },
-            )
-            // Keyword hits that keywordRanking couldn't score (it is a little stricter
-            // about case than SQLite) keep their database order at the end.
-            val keywordIds = keywordRanked + keywordHits.map { it.id }.filter { it !in keywordRanked }
+            val keywordIds = keywordOrder(words, keywordHits)
             // The keyword hits come straight from the database, so they win over a
             // possibly older copy in allNotes (and a just-saved note is never lost).
             val byId = all.associateBy { it.id } + keywordHits.associateBy { it.id }
@@ -99,6 +114,59 @@ class HybridSearch(private val ai: AiServices) {
             ErrorLog.caught(ErrorLog.Feature.SEARCH, t)
             keywordOnly
         }
+    }
+}
+
+/**
+ * One search in two steps (decision 893). The first search after a pause waits about 1.8 s for the meaning model;
+ * the word matches don't need it. Pure Kotlin: SearchStepsTest.
+ */
+object SearchSteps {
+    /** With the model loaded, meaning takes about 50 ms: then the list comes once, in its best order. */
+    const val PATIENCE_MS = 200L
+
+    /**
+     * For each list of word matches in [hits] (the notes changed, or it's the first): the complete results from [full].
+     * If the first ones take longer than [patienceMs], [wordsOnly] is shown meanwhile, and from then on those notes keep
+     * their order: "Related" comes in below them, and nothing moves under your finger.
+     *
+     * [full] runs in [scope], not inside this flow: a newer search doesn't wait for the model to finish with this one.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun results(
+        hits: Flow<List<Note>>,
+        scope: CoroutineScope,
+        wordsOnly: (List<Note>) -> NoteResults,
+        full: suspend (List<Note>) -> NoteResults,
+        patienceMs: Long = PATIENCE_MS,
+    ): Flow<NoteResults> = flow {
+        var first = true
+        var shown: List<Long>? = null
+        emitAll(
+            hits.transformLatest { list ->
+                val complete = scope.async { full(list) }
+                try {
+                    if (first && withTimeoutOrNull(patienceMs) { complete.join() } == null) {
+                        val early = wordsOnly(list)
+                        shown = early.notes.map { it.id }
+                        first = false
+                        emit(early)
+                    }
+                    first = false
+                    emit(keepOrder(complete.await(), shown))
+                } finally {
+                    complete.cancel()
+                }
+            },
+        )
+    }
+
+    /** [results] with the word matches in the order they were [shown] in; new ones after them, then "Related". */
+    internal fun keepOrder(results: NoteResults, shown: List<Long>?): NoteResults {
+        if (shown == null) return results
+        val place = shown.withIndex().associate { (i, id) -> id to i }
+        // sortedBy is stable: notes that weren't shown yet keep their order among themselves.
+        return results.copy(notes = results.exact.sortedBy { place[it.id] ?: Int.MAX_VALUE } + results.related)
     }
 }
 
