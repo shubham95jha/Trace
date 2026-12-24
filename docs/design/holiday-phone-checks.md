@@ -7,9 +7,9 @@ in Trace dev; `mCallState` must be 0 before any tap. Tick a line when it passed,
 screens, a voice note, a note with an image that has text in it, two open tasks (one made from a note).
 
 ## 1. First of all
-- [ ] Transcribe one recording of 2–5 minutes. The percentage climbs steadily and the transcript appears. The progress
+- [x] Transcribe one recording of 2–5 minutes. The percentage climbs steadily and the transcript appears. The progress
   display uses a native call that has never run on a phone (Decision 862); if this crashes, stop and install nothing.
-- [ ] `python scripts/trace-test.py check`. Its "Edit note" step now opens the new note screen.
+- [x] `python scripts/trace-test.py check`. Its "Edit note" step now opens the new note screen.
 
 ## 2. Transcribing never starts over (Decisions 860–866)
 - [ ] Import 25 minutes or more, wait until it's past 50 %, force-stop Trace test and open it again. It goes on from about
