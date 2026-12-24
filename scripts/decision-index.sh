@@ -2,6 +2,7 @@
 # Regenerates docs/DECISIONS-INDEX.md from the "## N. Title" headings in docs/DECISIONS.md.
 # Run it after merging; on a merge conflict in the index, just run it again.
 # Status: "review" = decided while the user was away, "proposed" = not built yet, else "chosen".
+# One awk pass: starting sed and grep for every heading took minutes on Windows.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 {
@@ -12,14 +13,16 @@ cd "$(dirname "$0")/.."
   echo
   echo "| # | Decision | Status |"
   echo "|---|---|---|"
-  grep -E '^## [0-9]+\. ' docs/DECISIONS.md | while IFS= read -r line; do
-    num=$(sed -E 's/^## ([0-9]+)\..*/\1/' <<<"$line")
-    title=$(sed -E 's/^## [0-9]+\. //' <<<"$line")
-    status=chosen
-    if grep -qi 'while you were away' <<<"$title"; then status=review
-    elif grep -qiE '\(?proposed' <<<"$title"; then status=proposed; fi
-    title=$(sed -E 's/ *\((decided while you were away; review|proposed[^)]*)\)//I; s/\|/\\|/g' <<<"$title")
-    echo "| $num | $title | $status |"
-  done
+  awk '/^## [0-9]+\. / {
+    num = $2; sub(/\..*/, "", num)
+    title = $0; sub(/^## [0-9]+\. /, "", title)
+    low = tolower(title)
+    status = (low ~ /while you were away/) ? "review" : (low ~ /proposed/) ? "proposed" : "chosen"
+    # Drop the first "(decided while you were away; review)" or "(proposed ...)".
+    if (match(low, / *\((decided while you were away; review|proposed[^)]*)\)/))
+      title = substr(title, 1, RSTART - 1) substr(title, RSTART + RLENGTH)
+    gsub(/\|/, "\\|", title)
+    print "| " num " | " title " | " status " |"
+  }' docs/DECISIONS.md
 } > docs/DECISIONS-INDEX.md
 echo "wrote docs/DECISIONS-INDEX.md ($(grep -cE '^## [0-9]+\. ' docs/DECISIONS.md) decisions)"

@@ -46,6 +46,12 @@ Gemma 4 E4B: the same `asktest` line with `$M/gemma-4-E4B-2026-12-16/gemma-4-E4B
 `AskTestBench.kt`), `ASK_MAX_SOURCES` and `ASK_BUDGET`; the variants `retrieve` / `retrieve-oracle` skip Gemma
 and only record the sources, for `score_ask.py retrieval`.
 
+- `ASK_REUSE=<files>` keeps an earlier answer when the instruction and the prompt are both the same. A record that
+  doesn't hold its prompt is never reused. `ASK_REUSE_SYSTEM=old` accepts records without the instruction: only when you
+  know it hasn't changed (decision 744).
+- `ASK_PEOPLE=Papa,Mummy` sets the app's People list, which the export doesn't hold (decision 743).
+- `INDEX_MISSING=1` with `captureindex` embeds only the notes that have no vectors yet and keeps the phone's.
+
 Memory cards (roadmap 2.1, decisions 590-592; measured, not built):
 
     python scripts/ask-lab/cards_input.py $P/db-copy $P/cards-input.json

@@ -139,7 +139,7 @@ class CodeAnswersTest {
     @Test fun `milake, jod ke, kul and together add up, also by a note's title`() {
         for (q in listOf(
             "Electricity aur water bill milake kitna hua?", "Electricity aur water bill jod ke kitna hua?",
-            "electricity aur water bill total kitna hua", "How much are the electricity and water bills combined?",
+            "electricity aur water bill total kitna hua", "Electricity aur water bill dono ka total kitna hai?", "How much are the electricity and water bills combined?",
         )) {
             val a = route(q)
             assertTrue("$q: ${a?.text}", a != null && a.text.startsWith("Total: ₹3,800"))

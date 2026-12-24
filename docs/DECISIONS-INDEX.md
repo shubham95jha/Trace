@@ -544,3 +544,18 @@ Read this first, then only the sections you need (search DECISIONS.md for `## N.
 | 737 | The numbers, before and after | review |
 | 738 | A held-out check, because the rules were tuned on the capture test | review |
 | 739 | The bench asks Gemma only when the prompt changed | review |
+| 800 | An open note follows a tick made elsewhere, unless you typed something | review |
+| 801 | A failed "Transcribe again" keeps the lines there were | review |
+| 802 | A recording whose note can't be saved is tried again at the next start | review |
+| 803 | Emptying a voice note's text keeps the note | review |
+| 804 | Bin while editing, then Undo, brings back what you had typed | review |
+| 805 | Gemma runs in full precision on the phone's GPU: half precision garbled numbers | review |
+| 806 | Undo and Redo while editing a note (you asked on 24 Dec; the details decided while you were away; review) | review |
+| 780 | A language-aware decoder for Hindi conversations: measured, not built | review |
+| 781 | Corrected audio so far: 19 minutes of the 2 hours wanted for fine-tuning | review |
+| 740 | Why Ask misses your real questions: the notes are found, the answer in them is not | review |
+| 741 | A note's title goes in front of its text for Gemma | review |
+| 742 | "Did I already pay it?": the note's answer and the task's state, both | review |
+| 743 | Tried for the real questions and not kept | review |
+| 744 | The bench never reuses an answer whose prompt it can't see; the numbers | review |
+| 745 | Tasks listed by code can be tapped | review |

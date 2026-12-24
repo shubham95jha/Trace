@@ -371,8 +371,11 @@ class AskViewModel(
             val system = AskPrompt.systemInstruction(today, style, image = imageForModel != null)
             // The whole prompt must fit Gemma's 4,096 tokens with the answer (decision 525): if the estimate says
             // it doesn't, the notes are chosen again with a smaller budget.
+            // "Did I already pay it?" with a matching task: Gemma reads only the notes, code adds the task's state (decision 742).
+            var stateTasks = emptyList<PlannedTask>()
+            fun stateHint() = TaskSources.STATE_HINT.takeIf { stateTasks.isNotEmpty() }
             fun userMessage(sources: List<AskSource>) =
-                AskPrompt.userMessage(sources.map { s -> s.copy(text = modelText(s.text, question)) }, question, style.language, imageForModel)
+                AskPrompt.userMessage(TaskSources.forGemma(sources, stateTasks.isNotEmpty()).map { s -> s.copy(text = modelText(s.text, question)) }, question, style.language, imageForModel, stateHint())
             val (sources, byId) = if (noteOnly != null) {
                 PromptTokens.fit<Pair<List<AskSource>, Map<Long, Note>>>(budget, system, style.maxAnswerTokens, { userMessage(it.first) }) { b ->
                     retrieveInNote(noteOnly, question, searchText, b)
@@ -428,6 +431,7 @@ class AskViewModel(
                 val words = AskRetrieval.keywords(question, Romanizer::romanize) - QuestionFilters.filterWords(question, filter)
                 // Matching tasks are one more source after the notes (decision 735).
                 val matchingTasks = withContext(Dispatchers.Default) { TaskSources.match(question, planned, Romanizer::romanize) { LooseRoman.key(it).key } }
+                if (TaskSources.stateByCode(question, matchingTasks)) stateTasks = matchingTasks
                 PromptTokens.fit<Pair<List<AskSource>, Map<Long, Note>>>(budget, system, style.maxAnswerTokens, { userMessage(it.first) }) { b ->
                     val (found, notesById) = retrieve(searchText, b, narrowed, words)
                     (found + listOfNotNull(TaskSources.source(found.size + 1, matchingTasks))) to notesById
@@ -449,8 +453,20 @@ class AskViewModel(
             // Gemma reads every note in a-z letters (decision 156): a Devanagari note ("किताबें वापस
             // करनी हैं") next to a Roman question ("kitaabon…") and a "never Devanagari" rule was
             // answered "couldn't find". The screen still shows the notes as written.
-            val forModel = sources.map { s -> s.copy(text = modelText(s.text, question)) }
-            val user = AskPrompt.userMessage(forModel, question, style.language, imageForModel)
+            val forModel = TaskSources.forGemma(sources, stateTasks.isNotEmpty()).map { s -> s.copy(text = modelText(s.text, question)) }
+            val user = AskPrompt.userMessage(forModel, question, style.language, imageForModel, stateHint())
+            if (forModel.isEmpty() && stateTasks.isNotEmpty() && imageForModel == null) {
+                // No note matched, only a task: its state is the whole answer, no Gemma needed.
+                val text = TaskSources.withState("", stateTasks, sources.last().number, style.language)
+                val seconds = (System.currentTimeMillis() - started) / 1000.0
+                updateTurn(id) {
+                    it.copy(
+                        phase = TurnPhase.DONE, answer = text, checked = Citations.check(text, sources.size), byCode = true,
+                        path = "tasks", timing = "${"%.1f".format(Locale.ENGLISH, seconds)} s",
+                    )
+                }
+                return
+            }
             if (!holdingGemma) {
                 // Normally taken in preload(); here too, so release() always frees what this screen used.
                 holdingGemma = true
@@ -481,7 +497,8 @@ class AskViewModel(
             val common = listOfNotNull(today, question, image?.text, imageForModel)
             val (numbers, checked) = withContext(Dispatchers.Default) {
                 val numbers = NumberCheck.check(shown(streamed.text), shownBySource, common)
-                numbers to Citations.check(numbers.text, sources.size)
+                val text = if (stateTasks.isEmpty()) numbers.text else TaskSources.withState(numbers.text, stateTasks, sources.last().number, style.language)
+                numbers to Citations.check(text, sources.size)
             }
             if (numbers.repaired.isNotEmpty() || numbers.unverified.isNotEmpty()) {
                 Log.w(TAG, "Answer numbers: repaired ${numbers.repaired}, not in the notes ${numbers.unverified}")
