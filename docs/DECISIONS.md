@@ -7931,6 +7931,13 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** one source per task. The Tasks screen shows them all anyway.
 - **Revisit if:** a tap should open that one task.
 
+## 807. "Ask" stays in its place, greyed out, while an open note is empty (decided while you were away; review)
+- **Found (24 Dec, trying Undo on the phone):** "Ask" was hidden while a note had no text. After deleting everything,
+  the buttons slid to the right, so Undo moved to where Redo had been, just when you need it.
+- **Chose:** while editing, "Ask" is always there and is greyed out when there is nothing to ask about.
+- **Over:** moving Undo and Redo to the left side of the bar (they would sit next to the back arrow, easy to mistap).
+- **Revisit if:** the bar gets too full on a smaller phone.
+
 ## 820. An older build can't be installed over newer data (24 Dec: you said yes to the fix; the numbering is mine)
 - **Chose:** the build number is made of the two database versions: trace.db 15 and inbox.db 2 give 1502. Gradle reads
   them from the code, so nobody can forget to raise it. Android refuses a lower number over a higher one.
