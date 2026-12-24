@@ -3,7 +3,7 @@
 Only "now" belongs here, in at most 5 KB: at every merge the lead chat replaces lines and removes finished ones, and never
 adds a log. How each part works: `docs/map/`. Merging, night routine, review inbox: `docs/COORDINATOR.md`.
 
-**Last updated:** 25 Dec 2026, 01:05. Database version 15.
+**Last updated:** 25 Dec 2026, after the first holiday merges. Database version 15.
 
 **Installed on Trace dev:** the fast "daily" build (829) of main a118dcd plus the self-check fix, since 25 Dec 00:14, build
 number 1502 (backup `trace-dev-db-backup-2026-12-25-0014`, 36 notes, checks ok). Built with **unsure words on** (one
@@ -25,10 +25,8 @@ Everything in `docs/map/` is built and on main. Numbers worth knowing:
 What was measured and not used: "Dead ends" in each map. Read that before proposing an idea.
 
 ## On branches
-Working since 25 Dec, `docs/design/holiday-plan.md` (says which files each owns; leave them alone):
-- `claude/evening-requests-69078c` (840–849): only `watcher/`.
-- `claude/exact-line-8bde90` (850–859): open at the exact line, typed text survives a crash; `ui/` and most screens.
-- `claude/never-start-over-bc2807` (860–869): transcribing goes on where it stopped; `Conversations.kt` and its service.
+Being worked on: the holiday plan, `docs/design/holiday-plan.md` (which chat owns which files). Rows 1–3 (840–844, 850–855,
+860–866) are merged, not on the phone.
 
 Waiting:
 - `claude/memory-profile-aa991e` (760–768), waits for the user: memories proposed from typed notes, off by default. It found
@@ -47,6 +45,8 @@ How to test: `docs/PHONE.md`. Steps per feature: decisions 295, 384, 533, 556, 5
 - [ ] Emoji guard: ask Gemma about a note full of emoji.
 - [ ] A 10-minute unsure-words run ("Transcribe again"): no conversation of the user's has word scores yet.
 - [ ] The lock-screen note. Never try a full phone or a damaged database on Trace dev.
+- [ ] **840–866 on Trace test first**, starting with a 2–5 minute transcription: the progress display (862) uses a native call
+  that never ran on a phone. Only then on Trace dev.
 - [ ] In the fast build, not tried yet: microphone recording, OCR, widgets, notifications, a long real conversation.
 - [ ] App lock checklist, 16 points, also Ask while locked. **user**
 - [ ] Ask: rotate while an answer streams. Screenshots: zoom, auto-import, 10 images at once. **user**

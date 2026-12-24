@@ -10,8 +10,8 @@ Transcript quality and correcting: `docs/map/transcripts.md`.
 - **Service:** `ConversationService` (foreground; works with the screen off).
   `TranscriptNotices`: ready or failed, never words from the talk (863).
 - **Screens:** `ConversationModeActivity` (record, import, enrol your voice), `people/PeopleActivity`, `FixListActivity` ("My
-  fixes"), and `ConversationActivity` (read, play, correct): `SegmentRow`, `SpeakerChips`, `MomentsSection`, `SummarySection`,
-  `PlayerBar`, `SpeakerDialog`, `CorrectDialog`; `FindInConversation` (852). Opens at a found line: `ui/OpenAt` (851).
+  fixes"), and `ConversationActivity` (read, play, correct; its parts are functions in that file). `FindInConversation`
+  (852). Opens at a found line: `ui/OpenAt` (851).
 - **Pure rules:** `ui/ShareText.kt` (what Share sends, 210–213), `ConversationText`, `SpeakerNames`, `SpeakerSplit`,
   `PersonMatch`, `Moments`, `PeopleText`.
 - **`:speech` module:** `ConversationTranscriber` (the pipeline; the app sees `ConversationEngine`), `KeptWindows`
@@ -54,7 +54,6 @@ Diarization 0.8 (in `ConversationTranscriber`) is the only setting that gets all
 - A run that fails or hears nothing keeps the old lines (801).
 - `conversation_segments.text` is what the model wrote, never overwritten. Corrections sit beside it.
 - Names are shown through `ConversationText.speakerName`; a rename rewrites "Speaker 2" in stored text.
-- Titles are worked out in five places: `docs/map/home-and-notes.md`.
 
 ## Tests
 `:app`: `conversation/*Test`, `voice/*Test` (`ConversationQueueTest`: the queue with a made-up engine). `:speech`:
