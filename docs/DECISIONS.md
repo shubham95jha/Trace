@@ -8390,7 +8390,15 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Limit:** you see messages later than usual during a run; sounds stay. If the cable is pulled out, `restore` puts it back.
 - **Revisit if:** a call was missed because of it.
 
-## 885. Which checks are left for you (decided while you were away; review)
-- **Chose:** 8, where your voice, your PIN, real messages, a night or your eye is needed. The rest goes to the script or to the PC tests.
-- **Dropped:** a few small ones that neither does, listed as "not tried" in `docs/design/holiday-phone-checks.md`.
-- **Revisit if:** one of those breaks in daily use.
+## 885. No phone check is left that you must do
+- **Chose:** the script checks the nearest thing it can reach in Trace test, and the document says next to it what stays unproven.
+- **Over:** a list of 8 checks for you (the plan until 25 Dec): you said testing the app feels like a chore.
+- **Limit:** real voices, real messages, a real midnight and Android's own screens aren't proven by any of this.
+- **Revisit if:** something breaks in daily use that such a check would have shown.
+
+## 886. The app lock is tried without a PIN (decided while you were away; review)
+- **Chose:** Trace test's helper switches its app lock on; the script leaves and returns, sees that the lock covers a note and Ask, and
+  the helper switches the lock off again. Every other request to the helper switches it off too, so no run can lock itself out.
+- **Over:** leaving it to you, or a PIN in a script.
+- **Limit:** Android's own fingerprint sheet isn't tried. Only Trace test has this helper.
+- **Revisit if:** the lock's screen changes.

@@ -1,4 +1,4 @@
-# Phone checks: what the script does, and the 8 that are left for the user
+# Phone checks: what the script does, and what stays unproven
 
 Every check that was waiting on 25 Dec (holiday work: Decisions 840-844, 850-855, 860-866; older: 295-727). **Only in Trace
 test.** Read `docs/PHONE.md` first. The script was written without a phone: a first FAILED can be the script's mistake.
@@ -38,33 +38,31 @@ Trace test filled earlier already? `top-up` instead of `fill` keeps its notes, m
 A run cut off (cable, PC)? `python scripts/trace-test.py restore`. The test messages stay in the notification shade under
 "Shell": swipe them away. Trace dev's watcher, if on, may list "Shell" under Apps; it stays off there.
 
-## For the user: 8, each at most 2 minutes
-- [ ] **App lock.** Turn it on, open a note, leave for longer than the lock time, come back: first the lock, then the same
-  note. The same with Ask open. (Your PIN: the script never types one.)
-- [ ] **Transcript on a locked phone.** Lock the phone while Trace transcribes. The notice shows only date and length; tap it
-  and unlock: that conversation opens.
-- [ ] **Note from the lock screen.** Phone locked: pull down, "New note", write a word, save. It's in Trace after unlocking.
-- [ ] **Talk with someone for 1-2 minutes** in Conversation mode. Later: are the speakers right, is the summary true, and does a
-  suggested reminder make sense?
-- [ ] **Ask by voice.** Tap the microphone, ask something, send. While the answer comes, scroll and turn the phone. Then tap a [1]
-  in the text: the note opens at that line, which has an outline.
-- [ ] **Photos.** In a note, pick 10 images at once and zoom into one. Turn on auto-import, take a screenshot: it appears in Trace.
-- [ ] **One evening with real messages.** Go through the list at 9 pm. Were the right ones "For you"?
-- [ ] **Next morning.** The evening before: Tasks widget on the home screen, a task for tomorrow. In the morning it's on the widget
-  without opening Trace, and the morning card is on top of Home. Do the cards look good, light and dark?
+## Nothing the user must do
+What only a person or Android's own screens can show, and the nearest thing the script checks instead. **Optional**, if it comes up anyway:
+| Not proven | Checked instead |
+|---|---|
+| Android's fingerprint and PIN sheet | `back`: the lock covers a note and Ask, then the same screen is back (Decision 886) |
+| A transcript notice on a really locked phone | `first`: marked private, opens its conversation |
+| The tile and "New note" on the real lock screen | `back`: the card itself, over the unlocked phone |
+| Real people talking: speakers, summary, suggested reminders | speech measured on the PC; `first`, `record` with one made-up voice |
+| Asking by voice; a tap on [1] in the text; the outline of the line | `ask`: typed, turned and scrolled during the answer, opened from the source card |
+| Android's photo picker, auto-import of real screenshots | `images`: ten images on one note, zoom, a made-up screenshot |
+| Whether "For you" is right for real messages | `requests`, `evening` with made-up ones |
+| The widget and morning card after a real midnight; the look, light and dark | `widgets`; the morning card's rules: PC tests |
 
 ## Older checks: where each one went
 | Decisions | Now |
 |---|---|
-| 295, 556 | `ask`; voice, turning and scrolling: user. Not tried: a photo in Ask |
-| 384 | user (talk with someone) |
+| 295, 556 | `ask`. Not tried: voice, a photo in Ask |
+| 384 | needs a real talk: optional |
 | 533, 566 | right answers from real notes: measured on the PC; tasks in Ask: `ask`; "Always fix this": `fixes` |
-| 576, 586, 721 | `chat`, `ask`. Not tried: Stop in the chat, 👎 with a right answer |
+| 576, 586, 721 | `chat`, `ask`. Not tried: 👎 with a right answer |
 | 600-607 | `back`, `features`. Not tried: filters by person and date |
-| 620-629, 640-646 | `features`; many images: user; backup: PC tests. Not tried: moving images, Share to another app |
-| 660-679, 722-727 | `features`, `widgets`, `reminders`; overnight: user. Not tried: long press on the app icon, "Line changed in note" |
-| 680-689 | `requests`, `evening`; real messages: user |
-| 690-709 | look and morning card: user; its rules: PC tests |
+| 620-629, 640-646 | `features`; many images: `images`; backup: PC tests. Not tried: moving images, Share to another app |
+| 660-679, 722-727 | `features`, `widgets`, `reminders`; overnight: optional. Not tried: long press on the app icon, "Line changed in note" |
+| 680-689 | `requests`, `evening`; real messages: optional |
+| 690-709 | morning card's rules: PC tests; look: optional |
 | Damaged backup, wrong file | PC tests; choosing a file needs Android's own screen |
 | 10-minute unsure words | not in Trace test: a build from main has unsure words off. For the lead chat, on Trace dev |
 
