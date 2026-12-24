@@ -3,7 +3,7 @@
 Read this instead of the chat history. The coordinator updates it at every merge.
 Decisions: `docs/DECISIONS-INDEX.md` (one line each), details in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-24 00:40, main at ad76d41 (DB v15). **Installed on Trace dev 24 Dec 00:35** (backup
+Last updated: 2026-12-24 20:25, main at ad76d41 (DB v15). **Installed on Trace dev 24 Dec 00:35** (backup
 `trace-dev-db-backup-2026-12-24-0035`, 37 notes, checks ok): main a8df21a, everything below except the Ask
 merge 740-745. It is a **test build with "unsure words" switched on** (not committed; main has it off). Plan:
 `docs/design/roadmap-100x.md`; the plan for improving what exists is on `claude/app-functionality-improvements-a499bc`.
@@ -17,6 +17,9 @@ merge 740-745. It is a **test build with "unsure words" switched on** (not commi
 - **Ask (740-745):** titles before the text, "did I already...?", a tappable Tasks source. Capture test 98 -> 101 of
   102; the 45 real questions unchanged at 29/6/10. None of the misses is a search miss.
 - **Measured, not built:** decoding with the user's own words (780-781): 0.05 points better at best.
+- **Still to do on the phone:** install the Ask merge, load Gemma once (slow first load), redo the four summaries, re-try
+  the fixes, a 10-minute unsure-words run, remove the "zz" test items, and set `stay_on_while_plugged_in` back to 0 (it
+  is still 7).
 - **On a branch, waiting for the user:** memory profile (760-768, `claude/memory-profile-aa991e`, DB v16). It found
   nothing to propose in the 16 current typed notes.
 - **Being built:** five more fixes against losing work plus a free-space check (820+), which the user approved.
