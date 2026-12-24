@@ -5,7 +5,23 @@
 of all three passed. You used the reset on 25 Dec, about 02:30. Rows 4, 5 and 6 are being built since 02:37. The phone is
 connected tonight: the deciding check passed (a 3½-minute transcription in Trace test), and
 [the others](holiday-phone-checks.md) are running. You asked for images in the chat with Gemma: 10 goes with 6, 11 follows.
-Next: 7 and 8.
+Next: the new order below.
+
+## Changed on 25 Dec, about 03:50: transcription first
+
+You said that transcription has to be right first, then the summary, and that you have little time for testing.
+
+| # | Work | Needs you? | Starts |
+|---|---|---|---|
+| 12 | **Hindi transcripts: a fair test.** Nearly everything was measured on one 15-minute car recording. Unscripted Hindi conversations from the internet, with transcripts written by people, show how good Trace really is | Your yes to the download | now |
+| 13 | **Hindi transcripts: teach the model.** Trace's own speech model learns from such conversations. Your corrected lines are the final exam and are never trained on | no | after 12 |
+| 14 | **Summaries that get what was meant.** Checked on real conversations. New to try: the bigger Gemma, which is on this PC already, and letting Gemma hear the audio | no | after 12 |
+| 15 | **The story of Trace,** to read when you have time: [the diary](../story/diary.md), and chapters about how it came to this | no | now |
+
+- **First finished:** 4, 5, 6 and 10. The second look (9) stays.
+- **Moved back:** 7 (Settings), 8 (easier correcting: you won't have time to correct, so it matters less) and 11 (photos).
+- **Less for you:** the chats try things in Trace test and with public audio. What only you can do is at the top of
+  `MY-TASKS.md`; everything else there is optional now.
 
 ## In short
 
@@ -72,7 +88,7 @@ Source for the dates and rules: [Claude's help page](https://support.claude.com/
 
 ## What I need from you
 
-About an hour in all, plus 45 minutes if you also do the last one.
+Since the change above, only 1 to 3 matter. 4 to 6 are optional.
 
 1. **Today:** the reset, and a yes to this plan or what you'd change. Your yes covers rows 1–9. It doesn't cover the real
    Trace, any download, or the memory profile.
@@ -82,7 +98,7 @@ About an hour in all, plus 45 minutes if you also do the last one.
    only one thing, it would be this. If the PC dies and the key with it, the real Trace can never be updated again.
 4. **Tap 👍 or 👎 under Ask's answers,** and type the right answer after a 👎. The last round of work on your 45 real
    questions didn't get more of them right (Decisions 740–745). New real questions show what to fix next.
-5. **About 20 photos for row 11** (5 minutes): photos you'd really ask about, in an album called "Gemma test" on your phone.
+5. **About 20 photos for row 11** (5 minutes; without them, free photos from the internet will do): photos you'd really ask about, in an album called "Gemma test" on your phone.
    They stay there. On the phone evening you ask about them in Trace test and tap 👍 or 👎 (about 15 minutes, my guess).
 6. **Optional:** correct one 5-minute stretch of a conversation once row 8 is on Trace dev (about 45 minutes).
 
@@ -137,6 +153,9 @@ Paths are under `app/…/` unless they say otherwise.
 | 9 | the map of each part it reads | reads everything; fixes only once 6–8 are merged | 920–929 |
 | 10 | `ask.md`, `images.md` | those of 6: the same chat builds it | 930–934 |
 | 11 | `ask.md`, `images.md`, `docs/PHONE.md` | those of 6, once 6 and 10 are merged | 935–939 |
+| 12, 13 | `transcripts.md`, `benches.md` | `scripts/transcript-eval/`, `scripts/public-hindi/` (new), `tools/transcript-score/` | 940–954 |
+| 14 | `conversations.md`, `benches.md` | `ai/…/summary/`, `tools/summary-bench/` | 955–964 |
+| 15 | none | `docs/story/`; the diary belongs to the chat that wrote this plan | none |
 
 **Left over from 1:** taps on Requests are kept for only 2 days, so "at least half gets a task or a Done" can't be measured
 over a week. A few weekly counters in the watcher's settings file would do it (numbers only, no database change).
