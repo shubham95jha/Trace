@@ -132,7 +132,7 @@ class TraceApplication : Application() {
     val screenshots: Screenshots by lazy { Screenshots(this, notes, appScope, keepUnused = { damagedDatabase.keepEverything }, onNewNotes = { screenshotTitles.kick() }) }
 
     /** AI titles and key details for screenshot notes, by Gemma when it's imported (decision 376). */
-    val screenshotTitles: ScreenshotTitles by lazy { ScreenshotTitles(ai, database.noteDao(), appScope) }
+    val screenshotTitles: ScreenshotTitles by lazy { ScreenshotTitles(GemmaSummarizer(ai), database.noteDao(), appScope, inUse = { ai.visible.value }) }
 
     /**
      * The app lock (lock/AppLock.kt). Lazy because a Context isn't usable yet

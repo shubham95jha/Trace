@@ -134,7 +134,7 @@ class Digests(private val app: TraceApplication) {
         // After midnight it's still "last night": the day before.
         val day = if (now.hour < NIGHT_END) now.toLocalDate().minusDays(1) else now.toLocalDate()
         if (prefs.getString(KEY_LAST_NIGHT, null) == day.toString()) return // done tonight already
-        if (!quietAndCharging()) return
+        if (!quietAndCharging() || !gemma.hasRoom()) return // tried again at the next run
         val daily = writeDaily(day)
         Log.i(TAG, "Nightly digest for $day: ${daily.outcome}")
         if (daily.outcome == Outcome.FAILED) return // tried again at the next run

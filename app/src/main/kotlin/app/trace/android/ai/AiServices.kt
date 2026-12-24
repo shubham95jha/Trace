@@ -95,9 +95,24 @@ class AiServices(
     /** Who holds Gemma (the Ask screen, a summary being written); see [acquireGemma]. */
     private val gemmaUsers = GemmaUsers(appScope, isLow = ::memoryLow) { llm.close() }
 
+    private val onScreen = OnScreen()
+
+    /** Whether one of Trace's screens is visible. */
+    val visible: StateFlow<Boolean> get() = onScreen.visible
+
+    private fun memory(): ActivityManager.MemoryInfo? = context.getSystemService(ActivityManager::class.java)
+        ?.let { m -> ActivityManager.MemoryInfo().also(m::getMemoryInfo) }
+
     /** Android's own bar for "low": it is about to close apps in the background. */
-    private fun memoryLow(): Boolean = context.getSystemService(ActivityManager::class.java)
-        ?.let { m -> ActivityManager.MemoryInfo().also(m::getMemoryInfo).lowMemory } == true
+    private fun memoryLow(): Boolean = memory()?.lowMemory == true
+
+    /** Asked before work that nobody waits for (summaries, titles, digest, sorting messages) loads Gemma: [GemmaRoom]. */
+    fun roomForGemma(): Boolean {
+        val m = memory() ?: return true
+        return GemmaRoom.enough(m.availMem, m.lowMemory, visible.value, llm.isLoaded).also {
+            if (!it) Log.i(TAG, "Gemma waits: ${m.availMem / (1024 * 1024)} MB free, low = ${m.lowMemory}")
+        }
+    }
 
     /** Loads Gemma for a screen that holds it. Not when the screen was left while the load still waited for its turn (decision 899). */
     suspend fun loadGemma() = llm.load(stillWanted = gemmaUsers::inUse)
@@ -115,7 +130,7 @@ class AiServices(
 
     /** Gemma's minute after Ask: only while Trace is visible, and never beside a recording or the speech models. */
     private fun followRoomForGemma(app: TraceApplication) {
-        val onScreen = OnScreen().also(app::registerActivityLifecycleCallbacks)
+        app.registerActivityLifecycleCallbacks(onScreen)
         app.registerComponentCallbacks(object : ComponentCallbacks2 {
             // Every level counts: "screen hidden" too, Gemma has nothing to do there.
             override fun onTrimMemory(level: Int) = gemmaUsers.onLowMemory()

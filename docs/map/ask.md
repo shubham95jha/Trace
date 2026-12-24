@@ -14,6 +14,7 @@ The PC bench's `AskTestBench` repeats the steps of `AskViewModel.answer` by hand
   `AskScope` ("Ask about these", one #tag), `AskImages` (also the chat's), `QuestionListener` (mic). `app/…/chat/`: General chat's screen.
 - `app/…/ai/AiServices.kt`: one Gemma for the whole app; `withGemma`, `acquireGemma`, `releaseGemma` count users.
   `GemmaUsers`: Gemma stays a minute after Ask or the chat, while Trace is on screen and memory isn't needed.
+  `GemmaRoom`: background work asks `roomForGemma()` before it loads Gemma (920).
   `GemmaLoader`: loading, "Try again". `GemmaWork`: what a question waits for.
 - `app/…/feedback/`: 👍/👎 kept in `no_backup/feedback/feedback.jsonl`, never backed up.
 

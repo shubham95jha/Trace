@@ -23,6 +23,8 @@ class GemmaSummarizer(private val ai: AiServices) : ConversationSummarizer {
     /** A cheap file-size check, fine on any thread; true as soon as the import finishes. */
     override fun isAvailable(): Boolean = ai.files.isInstalled(AiModels.gemma4E2B)
 
+    override fun hasRoom(): Boolean = ai.roomForGemma()
+
     override suspend fun summarize(segments: List<ConversationSegment>, onProgress: (Float) -> Unit, names: Map<Int, String>): String? {
         if (!isAvailable()) return null
         return ai.withGemma { llm ->
