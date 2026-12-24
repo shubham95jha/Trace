@@ -22,6 +22,9 @@ Decision numbers point to `docs/DECISIONS.md`. Nothing from your notes or record
 - **The story so far:** nine chapters next to this file, written from the decisions and the history of the code.
 - **You said yes to 26 GB of downloads** for the Hindi test and the training.
 - **You set a new order:** transcription first, then the summaries, and less testing for you.
+- **The phone now tests Trace by itself** (880–886): a script taps through Trace test and checks what appears, so that you don't
+  have to. The hardest check passed: a 25-minute transcription was stopped by force at 53 %, went on from its last saved
+  point at 39 %, and all 266 sentences were there.
 
 ### Why this and not that
 - **Trace test before Trace dev.** One new part calls the speech library in a way that had never run on a phone. A crash
@@ -55,8 +58,8 @@ Decision numbers point to `docs/DECISIONS.md`. Nothing from your notes or record
 - **The fast build couldn't read text in pictures** (808). The same build tool also throws out code that nobody seems to use.
   It threw out three parts of the text reader, because they are only started by name. Every test on the PC was green; the
   scripted checks on the phone found it. Trace dev has had this bug since 00:14, when it got the fast build. The fix is in
-  the code since 04:40, with a check that raises the alarm if it happens again. The test on the phone comes next. Pictures
-  added in between are kept, but without their text.
+  the code since 04:40, with a check that raises the alarm if it happens again. At 05:00 the phone confirmed it in Trace test.
+  Pictures added to Trace dev in between are kept, but without their text.
 - **Ask gave a wrong amount, and we first blamed the wrong step.** It looked like a mistake of the summary. In fact it began in
   the transcript: a short reply with a second amount was misheard. The summary then gave the first amount to both things,
   and Ask repeated it. You had said that transcription has to be right first; this is the proof.
