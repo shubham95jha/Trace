@@ -8,6 +8,13 @@
     python scripts/trace-test.py check             walk through the screens and say what's wrong; writes one made-up note
     python scripts/trace-test.py models            copy the AI models in (3 GB; needs the slow build), then install the fast one
     python scripts/trace-test.py try-models        one real transcription and one real answer
+    python scripts/trace-test.py restore           put the phone's settings back after a run that was cut off
+
+The phone checks (decisions 880-885; order, times and what they cover: docs/design/holiday-phone-checks.md):
+    python scripts/trace-test.py first             has to pass on this install before any of the others will run
+    python scripts/trace-test.py search | back | ask | chat | record | record-long | resume | resume-end | fixes |
+                                 images | widgets | reminders | requests | evening | features  [<check> …]
+Each check prints OK or FAILED and what was seen. Name one or more checks after the group to repeat only those.
 
 It can only touch Trace test (app.trace.android.trial): the package name is fixed below, and never Trace dev or the real
 Trace. Before every tap or swipe it checks that no call is on and that Trace test is the app in front; otherwise it stops.
@@ -19,6 +26,7 @@ Trace. Before every tap or swipe it checks that no call is on and that Trace tes
 Standard library only.
 """
 import argparse
+import functools
 import hashlib
 import json
 import os
@@ -45,6 +53,9 @@ APK = REPO / "app/build/outputs/apk/trial/app-trial.apk"
 RESULTS = REPO / "build/trace-test-speed.jsonl"
 STATE = REPO / "build/trace-test-note.txt"
 STARTS = 8
+FIRST = REPO / "build/trace-test-first.txt"  # the install on which `first` passed
+SETTINGS = REPO / "build/trace-test-settings.json"  # the phone's own settings while a check has changed them
+GUARDED = re.compile(r"TRACE-(DONE|NO)")
 
 
 def adb(*args, timeout=60, check=True):
@@ -78,6 +89,26 @@ def cool():
     if not status or status.group(1) not in "01" or warm > 41:  # 1 = "light": alternate the builds, so it hits both
         sys.exit(f"The phone is too warm to measure ({warm} C, thermal status {status and status.group(1)}): let it cool down.")
     return int(status.group(1))
+
+
+# Runs on the phone in one go with the tap itself, so that nothing can come in between: no call on any SIM, the phone
+# unlocked, the notification shade closed and Trace test the app in front.
+GUARD = (
+    "c=$(dumpsys telephony.registry | grep -o 'mCallState=[0-9]*' | sort -u); "
+    "w=$(dumpsys window | grep -E 'isKeyguardShowing=|mCurrentFocus='); "
+    "t=$(dumpsys activity activities | grep -m1 topResumedActivity=); "
+    'ok=no; if [ "$c" = "mCallState=0" ]; then case "$w" in *NotificationShade*) ;; *isKeyguardShowing=false*) '
+    f'case "$t" in *" {PACKAGE}/"*) ok=yes;; esac;; esac; fi; '
+)
+
+
+def act(command):
+    """The only way a tap, swipe, key or letter reaches the phone."""
+    out = shell(GUARD + f'if [ $ok = yes ]; then {command}; echo TRACE-DONE; else echo TRACE-NO; fi', check=False)
+    answer = GUARDED.findall(out)
+    if answer != ["DONE"]:
+        in_front()  # says what is in the way
+        sys.exit("Not tapped: a call, the lock, the notification shade or another app was in the way. " + out.strip()[-200:])
 
 
 def in_front():
@@ -140,6 +171,10 @@ def models(args):
     files = {
         "indicconformer-hi/model.int8.onnx": speech / "indicconformer-hi/model.int8.onnx",
         "indicconformer-hi/tokens.txt": speech / "indicconformer-hi/tokens.txt",
+        # Voice notes and "English meeting" (decisions 865, 107).
+        "hinglish-swift/encoder.int8.onnx": speech / "hinglish-swift/encoder.int8.onnx",
+        "hinglish-swift/decoder.int8.onnx": speech / "hinglish-swift/decoder.int8.onnx",
+        "hinglish-swift/tokens.txt": speech / "hinglish-swift/tokens.txt",
         "silero-vad/silero_vad.onnx": speech / "vad/silero_vad.onnx",
         "speaker-segmentation/model.onnx": speech / "speaker-segmentation/model.onnx",
         "speaker-embedding/campplus_en_voxceleb.onnx": speech / "speaker-embedding/campplus_en_voxceleb.onnx",
@@ -169,10 +204,9 @@ def scroll(rounds, size):
     w, h = size
     shell(f"dumpsys gfxinfo {PACKAGE} reset")
     for _ in range(rounds):
-        in_front()
         up = f"input swipe {w // 2} {int(h * .75)} {w // 2} {int(h * .35)} 120"
         down = f"input swipe {w // 2} {int(h * .35)} {w // 2} {int(h * .75)} 120"
-        shell("; sleep 0.5; ".join([up] * 4 + [down] * 4))
+        act("; sleep 0.5; ".join([up] * 4 + [down] * 4))
     time.sleep(0.7)
     return frames()
 
@@ -182,7 +216,7 @@ def measure(args):
         sys.exit("Fill it first: python scripts/trace-test.py fill")
     ready()
     thermal = cool()
-    size = tuple(int(x) for x in re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
+    size = screen_size()
     starts = []
     for i in range(STARTS + 1):
         shell(f"am force-stop {PACKAGE}")
@@ -221,21 +255,35 @@ def open_long_conversation():
 
 # ---- check: walks through the screens like a person would ----
 
+def words_in(raw):
+    """What `uiautomator dump` answered -> [(text or description, centre x, centre y)], top to bottom; None = no answer.
+    Only Trace test's own: whatever else is on the screen is the user's."""
+    import xml.etree.ElementTree as ET
+    if "<hierarchy" not in raw:
+        return None
+    tree = ET.fromstring(raw[raw.index("<hierarchy"):raw.rindex("</hierarchy>") + len("</hierarchy>")])
+    found = []
+    for n in tree.iter("node"):
+        if n.get("package", PACKAGE) != PACKAGE:
+            continue
+        x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", n.get("bounds", "[0,0][0,0]")))
+        for label in {n.get("text"), n.get("content-desc")} - {None, ""}:
+            found.append((label, (x1 + x2) // 2, (y1 + y2) // 2))
+    return found
+
+
+def moving_nodes():
+    """The same, asked from Trace test itself: works while something moves (a recording, an answer being written)."""
+    return [(w, (x1 + x2) // 2, (y1 + y2) // 2) for w, x1, y1, x2, y2 in json.loads(helper("screen"))]
+
+
 def nodes():
     """Everything on screen: [(text or description, centre x, centre y)], top to bottom."""
-    import xml.etree.ElementTree as ET
-    for _ in range(3):
-        raw = devfiles.run("exec-out", "uiautomator", "dump", "/dev/tty", timeout=60).stdout.decode("utf-8", errors="replace")
-        if "<hierarchy" in raw:
-            tree = ET.fromstring(raw[raw.index("<hierarchy"):raw.rindex("</hierarchy>") + len("</hierarchy>")])
-            found = []
-            for n in tree.iter("node"):
-                x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", n.get("bounds", "[0,0][0,0]")))
-                for label in {n.get("text"), n.get("content-desc")} - {None, ""}:
-                    found.append((label, (x1 + x2) // 2, (y1 + y2) // 2))
+    for _ in range(2):
+        found = words_in(devfiles.run("exec-out", "uiautomator", "dump", "/dev/tty", timeout=60).stdout.decode("utf-8", errors="replace"))
+        if found is not None:
             return found
-        time.sleep(1)  # something was still moving
-    raise Unexpected("the screen never stood still")
+    return moving_nodes()  # something never stood still
 
 
 class Unexpected(Exception):
@@ -259,27 +307,32 @@ def expect(*labels, seconds=8):
             raise Unexpected(f"not on screen: {missing}. There is: {[n[0][:40] for n in seen][:14]}")
 
 
-def tap(label, hold=False, seen=None):
-    """Presses [label]. [seen] = what a call just before found on screen: reading the screen again takes 2-3 seconds."""
-    at = find(label, seen or []) or find(label, expect(label))
-    in_front()
-    shell(f"input swipe {at[1]} {at[2]} {at[1]} {at[2]} 800" if hold else f"input tap {at[1]} {at[2]}")
+def press_at(x, y, hold=False):
+    act(f"input swipe {x} {y} {x} {y} 800" if hold else f"input tap {x} {y}")
     time.sleep(0.6)
 
 
+def tap(label, hold=False, seen=None):
+    """Presses [label]. [seen] = what a call just before found on screen: reading the screen again takes 2-3 seconds."""
+    at = find(label, seen or []) or find(label, expect(label))
+    press_at(at[1], at[2], hold)
+
+
 def write(text):
-    in_front()
-    shell("input text " + text.replace(" ", "%s"))
+    if not re.fullmatch(r"[A-Za-z0-9 *.,:?-]+", text):
+        raise ValueError(f"can't type {text!r} on the phone")  # also: nothing the phone's shell could take for a command
+    act("input text '" + text.replace(" ", "%s") + "'")
     time.sleep(0.4)
 
 
 def back():
-    in_front()
-    shell("input keyevent BACK")
+    act("input keyevent BACK")
     time.sleep(0.6)
 
 
 def home():
+    """Trace test, freshly opened. Also not during a call: it would cover the call's own screen."""
+    ready()
     shell(f"am force-stop {PACKAGE}")
     shell(f"am start -W -n {MAIN}")
     expect("More options")
@@ -360,40 +413,145 @@ def long_conversation():
 
 
 def check(_):
+    return group(menu_screens, people_and_tasks, write_undo_redo, find_it, delete_with_undo, long_conversation)
+
+
+# ---- running a group of checks, and leaving the phone as it was ----
+
+CHANGED = {  # what a run sets -> what it is on the user's phone if we ever lose track (docs/PHONE.md)
+    ("global", "stay_on_while_plugged_in"): ("3", "0"),
+    ("system", "screen_off_timeout"): ("1800000", "60000"),  # "stay on" stops counting while the battery check unplugs
+    ("global", "heads_up_notifications_enabled"): ("0", "1"),  # a message sliding in over a button would get the tap
+    ("system", "accelerometer_rotation"): ("0", "0"),
+    ("system", "user_rotation"): ("0", "0"),
+}
+
+
+def borrow_settings():
+    """Writes down the phone's own settings, then changes them for the run."""
+    if SETTINGS.exists():
+        print("The last run was cut off: its settings are put back at the end of this one.")
+    else:
+        own = {f"{table} {name}": shell(f"settings get {table} {name}").strip() for table, name in CHANGED}
+        SETTINGS.parent.mkdir(exist_ok=True)
+        SETTINGS.write_text(json.dumps(own))
+    for (table, name), (ours, _) in CHANGED.items():
+        shell(f"settings put {table} {name} {ours}")
+
+
+def put_back():
+    """Battery, stay-on, screen time-out, pop-ups and rotation as they were. Never stops halfway; True if all are back."""
+    try:
+        own = json.loads(SETTINGS.read_text())
+    except (OSError, ValueError):
+        own = {f"{table} {name}": usual for (table, name), (_, usual) in CHANGED.items()}
+    wrong = []
+    try:
+        shell("dumpsys battery reset", check=False)
+    except Exception as e:  # noqa: BLE001  (a cable pulled out must not keep the rest from being tried)
+        wrong.append(f"battery ({e})")
+    for key, value in own.items():
+        try:
+            shell(f"settings delete {key}" if value == "null" else f"settings put {key} {value}", check=False)
+            if shell(f"settings get {key}", check=False).strip() != value:
+                wrong.append(f"{key} (was {value})")
+        except Exception as e:  # noqa: BLE001
+            wrong.append(f"{key} ({e})")
+    if wrong:
+        print("NOT put back:", ", ".join(wrong), "- connect the phone and run: python scripts/trace-test.py restore")
+        return False
+    SETTINGS.unlink(missing_ok=True)
+    print("back as they were: battery, stay-on, screen time-out, pop-ups and rotation")
+    return True
+
+
+def group(*steps, cleanup=None):
+    """[steps] one after another, each from a fresh Home; whatever happens, the phone gets its settings back."""
     ready()
-    return walk(menu_screens, people_and_tasks, write_undo_redo, find_it, delete_with_undo, long_conversation)
+    try:
+        borrow_settings()
+        return walk(*steps)
+    finally:
+        try:
+            if cleanup:
+                cleanup()
+        finally:
+            put_back()
+
+
+def about(decisions):
+    """Which decisions a check belongs to: printed with it, so that a failure can be looked up."""
+    def mark(step):
+        step.decisions = decisions
+        return step
+    return mark
+
+
+def crashes(since):
+    """The first lines of a crash of Trace test since then, or None."""
+    out = shell(f"logcat -b crash -d -T '{since}'", check=False)
+    return " | ".join(out.splitlines()[:8]) if PACKAGE in out else None
 
 
 def walk(*steps):
-    since = shell("date '+%m-%d %H:%M:%S.000'").strip()
-    bad = 0
+    now = lambda: shell("date '+%m-%d %H:%M:%S.000'").strip()
+    since, bad, crashed = now(), 0, False
     home()
     for step in steps:
-        began = time.time()
+        began, name = time.time(), step.__name__
+        if hasattr(step, "decisions"):
+            name += f" (Decision {step.decisions})"
         try:
-            said = step()
-            print(f"ok    {step.__name__}: {said} ({time.time() - began:.0f} s)", flush=True)
+            said, good = step(), True
         except Unexpected as e:
-            bad += 1
-            print(f"WRONG {step.__name__}: {e}", flush=True)
+            said, good = str(e), False
+        except Exception as e:  # noqa: BLE001  (a mistake in one check: say so, and go on with the next)
+            said, good = f"the check itself broke: {type(e).__name__}: {e}", False
+        crash = crashes(since)
+        if crash:
+            said, good, crashed, since = f"TRACE TEST CRASHED: {crash} -- {said}", False, True, now()
+        bad += not good
+        print(f"{'OK    ' if good else 'FAILED'} {name}: {said} ({time.time() - began:.0f} s)", flush=True)
+        if not good:
             home()  # the next step starts clean
-    crash = shell(f"logcat -b crash -d -T '{since}'")
-    if PACKAGE in crash:
-        bad += 1
-        print("CRASHED:", " | ".join(crash.splitlines()[:8]))
     shell(f"am force-stop {PACKAGE}")
-    print("all fine" if not bad else f"{bad} things to look at")
-    return 1 if bad else 0
+    print("all fine" if not bad else f"{bad} of {len(steps)} failed")
+    return 2 if crashed else 1 if bad else 0
 
 
-def rows(sql):
-    """Reads Trace test's database, copied through its PC door."""
+def this_install():
+    """Changes with every install of Trace test."""
+    return " ".join(re.findall(r"(?:versionCode|lastUpdateTime)=\S+(?: \d\S*)?", shell(f"dumpsys package {PACKAGE}"))[:2])
+
+
+def run_group(name, args):
+    steps = GROUPS[name]
+    known = {s.__name__: s for s in steps}
+    if unknown := [c for c in args.checks if c not in known]:
+        sys.exit(f"No check {unknown} in {name}. There are: {', '.join(known)}")
+    first = SET_UP.get(name, [])  # what the other checks of a group build on
+    chosen = first + [known[c] for c in args.checks if known[c] not in first] if args.checks else steps
+    if name == "first":
+        FIRST.unlink(missing_ok=True)
+        result = group(*steps)
+        if result != 2 and "transcript" in PASSED:  # a wrong percentage or notice needn't hold up the rest
+            FIRST.write_text(this_install())
+        elif result == 2:
+            print("STOP: Trace test crashed. Install nothing, run nothing else, tell the lead chat (Decision 862).")
+        return result
+    if not FIRST.exists() or FIRST.read_text() != this_install():
+        sys.exit("Run this first: python scripts/trace-test.py first (it hasn't passed on this install)")
+    return group(*chosen, cleanup=CLEAN_UP.get(name))
+
+
+def rows(sql, base="trace"):
+    """Reads one of Trace test's databases, copied through its PC door."""
     with tempfile.TemporaryDirectory() as folder:
-        for name in ("trace.db", "trace.db-wal"):
+        for name in (f"{base}.db", f"{base}.db-wal"):
             data = devfiles.read(f"databases/{name}")
             if data is not None:
                 (Path(folder) / name).write_bytes(data)
-        con = sqlite3.connect(Path(folder) / "trace.db")
+        con = sqlite3.connect(Path(folder) / f"{base}.db")
         try:
             return con.execute(sql).fetchall()
         finally:
@@ -446,8 +604,1221 @@ def ask_gemma():
 
 def try_models(_):
     """Transcription and Ask, for real. Needs `models` once; about 3 minutes with the screen on."""
-    ready()
-    return walk(transcribe_clip, ask_gemma)
+    return group(transcribe_clip, ask_gemma)
+
+
+# ---- the phone checks: small helpers ----
+
+OPEN_NOTE = "app.trace.android.reminders.OPEN_NOTE"  # Reminders.kt, NewNoteShortcut.kt
+NEW_NOTE = "app.trace.android.NEW_NOTE"
+LISTENER = f"{PACKAGE}/app.trace.android.watcher.RequestListenerService"
+MIC = f"{PACKAGE} android.permission.RECORD_AUDIO"
+SHELF = "What is on which shelf"  # TrialNotes.kt: a note of 70 lines
+FAR_TALK, FAR_NOTE = "zardozi", "quillfork"  # TrialNotes.kt: far down in the long conversation, and in that note
+SENTENCE = re.compile("svaad accha hai|स्वाद अच्छा है")
+STAMP = time.strftime("%H%M%S")  # in every note a run writes, so an old one is never mistaken for it
+
+
+def helper(what, timeout=60, **extras):
+    """Asks TrialNotesReceiver.kt for something; its answer without the "ok ". Texts, numbers and nothing else."""
+    said = " ".join(f"--ei {k} {v}" if isinstance(v, int) else f"--es {k} '{v}'" for k, v in extras.items())
+    out = shell(f"am broadcast --include-stopped-packages -n {FILLER} --es do {what} {said}".strip(), timeout=timeout)
+    return answer_of(out)
+
+
+def answer_of(out):
+    said = re.search(r'data="(.*)"', out, re.S)
+    if not said or not said.group(1).startswith("ok"):
+        raise Unexpected("Trace test's helper answered: " + (said.group(1) if said else out.strip())[-300:])
+    return said.group(1)[3:]
+
+
+def notices():
+    """Trace test's own notifications: [{title, text, lockScreen, public, channel, actions}]."""
+    return json.loads(helper("notices"))
+
+
+def wait_for(look, seconds, what, every=3.0):
+    """Asks [look] again and again until it answers something."""
+    end = time.time() + seconds
+    while True:
+        found = look()
+        if found:
+            return found
+        if time.time() > end:
+            raise Unexpected(f"{what}: not after {seconds} s")
+        time.sleep(every)
+
+
+def notice(part, seconds=60):
+    return wait_for(lambda: next((n for n in notices() if part in (n.get("title") or "")), None), seconds, f"notification \"{part}\"")
+
+
+def percent():
+    """How far the transcription is, from its own notification; None when there is none."""
+    return percent_in(notices())
+
+
+def percent_in(shown):
+    found = [re.search(r"Transcribing conversation… (\d+)%", n.get("text") or "") for n in shown]
+    return next((int(f.group(1)) for f in found if f), None)
+
+
+@functools.lru_cache(maxsize=None)
+def screen_size():
+    return tuple(int(x) for x in re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
+
+
+def swipe_up(times=1):
+    """Slowly, so that nothing slides on afterwards."""
+    hide_keyboard()
+    w, h = screen_size()
+    for _ in range(times):
+        act(f"input swipe {w // 2} {int(h * .7)} {w // 2} {int(h * .35)} 600")
+        time.sleep(0.5)
+
+
+def hide_keyboard():
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        back()
+
+
+def top():
+    """The screen in front, without the package: "ui.NoteActivity"."""
+    found = re.search(r"topResumedActivity=.*? (\S+)/(\S+)", shell("dumpsys activity activities"))
+    if not found:
+        return "?"
+    return found.group(2).replace("app.trace.android", "").lstrip(".") if found.group(1) == PACKAGE else found.group(1)
+
+
+def on_top(name, seconds=6):
+    wait_for(lambda: name in top(), seconds, f"{name} in front (it is {top()})", every=0.5)
+
+
+def same_place(before, after):
+    """Is most of what was on screen still there, at the same height?"""
+    now = {}
+    for label, _, y in after:
+        now.setdefault(label, []).append(y)
+    kept = sum(any(abs(y - other) < 60 for other in now.get(label, [])) for label, _, y in before)
+    return bool(before) and kept >= 0.7 * len(before)
+
+
+def in_the_middle(seen, labels):
+    """The first of [labels] that isn't under a bar at the top or the bottom."""
+    h = screen_size()[1]
+    return next((n for n in seen if n[0] in labels and .2 * h < n[2] < .75 * h), None)
+
+
+def titles(where="1"):
+    return {t for (t,) in rows(f"SELECT title FROM notes WHERE title IS NOT NULL AND {where}")}
+
+
+def note_id(text):
+    """The newest note with these words."""
+    found = rows(f"SELECT MAX(id) FROM notes WHERE text LIKE '%{text}%' OR title LIKE '%{text}%'")[0][0]
+    if not found:
+        raise Unexpected(f"no note with {text!r} in the database")
+    return found
+
+
+def text_of(note):
+    return (rows(f"SELECT text FROM notes WHERE id = {note}") or [("",)])[0][0]
+
+
+def open_from_outside(extra):
+    """What a widget, a tile and a reminder do: MainActivity with new task + clear top + single top."""
+    act(f"am start -n {MAIN} -f 0x34000000 {extra}")
+    time.sleep(1.5)
+
+
+def open_note(note):
+    open_from_outside(f"--el {OPEN_NOTE} {note}")
+
+
+def new_note(text):
+    """Writes a note from Home; its id."""
+    tap("New note")
+    tap("Text note")
+    write(text)
+    tap("Save", seen=expect(text))
+    hide_keyboard()
+    return wait_for(lambda: rows(f"SELECT MAX(id) FROM notes WHERE text = '{text}'")[0][0], 10, "the note in the database", every=1)
+
+
+def search(words):
+    home()
+    tap("Search notes")
+    write(words)
+
+
+def menu(item):
+    """An item of Home's ⋮ menu, scrolled to if it's further down."""
+    tap("More options")
+    seen = nodes()
+    if not find(item, seen):
+        w, h = screen_size()
+        act(f"input swipe {int(w * .75)} {int(h * .6)} {int(w * .75)} {int(h * .25)} 500")
+        time.sleep(0.5)
+        seen = nodes()
+    tap(item, seen=seen)
+
+
+def scroll_to(label, times=10):
+    for _ in range(times):
+        seen = nodes()
+        if find(label, seen):
+            return seen
+        swipe_up()
+    raise Unexpected(f"{label!r} isn't on this screen, also not further down")
+
+
+def must(true, otherwise):
+    if not true:
+        raise Unexpected(otherwise)
+
+
+def forget_speech():
+    """Deletes the conversations made of the one sentence. Else Gemma starts on their summaries whenever Trace opens."""
+    helper("forget-speech")
+
+
+def waiting():
+    return rows("SELECT COUNT(*) FROM notes WHERE transcriptPending = 1")[0][0]
+
+
+# ---- first: the native progress call that never ran on a phone ----
+
+PERCENTS, PASSED = [], set()
+
+
+@about("862, 860")
+def transcript_arrives():
+    PASSED.clear()
+    PERCENTS.clear()
+    since = shell("date '+%m-%d %H:%M:%S.000'").strip()
+    note = int(helper("speech", seconds=180))
+    home()  # opening Trace starts it
+
+    def look():
+        now = percent()
+        if now is not None:
+            PERCENTS.append(now)
+        elif crashes(since):
+            raise Unexpected("Trace test closed while transcribing")
+        return rows(f"SELECT 1 FROM notes WHERE id = {note} AND transcriptPending = 0") if now is None or now > 85 else None
+    wait_for(look, 420, "the transcript of 3 minutes", every=1.5)
+    heard = len(SENTENCE.findall(text_of(note).replace("\n", " ")))
+    must(heard >= 28, f"only {heard} of about 32 sentences are in the transcript")
+    PASSED.add("transcript")
+    return f"3 minutes transcribed, {heard} of about 32 sentences word for word"
+
+
+@about("862")
+def percentage_climbs():
+    must(PERCENTS, "no percentage was ever shown")
+    steps = list(dict.fromkeys(PERCENTS))
+    must(PERCENTS == sorted(PERCENTS), f"it went back: {steps}")
+    must(len(steps) >= 5, f"it hardly moved: {steps}")
+    return " ".join(f"{p}%" for p in steps)
+
+
+@about("863")
+def notice_opens_the_conversation():
+    seen = notice("Transcript ready")
+    must(re.search(r"Recorded .*3:\d\d long", seen["text"] or ""), f"it says {seen['text']!r}")
+    must(not SENTENCE.search(json.dumps(seen, ensure_ascii=False)), "words of the talk are in the notification")
+    must(seen["lockScreen"] == 0, "it isn't marked private for the lock screen")
+    helper("press", title="Transcript ready")
+    on_top("ConversationActivity")
+    forget_speech()
+    return f"{seen['text']!r}, private, and it opens the conversation"
+
+
+# ---- search: results open at the line (850-853) ----
+
+@about("850")
+def typing_survives_a_forced_close():
+    new_note(f"paper lamp {STAMP}")
+    tap(f"paper lamp {STAMP}")
+    tap("Edit note")
+    write(" test")
+    time.sleep(2.5)
+    home()  # closes Trace by force first
+    expect(f"paper lamp {STAMP} test")
+    return "typed, closed by force 2.5 seconds later: still there"
+
+
+@about("851")
+def far_line_of_a_conversation():
+    search(FAR_TALK)
+    tap(LONG)
+    on_top("ConversationActivity")
+    expect(FAR_TALK)
+    hide_keyboard()
+    back()
+    expect(LONG)
+    must(find(FAR_TALK), "Back didn't return to the search")
+    return "line 300 of 345 is on screen; Back shows the search"
+
+
+@about("851")
+def far_line_of_a_note():
+    search(FAR_NOTE)
+    tap(SHELF)
+    on_top("NoteActivity")
+    seen = expect(FAR_NOTE)
+    # A typed note can be one single text for Android, so "it's there" proves little: the top has to be scrolled away.
+    must(not find(SHELF, [n for n in seen if n[0] == SHELF]), "the note opened at its top, not at line 55")
+    return "opened further down, its title scrolled away"
+
+
+@about("851")
+def results_keep_their_place():
+    search("riya")
+    swipe_up(2)
+    before = nodes()
+    card = in_the_middle(before, titles())
+    must(card, "no result with a title in the middle of the screen")
+    tap(card[0], seen=[card])
+    must("MainActivity" not in top(), f"{card[0]!r} didn't open")
+    hide_keyboard()
+    back()
+    must(same_place(before, nodes()), "the results are at another place after Back")
+    return f"opened {card[0]!r} further down and back: same place"
+
+
+@about("851, 855")
+def words_in_an_image():
+    search("pillar")
+    tap("Parking spot at the mall")
+    expect("Hide text in image", "PILLAR C-17")
+    return "the note opened with the image's text unfolded and on screen"
+
+
+@about("852")
+def find_in_a_conversation():
+    home()
+    open_long_conversation()
+    tap("Find in this conversation")
+    write("Goa")
+    where = lambda: next((n[0] for n in nodes() if re.fullmatch(r"\d+ of \d+", n[0])), None)
+    first = wait_for(where, 8, "\"1 of N\"", every=0.5)
+    tap("Next match")
+    second = where()
+    tap("Previous match")
+    must(first != second and where() == first, f"{first} -> next {second} -> back {where()}")
+    hide_keyboard()
+    if find("Close find"):
+        back()
+    must(not find("Close find"), "Back didn't close the find box")
+    on_top("ConversationActivity")
+    return f"{first}, then {second}, then {first}; Back closed the box and not the conversation"
+
+
+@about("853")
+def searched_note_stays_open():
+    home()
+    word = f"mango{STAMP}"
+    note = new_note(f"basket {word}")
+    search(word)
+    tap(f"basket {word}")
+    tap("Edit note")
+    act("input keyevent " + " ".join(["DEL"] * len(word)))
+    time.sleep(2.5)
+    on_top("NoteActivity")
+    must(find("Undo"), "it isn't being edited any more")
+    must(word not in text_of(note), "the word is still in the saved note")
+    return "its searched word is deleted and saved, the note stayed open"
+
+
+@about("853")
+def found_task_opens_tasks():
+    search("expense report")
+    hide_keyboard()
+    tap("Submit expense report")
+    on_top("TasksActivity")
+    expect("Submit expense report")
+    back()
+    on_top("MainActivity")
+    expect("Submit expense report")
+    return "Tasks opened with it on screen, Back is the search again (its colour is not checked)"
+
+
+# ---- back: Back returns to where you were (854) ----
+
+def there_and_back(screen, labels, swipes=1):
+    """Scrolls the screen in front, opens a note from there, goes back."""
+    swipe_up(swipes)
+    for _ in range(6):
+        before = nodes()
+        row = in_the_middle(before, labels)
+        if row:
+            break
+        swipe_up()
+    must(row, f"no note to tap in {screen}")
+    tap(row[0], seen=[row])
+    must(any(x in top() for x in ("NoteActivity", "ConversationActivity")), f"{row[0]!r} didn't open a note: {top()}")
+    back()
+    on_top(screen)
+    must(same_place(before, nodes()), f"{screen} is at another place after Back")
+    return f"{row[0]!r} from {screen} and back: same place"
+
+
+@about("854")
+def from_tasks():
+    home()
+    tap("Tasks")
+    return there_and_back("TasksActivity", titles("type = 'TEXT'"))
+
+
+@about("854")
+def from_the_timeline():
+    home()
+    menu("Timeline")
+    return there_and_back("TimelineActivity", titles(), swipes=3)
+
+
+@about("854")
+def from_a_person():
+    home()
+    tap("People")
+    tap("Priya")
+    return there_and_back("PeopleActivity", titles("type = 'CONVERSATION'"), swipes=0)
+
+
+@about("854, 284")
+def from_a_related_note():
+    home()
+    open_note(note_id("Root canal"))
+    on_top("NoteActivity")
+    seen = scroll_to("Related", times=4)
+    heading = find("Related", seen)
+    card = next((n for n in seen if n[2] > heading[2] and n[0] in titles()), None)
+    must(card, "no related note is shown (the meaning-search model has to be imported, and its index ready)")
+    tap(card[0], seen=[card])
+    expect(card[0])
+    back()
+    expect("Related")
+    return f"{card[0]!r} on top of the dentist note, Back is the dentist note"
+
+
+@about("854, 336")
+def bin_from_tasks():
+    home()
+    tap("Tasks")
+    scroll_to("order brass hooks")
+    tap("order brass hooks")
+    tap("Open its note")
+    on_top("NoteActivity")
+    tap("Delete note")
+    seen = expect("Note deleted", "Undo")
+    on_top("TasksActivity")
+    tap("Undo", seen=seen)
+    wait_for(lambda: rows("SELECT 1 FROM notes WHERE title = 'Weekend jobs'"), 6, "the note back in the database", every=1)
+    return "\"Note deleted\" showed on Tasks, and Undo brought it back"
+
+
+@about("854, 850")
+def turning_the_phone():
+    home()
+    text = f"wooden boat {STAMP}"
+    new_note(text)
+    tap(text)
+    tap("Edit note")
+    write(" sails")
+    shell("settings put system user_rotation 1")
+    try:
+        time.sleep(2)
+        on_top("NoteActivity")
+        seen = expect(text + " sails", "Undo")
+    finally:
+        shell("settings put system user_rotation 0")
+    time.sleep(1.5)
+    expect(text + " sails", "Undo")
+    return "text and editing stayed, sideways and back"
+
+
+def picture_is_black(raw):
+    """`screencap`'s answer (width, height, format, colours, then 4 bytes a pixel): is the middle of it all black?"""
+    if len(raw) < 1000:
+        return True  # Android refused
+    w, h = (int.from_bytes(raw[i:i + 4], "little") for i in (0, 4))
+    pixels = raw[len(raw) - w * h * 4:]
+    return not any(any(pixels[(y * w + x) * 4 + c] for c in range(3)) for y in range(h // 4, h * 3 // 4, 7) for x in range(0, w, 11))
+
+
+@about("854")
+def screenshots_are_black():
+    note = note_id("Root canal")
+    helper("block-screenshots")
+    home()
+    open_note(note)
+    take = lambda: picture_is_black(devfiles.run("exec-out", "screencap", timeout=60).stdout)
+    in_front()
+    blocked = take()
+    helper("notices")  # any question to the helper switches the block off again
+    home()
+    open_note(note)
+    in_front()
+    must(not take(), "the picture is black with the block off too, so this proves nothing")
+    must(blocked, "a screenshot of an open note shows the note")
+    return "black with the block on, normal with it off"
+
+
+@about("854, 850")
+def opened_from_outside():
+    """Exactly what the widget's note and the "New note" tile send; the tile itself isn't tapped."""
+    home()
+    text = f"clay pot {STAMP}"
+    mine = new_note(text)
+    tap(text)
+    tap("Edit note")
+    write(" half")
+    open_note(note_id("Root canal"))
+    expect("Root canal")
+    must(text_of(mine) == text + " half", f"the half-edited note was saved as {text_of(mine)!r}")
+    open_from_outside(f"--ez {NEW_NOTE} true")
+    on_top("MainActivity")
+    must("mInputShown=true" in shell("dumpsys input_method"), "\"New note\" didn't open the keyboard")
+    return "the other note opened, the edit was saved; \"New note\" opened the box with the keyboard"
+
+
+# ---- ask and chat (850-855, older ones) ----
+
+def asked(question, answer=None, seconds=150):
+    """Types a question into the open Ask or Chat and waits for the end of the answer; the lines on screen."""
+    chat = "ChatActivity" in top()
+    box = "Ask Gemma anything" if chat else "Ask anything"
+    tap(box, seen=expect(box, seconds=20))
+    write(question)
+    tap("Send" if chat else "Ask")
+    time.sleep(3)
+
+    def done():
+        seen = moving_nodes()
+        busy = any(re.match(r"Stop answering$|Stop$|Thinking…|Loading Gemma|Waiting for Gemma", n[0]) for n in seen)
+        return None if busy else seen
+    seen = wait_for(done, seconds, "the end of the answer")
+    if answer:
+        must(any(re.search(answer, n[0], re.I) for n in seen if n[0] != question), f"no {answer!r} in {[n[0][:80] for n in seen][:12]}")
+    return seen
+
+
+def open_ask():
+    home()
+    tap("Ask")
+    on_top("AskActivity")
+
+
+def shelf_answer():
+    """Ask with an answer from the long typed note on screen; its source card."""
+    if "AskActivity" not in top():
+        open_ask()
+    asked("which tool goes to the store room with the tall ladder", FAR_NOTE)
+    hide_keyboard()
+    for _ in range(4):
+        card = find(SHELF, moving_nodes())
+        if card:
+            return card
+        swipe_up()
+    raise Unexpected("the long note isn't among the sources")
+
+
+@about("855, 851")
+def source_opens_at_its_line():
+    card = shelf_answer()
+    tap(card[0], seen=[card])
+    on_top("NoteActivity")
+    seen = expect(FAR_NOTE)
+    must(not any(n[0] == SHELF for n in seen), "the note opened at its top")
+    tap("Edit note")
+    expect("Undo")
+    hide_keyboard()
+    back()
+    if "NoteActivity" in top():
+        back()
+    on_top("AskActivity")
+    expect(FAR_NOTE)
+    return "the source opened further down, could be edited, and Back shows the answer (the [1] in the text is not tapped)"
+
+
+@about("855")
+def answer_goes_on_behind_a_source():
+    """A source can only be tapped once its own answer is done, so: the last answer's, while the next is written."""
+    shelf_answer()
+    memory = lambda: int(re.search(r"TOTAL PSS:\s+(\d+)", shell(f"dumpsys meminfo {PACKAGE}")).group(1)) // 1024
+    tap("Ask anything")
+    write("tell me everything about the Goa trip, the party and the wedding")
+    tap("Ask")
+    for _ in range(6):  # the list follows the new answer: scroll back to the last one's card
+        card = find(SHELF, moving_nodes())
+        if card:
+            break
+        w, h = screen_size()
+        act(f"input swipe {w // 2} {int(h * .3)} {w // 2} {int(h * .6)} 300")
+    must(card, "the last answer's source couldn't be reached while the next was being written")
+    must(find("Stop answering", moving_nodes()), "the answer was done before its neighbour's source was tapped: run it again")
+    tap(card[0], seen=[card])
+    on_top("NoteActivity")
+    before = highest = memory()
+    began = time.time()
+    while time.time() - began < 180:
+        now = memory()
+        highest = max(highest, now)
+        if now < highest - 800:
+            break
+        time.sleep(8)
+    freed = time.time() - began
+    must(now < highest - 800, f"Gemma's memory wasn't freed in 3 minutes: {before} MB, then {now} MB")
+    back()
+    on_top("AskActivity")
+    seen = nodes()
+    must(not find("Stopped.", seen), "the answer was stopped")
+    return f"the answer went on; memory {highest} -> {now} MB after {freed:.0f} s in the note"
+
+
+@about("854, 855")
+def bin_from_ask():
+    card = shelf_answer()
+    tap(card[0], seen=[card])
+    on_top("NoteActivity")
+    tap("Delete note")
+    seen = expect("Note deleted", "Undo")
+    on_top("AskActivity")
+    tap("Undo", seen=seen)
+    wait_for(lambda: rows(f"SELECT 1 FROM notes WHERE title = '{SHELF}'"), 6, "the note back in the database", every=1)
+    return "\"Note deleted\" showed on Ask, and Undo brought it back"
+
+
+@about("721")
+def emoji_note():
+    open_ask()
+    asked("what did I write about the lullaby and the silver boat", "lullaby|boat|night")
+    return "an answer about the note full of emoji, no crash"
+
+
+@about("585, 586")
+def rating_an_answer():
+    if "AskActivity" not in top():
+        open_ask()
+        asked("what time is the demo with Mr Rao")
+    hide_keyboard()
+    scroll_to("Good answer", times=4)
+    tap("Good answer")
+    expect("Saved: thanks")
+    home()
+    menu("Answer ratings")
+    expect("1 👍")
+    return "👍 saved, and counted under Answer ratings"
+
+
+@about("735, 566")
+def tasks_from_ask():
+    open_ask()
+    asked("what are my tasks for today", "from tasks", seconds=20)
+    return "answered from Tasks at once"
+
+
+@about("576, 725")
+def chat_follows_up():
+    home()
+    menu("Chat with Gemma")
+    on_top("ChatActivity")
+    asked("What is the capital of Australia", "Canberra")
+    asked("And how many people live there", r"\d[\d,.]{2,}|million|lakh")
+    asked("What did I write about the tent", "Ask your notes instead")
+    return "Canberra, then its population, then the button to Ask"
+
+
+# ---- record: the microphone, alone and during a transcription (861, 866) ----
+
+def play_on_pc():
+    """The made-up Hindi sentence from the PC's own speaker, over and over, until the returned function is called."""
+    sentence = (REPO / "speech/src/main/resources/app/trace/speech/selfcheck-hi.pcm").read_bytes()
+    clip = REPO / "build/trial-hindi-loop.wav"
+    with wave.open(str(clip), "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(16000)
+        w.writeframes(sentence + bytes(32000))
+    try:
+        import winsound
+        winsound.PlaySound(str(clip), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP)
+        return lambda: winsound.PlaySound(None, 0)
+    except (ImportError, RuntimeError):
+        return lambda: None
+
+
+def loudness(name):
+    """Of a recording in Trace test's voice folder: seconds, and the loudest sample as a percentage of full scale."""
+    raw = devfiles.read(f"files/voice/{name}")
+    must(raw, f"no recording {name}")
+    samples = memoryview(raw[44:44 + (len(raw) - 44) // 2 * 2]).cast("h")
+    return len(samples) / 16000, 100 * max(max(samples[::7], default=0), -min(samples[::7], default=0)) / 32768
+
+
+def record(seconds):
+    """Records a conversation, stopped by its notification's Stop button; (note id, what it sounds like)."""
+    before = rows("SELECT IFNULL(MAX(id), 0) FROM notes")[0][0]
+    home()
+    menu("Conversation mode")
+    quiet = play_on_pc()
+    try:
+        tap("Start recording")
+        shown = notice("Recording conversation", 10)
+        must("Stop" in shown["actions"], "its notification has no Stop button")
+        time.sleep(seconds - 5)
+        shown = notice("Recording conversation", 5)
+        must("Stop" in shown["actions"], "the Stop button went away during the recording")
+        helper("press", title="Recording conversation", action="Stop")
+    finally:
+        quiet()
+    note, file = wait_for(lambda: rows(f"SELECT id, audioFile FROM notes WHERE id > {before} AND type = 'CONVERSATION' "
+                                       "AND audioFile IS NOT NULL ORDER BY id DESC LIMIT 1"), 20, "the recording as a note")[0]
+    length, loud = loudness(file)
+    must(abs(length - seconds) < 15, f"{seconds} s recorded, {length:.0f} s saved")
+    must(loud > 0.5, f"the recording is silent ({loud:.2f} %)")
+    return note, f"{length:.0f} s, loudest {loud:.0f} %"
+
+
+def recording_during_a_transcription(seconds):
+    shell(f"pm grant {MIC}", check=False)
+    home()
+    first = int(helper("speech", seconds=300))
+    home()
+    wait_for(lambda: (percent() or 0) > 3, 60, "a running transcription", every=1)
+    second, sound = record(seconds)
+    after = wait_for(percent, 90, "the first transcription going on", every=1)
+    wait_for(lambda: waiting() == 0, 300 + 2 * seconds, "both transcripts", every=5)
+    heard = len(SENTENCE.findall(text_of(first).replace("\n", " ")))
+    must(heard >= 48, f"the first transcript has only {heard} of about 53 sentences")
+    words = len(text_of(second).split())
+    forget_speech()
+    return (f"recorded {sound}; the first went on at {after}% and has {heard} of about 53 sentences; the recording has "
+            f"{words} words (0 is fine if the PC's speaker was off or far away)")
+
+
+@about("866")
+def microphone_refused():
+    shell(f"pm revoke {MIC}", check=False)
+    shell(f"pm set-permission-flags {MIC} user-set user-fixed", check=False)  # = refused twice
+    try:
+        home()
+        menu("Conversation mode")
+        tap("Start recording")
+        seen = expect("microphone", "Open settings")
+        tap("Open settings", seen=seen)
+        wait_for(lambda: "settings" in top(), 6, "Android's settings", every=0.5)
+    finally:
+        shell(f"pm clear-permission-flags {MIC} user-set user-fixed", check=False)
+        shell(f"pm grant {MIC}", check=False)
+    return "a message appeared, and \"Open settings\" opened Android's page (not touched)"
+
+
+@about("861")
+def one_minute_during_a_transcription():
+    return recording_during_a_transcription(60)
+
+
+@about("861, 860")
+def six_minutes_during_a_transcription():
+    """After 5 minutes the speech models leave memory: another path than the short one."""
+    return recording_during_a_transcription(360)
+
+
+@about("829, 865")
+def voice_note():
+    shell(f"pm grant {MIC}", check=False)
+    before = rows("SELECT IFNULL(MAX(id), 0) FROM notes")[0][0]
+    home()
+    tap("New note")
+    tap("Voice note")
+    quiet = play_on_pc()
+    try:
+        time.sleep(12)
+        tap("Stop and save", seen=moving_nodes())
+    finally:
+        quiet()
+    look = lambda: rows(f"SELECT text, audioFile FROM notes WHERE id > {before} AND type = 'VOICE' AND transcriptPending = 0")
+    text, file = wait_for(look, 60, "its transcript (is hinglish-swift there? see `models`)")[0]
+    length, loud = loudness(file)
+    must(loud > 0.5, "the recording is silent")
+    return f"{length:.0f} s, loudest {loud:.0f} %, text {text[:80]!r}"
+
+
+@about("864")
+def redo_summary_keeps_the_old_one():
+    note = rows("SELECT id FROM notes WHERE title = 'Goa trip planning'")[0][0]
+    summary = lambda: rows(f"SELECT summary FROM notes WHERE id = {note}")[0][0]
+    old = summary()
+    home()
+    open_note(note)
+    on_top("ConversationActivity")
+    tap("More options")
+    tap("Redo summary")
+    empty, began = 0, time.time()
+    while summary() == old or not summary():
+        empty += not summary()
+        if time.time() - began > 420:
+            raise Unexpected("no new summary after 7 minutes")
+        time.sleep(4)
+    must(not empty, "the old summary was gone before the new one came")
+    return f"the old one stayed until the new one came, after {time.time() - began:.0f} s"
+
+
+# ---- resume: an interrupted transcription goes on (860) ----
+
+@about("860, 862")
+def goes_on_after_a_forced_close():
+    home()
+    helper("speech", timeout=120, seconds=1500, **{"as": "import"})
+    reached = wait_for(lambda: (percent() or 0) > 52 and percent(), 900, "more than half of 25 minutes", every=5)
+    home()  # closes Trace by force first
+    again = wait_for(percent, 90, "the transcription going on", every=1)
+    must(again >= 38, f"closed at {reached}%, it started again at {again}%")
+    return f"imported 25 minutes, closed by force at {reached}%, went on at {again}%"
+
+
+@about("860")
+def and_ends_complete():
+    home()
+    wait_for(lambda: waiting() == 0, 900, "the end of the 25 minutes", every=8)
+    note, text = rows("SELECT id, text FROM notes WHERE type = 'CONVERSATION' AND audioDurationMs BETWEEN 1450000 AND 1550000 ORDER BY id DESC LIMIT 1")[0]
+    heard = len(SENTENCE.findall(text.replace("\n", " ")))
+    last = rows(f"SELECT MAX(endMs) FROM conversation_segments WHERE noteId = {note}")[0][0]
+    forget_speech()
+    must(heard >= 240 and last > 1_450_000, f"{heard} of about 266 sentences, the last line ends at {last // 60000} min")
+    return f"{heard} of about 266 sentences, up to the last minute, nothing missing at the joint"
+
+
+# ---- fixes: "Always fix this" also in voice notes (865) ----
+
+@about("865")
+def fix_reaches_a_voice_note():
+    """In an "English meeting", because that uses the same speech model as voice notes: the same word comes out."""
+    note = int(helper("speech", seconds=12, **{"as": "meeting"}))
+    home()
+    wait_for(lambda: rows(f"SELECT 1 FROM notes WHERE id = {note} AND transcriptPending = 0"), 120, "the meeting's transcript")
+    line = rows(f"SELECT text FROM conversation_segments WHERE noteId = {note} ORDER BY startMs LIMIT 1")
+    must(line, "no line in the transcript (is hinglish-swift there? see `models`)")
+    words = re.findall(r"[A-Za-z]{4,}", line[0][0])
+    must(words, f"no word in a-z in {line[0][0]!r}")
+    wrong, right = max(words, key=len), "zaykedaar"
+    open_note(note)
+    on_top("ConversationActivity")
+    tap(line[0][0][:25], hold=True)
+    tap("Correct")
+    seen = expect("Who said this?")
+    tap(line[0][0][:25], seen=[n for n in reversed(seen)])
+    act("input keycombination KEYCODE_CTRL_LEFT KEYCODE_A")
+    write(re.sub(r"[^A-Za-z0-9 ]", "", line[0][0]).replace(wrong, right))
+    tap("Save")
+    seen = expect("Learned from your correction")
+    if find("Always fix this", seen):  # not there when Trace does it by itself already
+        tap("Always fix this", seen=seen)
+        seen = expect("Lines you corrected yourself")
+        tap(next((n[0] for n in seen if re.fullmatch(r"Always fix|Fix \d+ lines", n[0])), "Always fix"), seen=seen)
+    voice = int(helper("speech", seconds=12, **{"as": "voice"}))
+    wait_for(lambda: rows(f"SELECT 1 FROM notes WHERE id = {voice} AND transcriptPending = 0"), 90, "the voice note's text")
+    text = text_of(voice)
+    forget_speech()
+    must(right in text.lower(), f"corrected {wrong!r} to {right!r}, the voice note says {text[:100]!r}")
+    return f"{wrong!r} corrected to {right!r}: the next voice note has it too"
+
+
+# ---- images: text recognition in the fast build ----
+
+@about("829, 370")
+def text_in_an_attached_image():
+    home()
+    note = new_note(f"shop sign {STAMP}")
+    said = helper("picture", timeout=90, note=note, text="BRASS KETTLE|SHOP 4711")
+    must(said == "ATTACHED", f"attaching said {said}")
+    search("kettle")
+    tap(f"shop sign {STAMP}")
+    expect("Hide text in image", "KETTLE")
+    return "attached (without Android's picker), read, found by its text"
+
+
+@about("829, 87")
+def text_in_a_screenshot():
+    home()
+    said = helper("picture", timeout=90, text=f"TRAIN {STAMP}|PLATFORM 9")
+    must(said == "ADDED", f"importing said {said}")
+    search(f"platform {STAMP}")
+    expect("PLATFORM 9")
+    return "imported (without Android's picker), read, found"
+
+
+# ---- widgets: Trace's two real widgets, in a box inside Trace test (410-414, 668) ----
+
+def show_widgets():
+    shell(f"appwidget grantbind --package {PACKAGE} --user 0")
+    shell(f"am force-stop {PACKAGE}")
+    helper("widgets")
+    shell(f"am start -W -n {MAIN}")
+    time.sleep(2)
+    return expect("Today ·", "Mark done")
+
+
+@about("668, 669, 829")
+def tasks_widget():
+    open_tasks = lambda: rows("SELECT COUNT(*) FROM tasks WHERE done = 0")[0][0]
+    seen, before = show_widgets(), open_tasks()
+    tap("Mark done", seen=seen)
+    wait_for(lambda: open_tasks() == before - 1, 8, "the ticked task done in the database", every=1)
+    header = find("Today ·", expect("Today ·"))
+    tap(header[0], seen=[header])
+    on_top("TasksActivity")
+    return f"{header[0]!r}; its tick marked a task done, its title opened Tasks"
+
+
+@about("410, 411, 829")
+def note_widget():
+    seen = show_widgets()
+    newest = [t.split("\n")[0][:20] for (t,) in rows("SELECT COALESCE(title, text) FROM notes ORDER BY createdAt DESC LIMIT 2")]
+    tap("New note", seen=seen)
+    on_top("MainActivity")
+    must("mInputShown=true" in shell("dumpsys input_method"), "\"Note\" didn't open the keyboard")
+    shell(f"pm grant {MIC}", check=False)
+    tap("Record a voice note", seen=show_widgets())
+    wait_for(lambda: find("Cancel recording", moving_nodes()), 8, "a running voice note", every=1)
+    tap("Cancel recording", seen=moving_nodes())
+    seen = show_widgets()
+    title = next((n for n in seen for t in newest if t and n[0].startswith(t)), None)
+    must(title, f"neither of the two newest notes is on the widget: {newest}")
+    tap(title[0], seen=[title])
+    wait_for(lambda: "MainActivity" not in top(), 6, "the tapped note", every=0.5)
+    return "\"Note\" opens the keyboard, \"Voice\" records, a title opens its note"
+
+
+# ---- reminders ----
+
+@about("661, 312, 829")
+def task_reminder():
+    task, title = rows("SELECT id, title FROM tasks WHERE done = 0 AND noteId IS NULL ORDER BY id DESC LIMIT 1")[0]
+    home()
+    helper("remind-task", task=task, seconds=15)
+    seen = notice(title, 120)
+    must(seen["lockScreen"] == 0 and "reminder" in (seen.get("public") or ""), f"on a locked phone it says {seen.get('public')!r}")
+    helper("press", title=title, action="Done")
+    wait_for(lambda: rows(f"SELECT done FROM tasks WHERE id = {task}")[0][0], 8, "the task done", every=1)
+    return f"it came, a locked phone says only {seen['public']!r}, and Done ticked the task"
+
+
+@about("310, 312, 854")
+def note_reminder_during_an_edit():
+    other = note_id("Root canal")
+    home()
+    text = f"tin drum {STAMP}"
+    mine = new_note(text)
+    helper("remind-note", note=other, seconds=20)
+    tap(text)
+    tap("Edit note")
+    write(" half")
+    title = wait_for(lambda: next((n["title"] for n in notices() if n["channel"] == "reminders"), None), 120, "the reminder")
+    helper("press", title=title)
+    expect("Root canal")
+    must(text_of(mine) == text + " half", f"the half-edited note was saved as {text_of(mine)!r}")
+    return "it came during an edit, opened its own note, and the edit was saved"
+
+
+# ---- requests: the watcher, with made-up messages only (840-844) ----
+
+def watcher_off():
+    """Android's access first, then Trace's own switch, which deletes everything caught."""
+    shell(f"cmd notification disallow_listener {LISTENER}", check=False)
+    try:
+        helper("unwatch")
+        print("the watcher is off and empty, its notification access is taken back")
+    except (Unexpected, SystemExit) as e:
+        print("NOT switched off: the watcher.", e)
+
+
+def caught():
+    """What is waiting; stops everything if it isn't from this PC."""
+    found = rows("SELECT packageName, text, status, aiLabel FROM requests", base="inbox")
+    if any(p not in ("com.android.shell", "") for p, *_ in found):
+        watcher_off()
+        sys.exit("STOPPED: a message of another app got into Trace test. It is deleted again; nothing of it is shown here.")
+    return found
+
+
+def post(who, text, tag):
+    shell(f"cmd notification post -S messaging --conversation '{who}' --message '{who}:{text}' {tag} x")
+
+
+def watcher_on():
+    """No app allowed before Android gives access: WhatsApp and Messages can't get in, not even for a moment."""
+    if helper("watch") != "no app allowed":
+        sys.exit("The watcher's app list isn't empty: not giving it access.")
+    shell(f"cmd notification allow_listener {LISTENER}")
+    time.sleep(2)
+    caught()
+
+
+@about("120, 840")
+def only_allowed_apps_are_read():
+    watcher_off()
+    watcher_on()
+    post("Rohit", "kal call karna", "t0")
+    time.sleep(3)
+    must(not caught(), "a message was kept although no app is allowed")
+    home()
+    menu("Requests to review")
+    tap("Settings")
+    scroll_to("com.android.shell")
+    tap("com.android.shell")
+    post("Rohit", "kal call karna", "t1")
+    wait_for(lambda: len(caught()) == 1, 10, "the message from the allowed app", every=1)
+    return "nothing kept while no app is allowed; after allowing Shell its message is there"
+
+
+def requests_page():
+    home()
+    menu("Requests to review")
+    on_top("ReviewActivity")
+
+
+def button_of(message, button):
+    """[button] on the card of [message]: the first one below its text."""
+    seen = scroll_to(message, times=4)
+    y = find(message, seen)[2]
+    below = [n for n in seen if n[0] == button and n[2] > y]
+    if not below:
+        swipe_up()
+        seen = nodes()
+        at = find(message, seen)
+        below = [n for n in seen if n[0] == button and at and n[2] > at[2]]
+    must(below, f"no \"{button}\" under {message!r}")
+    return min(below, key=lambda n: n[2])
+
+
+def press_button(message, button):
+    at = button_of(message, button)
+    tap(button, seen=[at])
+
+
+@about("843")
+def three_buttons_on_one_line():
+    requests_page()
+    heights = [button_of("kal call karna", b)[2] for b in ("Make task", "Done", "Not for me")]
+    must(max(heights) - min(heights) < 25, f"they are at the heights {heights}")
+    return "at the phone's own font size"
+
+
+@about("843")
+def not_for_me_without_the_filter():
+    requests_page()
+    press_button("kal call karna", "Not for me")
+    expect("Not for you:")
+    must(caught()[-1][1] == "", "its words are still in the database")
+    tap("Undo")
+    wait_for(lambda: caught()[-1][1] == "kal call karna", 6, "the message back", every=1)
+    return "gone with its words, and Undo brought both back"
+
+
+@about("841, 842, 843")
+def make_task_with_its_day():
+    import datetime
+    day = lambda: (rows("SELECT dueDay FROM tasks WHERE title LIKE '%call karna%'") or [("no task",)])[0][0]
+    today = datetime.date.today()
+    requests_page()
+    press_button("kal call karna", "Make task")
+    seen = expect("Task made", "Tomorrow", "Pick day")
+    must(day() == str(today + datetime.timedelta(days=1)), f"\"kal\" gave the day {day()}")
+    tap("Today", seen=seen)
+    wait_for(lambda: day() == str(today), 6, "the day changed to today", every=1)
+    tap("Undo")
+    wait_for(lambda: day() == "no task", 6, "the task gone again", every=1)
+    must(any(t == "kal call karna" for _, t, *_ in caught()), "Undo didn't bring the request back")
+    return "made for tomorrow, moved to today, Undo took the task away and brought the request back"
+
+
+@about("843")
+def two_handled_undo_the_first():
+    post("Neha", "please send me the photos", "t2")
+    wait_for(lambda: len(caught()) >= 2, 10, "the second message", every=1)
+    requests_page()
+    press_button("kal call karna", "Done")
+    press_button("please send me the photos", "Not for me")
+    seen = expect("Done: kal call karna", "Not for you:")
+    line = find("Done: kal call karna", seen)
+    undo = min((n for n in seen if n[0] == "Undo"), key=lambda n: abs(n[2] - line[2]))
+    tap("Undo", seen=[undo])
+    wait_for(lambda: any(t == "kal call karna" for _, t, *_ in caught()), 6, "the first request back", every=1)
+    return "both lines stayed; the first one could still be undone last"
+
+
+@about("688")
+def filter_turned_on():
+    requests_page()
+    tap("Turn on")
+    expect("Let Gemma sort your messages?")
+    asked_for = [n for n in nodes() if n[0] == "Turn on"]
+    tap("Turn on", seen=[max(asked_for, key=lambda n: n[2])])
+    time.sleep(1)
+    post("Aman group", "nice photo", "t3")
+    wait_for(lambda: any(t == "nice photo" for _, t, *_ in caught()), 10, "chatter kept for the filter", every=1)
+    return "switched on in the list; it now keeps chatter for Gemma too"
+
+
+def evening(level, messages):
+    """The evening reminder in 3 minutes, on battery at [level] %; (the reminder, how late, what the log says)."""
+    if old := [n for n in notices() if n["channel"] == "evening_review"]:
+        home()
+        helper("press", title=old[0]["title"])  # takes an earlier one away
+    since = shell("date '+%m-%d %H:%M:%S.000'").strip()
+    for i, (who, text) in enumerate(messages):
+        post(who, text, f"e{level}-{i}")
+    shell("dumpsys battery unplug")
+    shell(f"dumpsys battery set level {level}")
+    try:
+        home()
+        due = helper("review-in", minutes=3)
+        act("input keyevent HOME")
+        hour, minute = map(int, due.split(":")[:2])
+        # Android may move the job by some minutes, and sorting itself may take 4.
+        seen = wait_for(lambda: next((n for n in notices() if n["channel"] == "evening_review"), None), 900, "the evening reminder", every=5)
+        now = time.localtime()
+        late = (now.tm_hour * 60 + now.tm_min) - (hour * 60 + minute)
+    finally:
+        shell("dumpsys battery reset", check=False)
+    log = shell(f"logcat -d -s TraceWatcher:I -T '{since}'")
+    sorted_as = re.findall(r"Before the reminder: (\w+)", log)
+    return seen, f"{late} min after its time", (sorted_as or ["nothing"])[-1]
+
+
+@about("840")
+def sorted_before_the_reminder():
+    seen, late, log = evening(60, [("Rohit", "bring the drill on sunday"), ("Neha", "send me the photos"), ("Karan", "good morning"),
+                                   ("Priya", "kal 5 baje doctor ke paas jaana"), ("Sahil", "haha nice one")])
+    must("request" in (seen["title"] or "") and "not sorted" not in (seen["text"] or ""), f"it says {seen['title']!r}, {seen['text']!r}; log {log}")
+    must(log == "SORTED", f"the log says {log}")
+    return f"{seen['title']!r}, everything sorted, {late}"
+
+
+@about("840")
+def low_battery_reminds_without_sorting():
+    seen, late, log = evening(20, [("Rohit", "call the plumber please"), ("Neha", "are you coming tomorrow")])
+    must("not sorted yet" in (seen["title"] or "") + (seen["text"] or ""), f"it says {seen['title']!r}, {seen['text']!r}")
+    must(log == "BUSY", f"the log says {log}")
+    return f"{seen['title']!r}, {seen['text']!r}, {late}"
+
+
+# ---- features: older ones that were only waiting for somebody to try them ----
+
+@about("665, 678, 679")
+def make_a_checklist():
+    home()
+    note = new_note(f"task for tomorrow * get external drive * call bank {STAMP}")
+    open_note(note)
+    expect("a list of 2 tasks")
+    tap("Make checklist")
+    seen = expect("Undo")
+    must(text_of(note).count("[ ] ") == 2, f"the note is now {text_of(note)!r}")
+    tap("Undo", seen=seen)
+    wait_for(lambda: "[ ]" not in text_of(note), 5, "the line back", every=1)
+    return "two boxes, and Undo put the line back"
+
+
+@about("660, 679")
+def add_a_task():
+    home()
+    tap("Tasks")
+    tap("Add a task")
+    write(f"buy rope {STAMP}")
+    tap("Tomorrow")
+    tap("Add task")
+    due = wait_for(lambda: rows(f"SELECT dueDay FROM tasks WHERE title = 'buy rope {STAMP}'"), 6, "the task", every=1)[0][0]
+    must(due, "it has no day")
+    return f"saved for {due}"
+
+
+@about("663, 679")
+def ticking_a_task_ticks_its_box():
+    home()
+    tap("Tasks")
+    row = find("order brass hooks", scroll_to("order brass hooks"))
+    press_at(int(screen_size()[0] * .11), row[2])  # its box, left of the words; it has no name of its own
+    wait_for(lambda: "[x] order brass hooks" in text_of(note_id("oil the gate")), 6, "the box in the note ticked", every=1)
+    return "the box in \"Weekend jobs\" is ticked too"
+
+
+@about("620, 629")
+def own_title():
+    home()
+    text = f"plain words {STAMP}"
+    note = new_note(text)
+    open_note(note)
+    tap("Edit note")
+    tap("Title")
+    write(f"Goa plan {STAMP}")
+    time.sleep(2.5)
+    home()
+    expect(f"Goa plan {STAMP}")
+    return "typed, saved, shown on Home"
+
+
+@about("641, 646")
+def select_in_the_search():
+    search("riya")
+    hide_keyboard()
+    seen = nodes()
+    cards = [n for n in seen if n[0] in titles() and n[2] < .8 * screen_size()[1]]
+    must(len({n[0] for n in cards}) >= 2, "fewer than two results with a title on screen")
+    first, second = cards[0], next(n for n in cards if n[0] != cards[0][0])
+    tap(first[0], hold=True, seen=[first])
+    seen = expect("1 selected")
+    tap(second[0], seen=seen)
+    expect("2 selected", "Delete", "More actions")
+    back()
+    must(not find("selected"), "Back didn't clear the ticks")
+    must(find("Close search") or find("Clear search"), "Back closed the search too")
+    return "two ticked, the bar shows; Back clears the ticks and keeps the search"
+
+
+@about("600, 607")
+def timeline_filter():
+    home()
+    menu("Timeline")
+    tap("Type")
+    tap("Conversations")
+    if not find("Clear"):
+        back()
+    seen = expect("Clear")
+    must(in_the_middle(seen, titles("type = 'CONVERSATION'")), "no conversation is there")
+    must(not find("Grocery list", seen), "a typed note is still there")
+    tap("Clear", seen=seen)
+    return "only conversations, and Clear brings the rest back"
+
+
+def no_more_widgets():
+    shell(f"appwidget revokebind --package {PACKAGE} --user 0", check=False)
+
+
+SET_UP = {"requests": [only_allowed_apps_are_read], "evening": [only_allowed_apps_are_read, filter_turned_on]}
+CLEAN_UP = {"requests": watcher_off, "evening": watcher_off, "widgets": no_more_widgets}
+GROUPS = {
+    "first": [transcript_arrives, percentage_climbs, notice_opens_the_conversation],
+    "search": [typing_survives_a_forced_close, far_line_of_a_conversation, far_line_of_a_note, results_keep_their_place,
+               words_in_an_image, find_in_a_conversation, searched_note_stays_open, found_task_opens_tasks],
+    "back": [from_tasks, from_the_timeline, from_a_person, from_a_related_note, bin_from_tasks, turning_the_phone,
+             screenshots_are_black, opened_from_outside],
+    "ask": [source_opens_at_its_line, answer_goes_on_behind_a_source, bin_from_ask, emoji_note, rating_an_answer, tasks_from_ask],
+    "chat": [chat_follows_up],
+    "record": [microphone_refused, voice_note, one_minute_during_a_transcription, redo_summary_keeps_the_old_one],
+    "record-long": [six_minutes_during_a_transcription],
+    "resume": [goes_on_after_a_forced_close],
+    "resume-end": [and_ends_complete],
+    "fixes": [fix_reaches_a_voice_note],
+    "images": [text_in_an_attached_image, text_in_a_screenshot],
+    "widgets": [tasks_widget, note_widget],
+    "reminders": [task_reminder, note_reminder_during_an_edit],
+    "requests": [only_allowed_apps_are_read, three_buttons_on_one_line, not_for_me_without_the_filter, make_task_with_its_day,
+                 two_handled_undo_the_first],
+    "evening": [only_allowed_apps_are_read, filter_turned_on, sorted_before_the_reminder, low_battery_reminds_without_sorting],
+    "features": [make_a_checklist, add_a_task, ticking_a_task_ticks_its_box, own_title, select_in_the_search, timeline_filter],
+}
 
 
 def compare(_):
@@ -475,9 +1846,14 @@ def main():
     sub.add_parser("check").set_defaults(run=check)
     sub.add_parser("models").set_defaults(run=models)
     sub.add_parser("try-models").set_defaults(run=try_models)
+    sub.add_parser("restore").set_defaults(run=lambda _: 0 if put_back() else 1)
+    for name, steps in GROUPS.items():
+        p = sub.add_parser(name)
+        p.add_argument("checks", nargs="*", metavar="check", help=", ".join(step.__name__ for step in steps))
+        p.set_defaults(run=functools.partial(run_group, name))
     args = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="replace")
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.exit(args.run(args) or 0)
 
 
