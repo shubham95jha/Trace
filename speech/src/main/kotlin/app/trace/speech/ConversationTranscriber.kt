@@ -78,14 +78,16 @@ class ConversationTranscriber private constructor(
             val kept = keep?.let {
                 KeptWindows(it, windowsKey(wav, data.count, language, scoresWords, modelFiles)) { e -> Log.w("Trace", "Couldn't keep or read the finished part of a transcription", e) }
             }
+            val progress = TranscriptionProgress(data.count, windowSamples, onProgress)
             val segments = transcribeWindows(windows, kept, me) { w ->
+                progress.begin(w)
                 pause()
                 val pieces = mutableListOf<Piece>()
                 val prints = linkedMapOf<WindowSpeaker, FloatArray>()
                 val firstHeard = hashMapOf<WindowSpeaker, Double>()
                 val samples = WavReader.readRange(wav, data, w.toLong() * windowSamples, windowSamples)
                 val offset = w.toDouble() * WINDOW_SECONDS
-                val turns = diarize(samples).map { Turn(offset + it.start, offset + it.end, WindowSpeaker(w, it.speaker)) }
+                val turns = diarize(samples) { done, total -> progress.voices(w, done, total) }.map { Turn(offset + it.start, offset + it.end, WindowSpeaker(w, it.speaker)) }
 
                 // Voiceprint per window-speaker, from their longest turns (up to 30 s).
                 for ((speaker, theirs) in turns.groupBy { it.speaker }) {
@@ -100,6 +102,7 @@ class ConversationTranscriber private constructor(
                 splitAtPauses(samples, vadConfig).forEachIndexed { index, segment ->
                     ensureActive()
                     pause()
+                    progress.words(w, segment.start.toInt(), samples.size)
                     val start = offset + segment.start.toDouble() / SR
                     val end = start + segment.samples.size.toDouble() / SR
                     val runs = SpeakerLabels.splitAtSpeakerChanges(start, end, turns)
@@ -141,7 +144,7 @@ class ConversationTranscriber private constructor(
                     }
                     pieces += Piece(start, end, speaker ?: SpeakerLabels.nearest(start, end, turns), text, scores)
                 }
-                onProgress((w + 1).toFloat() / windows)
+                progress.end(w)
                 WindowResult(pieces, prints, firstHeard)
             }
             ConversationTranscript(
@@ -161,9 +164,11 @@ class ConversationTranscriber private constructor(
             .toMap()
     }
 
-    private fun diarize(samples: FloatArray) = try {
+    private fun diarize(samples: FloatArray, onStep: (done: Int, total: Int) -> Unit) = try {
         // Under a second there's nobody to tell apart (and the model needs some audio).
-        if (samples.size < SR) emptyList() else diarizer.process(samples).toList()
+        if (samples.size < SR) emptyList()
+        else if (VoicesCallback.available) diarizer.processWithCallback(samples, VoicesCallback(onStep)).toList()
+        else diarizer.process(samples).toList()
     } catch (e: Exception) {
         Log.w("Trace", "Speaker diarization failed for a window; its pieces get voiceprints of their own", e)
         emptyList()

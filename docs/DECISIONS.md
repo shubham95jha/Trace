@@ -8166,3 +8166,15 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Limit:** finding who speaks when can't stop halfway through a window, so it may use the processor for the first
   minutes of a recording, as it did before.
 - **Revisit if:** a recording made during a transcription has gaps.
+
+## 862. The percentage moves inside a 10-minute window too (decided while you were away; review)
+- **Found:** about 70 % of the time goes into who speaks when, one call into sherpa-onnx for a whole window. The words
+  take the rest. (Estimated: 42 minutes take up to 19 on the phone, and the words alone run at about 8x real time.)
+- **Chose:** sherpa-onnx's own progress reports for the first step, and the place in the audio for the second. Only its
+  first look at the audio (about 10 % of a window) reports nothing. After an interruption it starts at what was kept.
+- **Over:** counting only the pieces of text: 0 % for the first 3 minutes of every window, then a jump. A guess from
+  the clock: it would go on moving when the work has stopped.
+- **Care:** the native code looks for a method of an exact shape, and Trace would crash if the release build's
+  shrinker renamed it. A keep rule protects it, and Trace checks on the phone before using it; without it, it
+  transcribes as before, only without this progress. The words and speakers come from the same native code either way.
+- **Revisit if:** the number crawls in one part and races in the other: change the shares in `TranscriptionProgress`.
