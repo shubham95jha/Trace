@@ -82,8 +82,8 @@ Today's speech model on strangers it has never heard, about 21,400 words of clea
 
 - **The weak spot is the beginning.** In phone calls, one in three first words of a turn is wrong or missing. Replies of one or
   two words fail 36 % of the time. We thought our own cutting of the audio might cause it.
-- **But cutting differently doesn't help enough.** Of five other ways, a more sensitive voice detector was the best, with 1.2
-  points fewer mistakes. Our bar, written down before, was 1.5. Adding a bit of sound around each piece looked harmless on
+- **But cutting differently doesn't help enough.** The best of the other ways, a more sensitive voice detector, was 1.2
+  points better. Our bar, written down before, was 1.5. Adding a bit of sound around each piece looked harmless on
   clean speech and made it 1.4 points worse at the table. So today's settings stay, and training is the next hope.
 - **Now we have a stand-in for your recordings.** The calls with echo and noise lead to almost the same mix of mistakes as your
   car recording: 56 % wrong words in both, 34 and 32 % dropped words. So we can choose between trained models with thousands
