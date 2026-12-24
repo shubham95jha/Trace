@@ -1,5 +1,8 @@
 package app.trace.android.ask
 
+import app.trace.android.chat.chatWaitingLine
+import app.trace.android.conversation.ConversationWork
+import app.trace.android.ai.GemmaWork
 import app.trace.android.chat.ChatUiTurn
 import app.trace.android.chat.ChatState
 import app.trace.android.chat.ChatPhase
@@ -325,5 +328,24 @@ class AskTurnsTest {
         assertTrue(ChatState(turns = listOf(ChatUiTurn(1, "q"))).keepsScreenOn)
         assertTrue(ChatState(loadingSince = 1).keepsScreenOn)
         assertFalse(ChatState(turns = listOf(ChatUiTurn(1, "q", phase = ChatPhase.DONE))).keepsScreenOn)
+    }
+
+    // ---- What a question waits for (decision 894) ----
+
+    @Test
+    fun `a waiting question says what Gemma is still writing`() {
+        val summary = GemmaWork.describe(true, ConversationWork(ConversationWork.Phase.SUMMARIZING, 0.4f))
+        val turn = AskTurn(1, "q", phase = TurnPhase.ANSWERING, sources = listOf(source(1)))
+        assertEquals("Gemma is still writing a conversation summary (40 % done). Your question comes next…", AskTurns.progressLine(turn, false, summary))
+        // Its turn: the summary now waits for the question, not the other way round.
+        assertEquals("Reading 1 note…", AskTurns.progressLine(turn.copy(reading = true), false, summary))
+        assertTrue(AskTurns.progressLine(turn, gemmaLoading = true, summary)!!.startsWith("Waiting for Gemma to load"))
+        assertEquals("a conversation summary", GemmaWork.describe(false, ConversationWork(ConversationWork.Phase.SUMMARIZING)))
+        assertTrue(GemmaWork.describe(true, ConversationWork())!!.contains("digest"))
+        assertNull("only a transcription: that isn't Gemma", GemmaWork.describe(false, ConversationWork(ConversationWork.Phase.TRANSCRIBING)))
+        val chat = ChatUiTurn(1, "q")
+        assertTrue(chatWaitingLine(chat, false, summary).contains("a conversation summary"))
+        assertEquals("Thinking…", chatWaitingLine(chat.copy(reading = true), false, summary))
+        assertEquals("Loading Gemma…", chatWaitingLine(chat, true, null))
     }
 }

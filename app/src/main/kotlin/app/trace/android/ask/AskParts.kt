@@ -226,6 +226,7 @@ internal fun QuestionBubble(question: String, image: TurnImage?, onTap: () -> Un
 internal fun AnswerBlock(
     turn: AskTurn,
     gemmaLoading: Boolean,
+    gemmaBusy: String?,
     oneNote: Boolean,
     onOpenSource: (Int) -> Unit,
     onAskAgain: () -> Unit,
@@ -240,7 +241,7 @@ internal fun AnswerBlock(
         // No bubble around the answer (new look): Trace's burst and name, then the text like a page.
         AnswerByline()
         FilterChips(turn, onRemoveFilter, enabled = canAskAgain)
-        AskTurns.progressLine(turn, gemmaLoading)?.let { line ->
+        AskTurns.progressLine(turn, gemmaLoading, gemmaBusy)?.let { line ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Before any words: the big morphing shape in its circle; while words stream: a small one.
                 if (turn.answer.isEmpty()) TraceContainedLoading(size = 48.dp) else TraceLoading(size = 24.dp)

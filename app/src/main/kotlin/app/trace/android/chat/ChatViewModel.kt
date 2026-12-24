@@ -16,6 +16,7 @@ import app.trace.ai.chat.NotesHint
 import app.trace.android.TraceApplication
 import app.trace.android.ai.AiServices
 import app.trace.android.ai.GemmaLoader
+import app.trace.android.ai.GemmaWork
 import app.trace.android.ask.plainError
 import app.trace.android.errors.ErrorLog
 import app.trace.android.feedback.AnswerFeedback
@@ -27,9 +28,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -43,6 +46,8 @@ data class ChatUiTurn(
     val question: String,
     val answer: String = "",
     val phase: ChatPhase = ChatPhase.ANSWERING,
+    /** As in Ask (decision 894): Gemma has started on this question. */
+    val reading: Boolean = false,
     val notice: String? = null,
     val error: String? = null,
     val notesHint: Boolean = false,
@@ -65,9 +70,19 @@ data class ChatUiTurn(
     )
 }
 
+/** The line while an answer has no words yet. */
+internal fun chatWaitingLine(turn: ChatUiTurn, gemmaLoading: Boolean, gemmaBusy: String?): String = when {
+    turn.reading -> "Thinking…"
+    gemmaLoading -> "Loading Gemma…"
+    gemmaBusy != null -> GemmaWork.waitingLine(gemmaBusy)
+    else -> "Thinking…"
+}
+
 data class ChatState(
     val llmInstalled: Boolean = false,
     val loadingSince: Long? = null,
+    /** What Gemma is writing in the background, or null (decision 894). */
+    val gemmaBusy: String? = null,
     val loadError: String? = null,
     val draft: String = "",
     val turns: List<ChatUiTurn> = emptyList(),
@@ -90,6 +105,7 @@ class ChatViewModel(
     /** Where 👍 / 👎 go (decision 581); null in tests. */
     private val feedback: FeedbackLog? = null,
     private val appVersion: String = "",
+    private val gemmaBusy: Flow<String?> = flowOf(null),
 ) : ViewModel() {
     private val _state = MutableStateFlow(ChatState(llmInstalled = ai.llmInstalled.value))
     val state: StateFlow<ChatState> = _state.asStateFlow()
@@ -109,6 +125,7 @@ class ChatViewModel(
             }
         }
         viewModelScope.launch { ai.llm.backend.collect { if (it != null) loader.clearError() } }
+        viewModelScope.launch { gemmaBusy.collect { b -> _state.update { it.copy(gemmaBusy = b) } } }
         viewModelScope.launch {
             loader.state.collect { l -> _state.update { it.copy(loadingSince = l.since, loadError = l.error?.let { t -> plainError(t, whileLoading = true) }) } }
         }
@@ -200,7 +217,7 @@ class ChatViewModel(
             val streamed = try {
                 withContext(Dispatchers.Default) {
                     AnswerStream.collect(
-                        ai.llm.generate(prompt.system, prompt.user, maxOutputTokens = prompt.maxAnswerTokens),
+                        ai.llm.generate(prompt.system, prompt.user, maxOutputTokens = prompt.maxAnswerTokens, onTurn = { updateTurn(id) { it.copy(reading = true) } }),
                         SystemClock::elapsedRealtime,
                     ) { raw -> updateTurn(id) { it.copy(answer = shown(raw)) } }
                 }
@@ -241,7 +258,7 @@ class ChatViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as TraceApplication
-                ChatViewModel(app.ai, app.appScope, people = { app.database.peopleDao().people().map { it.name } }, feedback = app.feedback, appVersion = app.versionText)
+                ChatViewModel(app.ai, app.appScope, people = { app.database.peopleDao().people().map { it.name } }, feedback = app.feedback, appVersion = app.versionText, gemmaBusy = GemmaWork.follow(app))
             }
         }
     }

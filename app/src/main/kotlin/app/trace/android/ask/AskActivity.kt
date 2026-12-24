@@ -291,6 +291,7 @@ private fun AskScreen(state: AskState, indexingLine: String?, actions: AskAction
                         is AskRow.Answer -> AnswerBlock(
                             turn = row.turn,
                             gemmaLoading = state.loadingModel,
+                            gemmaBusy = state.gemmaBusy,
                             oneNote = state.oneNote,
                             onOpenSource = { number -> actions.onOpenSource(row.turn, number) },
                             onAskAgain = { actions.onAskAgain(row.turn.id) },

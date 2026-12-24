@@ -5,6 +5,7 @@ import app.trace.ai.ask.AskImage
 import app.trace.ai.ask.AskSource
 import app.trace.ai.ask.TaskSources
 import app.trace.ai.ask.CheckedAnswer
+import app.trace.android.ai.GemmaWork
 import app.trace.android.data.Note
 import app.trace.android.feedback.AnswerFeedback
 import app.trace.android.feedback.FeedbackScreen
@@ -36,6 +37,8 @@ data class AskTurn(
     val phase: TurnPhase = TurnPhase.FINDING,
     /** The answer as it streams in (already in Roman letters), before checking. */
     val answer: String = "",
+    /** Gemma has started reading: before that, the question waits for it to load or to finish something else (decision 894). */
+    val reading: Boolean = false,
     /** The finished answer with its [n] markers checked (null while streaming). */
     val checked: CheckedAnswer? = null,
     /** Numbers in the answer that aren't in the notes (decision 159): shown with a warning. */
@@ -187,10 +190,11 @@ object AskTurns {
      * The small grey line shown under a question while there is no answer text yet,
      * or null when there is nothing to say (the answer itself is showing).
      */
-    fun progressLine(turn: AskTurn, gemmaLoading: Boolean): String? = when {
+    fun progressLine(turn: AskTurn, gemmaLoading: Boolean, gemmaBusy: String? = null): String? = when {
         turn.phase == TurnPhase.FINDING -> "Looking through your notes…"
         turn.phase != TurnPhase.ANSWERING || turn.answer.isNotEmpty() -> null
-        gemmaLoading -> "Waiting for Gemma to load (the first time after an update can take 2 minutes)…"
+        !turn.reading && !gemmaLoading && gemmaBusy != null -> GemmaWork.waitingLine(gemmaBusy)
+        !turn.reading && gemmaLoading -> "Waiting for Gemma to load (the first time after an update can take 2 minutes)…"
         turn.image != null && turn.sources.isEmpty() -> "Reading the image's text…"
         turn.image != null -> "Reading the image's text and ${notes(turn.sources.size)}…"
         else -> "Reading ${notes(turn.sources.size)}…"

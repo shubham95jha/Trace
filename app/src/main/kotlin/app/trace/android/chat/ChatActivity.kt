@@ -185,7 +185,7 @@ fun ChatScreen(state: ChatState, actions: ChatActions) {
                 state.loadError?.let { error ->
                     item(key = "load-error") { Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
                 }
-                items(state.turns, key = { it.id }) { turn -> TurnBlock(turn, gemmaLoading = state.loadingSince != null, actions) }
+                items(state.turns, key = { it.id }) { turn -> TurnBlock(turn, gemmaLoading = state.loadingSince != null, state.gemmaBusy, actions) }
             }
             ChatInput(state, actions)
         }
@@ -193,7 +193,7 @@ fun ChatScreen(state: ChatState, actions: ChatActions) {
 }
 
 @Composable
-private fun TurnBlock(turn: ChatUiTurn, gemmaLoading: Boolean, actions: ChatActions) {
+private fun TurnBlock(turn: ChatUiTurn, gemmaLoading: Boolean, gemmaBusy: String?, actions: ChatActions) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // Tapping your question puts it back in the box, to change and send again.
         QuestionBubble(turn.question, image = null, onTap = { actions.onDraftChange(turn.question) })
@@ -211,7 +211,7 @@ private fun TurnBlock(turn: ChatUiTurn, gemmaLoading: Boolean, actions: ChatActi
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TraceContainedLoading(size = 48.dp)
                 Text(
-                    if (gemmaLoading) "Loading Gemma…" else "Thinking…",
+                    chatWaitingLine(turn, gemmaLoading, gemmaBusy),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 12.dp),

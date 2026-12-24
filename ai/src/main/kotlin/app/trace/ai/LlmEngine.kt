@@ -151,22 +151,32 @@ class LiteRtLlm(
      *
      * [maxOutputTokens] caps the answer (null = up to the end of the context window);
      * Ask sets it so prompt + answer stay inside the 4,096-token context (decision 142).
+     *
+     * [onTurn] is called when the waiting is over: Gemma is loaded, nothing else is being written, and it starts
+     * reading this prompt (decision 894).
      */
-    fun generate(systemInstruction: String, userMessage: String, preferGpu: Boolean = true, maxOutputTokens: Int? = null): Flow<String> = flow {
+    fun generate(
+        systemInstruction: String,
+        userMessage: String,
+        preferGpu: Boolean = true,
+        maxOutputTokens: Int? = null,
+        onTurn: () -> Unit = {},
+    ): Flow<String> = flow {
         // One answer at a time: Ask and a background conversation summary share this
         // engine (decision 111); the second waits for the first instead of running
         // two native sessions side by side.
         // Emoji outside Unicode's basic plane abort LiteRT-LM 0.20.1 (decisions 685, 720): every prompt, from
         // every feature, is made safe here. Only this copy changes, never the user's notes.
         generationLock.withLock {
-            generateNow(GemmaText.forPrompt(systemInstruction), GemmaText.forPrompt(userMessage), preferGpu, maxOutputTokens)
+            generateNow(GemmaText.forPrompt(systemInstruction), GemmaText.forPrompt(userMessage), preferGpu, maxOutputTokens, onTurn)
         }
     }.flowOn(Dispatchers.Default)
 
-    private suspend fun kotlinx.coroutines.flow.FlowCollector<String>.generateNow(systemInstruction: String, userMessage: String, preferGpu: Boolean, maxOutputTokens: Int?) {
+    private suspend fun kotlinx.coroutines.flow.FlowCollector<String>.generateNow(systemInstruction: String, userMessage: String, preferGpu: Boolean, maxOutputTokens: Int?, onTurn: () -> Unit) {
         load(preferGpu)
         // The indexer's embedding waits while Gemma generates (decision 552).
         NativeModels.heavy.withLock {
+            onTurn()
             NativeModels.during(NativeModels.Step.GEMMA_GENERATING) { generateLoaded(systemInstruction, userMessage, maxOutputTokens) }
         }
     }

@@ -43,6 +43,7 @@ import app.trace.android.feedback.FeedbackLog
 import app.trace.android.feedback.Rating
 import app.trace.android.ai.AiServices
 import app.trace.android.ai.GemmaLoader
+import app.trace.android.ai.GemmaWork
 import app.trace.android.errors.ErrorLog
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
@@ -58,11 +59,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,6 +85,8 @@ data class AskState(
     val backend: LlmBackend? = null,
     /** When Gemma started loading (SystemClock.elapsedRealtime), or null when it isn't loading. */
     val loadingSince: Long? = null,
+    /** What Gemma is writing in the background ("a conversation summary"), or null; a question waits for it. */
+    val gemmaBusy: String? = null,
     /** Gemma failed to load, in plain words; the screen offers "Try again". */
     val loadError: String? = null,
     /** What's typed in the box at the bottom. */
@@ -136,6 +141,8 @@ class AskViewModel(
     private val appVersion: String = "",
     /** Every task, for "tasks for today" answers (decision 670) and as a source (735); none in tests. */
     private val tasks: suspend () -> List<PlannedTask> = { emptyList() },
+    /** What Gemma is writing in the background (GemmaWork). */
+    private val gemmaBusy: Flow<String?> = flowOf(null),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -171,6 +178,7 @@ class AskViewModel(
                 if (b != null) loader.clearError() // loaded after all, whoever asked for it
             }
         }
+        viewModelScope.launch { gemmaBusy.collect { b -> _state.update { it.copy(gemmaBusy = b) } } }
         viewModelScope.launch {
             loader.state.collect { l -> _state.update { it.copy(loadingSince = l.since, loadError = l.error?.let { t -> plainError(t, whileLoading = true) }) } }
         }
@@ -505,7 +513,7 @@ class AskViewModel(
             // 550-551): per-token updates of the whole answer on the main thread froze Ask on 20 Dec (ANR).
             val streamed = try {
                 withContext(Dispatchers.Default) {
-                    AnswerStream.collect(ai.llm.generate(system, user, maxOutputTokens = style.maxAnswerTokens), SystemClock::elapsedRealtime) { raw ->
+                    AnswerStream.collect(ai.llm.generate(system, user, maxOutputTokens = style.maxAnswerTokens, onTurn = { updateTurn(id) { it.copy(reading = true) } }), SystemClock::elapsedRealtime) { raw ->
                         val text = shown(raw)
                         updateTurn(id) { it.copy(answer = text) }
                     }
@@ -715,6 +723,7 @@ class AskViewModel(
                     people = { app.database.peopleDao().people().map { PersonName(it.id, it.name) } },
                     feedback = app.feedback,
                     appVersion = app.versionText,
+                    gemmaBusy = GemmaWork.follow(app),
                     tasks = {
                         app.tasks.all().map { t ->
                             PlannedTask(
