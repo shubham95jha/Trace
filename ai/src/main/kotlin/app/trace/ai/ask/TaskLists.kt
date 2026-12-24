@@ -106,10 +106,11 @@ object TaskLists {
         val ownTitle = CodeAnswers.titleLine(note.text)?.takeIf { lines.any { l -> CHECK.containsMatchIn(l.text) } }
         val title = ownTitle ?: rawTitle.replace(Regex("^[#*>\\-\\s]+"), "").replace(Regex("[*:\\-\\s]+$"), "").ifBlank { rawTitle }
 
-        fun item(line: Line, text: String, done: Boolean): TaskItem? {
+        // [from]: where [text] starts in the line. Looking for its first letter found the "x" of "[x] x-ray".
+        fun item(line: Line, text: String, from: Int, done: Boolean): TaskItem? {
             val t = text.trim().replace(Regex("^\\*\\*|\\*\\*$"), "").trim()
             if (t.isEmpty() || NOT_A_TASK.containsMatchIn(t)) return null
-            val at = line.start + line.text.indexOf(text.trim().first())
+            val at = line.start + from + text.indexOfFirst { !it.isWhitespace() }
             return TaskItem(t, done, at..at + text.trim().length - 1)
         }
 
@@ -118,7 +119,7 @@ object TaskLists {
                 val boxMark = m.groups[1]?.value
                 val glyph = m.groups[2]?.value
                 val done = if (glyph != null) glyph.first() != '☐' else boxMark!!.isNotBlank()
-                item(l, m.groupValues[3], done)
+                item(l, m.groupValues[3], m.groups[3]!!.range.first, done)
             }
         }
         val titled = TASK_TITLE.containsMatchIn(title)
@@ -127,12 +128,12 @@ object TaskLists {
             !titled -> return null
             else -> {
                 val below = lines.drop(first + 1)
-                val bullets = below.mapNotNull { l -> BULLET.find(l.text)?.let { m -> item(l, m.groupValues[1], false) } }
+                val bullets = below.mapNotNull { l -> BULLET.find(l.text)?.let { m -> item(l, m.groupValues[1], m.groups[1]!!.range.first, false) } }
                 bullets.ifEmpty {
                     // Plain lines under the title, up to the first blank line after them.
                     below.dropWhile { it.text.isBlank() }.takeWhile { it.text.isNotBlank() }
                         .filterNot { it.text.trim().endsWith(":") }
-                        .mapNotNull { l -> item(l, l.text, false) }
+                        .mapNotNull { l -> item(l, l.text, 0, false) }
                 }
             }
         }
