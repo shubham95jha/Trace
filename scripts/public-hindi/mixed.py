@@ -10,7 +10,7 @@ conversation, the short "haan" and "ji". In the app both people are in one piece
   noise   a noise without any words, so that the model learns to write nothing: trained without them, it wrote more into noise than before
 Only calls and speakers that are in <segments.jsonl> are used, so whoever was held out there stays out here too.
 
-hours: how much to write (0 = all there is); talk: the share of it that is calls; joined: of the free speech, the share made into such pieces;
+hours: how much to write (0 = all there is); talk: the share of it that is calls (calls with only one side in the list fill up what is missing); joined: of the free speech, the share made into such pieces;
 noise: how much of it comes on top.
 A row is as in manifest.py, plus "parts": [[wav, start, end, at, dB], ...], put together by train.py; "even": first bring the parts to one
 loudness. <new.jsonl> has to be in the same folder as <segments.jsonl>: the recordings' names start there.
@@ -128,7 +128,8 @@ def main():
         return got
 
     want = kw["hours"] * 3600
-    picked = take(talk + ([] if want else alone), want * kw["talk"])
+    enough = want and sum(map(length, talk)) >= want * kw["talk"]
+    picked = take(talk + ([] if enough else alone), want * kw["talk"])
     if want:
         half = want * (1 - kw["talk"])
         chains = []

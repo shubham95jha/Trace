@@ -36,6 +36,14 @@ and the summaries get their first real test.
   per 100 words in the calls, but 5 to 6 more on your car recording. Being tested instead: hear a recording both ways and keep the words
   the model is more certain of.
 - **Pause at 16:12.** You asked for all work to stop. The tests were stopped half done and can go on from there.
+
+**26 Dec, night**
+- **00:30, on again.** You said yes to the speech model file and the summaries chat with one tap.
+- **You listened to the test calls and said they seem good.** So calls between people who were given a role and a topic stay our test for
+  real talk. Until then only my own numbers spoke for them.
+- **The long training runs tonight, on your word.** Its material is chosen by a rule written down before the result: the new pieces
+  (two people in one sound, short replies, noises without words) are used if whole calls come out no worse than with the old ones and the
+  model writes fewer words into pure noise. Otherwise the old pieces are used, with the noises added.
 - **How fast should the speech model learn?** (948, 953) Three speeds were tried, half an hour each. In conversations at a table
   the mistakes fell by 0.8, 1.2 and 2.0 points. The long training is ready to start.
 
