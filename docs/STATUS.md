@@ -3,11 +3,11 @@
 Only "now" belongs here, in at most 5 KB: at every merge the lead chat replaces lines and removes finished ones, and never
 adds a log. How each part works: `docs/map/`. Merging, night routine, review inbox: `docs/COORDINATOR.md`.
 
-**Last updated:** 25 Dec 2026, 04:05. Database version 15.
+**Last updated:** 25 Dec 2026, 05:46. Database version 15.
 
-**Installed on Trace dev:** the fast "daily" build (829) of main a118dcd plus the self-check fix, since 25 Dec 00:14, build
-number 1502 (backup `trace-dev-db-backup-2026-12-25-0014`, 36 notes, checks ok). Built with **unsure words on** (one
-uncommitted line, `UnsureWords.ENABLED = true`); main has it off. Every new build for Trace dev needs both.
+**Installed on Trace dev:** the fast "daily" build (829) of main 3d0c7c7, since 25 Dec 05:44, build number 1502 (backup
+`trace-dev-db-backup-2026-12-25-0543`, 36 notes, checks ok). Built with **unsure words on** (one uncommitted line,
+`UnsureWords.ENABLED = true`); main has it off. Every new build for Trace dev needs both.
 **Trace test** (`app.trace.android.trial`, made-up notes) is on the phone too: try new versions there first (826).
 **Real Trace:** still its build of 5 Dec (database version 3), until the user says go.
 
@@ -25,7 +25,7 @@ Everything in `docs/map/` is built and on main. Numbers worth knowing:
 What was measured and not used: "Dead ends" in each map. Read that before proposing an idea.
 
 ## On branches
-Being worked on: the holiday plan, `docs/design/holiday-plan.md` (which chat owns which files). Merged, not on Trace dev: 840–844,
+Being worked on: the holiday plan, `docs/design/holiday-plan.md` (which chat owns which files). Merged and on Trace dev: 840–844,
 850–855, 860–866, 870–879 (microphone test), 890–899 and 930–933 (Ask).
 
 Waiting:
