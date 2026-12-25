@@ -8604,72 +8604,6 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** letting Ask trust the transcript over the summary: it would touch every answer about a conversation, and wasn't measured.
 
 
-## 870. Microphone test: which clips, and "changed words" instead of "wrong words" (decided while you were away; review)
-- **Found:** no Hindi clip in `speech-test/` or `test-audio/` has a text that a person checked. There are only the models' own.
-- **Chose:** count the words that come out different from the text of the clean clip. The same model reads both, so every
-  difference comes from the air and the microphone, and the clean clip itself is 0 %.
-- **The clips:** 1.7 minutes, 236 words, 7 speakers, cut into 14 pieces of 3 to 14 seconds: two everyday recordings and five
-  read sentences from Common Voice.
-- **Left out:** the family recordings (private, and this plays aloud), "meeting snippet" (a work call with other people) and
-  "hindi and english" (mostly English, which this model can't write).
-- **You can turn it into real wrong words:** correct `labels-draft.md` in `local-audio/mic-test/`, save it as `labels.md`, and
-  run `score` again. About 10 minutes, and only worth it if a setting comes close to the bar.
-- **Limit:** a PC speaker isn't a room full of people. This finds a clearly better setting, not a small gain.
-- **Revisit if:** there is Hindi audio with checked text that may be played aloud.
-
-## 871. The bar for a microphone setting: 5 points, in every round (decided while you were away; review)
-- **Chose, before anything was recorded:** after 3 rounds, a setting must change at least 5 points fewer words than today's
-  `VOICE_RECOGNITION`, be better in every single round, and lead by more than twice what today's setting differs from itself.
-- **Why this size:** in a made-up noisy room (38 recordings of all clips, nothing changed but the noise itself), one pass moves
-  by 1.4 points when 19 % of the words change, and by 2.5 when 29 % do. With four settings, chance gets one of them past 5
-  points in every round in about 1 test of 170; past 4 points it would be 1 in 28. Five points is about what 3 dB less noise
-  brings. A real room is less tidy than a made-up one, hence the other two conditions.
-- **Not too easy, not too hard:** if today's setting changes under 12 % or over 35 % of the words, there is no answer, only
-  "move the phone". In a rehearsal at 42 %, a setting that was no better came out 5.4 points ahead, and only the
-  every-round rule stopped it.
-- **Passing isn't adopting:** the winner has to pass once more from another place before the app changes.
-- **Over:** the 1.5 points of the transcript bench (501). That one compares the same recording twice; here every recording is new.
-- **Revisit if:** today's setting, recorded twice, differs by more than the simulation said.
-
-## 872. Every clip is recorded with all settings back to back, in a changing order (decided while you were away; review)
-- **Chose:** clip 1 with all six, then clip 2, and so on. The order is a balanced square: over the clips every setting is
-  equally often first, second and so on, and equally often right after each other one. Today's setting is in there twice.
-- **Over:** a whole round per setting: a warmer phone or a passing car would hit one setting only.
-- **Loudness:** the script plays a few clips quieter and quieter with today's setting until about one word in five changes.
-  Those recordings don't count, or the loudness would be picked where today's setting was unlucky.
-- **A call, or a stop halfway:** that clip is recorded again with all its settings. The rest is kept.
-- **Limit:** pieces of a few seconds don't show what a setting does after minutes (automatic gain, for example).
-- **Revisit if:** the order still matters in the results.
-
-## 873. The recorder is a small screen in Trace test only (decided while you were away; review)
-- **Chose:** `MicTestActivity` in `app/src/trial/`, started over adb and closed to other apps (`DUMP`, like 826). The sound comes
-  back through the PC door that exists (827).
-- **Why a screen:** Android gives an app that isn't on screen only silence from the microphone.
-- **Over:** a setting inside `VoiceRecorder`, which would put test code into the daily and the release build. The price: about 20
-  lines that open the microphone exist twice, with the same rate and buffer.
-- **Revisit if:** a setting wins; then `VoiceRecorder` changes and this can go.
-
-## 875. A recording notices a microphone that gives nothing (decided while you were away; review)
-- **Problem:** during a phone call Android may hand Trace only zeros. Recording goes on and nobody finds out until the transcript
-  is empty.
-- **Chose:** `VoiceRecorder` tells its caller after 3 seconds of nothing but zeros, with the time where it began, and again when
-  sound is back. A real microphone never gives exact zeros, not even in a silent room.
-- **Over:** a loudness limit (a quiet room would set it off); asking Android whether it silenced us (it doesn't cover every
-  case, for example a broken microphone).
-- **Not shown yet:** the recording screen and its notification belong to other files.
-- **Revisit if:** a phone turns up whose microphone gives exact zeros in a quiet room.
-
-## 808. Reading text in images works in the fast builds again, and a check guards it (decided while you were away; review)
-- **Found** on 25 Dec in Trace test: no text was found in any image, and importing a screenshot failed. ML Kit starts three
-  of its classes by name; R8, which shrinks the release, trial and daily builds, removed their constructors. All three
-  builds had it, so also Trace dev since it became the fast build (829).
-- **Chose:** a keep rule in `app/proguard-rules.pro`, and `scripts/check-shrunk.py`: it fails when any class named in the
-  finished manifest lost its constructor. Run on the old builds it names exactly those three.
-- **Over:** only the rule. It's the second thing the shrinker broke without an error (the first: 829's self-check clip).
-- **Limit:** the check sees names in the manifest, not files or classes that code looks up by name.
-- **Images added in a fast build meanwhile** have no text, or a failed import: they may need reading again.
-- **Revisit if:** a library is added that starts classes by name in another way.
-
 ## 920. Work in the background looks for free memory before it loads Gemma (decided while you were away; review)
 - **Found:** on 25 Dec at 02:19 Android closed Trace dev for lack of memory while Gemma was loading. Android's record says
   "foreground service"; only the conversation service is one, so it was a summary, not one of the two night jobs. Nothing that
@@ -8816,17 +8750,18 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 ## 948. Teaching the model, small trial: it learns a little, not enough yet (decided while you were away; review)
 - **Tried:** the top 8 of 17 layers, twice over 1.5 hours of public Hindi, half of it with echo, noise, a quiet voice or a second
   voice mixed in. About 30 minutes on the PC (5.5 s of sound per second), so one pass over all 42.7 hours takes about 8 hours.
-- **Change in wrong words against today's model**, same speakers, a third of the practice half:
+- **Change in wrong words against today's model**, same speakers, a third of the practice half (scored again after the fix in 951):
 
   | Test | today | change | 95 % range |
   |---|---|---|---|
-  | table, conversations | 35.4 % | -1.1 | -2.3 to -0.1 |
-  | table, all | 26.2 % | -0.6 | -1.3 to -0.1 |
-  | clean, conversations | 22.1 % | +0.1 | -0.2 to +0.3 |
-  | clean, read speech | 7.4 % | +0.6 | 0.0 to +1.4 |
-  | your 60 lines | 26.9 % | +1.0 (+0.8 in `score.py`) | +0.3 to +1.7 |
+  | table, conversations | 35.9 % | -0.8 | -1.5 to -0.2 |
+  | table, all | 26.3 % | -0.4 | -0.8 to -0.1 |
+  | clean, conversations | 22.1 % | -0.1 | -0.3 to +0.2 |
+  | clean, read speech | 8.0 % | 0.0 | 0.0 to 0.0 |
+  | your 60 lines | 26.9 % | +0.7 (+0.8 in `score.py`) | -0.1 to +1.5 |
 
-  Halfway between the old and the new model: about half of each change.
+- **Learning three times as fast** (6e-5 instead of 2e-5), the same otherwise, scored on public speech only: table conversations -1.2
+  (-1.8 to -0.5), clean conversations -0.4 (-0.8 to 0.0), read speech no worse.
 - **Chose:** not to hand this model over; it misses the bar (940). Recipes are compared on public speech only, and your lines are
   scored only for a model that might be handed over: choosing by them would wear the exam out.
 - **Revisit if:** the long run is done.
@@ -8838,7 +8773,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 
   | Model | Nemotron: only today's / only the new one's words | Whisper |
   |---|---|---|
-  | trained (948) | 19 % / 31 % | 10 % / 16 % |
+  | trained (948) | 15 % / 32 % | 7 % / 22 % |
   | averaged (942), really worse | 46 % / 18 % | 27 % / 15 % |
 
   By chance it would be 0-6 %. So the trained model's words are more believable than the lines give it credit for, while
@@ -8881,6 +8816,55 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Not known:** how it does on real photos; these positions were worked out, not read by the phone. Curled receipts and photos lying
   on their side aren't covered.
 - **Revisit if:** a real photo still puts an item next to another's price.
+
+## 950. The model's second decoder (RNNT): the test is ready before the file is (decided while you were away; review)
+- **Chose:** take the RNNT decoder out of AI4Bharat's own file ourselves and test it before the long training run. The encoder is
+  today's file with its last layer cut off (numerically the same); the decoder is two small extra files, written without export
+  tools. About 203 MB instead of 198.
+- **Proven with made-up numbers in the real shapes:** sherpa-onnx 2.0.3 loads it and writes the same as our own decoding (9,991 of
+  9,992 word pieces), gives a score for every word piece, and loads words to lean towards. Whether leaning helps isn't measured.
+- **Order:** which piece number goes back into the decoder (try both, a few recordings), then the practice half, `sides.py`, your 60
+  lines, the score per word. Bar: 940.
+- **Over:** NVIDIA's export tools: a download of several GB for two files of 17 MB.
+- **Revisit if:** the file's decoder has another shape than expected; the export then stops and says so.
+
+## 951. How sherpa-onnx prepares the sound, measured: right for today's model, not for RNNT models (decided while you were away; review)
+- **Found** with tiny models that give the sound features away (`probe.py`, 4 seconds):
+
+  | | Window | Highest pitch |
+  |---|---|---|
+  | how the model learnt | Hann | 8,000 Hz |
+  | sherpa-onnx, models like today's (CTC) | Hann | 8,000 Hz |
+  | sherpa-onnx, NeMo RNNT models | Povey | 7,600 Hz |
+
+- **Means:** nothing is wrong in the app today. An RNNT model would hear slightly different sound than it learnt with, and the app
+  can't set that. So the RNNT test measures both ways: the difference is what a fix in sherpa-onnx would be worth.
+- **Also fixed:** our own test code (`ctc.py`) handled very quiet parts differently from the app. Training uses the same code, so
+  this was found in time for the long run. All comparisons are scored again with it.
+- **Revisit if:** sherpa-onnx is upgraded: run `probe.py` again.
+
+## 952. Today's model on the locked half: scored once, nothing chosen by it (decided while you were away; review)
+- **Wrong words**, 32,833 words, without v1 (944): the line every candidate has to beat by 1.5 points.
+
+  | | all | conversations | free speech | read speech |
+  |---|---|---|---|---|
+  | clean | 17.5 % (15.8-19.3) | 22.8 % | 13.4 % | 12.1 % |
+  | as if from a table | 29.9 % (26.9-32.9) | 40.3 % | 22.0 % | 20.5 % |
+
+- **Fits the practice half** when clean (16.9 %); the table version is harder here (26.3 % there), so only compare within a half.
+- **Chose:** the locked half is opened once more, for the final candidate.
+
+## 953. The long run's recipe, fixed before it starts (decided while you were away; review)
+- **Tried:** three learning rates on the same 1.5 hours, public speech only. Change on table conversations: 2e-5 -0.8 points, 6e-5
+  -1.2, 1.5e-4 -2.0 (-3.5 to -0.4). Clean conversations: -0.1, -0.4, -0.4. Read speech: no change with any.
+- **But:** at 1.5e-4 the gain is mostly fewer dropped words (7.7 to 6.1 %), paid for with more wrong (14.9 to 15.2 %) and more extra
+  ones (2.1 to 2.5 %). At 6e-5 nothing else got worse.
+- **Chose:** 1e-4, one pass over 40.2 hours (36 whole calls and their speakers held out), half of the sound made harder, a save
+  every 5 minutes. About 7-8 hours.
+- **Judging:** the practice half first. Only if it gains at least 1.5 points on both clean and table does it go on to your lines
+  and the locked half; the bar is 940's.
+- **Over:** 1.5e-4: the long run takes 14 times as many steps as a trial, so a fast rate has more time to do harm.
+- **Revisit if:** the RNNT decoder wins its test (950): then the long run has to train for that decoder too.
 
 ## 971. The build program gives its memory back after 3 minutes, and heavy jobs stand in a queue (decided while you were away; review)
 - **Found:** a full check waited from 08:52 to 12:20 for 4 GB of free memory and gave up. Smaller jobs had kept going first. And after

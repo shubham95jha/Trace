@@ -2,7 +2,7 @@
 
 sherpa-onnx gives only the text for this model. Here the same ONNX file runs through `ort.py`, with features
 computed the way sherpa-onnx computes them for NeMo models (kaldi-native-fbank: 25 ms Hann frames every 10 ms,
-pre-emphasis 0.97, 512-point FFT, 80 librosa/Slaney mel bands 0-8 kHz, log, no DC removal, no dither, frames
+pre-emphasis 0.97, 512-point FFT, 80 librosa/Slaney mel bands 0-8 kHz, plus 2^-24, log, no DC removal, no dither, frames
 centred (snip_edges false), then each feature normalised over the piece: the model's `normalize_type=per_feature`).
 `check` in replay.py compares this greedy text with sherpa-onnx's piece by piece, so we know how close it is.
 
@@ -20,8 +20,8 @@ SUBSAMPLE = 4  # one output frame per 40 ms
 FRAME_SECONDS = SHIFT * SUBSAMPLE / SR
 
 
-def _mel_banks():
-    """librosa.filters.mel(sr=16000, n_fft=512, n_mels=80, fmin=0, fmax=8000, htk=False, norm='slaney')."""
+def _mel_banks(top=SR / 2):
+    """librosa.filters.mel(sr=16000, n_fft=512, n_mels=80, fmin=0, fmax=top, htk=False, norm='slaney')."""
     def hz_to_mel(f):
         f = np.asarray(f, dtype=np.float64)
         mel = f / (200.0 / 3)
@@ -35,7 +35,7 @@ def _mel_banks():
         return np.where(m >= min_log_mel, min_log_hz * np.exp(logstep * (m - min_log_mel)), f)
 
     fft_freqs = np.linspace(0, SR / 2, NFFT // 2 + 1)
-    mel_f = mel_to_hz(np.linspace(hz_to_mel(0.0), hz_to_mel(SR / 2), NMEL + 2))
+    mel_f = mel_to_hz(np.linspace(hz_to_mel(0.0), hz_to_mel(top), NMEL + 2))
     fdiff = np.diff(mel_f)
     ramps = mel_f[:, None] - fft_freqs[None, :]
     weights = np.zeros((NMEL, NFFT // 2 + 1))
@@ -50,10 +50,13 @@ def _mel_banks():
 
 MEL = _mel_banks()
 WINDOW = (0.5 - 0.5 * np.cos(2 * np.pi * np.arange(FRAME) / (FRAME - 1))).astype(np.float32)
+GUARD = np.float32(2 ** -24)  # NeMo adds this before the log; sherpa-onnx too (measured, decision 951)
+AS_TRAINED = (WINDOW, MEL)  # what sherpa-onnx does for CTC models, and what the model learnt with
+AS_RNNT = (WINDOW ** np.float32(0.85), _mel_banks(7600.0))  # what sherpa-onnx 2.0.3 does for NeMo transducers: "povey" window, up to 7,600 Hz
 
 
-def fbank(samples: np.ndarray) -> np.ndarray:
-    """Log-mel features, shape (frames, 80), as kaldi-native-fbank with sherpa-onnx's NeMo options."""
+def fbank(samples: np.ndarray, how=AS_TRAINED) -> np.ndarray:
+    """Log-mel features, shape (frames, 80), as kaldi-native-fbank with sherpa-onnx's NeMo options (its NeMo transducers: how=AS_RNNT)."""
     x = np.asarray(samples, dtype=np.float32)
     n = len(x)
     frames = (n + SHIFT // 2) // SHIFT
@@ -69,11 +72,11 @@ def fbank(samples: np.ndarray) -> np.ndarray:
     pre = f.copy()
     pre[:, 1:] = f[:, 1:] - 0.97 * f[:, :-1]
     pre[:, 0] = f[:, 0] - 0.97 * f[:, 0]
-    pre *= WINDOW
+    pre *= how[0]
     spec = np.fft.rfft(pre, n=NFFT, axis=1)
     power = (spec.real ** 2 + spec.imag ** 2).astype(np.float32)
-    mel = power @ MEL.T
-    return np.log(np.maximum(mel, np.finfo(np.float32).eps)).astype(np.float32)
+    mel = power @ how[1].T
+    return np.log(mel + GUARD).astype(np.float32)
 
 
 def normalize(feats: np.ndarray) -> np.ndarray:

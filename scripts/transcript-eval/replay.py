@@ -292,10 +292,20 @@ class Ctc:
         import ctc
         self.avg, self.rng = avg, np.random.default_rng(940)
         self.ctc = ctc
-        self.m = ctc.Model(IC, THREADS)
+        self.rnnt = (IC / "joiner.onnx").exists()  # the second decoder (950)
+        if self.rnnt:
+            sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "public-hindi"))
+            from rnnt import Model
+            self.m = Model(IC, THREADS)
+        else:
+            self.m = ctc.Model(IC, THREADS)
         self.blank = blank
 
     def words(self, samples):
+        if self.rnnt:
+            return [{"t": w.start, "w": w.text, "min_prob": round(w.min_prob, 4), "mean_prob": round(w.mean_prob, 4),
+                     "min_margin": round(min(t.margin for t in w.tokens), 4), "tokens": len(w.tokens),
+                     "mean_logp": round(float(np.mean([t.mean_logp for t in w.tokens])), 4)} for w in self.m.words(self.m.tokens(samples, self.blank))]
         lp = self.m.logprobs(samples)
         if self.avg > 1 and len(lp):
             p = np.exp(lp)
