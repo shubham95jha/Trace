@@ -196,6 +196,9 @@ object AskTurns {
     fun askedBefore(turns: List<AskTurn>): List<AskedBefore> =
         if (turns.lastOrNull()?.let(::askedBefore) == null) emptyList() else turns.mapNotNull(::askedBefore)
 
+    /** The filter "Ask again" keeps: one you chose with ×, also when × left nothing of it. Null: read it from the question. */
+    fun chosenFilter(turn: AskTurn): AskFilter? = if (turn.filterChosen) turn.filter ?: AskFilter() else null
+
     /** A question too long for Gemma: out of the chat and back in the box, unless you have typed something there since. */
     fun giveBack(state: AskState, id: Int, question: String): AskState = state.copy(
         turns = state.turns.filter { it.id != id },

@@ -379,4 +379,10 @@ class AskTurnsTest {
         assertEquals(true, "too long" in back.inputNote.orEmpty())
         assertEquals("typed since", "naya", AskTurns.giveBack(asked.copy(draft = "naya"), 2, long).draft)
     }
+
+    @Test
+    fun `Ask again keeps the filter you chose, also when you removed all of it`() {
+        assertEquals("read it from the question", null, AskTurns.chosenFilter(AskTurn(1, "q", filter = null)))
+        assertEquals("removed with ×: no filter, not the question's again", AskFilter(), AskTurns.chosenFilter(AskTurn(1, "q", filter = null, filterChosen = true)))
+    }
 }
