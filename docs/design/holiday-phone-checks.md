@@ -13,27 +13,27 @@ Trace test filled earlier already? `top-up` instead of `fill` keeps its notes, m
 3. `./gradlew --offline :app:assembleTrial`, then `python scripts/trace-test.py install` (the fast build: this is the one to test)
 
 ## The commands, in this order
-`python scripts/trace-test.py <command>`; add a check's name to repeat only that one. Times are estimates.
+`python scripts/trace-test.py <command>`; add a check's name to repeat only that one. Times measured on 25 Dec, without waiting for a warm phone; unticked = not all of it passed on the last build.
 
 | | Command | Minutes | What it checks |
 |---|---|---|---|
-| [x] | `first` | 3 | 3 minutes transcribed, the percentage climbs, the notice opens it (860, 862, 863). **Crash: stop, install nothing.** The others refuse to run until it passed |
+| [x] | `first` | 4 | 3 minutes transcribed, the percentage climbs, the notice opens it (860, 862, 863). **Crash: stop, install nothing.** The others refuse to run until it passed |
 | [x] | `check` | 2 | menu screens, write, undo, find, delete |
 | [ ] | `search` | 4 | results open at the line, find box, image text, task, saving (850-853) |
 | [ ] | `back` | 4 | Back to the same place, bin, rotation, black screenshot, opening from outside (854) |
-| [ ] | `images` | 2 | text recognition, attached and as a screenshot |
-| [ ] | `widgets` | 2 | both real widgets, in a box inside Trace test |
+| [x] | `images` | 2 | text recognition, attached and as a screenshot |
+| [x] | `widgets` | 1 | both real widgets, in a box inside Trace test |
 | [ ] | `reminders` | 2 | task and note reminder, Done, a reminder during an edit |
 | [ ] | `features` | 3 | checklist, tasks, titles, selecting, timeline filter |
 | [ ] | `ask` | 8 | sources, answer goes on, memory freed, bin, emoji, ratings, leaving mid-answer (855, 721, 556) |
-| [ ] | `chat` | 2 | follow-up question, "Ask your notes instead" |
+| [x] | `chat` | 2 | follow-up question, "Ask your notes instead" |
 | [ ] | `requests` | 3 | the three buttons, day, Undo, filter off (841-843) |
 | [ ] | `evening` | 10-25 | sorted before the reminder at 60 %, only reminded at 20 % (840) |
 | [ ] | `fixes` | 2 | "Always fix this" reaches a voice note (865) |
-| [ ] | `record` | 7 | microphone refused, voice note, 1 minute during a transcription, redo summary (861, 864, 866) |
-| [ ] | `record-long` | 14 | the same with 6 minutes: the models leave memory |
-| [ ] | `resume` | 8 | import 25 minutes, force-stop past half, goes on (860) |
-| [ ] | `resume-end` | 8 | its transcript is complete |
+| [x] | `record` | 5 | microphone refused, voice note, 1 minute during a transcription, redo summary (861, 864, 866) |
+| [x] | `record-long` | 8 | the same with 6 minutes: the models leave memory |
+| [x] | `resume` | 6 | import 25 minutes, force-stop past half, goes on (860) |
+| [x] | `resume-end` | 9 | its transcript is complete |
 
 A run cut off (cable, PC)? `python scripts/trace-test.py restore`. The test messages stay in the notification shade under
 "Shell": swipe them away. Trace dev's watcher, if on, may list "Shell" under Apps; it stays off there.

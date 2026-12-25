@@ -353,7 +353,12 @@ def home():
     ready()
     shell(f"am force-stop {PACKAGE}")
     shell(f"am start -W -f 0x10008000 -n {MAIN}")  # new task, emptied: a Settings page left on top would come back with it
-    expect("More options")
+    seen = expect("More options")
+    for _ in range(2):  # from 5 in the morning a card with tasks lies on top of the notes; "On this day" may be there too
+        if not find("Hide until tomorrow", seen):
+            break
+        tap("Hide until tomorrow", seen=seen)
+        seen = expect("More options")
 
 
 def menu_screens():
@@ -1839,9 +1844,8 @@ def filter_turned_on():
 
 def evening(level, messages):
     """The evening reminder in 3 minutes, on battery at [level] %; (the reminder, how late, what the log says)."""
-    if old := [n for n in notices() if n["channel"] == "evening_review"]:
-        home()
-        helper("press", title=old[0]["title"])  # takes an earlier one away
+    if any(n["channel"] == "evening_review" for n in notices()):
+        home()  # closing Trace by force takes an earlier one away
     since = shell("date '+%m-%d %H:%M:%S.000'").strip()
     for i, (who, text) in enumerate(messages):
         post(who, text, f"e{level}-{i}")
