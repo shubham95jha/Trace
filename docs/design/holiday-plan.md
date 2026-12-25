@@ -1,10 +1,10 @@
 # Holiday plan: 25 Dec 2026 to 4 Jan 2027
 
 **Your ask:** a work plan for the holiday, while your Claude limit counts double. All times are yours (IST).
-**Status on 25 Dec, 08:00:** you said yes ("Start all three") and used the reset at about 02:30. Rows 1 to 6, 10 and 15 are
-merged, and Trace dev has nearly all of that since 05:44. Row 9 is in its second round, 12 is done, 13 is running. The
-microphone test (4) still needs the phone. [The phone checks](holiday-phone-checks.md) now run by themselves in Trace test.
-Next: the new order below.
+**Status on 25 Dec, 12:45:** you said yes ("Start all three") and used the reset at about 02:30. Rows 1 to 6, 9, 10, 12 and 15 are
+done and merged. Trace dev has them since 09:28, except the bug hunt's second round, which is being checked. Row 13: the long
+training is ready for tonight. The microphone test (4) still needs the phone next to the laptop for an hour.
+[The phone checks](holiday-phone-checks.md) went through a whole round in Trace test without a crash. Next: the new order below.
 
 ## Changed on 25 Dec, about 03:50: transcription first
 
@@ -13,12 +13,14 @@ You said that transcription has to be right first, then the summary, and that yo
 | # | Work | Needs you? | Starts |
 |---|---|---|---|
 | 12 | **Hindi transcripts: a fair test.** Nearly everything was measured on one 15-minute car recording. Unscripted Hindi conversations from the internet, with transcripts written by people, show how good Trace really is | You said yes to 26 GB | done (940–947) |
-| 13 | **Hindi transcripts: teach the model.** Trace's own speech model learns from such conversations. Your corrected lines are the final exam and are never trained on | One tap: may I fetch the model file? | running (948, 949) |
-| 14 | **Summaries that get what was meant.** Checked on real conversations. New to try: the bigger Gemma, which is on this PC already, and letting Gemma hear the audio | One click on its card | its test is being prepared |
+| 13 | **Hindi transcripts: teach the model.** Trace's own speech model learns from such conversations. Your corrected lines are the final exam and are never trained on | One tap: may I fetch the model file? And tonight: laptop open, charger in | trials done (948–953), the long run is tonight |
+| 14 | **Summaries that get what was meant.** Checked on real conversations. New to try: the bigger Gemma, which is on this PC already, and letting Gemma hear the audio | One click on its card | its test is ready, the chat waits for your click |
 | 15 | **The story of Trace,** to read when you have time: [the diary](../story/diary.md), and chapters about how it came to this | no | done, the diary goes on |
 
-- **The second look (9):** its first round fixed 20 bugs, merged on 25 Dec at 07:36. The second round proves or drops six
-  suspected bugs, fixes what was found but left, and reads the screens that were only skimmed.
+- **The second look (9):** two rounds on 25 Dec. The first fixed 20 bugs. In the second, all six suspected bugs were real, and the
+  screens that were only skimmed had a few more (922–926). Small points left: its list for the next phone round.
+- **New, small, goes with 14:** a summary that waited for free memory gets a second try by itself, not only when you open Trace.
+  First we measure how much memory is free on a normal day.
 - **Moved back:** 7 (Settings), 8 (easier correcting: you won't have time to correct, so it matters less) and 11 (photos).
 - **Less for you:** the chats try things in Trace test and with public audio. What only you can do is at the top of
   `MY-TASKS.md`; everything else there is optional now.

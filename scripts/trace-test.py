@@ -1483,6 +1483,15 @@ def hindi_bill():
     return f"\"Kul kitna dena hai?\" about the photographed Hindi bill: {said[0][:120]!r}"
 
 
+@about("970")
+def price_on_a_tilted_bill():
+    """The bill was photographed 3.5 degrees askew. Before Decision 970 the flour had the next row's price, 65."""
+    if "ChatActivity" not in top() or not find("Kul kitna dena hai"):
+        hindi_bill()
+    asked("Aata kitne ka tha?", r"\b380\b")
+    return "\"Aata kitne ka tha?\" about the same photo: 380, its own price"
+
+
 @about("576")
 def stop_in_the_chat():
     home()
@@ -2256,7 +2265,7 @@ GROUPS = {
     "ask": [source_opens_at_its_line, answer_goes_on_behind_a_source, bin_from_ask, leaving_mid_answer_then_summarizing, turning_while_it_answers,
             emoji_note, rating_an_answer, tasks_from_ask],
     "chat": [chat_follows_up, stop_in_the_chat],
-    "photo": [low_memory_after_an_answer, closed_behind_the_picker, hindi_bill],
+    "photo": [low_memory_after_an_answer, closed_behind_the_picker, hindi_bill, price_on_a_tilted_bill],
     "record": [microphone_refused, voice_note, one_minute_during_a_transcription, redo_summary_keeps_the_old_one],
     "record-long": [six_minutes_during_a_transcription],
     "resume": [goes_on_after_a_forced_close],

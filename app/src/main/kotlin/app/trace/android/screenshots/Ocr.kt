@@ -43,7 +43,7 @@ class Ocr : Closeable {
                 if (!whole) piece.recycle()
             }
         }
-        return OcrLayout.toText(OcrLayout.merge(latinBlocks, devanagariBlocks))
+        return OcrLayout.read(latinBlocks, devanagariBlocks)
     }
 
     override fun close() {
@@ -55,7 +55,11 @@ class Ocr : Closeable {
     private fun Text.toBlocks(): List<OcrBlock> = textBlocks.mapNotNull { block ->
         val blockBox = block.boundingBox?.let { OcrBox(it.left, it.top, it.right, it.bottom) } ?: OcrBox(0, 0, 1, 1)
         val lines = block.lines.map { line ->
-            OcrLine(line.text, line.boundingBox?.let { OcrBox(it.left, it.top, it.right, it.bottom) } ?: blockBox)
+            OcrLine(
+                line.text,
+                line.boundingBox?.let { OcrBox(it.left, it.top, it.right, it.bottom) } ?: blockBox,
+                line.cornerPoints?.map { OcrPoint(it.x, it.y) }.orEmpty(),
+            )
         }
         if (lines.isEmpty()) null else OcrBlock(lines)
     }

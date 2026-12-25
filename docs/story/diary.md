@@ -6,24 +6,42 @@ Decision numbers point to `docs/DECISIONS.md`. Nothing from your notes or record
 
 ## Fri 25 Dec 2026, morning
 
-**In one line:** the 20 bug fixes are in, the exam for the trained speech model turned out to lean towards the old one, and the
-summaries get their first real test.
+**In one line:** the 20 bug fixes are on your phone, the exam for the trained speech model turned out to lean towards the old one,
+and the summaries get their first real test.
 
 ### What we did
 - **The fixes of the bug hunt and the phone checks were merged** at 07:36. They go to Trace test first, then to Trace dev. A
   second round of the bug hunt has begun.
-- **The small gain from the training is real** (948). Compared speaker by speaker, the trained model makes 1.1 points fewer
+- **The small gain from the training is real** (948). Compared speaker by speaker, the trained model makes 0.8 points fewer
   mistakes in conversations at a table. That is more than chance, but far from enough.
 - **A test for summaries.** So far they were only measured on one made-up conversation. In the training pack we found 256 phone
   calls with both sides, written down by people. 36 of them are set aside for the test. For each one, two readers (Claude
   agents) wrote down what a good summary has to say, before anyone had seen a summary and without knowing each other's list.
   91 % of what one wrote, the other wrote too, so the answer key holds. Its limit: nearly everything in these calls is said
   outright. What people mean between the lines has to be tested on your own conversations.
+- **The phone went through a whole round of checks by itself, without a crash,** in Trace test. After that, Trace dev got the
+  same version at 09:28. All your notes and corrections are there.
+- **The bug hunt's second round** (922–926): all six suspected bugs were real, four proven by a test, two worked out from the code.
+  Also fixed: a possible crash with very long notes, a screen that froze when you cancelled enrolling your voice, and an Undo
+  that took back newer work.
+- **Prices on a photographed bill** (970). The phone checks asked about a bill photographed slightly askew, and Trace said the
+  flour cost 65 instead of 380. It had read every number right, but put each one next to the wrong item. Fixed the same
+  morning; it still has to be proven on the phone.
+- **How fast should the speech model learn?** (948, 953) Three speeds were tried, half an hour each. In conversations at a table
+  the mistakes fell by 0.8, 1.2 and 2.0 points. The long training is ready to start.
 
 ### Why this and not that
+- **A bill isn't just turned back by one angle.** That was the obvious repair. But hold the phone a little sideways, and the
+  lines fan out: they climb at the top of the page and fall at the bottom. In 400 made-up photos of a long bill, every price
+  was in the right row in 37 before the repair, in 198 with one angle, and in all 400 with what we built.
+- **The long training doesn't use the fastest speed.** The fastest gained most, but by leaving out fewer words, while getting more
+  of them wrong. With 14 times as many steps there is more time to do harm. So it takes the middle way.
+- **Summaries still wait for free memory** (920). With Trace in the background, the phone had 1.5 to 2.2 GB free, and Trace wants
+  2.5 GB before it loads Gemma. So the summary was written only when Trace was opened, 8 seconds later. We keep that for now:
+  a late summary is better than an app that Android closes. First we measure how much is free on a normal day.
 - **The bar for a trained model stays, although the exam leans** (949). Your 60 lines were made by correcting what today's model
   wrote. A mistake that was overlooked counts as right for today's model and as wrong for every other. Where the two models
-  disagree, another recogniser hears the new words more often (31 %) than the old ones (19 %). So the trained model is
+  disagree, another recogniser hears the new words more often (32 %) than the old ones (15 %). So the trained model is
   probably a little better on your recording than its score says. Lowering the bar would have been the easy way out. Instead,
   this check now stands beside the score.
 - **Ways of training are compared on strangers' speech only.** If we chose by your lines, they would stop being an exam.
@@ -40,9 +58,18 @@ summaries get their first real test.
   wanted to test that on 9 December (350) and couldn't get it without a login. It should be tried before the long
   training, because it may change what has to be trained.
 
+- **The answer key for the summaries was expensive.** Four agents read at the same time, and the 5-hour limit jumped to 60 %. For
+  a list like that, two would have done. The next chats may use two at most.
+- **The laptop's lid was closed from 10:33 to 12:24,** and all chats stood still. Nothing was lost. But tonight's training needs the
+  lid open and the charger in.
+- **Two chats used the phone at the same moment.** One had reported it free and then started one more check, while the other was
+  installing. All tables of Trace dev's notes were compared with the copy made just before: identical.
+- **Our test had heard very quiet sounds differently from the app** (951). That was found before the long training, which uses the
+  same code. All results so far were worked out again; the gains became a little smaller.
+
 ### Still open
 - The model file (0.5 GB) and the chat for the summaries each wait for one tap from you.
-- A second trial that learns three times as fast, and then the long training, about 8 hours in one night.
+- The long training, about 8 hours in one night.
 
 ## Fri 25 Dec 2026, night
 
