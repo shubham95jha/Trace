@@ -8472,6 +8472,14 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Limit:** Android's own fingerprint sheet isn't tried. Only Trace test has this helper.
 - **Revisit if:** the lock's screen changes.
 
+## 887. The phone checks stop for a hand, and use Android's photo picker (decided while you were away; review)
+- **Chose:** while a group runs, the script watches the touch screen itself. Its own taps don't show up there, so any touch is a
+  person, and the group stops at its next tap. For the photo check it puts one made-up bill in the gallery, picks it only if it
+  is the only picture of that minute, prints nothing the picker shows, and deletes the bill afterwards.
+- **Over:** only looking which app is in front (you could be holding the phone with Trace test open); testing the picker by hand.
+- **Costs:** the bill is in your gallery for about half a minute.
+- **Revisit if:** the picker changes how it names pictures ("Photo taken on 25 Dec 2026 8:21 am").
+
 ## 890. "Ask Gemma without your notes" under "couldn't find" (decided while you were away; review)
 - **Chose:** the button under every "I couldn't find that", also in "Ask this note". It opens the chat and asks the same
   question there. The chat then leaves out its "Ask your notes instead" hint for that question: that is where it came from.
