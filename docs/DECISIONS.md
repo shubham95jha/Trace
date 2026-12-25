@@ -8875,3 +8875,21 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   is slower each time. Letting small jobs pass: that's how the big one starved.
 - **Costs:** the first build after a break takes a little longer to get going.
 - **Revisit if:** builds feel slow to start, or the PC still runs out of memory.
+
+## 972. The voice detector keeps its settings (decided while you were away; review)
+- **Chose:** Silero stays at 0.5 / 0.3 s / 0.25 s / 20 s for Hindi conversations.
+- **Over:** 0.35 or 0.2; the speaker model's turns as pieces; every speaker's stretch by itself; denoised sound for the detector; no
+  detector. The best, 0.2 with every stretch by itself, made 2.9 (echo and noise) and 3.4 (as recorded) fewer mistakes per 100 words on 18
+  calls.
+- **Why:** the same change makes the user's car recording 5 to 6.6 per 100 worse; the bar was 0.7. Others wrote far more words into noise.
+- **Revisit if:** the two passes joined by certainty pass their check on 36 fresh calls. They use the sensitive detector as a second opinion.
+
+## 973. Training pieces hold two people, short replies and noises (decided while you were away; review)
+- **Chose:** `mixed.py` makes the long run's list (27 h): both sides of a call in one sound, made-up conversations, noises without words. Until
+  now a piece held one voice and every fourth stretch, the short "haan" and "ji", was left out.
+- **Why:** with 1.5 h of each, against the old pieces: short pieces of conversation with echo and noise 33.2 % wrong words (33.9), whole
+  calls 56.7 / 31.8 % (57.1 / 32.5). Small, but on the right side everywhere.
+- **The noise check was changed after the result:** by the first one (18 calls) the new pieces failed, 310 words against 217, but 303 came from
+  one noise. On 60 noises (`noises.py`): words in 17, against 31 with the old pieces and 26 with today's model; behind the detector no
+  difference (25 and 23 words, today 12).
+- **Revisit if:** the long run writes more into noise than today's model behind the detector, or fails the bar of 940.

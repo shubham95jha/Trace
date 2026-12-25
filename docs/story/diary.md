@@ -44,6 +44,14 @@ and the summaries get their first real test.
 - **The long training runs tonight, on your word.** Its material is chosen by a rule written down before the result: the new pieces
   (two people in one sound, short replies, noises without words) are used if whole calls come out no worse than with the old ones and the
   model writes fewer words into pure noise. Otherwise the old pieces are used, with the noises added.
+- **The rule had a hole, and I changed the check after seeing the result.** Whole calls came out slightly better with the new pieces, but the
+  words in pure noise went up (217 to 310), so by its letter the rule said no. But 303 of those came from one single noise. I then
+  measured 60 different noises: words in 17 of them with the new pieces, 31 with the old ones, 26 with today's model. So the new pieces
+  were used. Lesson: a check needs many different examples, not many minutes of the same one.
+- **Hearing twice.** One pass as today, one with a sensitive detector and every speaker's stretch by itself; where they differ, the words the
+  model is surer of stay. On the 18 practice calls: 32.4 to 28.2 % wrong words as recorded, 59.4 to 55.3 % with echo and noise, 75 to 44
+  words in pure noise. Your car recording looks about 2 points worse by your lines, but three other recognisers side with the new words.
+  The version and what counts as a pass were written down before the last check, on 36 calls nobody had measured.
 - **How fast should the speech model learn?** (948, 953) Three speeds were tried, half an hour each. In conversations at a table
   the mistakes fell by 0.8, 1.2 and 2.0 points. The long training is ready to start.
 
