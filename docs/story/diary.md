@@ -58,6 +58,9 @@ and the summaries get their first real test.
   wanted to test that on 9 December (350) and couldn't get it without a login. It should be tried before the long
   training, because it may change what has to be trained.
 
+- **The PC kept running short of memory, for a second reason.** A full check waited from 08:52 to 12:20 for its 4 GB and gave up.
+  Smaller jobs had kept slipping in before it, so the gate is a real queue now. But the bigger reason was something idle: after
+  each check, the build program stayed open for three hours with about 5 GB. It now ends after three minutes (971).
 - **The answer key for the summaries was expensive.** Four agents read at the same time, and the 5-hour limit jumped to 60 %. For
   a list like that, two would have done. The next chats may use two at most.
 - **The laptop's lid was closed from 10:33 to 12:24,** and all chats stood still. Nothing was lost. But tonight's training needs the

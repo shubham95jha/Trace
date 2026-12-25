@@ -8865,3 +8865,13 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   and the locked half; the bar is 940's.
 - **Over:** 1.5e-4: the long run takes 14 times as many steps as a trial, so a fast rate has more time to do harm.
 - **Revisit if:** the RNNT decoder wins its test (950): then the long run has to train for that decoder too.
+
+## 971. The build program gives its memory back after 3 minutes, and heavy jobs stand in a queue (decided while you were away; review)
+- **Found:** a full check waited from 08:52 to 12:20 for 4 GB of free memory and gave up. Smaller jobs had kept going first. And after
+  every build Gradle's process stayed for up to 3 hours, idle, with about 5 GB, and Kotlin's beside it with 2.4 GB.
+- **Chose:** idle build processes end after 3 minutes (`gradle.properties`). `scripts/heavy.sh` is a queue: whoever has waited longest
+  goes first, and smaller jobs wait behind it, even if there would be room for them.
+- **Over:** ending them right after each build. The chats mostly run a few tests, change a line and run them again, and a fresh process
+  is slower each time. Letting small jobs pass: that's how the big one starved.
+- **Costs:** the first build after a break takes a little longer to get going.
+- **Revisit if:** builds feel slow to start, or the PC still runs out of memory.
