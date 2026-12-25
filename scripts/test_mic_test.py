@@ -198,6 +198,12 @@ class Phone(unittest.TestCase):
         self.assertFalse(mic.no_call("mCallState=0\n mCallState=2"))
         self.assertFalse(mic.no_call(""))
 
+    def test_only_the_recording_service_counts_as_recording(self):
+        line = "  * ServiceRecord{2cc8a57 u0 app.trace.android.debug/app.trace.android.%s c:android}"
+        self.assertFalse(mic.recording(line % "watcher.RequestListenerService"))
+        self.assertTrue(mic.recording(line % "conversation.ConversationService"))
+        self.assertFalse(mic.recording("(nothing)"))
+
 
 if __name__ == "__main__":
     unittest.main()
