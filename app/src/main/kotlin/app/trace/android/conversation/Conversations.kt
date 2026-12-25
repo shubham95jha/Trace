@@ -47,6 +47,7 @@ import app.trace.speech.HindiText
 import app.trace.speech.Romanizer
 import app.trace.speech.SpeechModels
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -118,6 +119,8 @@ class Conversations(
     private val roomCheckMs: Long = ROOM_CHECK_MS,
     /** Where "Redo summary" requests wait; null = this class's own settings file. */
     redoStorage: ReminderStore.Storage? = null,
+    /** Books the job that writes summaries while Trace isn't open ([SummaryJob], decision 964). */
+    private val bookSummaryJob: () -> Unit = {},
 ) {
     private val _recording = MutableStateFlow<ConversationRecording>(ConversationRecording.Idle)
     val recording: StateFlow<ConversationRecording> = _recording.asStateFlow()
@@ -228,7 +231,9 @@ class Conversations(
      */
     suspend fun kickIfPending() {
         if (_recording.value is ConversationRecording.Active) return
-        if (_work.value.phase in setOf(ConversationWork.Phase.TRANSCRIBING, ConversationWork.Phase.LOADING_MODELS, ConversationWork.Phase.IMPORTING, ConversationWork.Phase.SUMMARIZING)) return
+        // The background job is writing summaries: it goes on, unless something wants its transcript.
+        if (inBackground && (dao.pendingCount() == 0 || nothingTranscribable())) return
+        if (!inBackground && _work.value.phase in setOf(ConversationWork.Phase.TRANSCRIBING, ConversationWork.Phase.LOADING_MODELS, ConversationWork.Phase.IMPORTING, ConversationWork.Phase.SUMMARIZING)) return
         cleanKept()
         if (dao.pendingCount() == 0) {
             // Nothing to transcribe; maybe summaries to write (e.g. Gemma was just imported).
@@ -269,6 +274,17 @@ class Conversations(
     /** The summary being written now, so a new recording can stop it. */
     @Volatile
     private var summarizing: Job? = null
+
+    // ---- The service and the background job never work at the same time (decision 964) ----
+
+    private val queue = Mutex()
+
+    /** Calls of [transcribePending] waiting for [queue]: the background job makes room for them. */
+    private val serviceWaits = AtomicInteger()
+
+    /** [queue] is held by [summarizeInBackground]. */
+    @Volatile
+    private var inBackground = false
 
     // ---- A recording comes first: the background work waits for it (decision 861) ----
 
@@ -348,7 +364,42 @@ class Conversations(
      * [onTranscript] and [onModelsFailed] hear how it went, for the notices (decision 863).
      */
     suspend fun transcribePending(onModelsFailed: () -> Unit = {}, onTranscript: (Note, TranscriptOutcome) -> Unit = { _, _ -> }) {
+        serviceWaits.incrementAndGet()
+        try {
+            if (inBackground) summarizing?.cancel() // written again below
+            queue.lock()
+        } finally {
+            serviceWaits.decrementAndGet()
+        }
+        try {
+            workThroughQueue(onModelsFailed, onTranscript)
+        } finally {
+            queue.unlock()
+        }
+    }
+
+    /**
+     * The background job's part: writes the summaries still missing, never a transcript (the speech models need the
+     * service). Stops for a recording and for the service. False = something is left, try again later.
+     */
+    suspend fun summarizeInBackground(): Boolean {
+        if (!queue.tryLock()) return false // the service is at work; the job looks again in case Android ends it
+        try {
+            inBackground = true
+            while (serviceWaits.get() == 0 && _recording.value !is ConversationRecording.Active) {
+                if (!summarizeNext(roomWaitMs = 0)) break
+            }
+            return !summarizer.isAvailable() || summariesWaiting() == 0
+        } finally {
+            inBackground = false
+            queue.unlock()
+        }
+    }
+
+    private suspend fun workThroughQueue(onModelsFailed: () -> Unit, onTranscript: (Note, TranscriptOutcome) -> Unit) {
         transcribeWaiting(onModelsFailed, onTranscript)
+        // Booked before the first summary, not after a failure: Android may close Trace while Gemma loads.
+        if (summarizer.isAvailable() && summariesWaiting() > 0) bookSummaryJob()
         var waiting = dao.pendingCount() // left after transcribing = models missing or failed
         while (summarizeNext()) {
             val now = dao.pendingCount()
@@ -472,7 +523,7 @@ class Conversations(
      * "" is stored for conversations with nothing to summarise (no speech, a
      * failed transcript, under 30 words), so they aren't picked again.
      */
-    private suspend fun summarizeNext(): Boolean {
+    private suspend fun summarizeNext(roomWaitMs: Long = this.roomWaitMs): Boolean {
         if (!summarizer.isAvailable()) return false
         if (waitWhileRecording()) return true // first see if the new recording wants its transcript
         val note = nextRedo() ?: dao.newestUnsummarized(summaryFailed.toList()) ?: return false // you're waiting for a redo
@@ -484,13 +535,16 @@ class Conversations(
             redos.done(note.id, askedAt)
             return true
         }
-        if (!waitForRoom()) return false // written when Trace is next opened ([kickIfPending])
+        if (!waitForRoom(roomWaitMs)) return false // written by the background job, or when Trace is next opened ([kickIfPending])
         // Keep a failure message (speech models missing) on screen once the summary is done.
         val before = _work.value.takeIf { it.phase == ConversationWork.Phase.MODELS_MISSING || it.phase == ConversationWork.Phase.MODEL_FAILED }
         if (_recording.value is ConversationRecording.Active) return true // started meanwhile
         _work.value = ConversationWork(ConversationWork.Phase.SUMMARIZING, 0f, note.id)
         // A job of its own: a new recording stops this summary, not the whole queue.
-        coroutineScope { summarizing = launch { writeSummary(note, segments, names, before, askedAt) } }
+        coroutineScope {
+            summarizing = launch { writeSummary(note, segments, names, before, askedAt) }
+            if (inBackground && serviceWaits.get() > 0) summarizing?.cancel() // the service came at this very moment
+        }
         summarizing = null
         return true
     }
@@ -499,7 +553,7 @@ class Conversations(
      * Gemma needs about 3 GB. Too little free (often only for a moment, right after the speech models left): waits a few
      * minutes for it. False = still too little. A recording that starts meanwhile ends the wait; the caller sees it.
      */
-    private suspend fun waitForRoom(): Boolean = withTimeoutOrNull(roomWaitMs) {
+    private suspend fun waitForRoom(waitMs: Long): Boolean = summarizer.hasRoom() || withTimeoutOrNull(waitMs) {
         while (!summarizer.hasRoom() && _recording.value !is ConversationRecording.Active) delay(roomCheckMs)
         true
     } ?: false

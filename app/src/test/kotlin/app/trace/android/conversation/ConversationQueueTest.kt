@@ -17,6 +17,7 @@ import java.util.Collections
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -73,6 +74,7 @@ class ConversationQueueTest {
         }
         override suspend fun newestUnsummarized(skip: List<Long>) =
             notes.value.values.filter { !it.transcriptPending && it.summary == null && it.id !in skip }.maxByOrNull { it.createdAt }
+        override suspend fun unsummarizedCount(skip: List<Long>) = notes.value.values.count { !it.transcriptPending && it.summary == null && it.id !in skip }
         override suspend fun setSummary(id: Long, summary: String) {
             log += "summary $id"
             change(id) { it.copy(summary = summary) }
@@ -149,6 +151,7 @@ class ConversationQueueTest {
         redoStorage = redoFile,
         roomWaitMs = 300,
         roomCheckMs = 10,
+        bookSummaryJob = { log += "job booked" },
     )
 
     private suspend fun Conversations.work() =
@@ -268,6 +271,69 @@ class ConversationQueueTest {
             room = true
         }
         assertEquals("summary 1", log.last())
+    }
+
+    @Test
+    fun `the background job writes what the service had no memory for`() = test {
+        notes.waiting(1)
+        room = false
+        val conversations = conversations(summaries = true)
+        conversations.work()
+        assertTrue("job booked" in log)
+        assertFalse("still too little: try again later", conversations.summarizeInBackground())
+        assertFalse("summarising" in log)
+        room = true
+        assertTrue(conversations.summarizeInBackground())
+        assertEquals("summary 1", log.last())
+        assertEquals(ConversationWork.Phase.IDLE, conversations.work.value.phase)
+    }
+
+    @Test
+    fun `no job is booked when nothing is left to summarise`() = test {
+        conversations(summaries = true).work()
+        assertFalse("job booked" in log)
+    }
+
+    @Test
+    fun `the background job makes room for the service - Gemma and the speech models are never loaded together`() = test {
+        summarised(1)
+        notes.change(1) { it.copy(summary = null) }
+        val conversations = conversations(summaries = true)
+        val writing = CompletableDeferred<Unit>()
+        atSummary = { nr -> if (nr == 1) { writing.complete(Unit); try { delay(60_000) } finally { log += "Gemma stopped" } } }
+        withContext(Dispatchers.Default) {
+            val job = async { conversations.summarizeInBackground() }
+            writing.await()
+            notes.waiting(2)
+            conversations.work()
+            job.await()
+        }
+        assertTrue(log.indexOf("Gemma stopped") in 0 until log.indexOf("models loaded"))
+        assertTrue("summary 1" in log && "summary 2" in log)
+    }
+
+    @Test
+    fun `the background job leaves the service alone and stops for a recording`() = test {
+        notes.waiting(1)
+        val conversations = conversations(summaries = true)
+        val writing = CompletableDeferred<Unit>()
+        atSummary = { nr -> if (nr == 1) { writing.complete(Unit); delay(100) } }
+        withContext(Dispatchers.Default) {
+            launch { conversations.work() }
+            writing.await()
+            assertFalse("the service has the queue", conversations.summarizeInBackground())
+        }
+        assertEquals(1, log.count { it == "summarising" })
+
+        notes.change(1) { it.copy(summary = null) }
+        val again = CompletableDeferred<Unit>()
+        atSummary = { again.complete(Unit); delay(60_000) }
+        withContext(Dispatchers.Default) {
+            val job = async { conversations.summarizeInBackground() }
+            again.await()
+            conversations.record(true)
+            assertFalse("some are left", job.await())
+        }
     }
 
     private val told get() = log.filter { it.startsWith("notice") }

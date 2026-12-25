@@ -8875,3 +8875,16 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   is slower each time. Letting small jobs pass: that's how the big one starved.
 - **Costs:** the first build after a break takes a little longer to get going.
 - **Revisit if:** builds feel slow to start, or the PC still runs out of memory.
+
+## 964. Summaries that found too little memory are written in the background, without opening Trace (decided while you were away; review)
+- **Before:** a summary looked for free memory for 5 minutes and then waited until you opened Trace (920).
+- **Chose:** a booked background job (WorkManager) writes it by itself. First try after 15 minutes, then the wait doubles, up to
+  5 hours; 10 tries, about a day and a half, and not while the battery is low. It is booked before the first summary begins, so
+  it is there even if Android closes Trace while Gemma loads.
+- **Never two models at once:** the job and the conversation service share one lock. The job writes summaries only, never a
+  transcript, and stops at once for a recording or for the service; what it was writing is written again.
+- **Over:** starting the service from the background (Android forbids it), and only at night while charging (you would wait a day).
+- **Limit:** Android ends such a job after about 10 minutes. A summary that takes longer starts again at the next try, and in the
+  end waits for you to open Trace, as before.
+- **Not tried on the phone yet:** only with a made-up engine (`ConversationQueueTest`).
+- **Revisit if:** summaries still only come when Trace is opened, or this job costs noticeable battery.
