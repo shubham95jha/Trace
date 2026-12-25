@@ -8458,3 +8458,39 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Blank penalty** (whole practice half, v1 included): 1.0 costs 0.5 points, 2.0 costs 1.8. Dropped words come back as extra ones.
 - **Chose:** leave it all as it is. The more sensitive detector comes closest but misses the bar of 1.5 (940).
 - **Revisit if:** a trained model is adopted; then try the detector at 0.3 once more, since it would cost nothing.
+
+## 948. Teaching the model, small trial: it learns a little, not enough yet (decided while you were away; review)
+- **Tried:** the top 8 of 17 layers, twice over 1.5 hours of public Hindi, half of it with echo, noise, a quiet voice or a second
+  voice mixed in. About 30 minutes on the PC (5.5 s of sound per second), so one pass over all 42.7 hours takes about 8 hours.
+- **Change in wrong words against today's model**, same speakers, a third of the practice half:
+
+  | Test | today | change | 95 % range |
+  |---|---|---|---|
+  | table, conversations | 35.4 % | -1.1 | -2.3 to -0.1 |
+  | table, all | 26.2 % | -0.6 | -1.3 to -0.1 |
+  | clean, conversations | 22.1 % | +0.1 | -0.2 to +0.3 |
+  | clean, read speech | 7.4 % | +0.6 | 0.0 to +1.4 |
+  | your 60 lines | 26.9 % | +1.0 (+0.8 in `score.py`) | +0.3 to +1.7 |
+
+  Halfway between the old and the new model: about half of each change.
+- **Chose:** not to hand this model over; it misses the bar (940). Recipes are compared on public speech only, and your lines are
+  scored only for a model that might be handed over: choosing by them would wear the exam out.
+- **Revisit if:** the long run is done.
+
+## 949. Your 60 lines lean towards today's model; a second check goes beside them, the bar stays (decided while you were away; review)
+- **Found:** the lines were made by correcting what today's model wrote, so a mistake that was overlooked counts for today's
+  model and against any other. Where today's model and a new one disagree on the recording, how many of their words did
+  another recogniser hear too?
+
+  | Model | Nemotron: only today's / only the new one's words | Whisper |
+  |---|---|---|
+  | trained (948) | 19 % / 31 % | 10 % / 16 % |
+  | averaged (942), really worse | 46 % / 18 % | 27 % / 15 % |
+
+  By chance it would be 0-6 %. So the trained model's words are more believable than the lines give it credit for, while
+  averaging stays rejected.
+- **Chose:** `sides.py` prints this beside every score on your lines. The bar of 940 is unchanged.
+- **Over:** lowering the bar, or scoring against the other recognisers. They are wrong more often than today's model, and they
+  may have learned from recordings like the public ones; they can only say which side is more believable.
+- **Revisit if:** a trained model passes on the locked half and by this check, but not on your lines. Then only a person's ear
+  decides: about 20 short clips, two texts each, without saying which model wrote which.
