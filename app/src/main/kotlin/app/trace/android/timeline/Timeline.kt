@@ -158,6 +158,12 @@ object TimelinePages {
         return Page(items, boundary?.let { Cursor(it.at, it.key) })
     }
 
+    /**
+     * The rows shown once a page is there. The [first] page replaces what's shown, also when it comes after a reload that
+     * failed: added below the old rows, the same rows would be there twice, which closes the app.
+     */
+    fun shown(before: List<TimelineItem>, page: List<TimelineItem>, first: Boolean): List<TimelineItem> = if (first) page else before + page
+
     /** The note id of a cursor (it always sits on a note row), for the next SQL page. */
     fun noteIdOf(cursor: Cursor): Long = cursor.key.removePrefix("n:").toLong()
 }
