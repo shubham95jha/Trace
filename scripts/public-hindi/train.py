@@ -13,6 +13,8 @@ cleanly. Never point it at local-audio/transcript-eval: the user's corrected lin
   gather=4                 small batches per step                   harder=0.5  share of stretches made harder
   sounds=<RIRS folder>     echoes and noises                        save=10     minutes between saves
   device=cpu               or xpu (needs Intel's build of PyTorch)  threads=8
+  two=1                    a stranger's quiet voice among the harder sounds, whose words the model must NOT write; 0 for mixed.py's lists,
+                           where every voice counts
 
 mix (export): 1.0 = the trained weights, 0.5 = halfway between today's and the trained ones, which often keeps read speech
 safe. The file is written by weights.py in the app's own format.
@@ -29,7 +31,7 @@ import torch
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "transcript-eval")]
 import ctc  # noqa: E402
-from harder import SR, Sounds, apply, load as audio  # noqa: E402
+from harder import SR, Sounds, apply, level, load as audio, loop  # noqa: E402
 from model import load  # noqa: E402
 from pieces import CLASSES, Pieces, clean  # noqa: E402
 from weights import Weights, write  # noqa: E402
@@ -37,7 +39,7 @@ from weights import Weights, write  # noqa: E402
 ROOT = next(p for p in HERE.parents if (p / "speech-test" / "models").exists())
 TODAY = ROOT / "speech-test" / "models" / "indicconformer-hi"
 DEFAULTS = dict(start=str(TODAY / "model.int8.onnx"), layers=8, lr=2e-5, passes=3, warm=100, seconds=16.0, gather=4, harder=0.5,
-                sounds="", save=10.0, minutes=0.0, device="cpu", threads=8, seed=1)
+                sounds="", save=10.0, minutes=0.0, device="cpu", threads=8, seed=1, two=1)
 PLACE = {c: i for i, c in enumerate(CLASSES)}
 
 
@@ -47,9 +49,11 @@ def segments(path, pieces):
     for line in Path(path).read_text(encoding="utf-8").splitlines():
         r = json.loads(line)
         wav, secs = (Path(path).parent / r["wav"]).resolve(), r["end"] - r["start"]
-        if "transcript-eval" in wav.parts:
+        for part in r.get("parts", []):
+            part[0] = str((Path(path).parent / part[0]).resolve())
+        if any("transcript-eval" in Path(f).parts for f in (wav, *(p[0] for p in r.get("parts", [])))):
             sys.exit("the user's corrected recordings are the exam, never training material")
-        ids = pieces.encode(clean(r["text"])) if clean(r["text"]) else None
+        ids = pieces.encode(clean(r["text"])) if clean(r["text"]) else [] if r["kind"] == "noise" else None
         if ids is None or not 1.0 <= secs <= 16.0 or len(ids) + sum(a == b for a, b in zip(ids, ids[1:])) > secs * 25 - 2:
             dropped += 1
             continue
@@ -72,13 +76,29 @@ def batches(rows, seconds, seed):
     return [out[i] for i in rng.permutation(len(out))]
 
 
-def features(rows, picked, sounds, share, seed):
+def sound(r, sounds, rng):
+    """A row's sound: a stretch of one recording, or several laid over each other or in a row (mixed.py), or a noise without any words."""
+    if r["kind"] == "noise":
+        x = loop(sounds.pick("noises", rng), int(r["end"] * SR), rng)
+        return x * 10 ** ((rng.uniform(-50, -25) - level(x)) / 20)
+    if "parts" not in r:
+        return audio(r["wav"])[int(r["start"] * SR): int(r["end"] * SR)]
+    x = np.zeros(int(r["end"] * SR), np.float32)
+    for wav, start, end, at, db in r["parts"]:
+        p, a = audio(wav)[int(start * SR): int(end * SR)][: len(x) - int(at * SR)], int(at * SR)
+        x[a: a + len(p)] += p * 10 ** (min(30, db - (level(p) + 20 if r.get("even") else 0)) / 20)
+    if r.get("even"):  # no dead silence between the parts
+        x += np.random.default_rng(len(x)).normal(0, 10 ** (-65 / 20), len(x)).astype(np.float32)
+    return x * min(1.0, 0.99 / max(1e-9, float(np.abs(x).max())))
+
+
+def features(rows, picked, sounds, share, seed, two=1):
     feats, rng = [], np.random.default_rng(seed)
     for i in picked:
         r = rows[i]
-        x = audio(r["wav"])[int(r["start"] * SR): int(r["end"] * SR)]
-        if rng.random() < share:
-            cond = ("echo", "noise", "quiet", "table", "two")[int(rng.integers(5))]
+        x = sound(r, sounds, rng)
+        if rng.random() < share and r["kind"] != "noise":
+            cond = ("echo", "noise", "quiet", "table", "two")[int(rng.integers(5 if two else 4))]
             o = rows[int(rng.integers(len(rows)))]
             x = apply(x, cond, f"{seed}-{i}", sounds, other=audio(o["wav"])[int(o["start"] * SR): int(o["end"] * SR)] if cond == "two" else None)
         f = ctc.normalize(ctc.fbank(x))
@@ -107,7 +127,7 @@ def train(path, folder, **kw):
     settings = folder / "settings.json"
     if settings.exists():
         old = json.loads(settings.read_text())
-        c = {**old, **{k: c[k] for k in ("minutes", "save", "threads", "device")}}
+        c = {**DEFAULTS, **old, **{k: c[k] for k in ("minutes", "save", "threads", "device")}}
         print("going on with this run's own settings")
     settings.write_text(json.dumps(c, indent=1))
     torch.set_num_threads(c["threads"])
@@ -138,11 +158,12 @@ def train(path, folder, **kw):
     began = saved = told = time.time()
     losses, heard = [], 0.0
     for n in range(state["batch"], len(plan)):
-        feats, lengths = features(rows, plan[n][1], sounds, c["harder"], c["seed"] * 1_000_003 + n)
+        feats, lengths = features(rows, plan[n][1], sounds, c["harder"], c["seed"] * 1_000_003 + n, c["two"])
         lp, out = net(feats.to(c["device"]), lengths.to(c["device"]))
         ids = [rows[i]["ids"] for i in plan[n][1]]
-        loss = torch.nn.functional.ctc_loss(lp.transpose(0, 1).cpu(), torch.tensor([t for x in ids for t in x]), out.cpu(),
-                                            torch.tensor([len(x) for x in ids]), blank=len(CLASSES) - 1, zero_infinity=True)
+        loss = torch.nn.functional.ctc_loss(lp.transpose(0, 1).cpu(), torch.tensor([t for x in ids for t in x], dtype=torch.long), out.cpu(),
+                                            torch.tensor([len(x) for x in ids]), blank=len(CLASSES) - 1, reduction="none", zero_infinity=True)
+        loss = (loss / torch.tensor([len(x) or 20 for x in ids])).mean()  # per word piece; a noise counts like a stretch of 20
         (loss / c["gather"]).backward()
         losses.append(float(loss.detach()))
         heard += float(lengths.sum()) / 100

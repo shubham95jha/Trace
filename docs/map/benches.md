@@ -23,6 +23,7 @@ on the phone (`Bench.prompts`).
 | Hindi transcript against corrections | `scripts/transcript-eval` (`replay.py`, `score.py`) | its `README.md` |
 | Microphone settings, PC speaker to phone | `scripts/mic-test.py` (870–873) | its first lines; try `rehearse` without a phone |
 | 36 whole Hindi calls: words, speakers, and later their summaries | `scripts/summary-test/transcribe.py` | its first lines |
+| Other ways to cut a recording, on those calls | `scripts/summary-test/cuts.py` | its first lines |
 | Word error rate of any transcript | `tools/transcript-score` | its `README.md` |
 | Speaker labels and voiceprint models | `scripts/voiceprint-bakeoff` | its `README.md` |
 | Speed and memory on the phone | `:ai-bench` (`app.trace.aibench`), made-up notes only | `docs/PHONE.md` first |

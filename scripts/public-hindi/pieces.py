@@ -37,6 +37,6 @@ class Pieces:
 
 
 def clean(text):
-    """A transcript as the model writes it: no tags, no punctuation, Unicode NFC-neutral nuqtas left as they are."""
-    text = re.sub(r"\[[^\]]*\]|<[^>]*>|\{[^}]*\}", " ", unicodedata.normalize("NFC", text))
+    """A transcript as the model writes it: no tags, no punctuation, no invisible joiners, Unicode NFC-neutral nuqtas left as they are."""
+    text = re.sub(r"\[[^\]]*\]|<[^>]*>|\{[^}]*\}", " ", unicodedata.normalize("NFC", text).replace("\u200d", "").replace("\u200c", ""))
     return " ".join(re.sub(r"[।॥,.?!;:\"'“”‘’()\-–—…]", " ", text).split())

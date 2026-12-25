@@ -92,8 +92,9 @@ class Voices:
         return np.array(self.extractor.compute(s), np.float32) if len(x) >= SR // 2 and self.extractor.is_ready(s) else None
 
 
-def transcribe(x, rec, voices):
-    """The lines of one recording: [start, end, speaker, pieces], a piece being [(time, word)]. No enrolled voice, so nobody is "Me"."""
+def transcribe(x, rec, voices, cut=None):
+    """The lines of one recording: [start, end, speaker, pieces], a piece being [(time, word)]. No enrolled voice, so nobody is "Me".
+    cut(x, turns): another way to cut the recording, for cuts.py: [(start, end)], or (start, end, n): nothing is written if it gives fewer than n words."""
     assert len(x) <= SR * number("WINDOW_SECONDS"), "longer than one of the app's windows"
     turns, prints, first, pieces = voices.turns(x), {}, {}, []
     for who in dict.fromkeys(t[2] for t in turns):  # each speaker's voiceprint, from their longest turns
@@ -106,8 +107,10 @@ def transcribe(x, rec, voices):
         if len(sound) >= SR and (v := voices.voiceprint(sound)) is not None:
             prints[who] = v
     hear = lambda a, b: [(a + w["t"], w["w"]) for w in rec.words(x[round(a * SR): round(b * SR)])]
-    for n, (s, e) in enumerate(replay.vad_pieces(x, replay.PHONE_VAD)):
+    for n, (s, e, *least) in enumerate(cut(x, turns) if cut else replay.vad_pieces(x, replay.PHONE_VAD)):
         heard, runs = hear(s, e), split(s, e, turns, number("MIN_SPEAKER_RUN"))
+        if least and len(heard) < least[0]:
+            continue
         if len(runs) > 1:  # several speakers in this piece: each word goes to the stretch it starts in
             shares = [[] for _ in runs]
             for t, w in heard:
@@ -131,19 +134,37 @@ def transcribe(x, rec, voices):
     return lines
 
 
-def score(call, lines):
-    """(wrong words in %, words under the right person in %, speakers found)"""
-    ref, hyp = [], [(who, k) for _, _, who, pieces in lines for p in pieces for _, w in p for _, k in words(w)]
+def said(call):
+    """The true words of both sides in the order they were spoken: (time, side, word). Only stretches have times; times.py found those of the
+    words. Where it couldn't (unclear speech), a stretch's words are spread evenly over it."""
+    ref = []
     for side in (0, 1):
+        exact = {(s, e): ws for s, e, _, ws in json.loads((SOUND.parent / "word-times" / f"{call}_{side}.json").read_text(encoding="utf-8"))}
         for p in json.loads((SOUND / "train-v5" / f"{call}_{side}.json").read_text(encoding="utf-8"))["normalized"]:
-            ws = words(re.sub(r"[<,][a-z_ -]+[>\]]", " ", p["text"]))  # two marks are mistyped, see make_true.py
-            ref += [(p["start"] + (p["end"] - p["start"]) * i / len(ws), side, k) for i, (_, k) in enumerate(ws)]
-    ref.sort()  # only stretches have times: a stretch's words are spread evenly over it
+            s, e = float(p["start"]), float(p["end"])
+            ws = [k for _, k in words(re.sub(r"[<,][a-z_ -]+[>\]]", " ", p["text"]))]  # two marks are mistyped, see make_true.py
+            timed = [(a, side, k) for w, a, _ in exact.get((s, e)) or [] for _, k in words(w)]
+            ref += timed if [k for *_, k in timed] == ws else [(s + (e - s) * i / len(ws), side, k) for i, k in enumerate(ws)]
+    return sorted(ref, key=lambda r: r[0])
+
+
+def count(call, lines, cuts=()):
+    """What became of the true words: true (all), same, spelling, wrong, dropped, extra; unheard: dropped and outside all `cuts`;
+    compared: a word of Trace stands against them; right: of these, under the right person."""
+    ref, hyp = said(call), [(who, k) for _, _, who, pieces in lines for p in pieces for _, w in p for _, k in words(w)]
     ops = align([r[2] for r in ref], [h[1] for h in hyp])
     pairs = Counter((hyp[j][0], ref[i][1]) for _, i, j in ops if i is not None and j is not None)
-    people = {line[2] for line in lines} - {UNK}
-    right = max(pairs[a, 0] + pairs[b, 1] for a in people | {None} for b in people | {None} if a != b or a is None)  # one label per side
-    return 100 * sum(o != "same" for o, _, _ in ops) / len(ref), 100 * right / max(1, pairs.total()), len(people)
+    people = {line[2] for line in lines} - {UNK} | {None}
+    n = Counter(o for o, _, _ in ops)
+    n["unheard"] = sum(o == "dropped" and not any(s - 0.3 <= ref[i][0] <= e + 0.3 for s, e, *_ in cuts) for o, i, _ in ops)
+    n["right"] = max(pairs[a, 0] + pairs[b, 1] for a in people for b in people if a != b or a is None)  # one label per side
+    return n | Counter(true=len(ref), compared=pairs.total())
+
+
+def score(call, lines):
+    """(wrong words in %, words under the right person in %, speakers found)"""
+    n = count(call, lines)
+    return 100 * (n["true"] - n["same"] + n["extra"]) / n["true"], 100 * n["right"] / max(1, n["compared"]), len({line[2] for line in lines} - {UNK})
 
 
 @lru_cache
