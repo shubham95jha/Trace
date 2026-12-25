@@ -1017,7 +1017,7 @@ class Conversations(
         val known = context ?: fixContext()
         // Off the main thread: a long conversation made its page stutter on opening and after each correction.
         val changes = withContext(Dispatchers.Default) { LineCorrection.fixListChanges(segments, fixes, known, ::modelRoman) }
-        if (changes.isNotEmpty()) dao.updateLines(noteId, changes, textOf(noteId))
+        if (changes.isNotEmpty()) dao.updateFixListLines(noteId, changes, textOf(noteId))
     }
 
     /** A new transcript's lines with the fix list applied. */
