@@ -23,6 +23,8 @@ import json
 import os
 import sys
 import time
+import wave
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -31,7 +33,7 @@ import torch
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "transcript-eval")]
 import ctc  # noqa: E402
-from harder import SR, Sounds, apply, level, load as audio, loop  # noqa: E402
+from harder import SR, Sounds, apply, level, loop  # noqa: E402
 from model import load  # noqa: E402
 from pieces import CLASSES, Pieces, clean  # noqa: E402
 from weights import Weights, write  # noqa: E402
@@ -76,16 +78,33 @@ def batches(rows, seconds, seed):
     return [out[i] for i in rng.permutation(len(out))]
 
 
+def stretch(wav, start, end):
+    """Only these seconds of a recording (first channel, 16 kHz), read without ffmpeg: on this PC starting it takes 1.5 s, more than the
+    learning itself (26 Dec). Half a second more on both sides, so that changing the sample rate leaves no edge."""
+    with wave.open(str(wav)) as f:
+        rate, wide = f.getframerate(), f.getnchannels()
+        assert f.getsampwidth() == 2, wav
+        a, b = max(0, int(start * rate) - rate // 2), min(f.getnframes(), int(end * rate) + rate // 2)
+        f.setpos(a)
+        x = np.frombuffer(f.readframes(b - a), np.int16)[::wide].astype(np.float32) / 32768.0
+    n = int(end * SR) - int(start * SR)
+    if rate != SR:
+        size = -(-len(x) // rate) * rate  # whole seconds, so both lengths are whole numbers
+        x = np.fft.irfft(np.fft.rfft(x, size)[: size // rate * SR // 2 + 1], size // rate * SR)[: len(x) * SR // rate].astype(np.float32) * (SR / rate)
+    at = int(start * SR) - round(a * SR / rate)
+    return np.round(x[at: at + n] * 32768).clip(-32768, 32767) / np.float32(32768)  # 16 bits, as ffmpeg gives it: the empty bands above a phone line depend on it
+
+
 def sound(r, sounds, rng):
     """A row's sound: a stretch of one recording, or several laid over each other or in a row (mixed.py), or a noise without any words."""
     if r["kind"] == "noise":
         x = loop(sounds.pick("noises", rng), int(r["end"] * SR), rng)
         return x * 10 ** ((rng.uniform(-50, -25) - level(x)) / 20)
     if "parts" not in r:
-        return audio(r["wav"])[int(r["start"] * SR): int(r["end"] * SR)]
+        return stretch(r["wav"], r["start"], r["end"])
     x = np.zeros(int(r["end"] * SR), np.float32)
     for wav, start, end, at, db in r["parts"]:
-        p, a = audio(wav)[int(start * SR): int(end * SR)][: len(x) - int(at * SR)], int(at * SR)
+        p, a = stretch(wav, start, end)[: len(x) - int(at * SR)], int(at * SR)
         x[a: a + len(p)] += p * 10 ** (min(30, db - (level(p) + 20 if r.get("even") else 0)) / 20)
     if r.get("even"):  # no dead silence between the parts
         x += np.random.default_rng(len(x)).normal(0, 10 ** (-65 / 20), len(x)).astype(np.float32)
@@ -100,7 +119,7 @@ def features(rows, picked, sounds, share, seed, two=1):
         if rng.random() < share and r["kind"] != "noise":
             cond = ("echo", "noise", "quiet", "table", "two")[int(rng.integers(5 if two else 4))]
             o = rows[int(rng.integers(len(rows)))]
-            x = apply(x, cond, f"{seed}-{i}", sounds, other=audio(o["wav"])[int(o["start"] * SR): int(o["end"] * SR)] if cond == "two" else None)
+            x = apply(x, cond, f"{seed}-{i}", sounds, other=stretch(o["wav"], o["start"], o["end"]) if cond == "two" else None)
         f = ctc.normalize(ctc.fbank(x))
         for _ in range(2):  # SpecAugment: a band of pitches and a moment blanked out
             b = int(rng.integers(0, 15))
@@ -157,8 +176,12 @@ def train(path, folder, **kw):
     print(f"{sum(p.numel() for p in params) / 1e6:.0f} M numbers may change; {len(plan)} small batches, {total} steps", flush=True)
     began = saved = told = time.time()
     losses, heard = [], 0.0
+    ahead = ThreadPoolExecutor(3)  # the next batches' sound is made while this one is learned from
+    make = lambda n: ahead.submit(features, rows, plan[n][1], sounds, c["harder"], c["seed"] * 1_000_003 + n, c["two"]) if n < len(plan) else None
+    ready = [make(n) for n in range(state["batch"], state["batch"] + 6)]
     for n in range(state["batch"], len(plan)):
-        feats, lengths = features(rows, plan[n][1], sounds, c["harder"], c["seed"] * 1_000_003 + n, c["two"])
+        feats, lengths = ready.pop(0).result()
+        ready.append(make(n + 6))
         lp, out = net(feats.to(c["device"]), lengths.to(c["device"]))
         ids = [rows[i]["ids"] for i in plan[n][1]]
         loss = torch.nn.functional.ctc_loss(lp.transpose(0, 1).cpu(), torch.tensor([t for x in ids for t in x], dtype=torch.long), out.cpu(),
@@ -187,6 +210,7 @@ def train(path, folder, **kw):
             save(folder, net, opt, state)
         if stop:
             print(f"stopped at step {s + 1}; the same command goes on")
+            ahead.shutdown(cancel_futures=True)
             return
     save(folder, net, opt, state)
     print("finished")

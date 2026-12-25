@@ -151,6 +151,10 @@ def recount(job):
 
 
 def chance(d):
+    if len(d) > 20:  # too many ways to try them all: 200,000 random ones
+        x, rng = np.array(d, float), np.random.default_rng(1)
+        hits = sum(int((np.abs(rng.choice([-1, 1], (20000, len(x))) @ x) >= abs(x.sum()) - 1e-9).sum()) for _ in range(10))
+        return (hits + 1) / 200001
     sums = np.zeros(1)
     for x in d:
         sums = np.concatenate([sums + x, sums - x])

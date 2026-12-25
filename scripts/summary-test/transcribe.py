@@ -92,9 +92,10 @@ class Voices:
         return np.array(self.extractor.compute(s), np.float32) if len(x) >= SR // 2 and self.extractor.is_ready(s) else None
 
 
-def transcribe(x, rec, voices, cut=None):
+def transcribe(x, rec, voices, cut=None, ready=None):
     """The lines of one recording: [start, end, speaker, pieces], a piece being [(time, word)]. No enrolled voice, so nobody is "Me".
-    cut(x, turns): another way to cut the recording, for cuts.py: [(start, end)], or (start, end, n): nothing is written if it gives fewer than n words."""
+    cut(x, turns): another way to cut the recording, for cuts.py: [(start, end)], or (start, end, n): nothing is written if it gives fewer than n words.
+    ready: pieces heard elsewhere (twice.py), (start, end, speaker, words): only named and joined to lines here."""
     assert len(x) <= SR * number("WINDOW_SECONDS"), "longer than one of the app's windows"
     turns, prints, first, pieces = voices.turns(x), {}, {}, []
     for who in dict.fromkeys(t[2] for t in turns):  # each speaker's voiceprint, from their longest turns
@@ -107,7 +108,7 @@ def transcribe(x, rec, voices, cut=None):
         if len(sound) >= SR and (v := voices.voiceprint(sound)) is not None:
             prints[who] = v
     hear = lambda a, b: [(a + w["t"], w["w"]) for w in rec.words(x[round(a * SR): round(b * SR)])]
-    for n, (s, e, *least) in enumerate(cut(x, turns) if cut else replay.vad_pieces(x, replay.PHONE_VAD)):
+    for n, (s, e, *least) in enumerate(() if ready is not None else cut(x, turns) if cut else replay.vad_pieces(x, replay.PHONE_VAD)):
         heard, runs = hear(s, e), split(s, e, turns, number("MIN_SPEAKER_RUN"))
         if least and len(heard) < least[0]:
             continue
@@ -122,6 +123,7 @@ def transcribe(x, rec, voices, cut=None):
                 who = (0, 100_000 + n)  # nobody was found here: a voice of its own, for the linking to place
                 prints[who], first[who] = v, s
             pieces.append((s, e, who or nearest(s, e, turns), heard))
+    pieces = pieces if ready is None else [tuple(p) for p in ready]
     limits = [number(t + "_THRESHOLD") for t in ("LINK", "SAME_PERSON", "ME", "FOLD")]
     named = label(dict(prints=prints, first=first, pieces=[p[:3] for p in pieces]), None, *limits)["segs"]
     lines = []
