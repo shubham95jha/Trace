@@ -71,6 +71,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 
 /** The mic in the input box. */
 sealed interface ListenState {
@@ -180,8 +181,8 @@ class AskViewModel(
             ai.llm.backend.collect { b ->
                 _state.update { it.copy(backend = b) }
                 if (b != null) loader.clearError() // loaded after all, whoever asked for it
-            }
                 else if (screenOn && holdingGemma) loader.start() // you came back while it was being closed: load it early after all
+            }
         }
         viewModelScope.launch { gemmaBusy.collect { b -> _state.update { it.copy(gemmaBusy = b) } } }
         viewModelScope.launch {
@@ -470,6 +471,11 @@ class AskViewModel(
                         path = "tasks", timing = "${"%.1f".format(Locale.ENGLISH, seconds)} s",
                     )
                 }
+                return
+            }
+            if (PromptTokens.tooLong(system, user)) {
+                yield() // [ask] empties the box first
+                _state.update { AskTurns.giveBack(it, id, question) }
                 return
             }
             if (!holdingGemma) {

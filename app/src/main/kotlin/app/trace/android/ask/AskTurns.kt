@@ -196,6 +196,13 @@ object AskTurns {
     fun askedBefore(turns: List<AskTurn>): List<AskedBefore> =
         if (turns.lastOrNull()?.let(::askedBefore) == null) emptyList() else turns.mapNotNull(::askedBefore)
 
+    /** A question too long for Gemma: out of the chat and back in the box, unless you have typed something there since. */
+    fun giveBack(state: AskState, id: Int, question: String): AskState = state.copy(
+        turns = state.turns.filter { it.id != id },
+        draft = state.draft.ifBlank { question },
+        inputNote = "That's too long for Gemma to read at once. Shorten it, then ask again.",
+    )
+
     /** Stop pressed: an unfinished turn keeps what it has so far and is marked stopped. */
     fun stop(turn: AskTurn): AskTurn = if (turn.inProgress) turn.copy(phase = TurnPhase.STOPPED) else turn
 

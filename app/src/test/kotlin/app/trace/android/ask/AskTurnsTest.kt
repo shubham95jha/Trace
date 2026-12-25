@@ -368,4 +368,15 @@ class AskTurnsTest {
         assertTrue(AskTurns.askedBefore(listOf(done, AskTurn(2, "And the bill?", phase = TurnPhase.STOPPED))).isEmpty())
         assertTrue(AskTurns.askedBefore(emptyList()).isEmpty())
     }
+
+    @Test
+    fun `a question too long for Gemma goes back in the box, with a word why`() {
+        val long = "bijli ka bill ".repeat(900) // 12,600 letters
+        val asked = AskState(turns = listOf(AskTurn(1, "earlier"), AskTurn(2, long)))
+        val back = AskTurns.giveBack(asked, 2, long)
+        assertEquals(listOf(1), back.turns.map { it.id })
+        assertEquals(long, back.draft)
+        assertEquals(true, "too long" in back.inputNote.orEmpty())
+        assertEquals("typed since", "naya", AskTurns.giveBack(asked.copy(draft = "naya"), 2, long).draft)
+    }
 }

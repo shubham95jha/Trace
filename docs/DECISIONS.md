@@ -8693,3 +8693,10 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   the app lock lose nothing. If Android ended Trace meanwhile, the page starts from the note as it was saved on leaving.
 - **Over:** a file per open note (more to clean up); leaving out only the older versions (the text itself could still be too long).
 - **Revisit if:** a long note comes back without its last letters.
+
+## 923. A question too long for Gemma goes back in the box (decided while you were away; review)
+- **Found:** a pasted question of about 11,000 letters or more always ended in "Something went wrong".
+- **Chose:** Ask counts first. If nearly no room is left for an answer, the question goes back in the box, with "That's too long for
+  Gemma to read at once. Shorten it, then ask again." Such messages now also show while Gemma is loading; before, they were hidden.
+- **Over:** cutting the question without a word, as the chat does at 2,000 letters: the end of a pasted text is often the question.
+- **Revisit if:** you paste long texts often; then Trace could offer to save them as a note and ask about that.
