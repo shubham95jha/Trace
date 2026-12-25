@@ -48,7 +48,8 @@ sit on a note or a task.
 - Nothing found by Gemma becomes a task or a reminder by itself; the user taps (382).
 - The morning card is plain code, never Gemma, and needs no database change (701, 708).
 - The timeline shows only what is stored, page by page. Never load full conversation texts into a row: they reach 60 KB.
-- A list titled "tomorrow" but written before 5 am means that same day (561). `TaskLists.dayOf` has the rule, for `:ai` only.
+- "Tomorrow" or "kal" written before 5 am means that same day (561): a list's title in `TaskLists.dayOf`, a message in
+  `watcher/RequestTask`.
 
 ## Tests
 `:app`: `tasks/*Test`, `reminders/*Test`, `morning/MorningTest`, `timeline/*Test`. `:ai`: `TaskListsTest`,
