@@ -31,7 +31,11 @@ and the summaries get their first real test.
   the app's steps on the PC. With clear sound 32 % of the words are wrong, and 92 % stand under the right speaker. With echo and
   noise, as from a phone on a table, it's 56 % and 81 %. That is worse than the short pieces suggested (23 and 40 %). Part of
   the reason is new to us: in 9 of the 36 noisy calls, the voice detector had thrown away more than a third of the words before
-  the speech model heard them. No training can bring those back. How much can be won there is being measured now.
+  the speech model heard them. No training can bring those back.
+- **A more sensitive voice detector isn't the answer.** Together with hearing each speaker's stretch on its own it made 3 fewer mistakes
+  per 100 words in the calls, but 5 to 6 more on your car recording. Being tested instead: hear a recording both ways and keep the words
+  the model is more certain of.
+- **Pause at 16:12.** You asked for all work to stop. The tests were stopped half done and can go on from there.
 - **How fast should the speech model learn?** (948, 953) Three speeds were tried, half an hour each. In conversations at a table
   the mistakes fell by 0.8, 1.2 and 2.0 points. The long training is ready to start.
 
