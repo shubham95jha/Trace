@@ -45,6 +45,19 @@ class EveningReviewTest {
     }
 
     @Test
+    fun aFailedEveningStillBooksTheNextOne_butNotWhenTheWatcherIsOff() = runBlocking {
+        var booked = 0
+        var failure: Exception? = null
+        EveningReview.evening(onFailed = { failure = it }, bookNext = { booked++ }) { error("disk full") }
+        assertEquals("disk full", failure?.message)
+        assertEquals(1, booked)
+        EveningReview.evening(onFailed = {}, bookNext = { booked++ }) { true }
+        assertEquals(2, booked)
+        EveningReview.evening(onFailed = {}, bookNext = { booked++ }) { false }
+        assertEquals(2, booked)
+    }
+
+    @Test
     fun aJobAndroidRunsAgainDoesntSortASecondTime() = runBlocking {
         var ran = false
         EveningReview.sortFirst(attempt = 1) { ran = true }
