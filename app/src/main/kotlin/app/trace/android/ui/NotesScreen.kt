@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -478,7 +479,8 @@ fun NotesScreen(
     // as "N similar". Nothing is deleted. groupOf: newest's id -> the older ones; folded: every older one's id.
     val similar = remember(sections) { sections?.let { SimilarScreenshots.groups(it.recent) }.orEmpty() }
     val folded = remember(similar) { similar.values.flatten().map { it.id }.toSet() }
-    var openGroups by remember { mutableStateOf(emptySet<Long>()) }
+    // Saved: a group closed by turning the phone took the ticks inside it along.
+    var openGroups by rememberSaveable(stateSaver = listSaver<Set<Long>, Long>(save = { it.toList() }, restore = { it.toSet() })) { mutableStateOf(emptySet<Long>()) }
     // The rest of the list, by day (decision 616): "Today", "Yesterday", "This week", then months.
     val days = remember(sections, folded, now) { sections?.let { s -> dayGroups(s.recent.filter { it.id !in folded }, now) }.orEmpty() }
 
