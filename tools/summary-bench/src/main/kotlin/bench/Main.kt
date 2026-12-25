@@ -123,6 +123,7 @@ fun main(args: Array<String>) {
     if (args.firstOrNull() == "emoji") return emojiBench(args.drop(1)) // decision 720: emoji crash and its guard
     if (args.firstOrNull() == "triage") return triageBench(args.drop(1)) // watcher AI filter on synthetic messages: TriageBench.kt
     if (args.firstOrNull() == "cards") return cardsBench(args.drop(1)) // memory cards from typed notes and corrected lines: CardsBench.kt (private input)
+    if (args.firstOrNull() == "talks") return talkBench(args.drop(1)) // summaries of whole conversations: TalkBench.kt
     summaryBench(args)
 }
 
