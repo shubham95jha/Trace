@@ -294,10 +294,15 @@ class Conversations(
         _work.value = work
     }
 
+    /** Files being recorded or imported since Trace started: not cut off, whatever [recover] thinks. */
+    private val ofThisRun = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     /** The type travels in the file name (see [recordingName]), so [finish] and crash recovery know it. */
     fun newRecordingFile(startedAt: Long, language: ConversationLanguage = ConversationLanguage.HINDI): File {
         audioDir.mkdirs()
-        return File(audioDir, recordingName(startedAt, language) + PART)
+        val name = recordingName(startedAt, language) + PART
+        ofThisRun += name
+        return File(audioDir, name)
     }
 
     /** Turns a finished recording (or decoded import) into a waiting CONVERSATION note. Null if too short. */
@@ -325,7 +330,7 @@ class Conversations(
     suspend fun recover() {
         val parts = audioDir.listFiles()?.filter { it.name.startsWith(PREFIX) && it.name.endsWith(PART) }.orEmpty()
         for (part in parts) {
-            if (_recording.value is ConversationRecording.Active) return // that .part is being written right now
+            if (part.name in ofThisRun) continue // being recorded or imported right now: Trace was opened for it
             Log.i(TAG, "Recovering cut-off conversation ${part.name}")
             val startedAt = startTimeOf(part.name) ?: part.lastModified()
             finish(part, Wav.repair(part), startedAt)
@@ -504,9 +509,11 @@ class Conversations(
             // holding: Gemma stays loaded from the summary through the to-do pass (one load, not two).
             summarizer.holding {
                 val started = System.currentTimeMillis()
-                val summary = summarizer.summarize(segments, { p ->
+                val written = summarizer.summarize(segments, { p ->
                     _work.value = ConversationWork(ConversationWork.Phase.SUMMARIZING, wholePercent(p), note.id)
                 }, names)
+                // It takes minutes: speakers you named or merged meanwhile get their new names in it.
+                val summary = written?.let { SpeakerNames.relabel(it, SpeakerNames.newLabels(segments, names, dao.segments(note.id), namesOf(note.id))) }
                 if (summary.isNullOrBlank()) {
                     summaryFailed += note.id
                 } else {
@@ -1012,7 +1019,7 @@ class Conversations(
         val known = context ?: fixContext()
         // Off the main thread: a long conversation made its page stutter on opening and after each correction.
         val changes = withContext(Dispatchers.Default) { LineCorrection.fixListChanges(segments, fixes, known, ::modelRoman) }
-        if (changes.isNotEmpty()) dao.updateLines(noteId, changes, textOf(noteId))
+        if (changes.isNotEmpty()) dao.updateFixListLines(noteId, changes, textOf(noteId))
     }
 
     /** A new transcript's lines with the fix list applied. */
@@ -1064,6 +1071,10 @@ class Conversations(
         val lines: List<Pair<Long, Int?>>,
         val speakers: Map<Int, Long?>,
         val summary: String?,
+        /** The summary as this edit left it. Another one there by now (written again meanwhile) is kept, with the names put back. */
+        val summaryAfter: String? = null,
+        /** The conversation's lines at the time: "Transcribe again" makes new ones, with other speaker numbers. */
+        val allLines: Set<Long> = emptySet(),
     )
 
     /**
@@ -1086,7 +1097,7 @@ class Conversations(
         dao.setPerson(noteId, speaker, person.id)
         rewrite(noteId, oldLabel, person.name)
         later { refreshPrint(noteId, speaker) }
-        before.copy(message = "$oldLabel is now ${person.name}")
+        before.done("$oldLabel is now ${person.name}")
     }
 
     /** "Remove name": the speaker is "Speaker N" again here; the person stays for other conversations. */
@@ -1096,7 +1107,7 @@ class Conversations(
         val before = snapshot(noteId, emptyList())
         dao.setPerson(noteId, speaker, null)
         rewrite(noteId, name, SpeakerLabels.name(speaker))
-        before.copy(message = "$name is ${SpeakerLabels.name(speaker)} again")
+        before.done("$name is ${SpeakerLabels.name(speaker)} again")
     }
 
     /**
@@ -1125,20 +1136,30 @@ class Conversations(
         val intoLabel = ConversationText.speakerName(into, namesOf(noteId))
         rewrite(noteId, fromLabel, intoLabel)
         if (into != SpeakerLabels.ME) later { refreshPrint(noteId, into) }
-        return before.copy(message = "${changes.size} line${if (changes.size == 1) "" else "s"} of $fromLabel moved to $intoLabel")
+        return before.done("${changes.size} line${if (changes.size == 1) "" else "s"} of $fromLabel moved to $intoLabel")
     }
 
     /** Undo for [renameSpeaker], [mergeSpeaker] and [removeName]. */
     suspend fun undoSpeakerEdit(undo: SpeakerUndo) = write {
         val c = corrections ?: return@write
+        val lines = c.segments(undo.noteId)
+        // Transcribed again meanwhile: the old numbers may be other voices now.
+        if (lines.none { it.id in undo.allLines }) return@write
+        val names = namesOf(undo.noteId)
+        val summary = dao.observeNote(undo.noteId).first()?.summary
         for ((id, speaker) in undo.lines) c.setCorrectedSpeaker(id, speaker)
         people?.let { dao ->
             for (row in dao.speakers(undo.noteId)) if (row.speaker !in undo.speakers && row.personId != null) dao.updatePerson(undo.noteId, row.speaker, null)
             for ((speaker, person) in undo.speakers) dao.setPerson(undo.noteId, speaker, person)
         }
-        undo.summary?.let { dao.setSummary(undo.noteId, it) }
-        c.setNoteText(undo.noteId, ConversationText.noteText(c.segments(undo.noteId), namesOf(undo.noteId)))
+        val linesNow = c.segments(undo.noteId)
+        val namesNow = namesOf(undo.noteId)
+        val restored = if (summary == undo.summaryAfter) undo.summary else summary?.let { SpeakerNames.relabel(it, SpeakerNames.newLabels(lines, names, linesNow, namesNow)) }
+        if (restored != null && restored != summary) dao.setSummary(undo.noteId, restored)
+        c.setNoteText(undo.noteId, ConversationText.noteText(linesNow, namesNow))
     }
+
+    private suspend fun SpeakerUndo.done(message: String) = copy(message = message, summaryAfter = dao.observeNote(noteId).first()?.summary)
 
     private suspend fun snapshot(noteId: Long, lines: List<Pair<Long, Int?>>): SpeakerUndo = SpeakerUndo(
         noteId = noteId,
@@ -1146,6 +1167,7 @@ class Conversations(
         lines = lines,
         speakers = people?.speakers(noteId).orEmpty().associate { it.speaker to it.personId },
         summary = dao.observeNote(noteId).first()?.summary,
+        allLines = corrections?.segments(noteId).orEmpty().map { it.id }.toSet(),
     )
 
     /** The note's text written again with the names, and [oldLabel] renamed in its summary (decision 393). */

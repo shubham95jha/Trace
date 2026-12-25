@@ -106,6 +106,8 @@ class ConversationQueueTest {
     }
 
     private var atSummary: suspend (nr: Int) -> Unit = {}
+    private var summaryText = "They talked."
+    private val people = FakePeople()
 
     @Volatile private var room = true
 
@@ -116,7 +118,7 @@ class ConversationQueueTest {
         override suspend fun summarize(segments: List<ConversationSegment>, onProgress: (Float) -> Unit, names: Map<Int, String>): String? {
             log += "summarising"
             atSummary(++nr)
-            return "They talked."
+            return summaryText
         }
     }
 
@@ -141,6 +143,7 @@ class ConversationQueueTest {
         models = models,
         voiceprint = VoiceprintStore(File(folder.root, "speaker")),
         summarizer = Summaries(summaries),
+        people = people,
         loadEngine = { log += "models loaded"; load(it) },
         holdModelsMs = hold,
         redoStorage = redoFile,
@@ -156,6 +159,14 @@ class ConversationQueueTest {
     private fun Conversations.record(on: Boolean) = setRecording(if (on) ConversationRecording.Active(1, 0, 0f, 10_000) else ConversationRecording.Idle)
 
     private fun test(block: suspend () -> Unit) = runBlocking { withTimeout(10_000) { block() } }
+
+    @Test
+    fun `the recovery at the start leaves a recording or import that has just begun alone`() = test {
+        val conversations = conversations()
+        val part = conversations.newRecordingFile(5_000).apply { writeText("audio") }
+        conversations.recover()
+        assertTrue(part.exists())
+    }
 
     @Test
     fun `a short recording pauses the transcription, which goes on at the next piece`() = test {
@@ -315,6 +326,16 @@ class ConversationQueueTest {
         assertEquals("They talked.", summaryOf(1))
         assertEquals("done once", 1, log.count { it == "summarising" })
         assertEquals("", redoFile.text)
+    }
+
+    @Test
+    fun `a speaker named while the summary is being written has the new name in it`() = test {
+        summarised(1)
+        notes.lines[1] = notes.lines[1]!!.map { it.copy(id = 5, speaker = 2) }
+        summaryText = "Speaker 2 talked."
+        atSummary = { people.setPerson(1, 2, people.personNamed("Papa", 1).id) }
+        conversations(summaries = true).work()
+        assertEquals("Papa talked.", summaryOf(1))
     }
 
     @Test

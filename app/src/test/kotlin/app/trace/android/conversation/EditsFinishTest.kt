@@ -82,6 +82,8 @@ class EditsFinishTest {
             this.noteText[noteId] = noteText(segments(noteId))
             step("updateSpeaker")
         }
+        override suspend fun updateFixListLines(noteId: Long, changes: List<Triple<Long, String?, Int?>>, noteText: (List<ConversationSegment>) -> String) =
+            updateLines(noteId, changes, noteText)
         override suspend fun updateLines(noteId: Long, changes: List<Triple<Long, String?, Int?>>, noteText: (List<ConversationSegment>) -> String) {
             for ((id, text, by) in changes) lines[id] = lines.getValue(id).copy(correctedText = text, correctedBy = by)
             step("updateLines")

@@ -98,6 +98,7 @@ class ConversationModeViewModel(
                 recorder.run { elapsed, level -> _enrollment.value = Enrollment.Recording(elapsed, level) }
                 if (enrollRecorder == null) {
                     Log.i("Trace", "Enrollment cancelled")
+                    _enrollment.value = Enrollment.Idle // again: the recorder reports its progress once more after Cancel
                     return@launch
                 }
                 // Recording is over: Cancel no longer applies, and closing the screen

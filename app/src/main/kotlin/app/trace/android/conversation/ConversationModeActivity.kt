@@ -53,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.trace.android.R
@@ -101,6 +103,13 @@ private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationMod
 
     fun hasMic() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
+    // Looked at again whenever you come back: the models may have been imported meanwhile.
+    var resumes by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        resumes++
+        onPauseOrDispose { }
+    }
+
     // What to do once the permission dialogs are answered.
     // remember: survives recomposition (the dialog's answer arrives after a redraw).
     // Refused, now or earlier: after two refusals Android no longer asks and answers "no" by itself, so without
@@ -138,7 +147,7 @@ private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationMod
             modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (viewModel.modelsMissing(language)) {
+            if (remember(resumes, language) { viewModel.modelsMissing(language) }) {
                 Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                     Column(Modifier.padding(16.dp)) {
                         Text("Speech models needed", style = MaterialTheme.typography.titleMedium)
@@ -261,7 +270,7 @@ private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationMod
                             TextButton(onClick = viewModel::dismissEnrollmentMessage) { Text("OK") }
                         }
                         Enrollment.Idle -> {
-                            if (viewModel.enrollmentModelMissing()) {
+                            if (remember(resumes) { viewModel.enrollmentModelMissing() }) {
                                 Text("Needs the speaker voiceprint model.", style = MaterialTheme.typography.bodySmall)
                                 TextButton(onClick = { openSpeechModels(context) }) { Text("Import models") }
                             } else {

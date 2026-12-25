@@ -83,6 +83,23 @@ object EveningReview {
         }
     }
 
+    /**
+     * This evening's [work], then [bookNext], also when the work failed: otherwise the reminder stopped for good, until
+     * Requests was opened again. [work] gives false when the watcher is off: nothing booked then. A job Android stopped
+     * is not booked either, because Android runs it again.
+     */
+    internal suspend fun evening(onFailed: (Exception) -> Unit, bookNext: () -> Unit, work: suspend () -> Boolean) {
+        val goesOn = try {
+            work()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            onFailed(e)
+            true
+        }
+        if (goesOn) bookNext()
+    }
+
     /** The reminder's title and text; null = nothing to look at, no reminder. No names or message text. */
     internal fun reminderText(forYou: Int, unsorted: Int): Pair<String, String>? = when {
         forYou == 0 && unsorted == 0 -> null
@@ -142,28 +159,28 @@ object EveningReview {
 /** The daily job itself. WorkManager creates it by name, so it needs this exact constructor. */
 class EveningReviewWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        try {
-            val watcher = Watcher.get(applicationContext)
-            if (!watcher.settings.enabled) return Result.success() // turned off: nothing booked after this
+        val watcher = Watcher.get(applicationContext)
+        EveningReview.evening(
+            onFailed = { ErrorLog.caught(ErrorLog.Feature.EVENING_REVIEW, it) }, // the error log (decision 457)
+            bookNext = { EveningReview.bookNextFromWorker(applicationContext, watcher.settings.reviewTime) },
+        ) {
+            if (!watcher.settings.enabled) return@evening false
             watcher.cleanUp()
             EveningReview.sortFirst(runAttemptCount, onFailed = { ErrorLog.caught(ErrorLog.Feature.WATCHER_AI, it) }) {
                 watcher.filter.fixedChecks() // "Ritu, can you…" in a group doesn't count as yours (decision 683)
                 Log.i(Watcher.TAG, "Before the reminder: ${watcher.filter.sort(SortPower.CHARGER_OR_BATTERY)}")
             }
             // Turned off while it was sorting: no reminder, nothing booked after this.
-            if (!watcher.settings.enabled) return Result.success()
+            if (!watcher.settings.enabled) return@evening false
             val sections = watcher.sections()
             EveningReview.reminderText(sections.forYou.size, sections.unsorted.size)?.let { (title, text) ->
                 EveningReview.notify(applicationContext, title, text)
             }
             // While it's awake anyway: automatic backups on but none for 3 days? (decision 318)
             AutoBackup(applicationContext).warnIfStale()
-            EveningReview.bookNextFromWorker(applicationContext, watcher.settings.reviewTime)
-            return Result.success()
-        } catch (e: Exception) {
-            // Written to the error log (decision 457), then failed as before.
-            ErrorLog.caught(ErrorLog.Feature.EVENING_REVIEW, e)
-            throw e
+            true
         }
+        // Never "failed": Android would then fail the next evening's job too, which waits behind this one.
+        return Result.success()
     }
 }

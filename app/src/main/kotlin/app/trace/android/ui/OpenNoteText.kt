@@ -1,5 +1,6 @@
 package app.trace.android.ui
 
+import app.trace.android.checklist.Checklist
 import app.trace.android.data.Note
 import app.trace.android.data.NoteTitle
 
@@ -35,7 +36,9 @@ object OpenNoteText {
     fun arrived(shown: OwnSaves.Saved, now: OwnSaves.Saved, own: OwnSaves, base: String, draft: String): Arrival? {
         if (now == shown) return null
         own.arrived(now.text, now.title)?.let { return Arrival(it, ours = true, draft = null) }
-        return Arrival(OwnSaves(), ours = false, draft = follow(base, draft, now.text))
+        // A save of ours never came back (it failed) and this text isn't built on it: a tick in the old text, for example.
+        val lost = own.waiting.isNotEmpty() && Checklist.unticked(now.text) != Checklist.unticked(draft.trim())
+        return Arrival(OwnSaves(), ours = false, draft = if (lost) null else follow(base, draft, now.text))
     }
 }
 

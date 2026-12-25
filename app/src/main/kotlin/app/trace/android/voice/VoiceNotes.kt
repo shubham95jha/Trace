@@ -28,9 +28,19 @@ class VoiceNotes(
     /** True while the notes database is freshly damaged: recordings "without a note" stay (decision 825). */
     private val keepUnused: () -> Boolean = { false },
 ) {
+    /**
+     * Recordings begun since Trace started, by the name of their finished file. Trace opened by "Record" on a widget or
+     * tile records while the clean-up at the start still runs: that one must not take it for a cut-off recording.
+     */
+    private val ofThisRun = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    private fun cutOff(file: File, ending: String) =
+        file.name.startsWith(PREFIX) && file.name.endsWith(ending) && file.name.removeSuffix(ending) !in ofThisRun
+
     /** A new file to record into. The name holds the start time, which becomes the note's date. */
     fun newRecordingFile(startedAt: Long): File {
         voiceDir.mkdirs()
+        ofThisRun += recordingName(startedAt).removeSuffix(PART)
         return File(voiceDir, recordingName(startedAt))
     }
 
@@ -78,12 +88,12 @@ class VoiceNotes(
      */
     suspend fun recoverAndClean() {
         val files = voiceDir.listFiles()?.toList() ?: return
-        for (part in files.filter { it.name.startsWith(PREFIX) && it.name.endsWith(PART) }) { // conversations recover their own (conv-*)
+        for (part in files.filter { cutOff(it, PART) }) { // conversations recover their own (conv-*)
             Log.i(TAG, "Recovering cut-off recording ${part.name}")
             finish(part, Wav.repair(part))
         }
         // Cancelled recordings whose Undo ended with the last run of Trace.
-        files.filter { it.name.startsWith(PREFIX) && it.name.endsWith(CANCELLED) }.forEach { it.delete() }
+        files.filter { cutOff(it, CANCELLED) }.forEach { it.delete() }
         val referenced = repository.allAudioFiles()
         if (keepUnused()) return // asked after reading the notes: that is what finds the damage
         val now = System.currentTimeMillis()

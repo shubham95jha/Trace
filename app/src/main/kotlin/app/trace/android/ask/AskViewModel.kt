@@ -71,6 +71,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 
 /** The mic in the input box. */
 sealed interface ListenState {
@@ -180,6 +181,7 @@ class AskViewModel(
             ai.llm.backend.collect { b ->
                 _state.update { it.copy(backend = b) }
                 if (b != null) loader.clearError() // loaded after all, whoever asked for it
+                else if (screenOn && holdingGemma) loader.start() // you came back while it was being closed: load it early after all
             }
         }
         viewModelScope.launch { gemmaBusy.collect { b -> _state.update { it.copy(gemmaBusy = b) } } }
@@ -259,6 +261,9 @@ class AskViewModel(
         answerJob?.cancel()
     }
 
+    /** Nothing asked or typed yet: a screen just opened, or one Android had closed. */
+    val isNew: Boolean get() = _state.value.turns.isEmpty() && _state.value.draft.isEmpty()
+
     /** Asks what's in the box; the box empties as the question moves into the chat. */
     fun ask() {
         val question = _state.value.draft.trim()
@@ -274,7 +279,7 @@ class AskViewModel(
 
     /** "Ask again" under a stopped or failed answer: the same question, with the image it had (and a filter chosen with ×). */
     fun askAgain(turnId: Int) {
-        _state.value.turns.firstOrNull { it.id == turnId }?.let { startTurn(it.question, it.image, it.filter?.takeIf { _ -> it.filterChosen }, goesOnFrom(it)) }
+        _state.value.turns.firstOrNull { it.id == turnId }?.let { startTurn(it.question, it.image, AskTurns.chosenFilter(it), goesOnFrom(it)) }
     }
 
     /** "Ask it on its own" under a follow-up (decision 898): the same question, without the ones before it. */
@@ -471,6 +476,11 @@ class AskViewModel(
                 }
                 return
             }
+            if (PromptTokens.tooLong(system, user)) {
+                yield() // [ask] empties the box first
+                _state.update { AskTurns.giveBack(it, id, question) }
+                return
+            }
             if (!holdingGemma) {
                 // Normally taken in preload(); here too, so release() always frees what this screen used.
                 holdingGemma = true
@@ -509,10 +519,15 @@ class AskViewModel(
             if (numbers.repaired.isNotEmpty() || numbers.unverified.isNotEmpty()) {
                 Log.w(TAG, "Answer numbers: repaired ${numbers.repaired}, not in the notes ${numbers.unverified}")
             }
+            if (checked.text.isBlank()) {
+                updateTurn(id) { it.copy(phase = TurnPhase.FAILED, message = "Gemma gave no answer. Try asking in other words.") }
+                return
+            }
             val seconds = (System.currentTimeMillis() - started) / 1000.0
             updateTurn(id) {
                 it.copy(
                     phase = TurnPhase.DONE,
+                    answer = checked.text, // the screen shows no answer while this is empty, also when Trace added a task's state
                     checked = checked,
                     unverifiedNumbers = numbers.unverified,
                     path = if (noteOnly != null) AnswerFeedback.Path.ONE_NOTE else AnswerFeedback.Path.GEMMA,

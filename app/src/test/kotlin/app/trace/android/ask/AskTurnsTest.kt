@@ -169,6 +169,9 @@ class AskTurnsTest {
         assertEquals("Screenshot", AskTurns.sourceTitle(blankShot, "x"))
         // The note was deleted meanwhile: the excerpt Gemma read stands in.
         assertEquals("excerpt", AskTurns.sourceTitle(null, "excerpt\nmore"))
+        // The note's own title comes first, whatever kind of note it is (decision 926).
+        assertEquals("Naukri", AskTurns.sourceTitle(text.copy(title = "Naukri"), "x"))
+        assertEquals("Trip", AskTurns.sourceTitle(talk.copy(title = "Trip"), "x"))
     }
 
     // ---- What the chat list shows (decision 290) ----
@@ -367,5 +370,22 @@ class AskTurnsTest {
         // "It" would mean the stopped question, not the one before it.
         assertTrue(AskTurns.askedBefore(listOf(done, AskTurn(2, "And the bill?", phase = TurnPhase.STOPPED))).isEmpty())
         assertTrue(AskTurns.askedBefore(emptyList()).isEmpty())
+    }
+
+    @Test
+    fun `a question too long for Gemma goes back in the box, with a word why`() {
+        val long = "bijli ka bill ".repeat(900) // 12,600 letters
+        val asked = AskState(turns = listOf(AskTurn(1, "earlier"), AskTurn(2, long)))
+        val back = AskTurns.giveBack(asked, 2, long)
+        assertEquals(listOf(1), back.turns.map { it.id })
+        assertEquals(long, back.draft)
+        assertEquals(true, "too long" in back.inputNote.orEmpty())
+        assertEquals("typed since", "naya", AskTurns.giveBack(asked.copy(draft = "naya"), 2, long).draft)
+    }
+
+    @Test
+    fun `Ask again keeps the filter you chose, also when you removed all of it`() {
+        assertEquals("read it from the question", null, AskTurns.chosenFilter(AskTurn(1, "q", filter = null)))
+        assertEquals("removed with ×: no filter, not the question's again", AskFilter(), AskTurns.chosenFilter(AskTurn(1, "q", filter = null, filterChosen = true)))
     }
 }

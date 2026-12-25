@@ -173,7 +173,10 @@ class ChatViewModel(
                 if (installed && screenOn) preload()
             }
         }
-        viewModelScope.launch { ai.llm.backend.collect { if (it != null) loader.clearError() } }
+        viewModelScope.launch {
+            // Gone while you're here: you came back while it was being closed. Loaded early after all, as in Ask.
+            ai.llm.backend.collect { if (it != null) loader.clearError() else if (screenOn && holdingGemma) loader.start() }
+        }
         viewModelScope.launch { gemmaBusy.collect { b -> _state.update { it.copy(gemmaBusy = b) } } }
         viewModelScope.launch {
             loader.state.collect { l -> _state.update { it.copy(loadingSince = l.since, loadError = l.error?.let { t -> plainError(t, whileLoading = true) }) } }
