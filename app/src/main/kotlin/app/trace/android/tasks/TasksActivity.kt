@@ -355,7 +355,7 @@ private fun AddTask(focus: Int, onAdd: (title: String, day: LocalDate?, putBack:
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { add() }),
             trailingIcon = {
-                IconButton(onClick = ::add, enabled = text.isNotBlank()) {
+                IconButton(onClick = { add() }, enabled = text.isNotBlank()) {
                     Icon(painterResource(R.drawable.ic_add), contentDescription = "Add task")
                 }
             },

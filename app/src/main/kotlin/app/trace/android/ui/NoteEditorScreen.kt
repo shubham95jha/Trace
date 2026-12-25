@@ -386,15 +386,18 @@ fun NoteEditorScreen(
             // continueChecklist: Enter on a box line starts the next box (decision 333).
             EditView(
                 note, draft, onChange = { changeDraft(continueChecklist(draft, it)) }, innerPadding, voicePlayer, attacher,
-                title = titleDraft, onTitleChange = ::changeTitle, focusTitle = focusTitle,
+                title = titleDraft, onTitleChange = { changeTitle(it) }, focusTitle = focusTitle,
             )
         } else {
             ReadView(
+            // Lambdas, not ::toggleBox: two references to the same local function are equal even when they hold
+            // different notes, so Compose kept the first. A box ticked and unticked, or "Make checklist" and its Undo,
+            // was then compared with the note from before and not saved (LocalFunctionReferenceTest).
                 note.copy(title = title), text, innerPadding, related, voicePlayer, attacher,
-                onEditAt = ::startEditing,
-                onEditTitle = ::startEditingTitle,
-                onToggleBox = ::toggleBox,
-                onReplaceText = ::replaceText,
+                onEditAt = { startEditing(it) },
+                onEditTitle = { startEditingTitle() },
+                onToggleBox = { toggleBox(it) },
+                onReplaceText = { replaceText(it) },
                 openAt = openAt,
                 // On top of this one, which saves itself as it leaves the screen; back returns here (decision 854).
                 onOpenRelated = { other -> openNote(context, other) },
