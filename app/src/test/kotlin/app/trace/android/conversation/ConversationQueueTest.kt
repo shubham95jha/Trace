@@ -158,6 +158,14 @@ class ConversationQueueTest {
     private fun test(block: suspend () -> Unit) = runBlocking { withTimeout(10_000) { block() } }
 
     @Test
+    fun `the recovery at the start leaves a recording or import that has just begun alone`() = test {
+        val conversations = conversations()
+        val part = conversations.newRecordingFile(5_000).apply { writeText("audio") }
+        conversations.recover()
+        assertTrue(part.exists())
+    }
+
+    @Test
     fun `a short recording pauses the transcription, which goes on at the next piece`() = test {
         notes.waiting(1)
         val conversations = conversations()

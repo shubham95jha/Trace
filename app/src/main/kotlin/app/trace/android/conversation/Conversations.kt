@@ -294,10 +294,15 @@ class Conversations(
         _work.value = work
     }
 
+    /** Files being recorded or imported since Trace started: not cut off, whatever [recover] thinks. */
+    private val ofThisRun = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     /** The type travels in the file name (see [recordingName]), so [finish] and crash recovery know it. */
     fun newRecordingFile(startedAt: Long, language: ConversationLanguage = ConversationLanguage.HINDI): File {
         audioDir.mkdirs()
-        return File(audioDir, recordingName(startedAt, language) + PART)
+        val name = recordingName(startedAt, language) + PART
+        ofThisRun += name
+        return File(audioDir, name)
     }
 
     /** Turns a finished recording (or decoded import) into a waiting CONVERSATION note. Null if too short. */
@@ -325,7 +330,7 @@ class Conversations(
     suspend fun recover() {
         val parts = audioDir.listFiles()?.filter { it.name.startsWith(PREFIX) && it.name.endsWith(PART) }.orEmpty()
         for (part in parts) {
-            if (_recording.value is ConversationRecording.Active) return // that .part is being written right now
+            if (part.name in ofThisRun) continue // being recorded or imported right now: Trace was opened for it
             Log.i(TAG, "Recovering cut-off conversation ${part.name}")
             val startedAt = startTimeOf(part.name) ?: part.lastModified()
             finish(part, Wav.repair(part), startedAt)

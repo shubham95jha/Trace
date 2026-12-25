@@ -84,6 +84,20 @@ class VoiceNotesTest {
         assertEquals("audio", File(dir, "voice-5000.wav").readText())
     }
 
+    /** Trace opened by "Record" on the widget: it records while the clean-up at the start still runs. */
+    @Test
+    fun theCleanUpAtTheStartLeavesARecordingThatIsGoingOnAlone() = runBlocking {
+        val dir = Files.createTempDirectory("voice-test").toFile()
+        val dao = FakeNoteDao()
+        val voice = voiceNotes(dir, dao)
+        val part = voice.newRecordingFile(5_000).apply { writeText("audio") }
+        val aside = voice.setAside(voice.newRecordingFile(6_000).apply { writeText("audio") })!!
+        voice.recoverAndClean()
+        assertEquals("still being written", true, part.exists())
+        assertEquals("its Undo is still on offer", true, aside.exists())
+        assertEquals("voice-5000.wav", voice.finish(part, durationMs = 9_000)!!.audioFile)
+    }
+
     @Test
     fun aCancelledRecordingWithoutUndoGoesAtTheNextStart_andMakesNoNote() = runBlocking {
         val dir = Files.createTempDirectory("voice-test").toFile()
