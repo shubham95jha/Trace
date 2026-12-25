@@ -54,6 +54,15 @@ Check every sentence of the draft against the transcript:
 - Remove what no line of the transcript supports. Add an important point that is missing.
 Write only the corrected summary, in the same form: one or two sentences, then bullet points starting with "- ". No comments."""
 
+    /** Today's prompt with four rules more, for what it missed most: refusals, open points, answers, amounts. */
+    val PLUS = SummaryPrompt.FINAL_FROM_TRANSCRIPT + """
+Rules for the bullet points:
+- Read each question together with its answer. Write how each topic ended: agreed, refused, or left open
+  (for example "no price was named", "wants to ask at home first", "has nothing at that price").
+- Write an amount, date or time only with the thing it was said for. If that is not clear, leave it out.
+- Be sure who wants something and who offers or refuses it. If that is not clear, write "they".
+- Leave out every line whose words make no sense. A short correct summary is better than a long one with guesses."""
+
     private fun transcript(turns: List<SummaryTurn>) =
         SummaryPrompt.transcriptMessage(SummaryChunks.lines(turns).joinToString("\n") { SummaryChunks.format(it) }, part = null)
 

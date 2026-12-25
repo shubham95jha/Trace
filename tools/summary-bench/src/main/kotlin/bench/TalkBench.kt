@@ -29,8 +29,9 @@ fun talkBench(args: List<String>) = runBlocking {
     val (modelPath, inPath, outPath, variantList) = args
     val ids = args.getOrElse(4) { "all" }.split(",")
     val seed = args.getOrElse(5) { "0" }.toInt()
-    val variants = variantList.split(",").onEach { require(it in TalkVariants.all) { "no variant $it" } }
+    val variants = variantList.split(",").onEach { require(it.removeSuffix(THINK) in TalkVariants.all) { "no variant $it" } }
     val files = File(inPath).listFiles().orEmpty().filter { it.extension == "txt" && (ids == listOf("all") || it.nameWithoutExtension in ids) }.sorted()
+    require(files.isNotEmpty()) { "no conversations in ${File(inPath).absolutePath}" }
     val cache = File(System.getProperty("java.io.tmpdir"), "sumbench-cache").apply { mkdirs() }
     val engine = Engine(EngineConfig(modelPath = File(modelPath).absolutePath, backend = Backend.CPU(), maxNumTokens = 4096, cacheDir = cache.absolutePath))
     engine.initialize()
@@ -49,7 +50,7 @@ fun talkBench(args: List<String>) = runBlocking {
                     ConversationConfig(
                         systemInstruction = Contents.of(system),
                         samplerConfig = SamplerConfig(topK = 10, topP = 0.95, temperature = 0.2, seed = seed),
-                        thinkingConfig = ThinkingConfig(enableThinking = false),
+                        thinkingConfig = ThinkingConfig(enableThinking = name.endsWith(THINK)),
                     ),
                 )
                 val out = StringBuilder()
@@ -62,7 +63,7 @@ fun talkBench(args: List<String>) = runBlocking {
                 out.toString()
             }
             val t0 = System.currentTimeMillis()
-            val summary = runCatching { TalkVariants.all.getValue(name)(generator, readTalk(file)) }
+            val summary = runCatching { TalkVariants.all.getValue(name.removeSuffix(THINK))(generator, readTalk(file)) }
                 .onFailure { log.append("FAILED: $it\n") }.getOrNull().orEmpty()
             val seconds = (System.currentTimeMillis() - t0) / 1000
             File(outPath, "$name/$id.log").writeText(log.toString())
@@ -74,6 +75,9 @@ fun talkBench(args: List<String>) = runBlocking {
         engine.close()
     }
 }
+
+/** "app-think": the same variant with Gemma thinking before it answers. */
+private const val THINK = "-think"
 
 private val talkLine = Regex("""^\[[\d:]+] ([^:]+): (.*)$""")
 
@@ -87,6 +91,7 @@ object TalkVariants {
     val all: Map<String, suspend (TextGenerator, List<SummaryTurn>) -> String?> = mapOf(
         "app" to { g, turns -> ConversationSummaryWriter(g).summarize(turns) }, // what the app does now
         "understand" to { g, turns -> TalkPrompts.once(g, turns, TalkPrompts.UNDERSTANDING) },
+        "plus" to { g, turns -> TalkPrompts.once(g, turns, TalkPrompts.PLUS) },
         "facts" to TalkPrompts::facts,
         "twice" to TalkPrompts::twice,
     )
