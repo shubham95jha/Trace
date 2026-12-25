@@ -8855,3 +8855,9 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   scroll yourself. Once per question: turning the phone or the lock screen no longer makes the chat jump.
 - **Over:** following the last word to the end (the start of the answer would run out of sight while you read).
 - **Revisit if:** the moving list bothers you while reading.
+
+## 926. A source card shows the note's own title (decided while you were away; review)
+- **Chose:** Ask's source cards and the note widget show the title you gave a note first, as every other screen does. This replaces the
+  title rule of Decision 292 (the note's first line), which is older than the title field (Decision 620). Without a title, 292 stays.
+- **Over:** keeping the first line: a card then named a note differently from the note's own page.
+- **Revisit if:** you miss the first line on the cards; it could stand under the title.

@@ -12,6 +12,7 @@ import app.trace.android.feedback.AnswerFeedback
 import app.trace.android.feedback.FeedbackScreen
 import app.trace.android.feedback.Rating
 import app.trace.android.data.NoteType
+import app.trace.android.data.ownTitle
 import app.trace.android.data.textWithImage
 import app.trace.android.ui.OpenAt
 import java.io.FileNotFoundException
@@ -272,11 +273,12 @@ object AskTurns {
         listOf(draft.trim(), heard.trim()).filter { it.isNotEmpty() }.joinToString(" ")
 
     /**
-     * A source card's title (decision 292): a conversation's first summary sentence (its
+     * A source card's title, and the widget's: the note's own title (decision 926), else a conversation's first summary sentence (its
      * transcript starts with speaker names, which say little), a screenshot without text
      * "Screenshot", otherwise the note's first non-empty line. The card cuts it to one line.
      */
     fun sourceTitle(note: Note?, fallbackText: String): String {
+        note?.ownTitle?.let { return it }
         val summary = note?.summary?.takeIf { note.type == NoteType.CONVERSATION && it.isNotBlank() }
         if (summary != null) return firstSentence(summary)
         val text = note?.text ?: fallbackText

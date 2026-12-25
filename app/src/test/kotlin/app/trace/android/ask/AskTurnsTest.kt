@@ -169,6 +169,9 @@ class AskTurnsTest {
         assertEquals("Screenshot", AskTurns.sourceTitle(blankShot, "x"))
         // The note was deleted meanwhile: the excerpt Gemma read stands in.
         assertEquals("excerpt", AskTurns.sourceTitle(null, "excerpt\nmore"))
+        // The note's own title comes first, whatever kind of note it is (decision 926).
+        assertEquals("Naukri", AskTurns.sourceTitle(text.copy(title = "Naukri"), "x"))
+        assertEquals("Trip", AskTurns.sourceTitle(talk.copy(title = "Trip"), "x"))
     }
 
     // ---- What the chat list shows (decision 290) ----
