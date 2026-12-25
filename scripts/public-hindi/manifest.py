@@ -1,14 +1,15 @@
 """Turns unpacked IndicVoices recordings into a test set or into training stretches (decisions 940-954).
 
     python -I scripts/public-hindi/manifest.py test  <set folder> <unpacked folder valid-v1> [<valid-v2> ...]
-    python -I scripts/public-hindi/manifest.py train <unpacked folder> <segments.jsonl> exclude=<set folder>[,<set folder>]
+    python -I scripts/public-hindi/manifest.py train <unpacked folder> <segments.jsonl> exclude=<set folder>[,<set folder>] [calls=<file>]
     python -I scripts/public-hindi/manifest.py count <unpacked folder>
 
 The transcript used is `normalized` (standard spelling). English words are written in Devanagari with the English after
 them, "डांस [dance]": the bracket is dropped, and the word is noted as English. A stretch with unclear speech is left out
 of the reference and silenced in the test audio. Test: speakers are split into a practice and a locked half by a hash of
 the call they belong to, so both sides of a call, and all of a speaker's recordings, land in the same half.
-Training leaves out every speaker and every call of the sets named in exclude.
+Training leaves out every speaker and every call of the sets named in exclude, and with calls= (one call per line) every
+recording of the people in those calls: whole conversations kept for tests with two voices and for summaries.
 """
 import ast
 import json
@@ -116,12 +117,19 @@ def test(out, *folders):
     print(sum(r["left_out"] for r in kept), "unclear stretches left out of", sum(len(r["pieces"]) + r["left_out"] for r in kept))
 
 
-def train(folder, out, exclude):
+def train(folder, out, exclude, calls=""):
     gone = {x for f in exclude.split(",") for line in (Path(f) / "manifest.jsonl").read_text(encoding="utf-8").splitlines()
             for x in (json.loads(line)["speaker"], json.loads(line)["call"])}
+    every = list(recordings(folder))
+    if calls:
+        held = {line.strip().rsplit("__", 1)[-1] for line in Path(calls).read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")}
+        sides = [r for r in every if r["call"] in held]
+        assert {r["call"] for r in sides} == held, f"{len(held - {r['call'] for r in sides})} calls not found"
+        gone |= held | {r["speaker"] for r in sides}
+        print(f"{len(held)} calls held out: {len(sides)} sides, {len({r['speaker'] for r in sides})} speakers")
     n, secs, skipped = 0, 0.0, 0
     with open(out, "w", encoding="utf-8") as f:
-        for r in recordings(folder):
+        for r in every:
             if r["speaker"] in gone or r["call"] in gone:
                 skipped += 1
                 continue
@@ -131,7 +139,7 @@ def train(folder, out, exclude):
                 f.write(json.dumps(dict(wav=str(r["wav"].resolve().relative_to(Path(out).resolve().parent)).replace("\\", "/"), start=float(p["start"]),
                                         end=float(p["end"]), text=p["text"], speaker=r["speaker"], kind=r["kind"]), ensure_ascii=False) + "\n")
                 n, secs = n + 1, secs + float(p["end"]) - float(p["start"])
-    print(f"{n} stretches, {secs / 3600:.1f} h; {skipped} recordings of test speakers left out")
+    print(f"{n} stretches, {secs / 3600:.1f} h; {skipped} recordings of test or held-out speakers left out")
 
 
 def main():
