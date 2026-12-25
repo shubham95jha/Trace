@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +56,8 @@ import app.trace.android.chat.openChatWith
 import app.trace.android.lock.setLockedContent
 import app.trace.android.models.openSpeechModels
 import app.trace.android.ui.AfterOpenNote
+import app.trace.android.ui.LongTexts
+import app.trace.android.ui.followAnswer
 import app.trace.android.ui.openNote
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -256,8 +259,7 @@ private fun AskScreen(state: AskState, indexingLine: String?, actions: AskAction
     LaunchedEffect(newestTurn) {
         if (newestTurn != scrolledTo) {
             scrolledTo = newestTurn
-            val index = rows.indexOfFirst { it is AskRow.Question && it.turn.id == newestTurn }
-            if (index >= 0) listState.animateScrollToItem(index)
+            listState.followAnswer({ newestRows.indexOfFirst { it is AskRow.Question && it.turn.id == newestTurn } }, { answering })
         }
     }
 
@@ -267,6 +269,8 @@ private fun AskScreen(state: AskState, indexingLine: String?, actions: AskAction
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(
             Modifier
+    val newestRows by rememberUpdatedState(rows)
+    val answering by rememberUpdatedState(state.busy)
                 .fillMaxSize()
                 // Status bar, navigation bar, camera cut-out and keyboard: the input rides above the keyboard.
                 .windowInsetsPadding(WindowInsets.safeDrawing),

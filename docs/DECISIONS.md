@@ -8847,3 +8847,11 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Chose:** one bar, for the last edit; "Transcribe again" removes it, since the speaker numbers may then be other voices.
 - **Over:** an Undo that puts back only its own part (more code, and unclear when both edits touched the same speaker).
 - **Revisit if:** you miss undoing a split after naming someone.
+
+## 925. The newest question goes to the top while its answer grows (decided while you were away; review)
+- **Found:** a list can't scroll past its end. From the second question on, the new question stopped at the bottom and a long answer
+  grew below the screen, its thumbs too: that is why a phone check found no rating buttons after turning the phone.
+- **Chose:** Ask and the chat scroll on while the answer grows, until the question is at the top, the answer is finished, or you
+  scroll yourself. Once per question: turning the phone or the lock screen no longer makes the chat jump.
+- **Over:** following the last word to the end (the start of the answer would run out of sight while you read).
+- **Revisit if:** the moving list bothers you while reading.

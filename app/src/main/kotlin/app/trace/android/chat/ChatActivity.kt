@@ -13,6 +13,7 @@ import app.trace.android.ui.theme.AnswerByline
 import app.trace.android.ui.theme.RunsOnThisPhone
 import app.trace.android.ui.theme.TraceContainedLoading
 import app.trace.android.ui.theme.TraceTopBar
+import app.trace.android.ui.followAnswer
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -53,6 +54,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -170,9 +175,15 @@ class ChatActions(
 @Composable
 fun ChatScreen(state: ChatState, actions: ChatActions) {
     val listState = rememberLazyListState()
-    LaunchedEffect(state.turns.size) {
-        val n = listState.layoutInfo.totalItemsCount
-        if (state.turns.isNotEmpty() && n > 0) listState.animateScrollToItem(n - 1)
+    // As in Ask: once per question, so turning the phone or the lock screen doesn't jump back to it.
+    val newestTurn = state.turns.lastOrNull()?.id ?: -1
+    var scrolledTo by rememberSaveable { mutableIntStateOf(-1) }
+    val answering by rememberUpdatedState(state.busy)
+    LaunchedEffect(newestTurn) {
+        if (newestTurn != scrolledTo) {
+            scrolledTo = newestTurn
+            if (newestTurn >= 0) listState.followAnswer({ listState.layoutInfo.totalItemsCount - 1 }, { answering })
+        }
     }
     // A Surface, so text has the right colours in dark mode (decision 321).
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
