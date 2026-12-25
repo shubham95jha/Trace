@@ -8840,3 +8840,10 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   may have learned from recordings like the public ones; they can only say which side is more believable.
 - **Revisit if:** a trained model passes on the locked half and by this check, but not on your lines. Then only a person's ear
   decides: about 20 short clips, two texts each, without saying which model wrote which.
+
+## 924. On a conversation's page only the newest speaker edit can be undone (decided while you were away; review)
+- **Found:** after splitting a line at "me:-" and then naming a speaker, two Undo bars showed. Each puts back every speaker as it was
+  before its own edit, so the older Undo also took the newer name away.
+- **Chose:** one bar, for the last edit; "Transcribe again" removes it, since the speaker numbers may then be other voices.
+- **Over:** an Undo that puts back only its own part (more code, and unclear when both edits touched the same speaker).
+- **Revisit if:** you miss undoing a split after naming someone.

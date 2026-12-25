@@ -177,7 +177,8 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
     val scope = rememberCoroutineScope()
     // `remember(noteId)`: the same Flow object across redraws (a new one would restart the query).
     val note by remember(noteId) { conversations.observeNote(noteId) }.collectAsStateWithLifecycle(initialValue = null)
-    val segments by remember(noteId) { conversations.observeSegments(noteId) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val loadedLines by remember(noteId) { conversations.observeSegments(noteId) }.collectAsStateWithLifecycle<List<ConversationSegment>?>(initialValue = null)
+    val segments = loadedLines.orEmpty()
     val work by conversations.work.collectAsStateWithLifecycle()
     val pending by remember { conversations.observePending() }.collectAsStateWithLifecycle(initialValue = 0)
     var roman by rememberSaveable { mutableStateOf(false) }
@@ -216,6 +217,11 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
     // Lines split at "name:-" (decision 630): what Undo puts back; and lines corrected with markers before
     // splitting existed, offered as "Split N lines you marked" (decision 636).
     var splitUndo by remember { mutableStateOf<Conversations.SplitUndo?>(null) }
+    // Only the newest of the two can be undone: each puts back every speaker as it was, so the older one took the newer edit along.
+    fun undoable(speaker: Conversations.SpeakerUndo? = null, split: Conversations.SplitUndo? = null) {
+        speakerUndo = speaker
+        splitUndo = split
+    }
     var markedCount by remember { mutableStateOf(0) }
     LaunchedEffect(noteId, segments, names) { markedCount = conversations.markedLines(noteId).size }
     var hideMarked by rememberSaveable { mutableStateOf(false) }
@@ -223,11 +229,14 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
     // "Sounds like Papa?" (decision 395): worked out again whenever the names here change.
     var suggestions by remember { mutableStateOf<List<Conversations.NameSuggestion>>(emptyList()) }
     val transcribed = note?.transcriptPending == false
+    LaunchedEffect(note?.transcriptPending) { if (note?.transcriptPending == true) undoable() } // "Transcribe again": nothing left to undo
     LaunchedEffect(noteId, names, transcribed) { suggestions = if (transcribed) conversations.suggestions(noteId) else emptyList() }
     // ★ moments (decision 396).
     val moments by remember(noteId) { conversations.observeBookmarks(noteId) }.collectAsStateWithLifecycle(initialValue = emptyList())
 
-    val current = note
+    // Nothing is drawn before the lines are there: a list still without lines would lose the place you had scrolled to
+    // before a rotation or the lock screen.
+    val current = note.takeIf { loadedLines != null }
     // Recording type (DECISIONS.md #145): an English meeting's text is already in Roman letters.
     val language = ConversationLanguage.fromCode(current?.language)
     val file = current?.audioFile?.let { File(conversations.audioDir, it) }
@@ -259,7 +268,9 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
     // The top bar takes a tint once the page scrolls under it (new look, decision 618).
     val topBarScroll = TopAppBarDefaults.pinnedScrollBehavior()
     // Tap a speaker chip: their lines stay bright, the others fade (new look); tap again for all.
-    var focusSpeaker by rememberSaveable { mutableStateOf<Int?>(null) }
+    var pickedSpeaker by rememberSaveable { mutableStateOf<Int?>(null) }
+    // Merged into someone, or gone after "Transcribe again": no one is picked, or every line would stay faded.
+    val focusSpeaker = pickedSpeaker?.takeIf { p -> segments.any { ConversationText.speakerOf(it) == p } }
     // Find in this conversation (decision 852): what's typed (null = closed), the lines with it, and the one shown.
     var find by rememberSaveable { mutableStateOf<String?>(null) }
     var foundId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -529,7 +540,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
                                 label = ConversationText.speakerName(sg.speaker, names),
                                 onYes = {
                                     suggestions = suggestions - sg
-                                    scope.launch { conversations.renameSpeaker(noteId, sg.speaker, sg.name)?.let { speakerUndo = it } }
+                                    scope.launch { conversations.renameSpeaker(noteId, sg.speaker, sg.name)?.let { undoable(speaker = it) } }
                                 },
                                 onNo = {
                                     suggestions = suggestions - sg
@@ -549,7 +560,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
                                 speakers = remember(segments) { segments.map { ConversationText.speakerOf(it) }.distinct().sortedWith(compareBy({ it == SpeakerLabels.UNKNOWN }, { it })) },
                                 names = names,
                                 focus = focusSpeaker,
-                                onFocus = { focusSpeaker = if (focusSpeaker == it) null else it },
+                                onFocus = { pickedSpeaker = if (focusSpeaker == it) null else it },
                                 modifier = Modifier.padding(top = 16.dp),
                             )
                         }
@@ -596,9 +607,9 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
             lines = SpeakerNames.lineCounts(segments)[who] ?: 0,
             others = speakerChoices(segments).filter { it != who },
             known = known,
-            onRename = { name -> speakerBox = null; scope.launch { conversations.renameSpeaker(noteId, who, name)?.let { speakerUndo = it } } },
-            onMerge = { into -> speakerBox = null; scope.launch { conversations.mergeSpeaker(noteId, who, into)?.let { speakerUndo = it } } },
-            onRemoveName = { speakerBox = null; scope.launch { conversations.removeName(noteId, who)?.let { speakerUndo = it } } },
+            onRename = { name -> speakerBox = null; scope.launch { conversations.renameSpeaker(noteId, who, name)?.let { undoable(speaker = it) } } },
+            onMerge = { into -> speakerBox = null; scope.launch { conversations.mergeSpeaker(noteId, who, into)?.let { undoable(speaker = it) } } },
+            onRemoveName = { speakerBox = null; scope.launch { conversations.removeName(noteId, who)?.let { undoable(speaker = it) } } },
             onOpenPerson = { speakerBox = null; scope.launch { conversations.personOf(noteId, who)?.let { openPeople(context, it) } } },
             onDismiss = { speakerBox = null },
         )
@@ -627,7 +638,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
                         // "me:- kya ye sab? preeti bhabhi:- haa…" splits the line by speaker (decision 630).
                         val split = conversations.splitIfMarked(s, text, speaker)
                         if (split != null) {
-                            splitUndo = split.undo
+                            undoable(split = split.undo)
                             learned = split.learned
                         } else {
                             learned = conversations.correctLine(s, text, speaker)
@@ -670,7 +681,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
             confirmButton = {
                 TextButton(onClick = {
                     confirmSplit = false
-                    scope.launch { conversations.splitMarked(noteId)?.let { splitUndo = it } }
+                    scope.launch { conversations.splitMarked(noteId)?.let { undoable(split = it) } }
                 }) { Text("Split") }
             },
             dismissButton = { TextButton(onClick = { confirmSplit = false }) { Text("Cancel") } },
