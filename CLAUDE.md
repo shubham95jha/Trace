@@ -89,7 +89,8 @@ this used, and how?") send an Explore agent: only its answer fills your context.
   `cp ../../../local.properties . && mkdir -p speech/src/main && cp -r ../../../speech/src/main/jniLibs speech/src/main/`
 - **While working, run only the tests you touched:** `./gradlew --offline :ai:testDebugUnitTest --tests 'app.trace.ai.ask.*'`
   or `./gradlew --offline :app:testDebugUnitTest --tests '*tasks*'`.
-- **Before you commit code:** `./gradlew --offline test assembleDebug assembleRelease > <file> 2>&1`. It can take more
+- **Before you commit code:** `bash scripts/heavy.sh 4 ./gradlew --offline test assembleDebug assembleRelease > <file> 2>&1`
+  (starts once 4 GB are free; also use it for Gemma on the PC, 3, and Hindi training, 2). It can take more
   than 10 minutes, so run it in the background, then `grep -E "^e: |FAILED|BUILD" <file>`. Docs only: not needed.
 - **Modules:** `:app`; `:speech` (sherpa-onnx); `:ai` (LiteRT-LM, all the Ask and search logic); `:ai-bench` and
   `:recognizer-probe` (measuring apps). PC benches: `tools/`, `scripts/`.

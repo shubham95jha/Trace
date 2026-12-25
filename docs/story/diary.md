@@ -4,6 +4,44 @@ For you, to read when you have time. Newest day first. Each day says what was do
 wrong, and how we got around it. How it all began is told in the chapters next to this file, which are being written.
 Decision numbers point to `docs/DECISIONS.md`. Nothing from your notes or recordings is in here.
 
+## Fri 25 Dec 2026, morning
+
+**In one line:** the 20 bug fixes are in, the exam for the trained speech model turned out to lean towards the old one, and the
+summaries get their first real test.
+
+### What we did
+- **The fixes of the bug hunt and the phone checks were merged** at 07:36. They go to Trace test first, then to Trace dev. A
+  second round of the bug hunt has begun.
+- **The small gain from the training is real** (948). Compared speaker by speaker, the trained model makes 1.1 points fewer
+  mistakes in conversations at a table. That is more than chance, but far from enough.
+- **A test for summaries.** So far they were only measured on one made-up conversation. In the training pack we found 256 phone
+  calls with both sides, written down by people. 36 of them are set aside for the test. For each one, two readers (Claude
+  agents) write down what a good summary has to say, before anyone has seen a summary and without knowing each other's list.
+
+### Why this and not that
+- **The bar for a trained model stays, although the exam leans** (949). Your 60 lines were made by correcting what today's model
+  wrote. A mistake that was overlooked counts as right for today's model and as wrong for every other. Where the two models
+  disagree, another recogniser hears the new words more often (31 %) than the old ones (19 %). So the trained model is
+  probably a little better on your recording than its score says. Lowering the bar would have been the easy way out. Instead,
+  this check now stands beside the score.
+- **Ways of training are compared on strangers' speech only.** If we chose by your lines, they would stop being an exam.
+- **Whole conversations for the summary test.** What somebody meant often only shows in the other one's answer.
+- **The calls in that test stay out of the training,** with everything else their 42 speakers recorded. That costs 2.5 of 42.7
+  hours.
+
+### What went wrong, and how we got around it
+- **Two heavy jobs started within two seconds of each other,** the full check and a training run. Both had looked at the free
+  memory just before; together they left 56 MB. The training was stopped until the check was through. From now on a small
+  script is the gate (`scripts/heavy.sh`): it waits for the memory and never lets two jobs start together.
+- **We had overlooked what else is in the model file** that auto mode stopped during the night. It isn't only a cleaner start for
+  the training. It also holds a second way of turning sound into words, which its makers call a bit more accurate. We had
+  wanted to test that on 9 December (350) and couldn't get it without a login. It should be tried before the long
+  training, because it may change what has to be trained.
+
+### Still open
+- The model file (0.5 GB) and the chat for the summaries each wait for one tap from you.
+- A second trial that learns three times as fast, and then the long training, about 8 hours in one night.
+
 ## Fri 25 Dec 2026, night
 
 **In one line:** three improvements merged, Ask and the chat improved, and a new order of work: transcription first.
@@ -64,8 +102,8 @@ Decision numbers point to `docs/DECISIONS.md`. Nothing from your notes or record
 - **The fast build couldn't read text in pictures** (808). The same build tool also throws out code that nobody seems to use.
   It threw out three parts of the text reader, because they are only started by name. Every test on the PC was green; the
   scripted checks on the phone found it. Trace dev had this bug from 00:14, when it got the fast build, until 05:44, when it
-  got the fix. Pictures added to it in between are kept, but without their text. A new check on the PC raises the alarm if
-  this happens again.
+  got the fix. No picture was added to it in between, so nothing is missing. A new check on the PC raises the alarm if this
+  happens again.
 - **Many failures of the phone checks were the script's own.** Android's Settings page got stuck in front of Trace, and from
   5:00 the "Good morning" card covered the start of Home, which the script didn't expect. So every failure is looked at
   before it counts as a bug. That was worth it: the lost text in pictures first looked like one more mistake of the script.
@@ -133,8 +171,8 @@ works at all.
 - **But this model doesn't go into Trace.** The bar is 1.5 points better on your lines, and it got 0.8 worse. It drops fewer
   words (238 instead of 259), but writes more words that nobody said (106 instead of 82).
 - **That doesn't prove training is useless.** 1.5 hours is little; we have 42.7. But one pass over all of it takes about 8
-  hours, and these numbers don't justify that yet. First we check whether the small gain is more than chance, and where the
-  extra words come from.
+  hours, and these numbers don't justify that yet. Is the small gain more than chance, and where do the extra words come
+  from? The answer is in the morning's entry.
 
 ### What we learned
 - The fast build has now broken two features without any error message. What works in the normal build has to be tried again in
