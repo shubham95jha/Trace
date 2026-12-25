@@ -1,6 +1,6 @@
 # Map: recording conversations, voice notes, speakers, people, summaries
 
-Transcript quality and correcting: `docs/map/transcripts.md`.
+Transcript quality: `docs/map/transcripts.md`.
 
 ## Where things are
 - **Hub:** `app/…/conversation/Conversations.kt` (grep it). Record and
@@ -9,7 +9,7 @@ Transcript quality and correcting: `docs/map/transcripts.md`.
   (`renameSpeaker`, `mergeSpeaker`, `suggestions`), moments (`addBookmark`).
 - **Service:** `ConversationService` (foreground; works with the screen off).
   `TranscriptNotices`: never words from the talk (863).
-- **Screens:** `ConversationModeActivity` (record, import, enrol your voice), `people/PeopleActivity`, `FixListActivity` ("My
+- **Screens:** `ConversationModeActivity` (record, import, enrol), `people/PeopleActivity`, `FixListActivity` ("My
   fixes"), and `ConversationActivity` (read, play, correct). `FindInConversation`
   (852). Opens at a found line: `ui/OpenAt` (851).
 - **Pure rules:** `ui/ShareText.kt` (what Share sends, 210–213), `ConversationText`, `SpeakerNames`, `SpeakerSplit`,
@@ -27,7 +27,7 @@ Transcript quality and correcting: `docs/map/transcripts.md`.
    that can't be saved (802), `recover()` picks up the `.part` file.
 2. `ConversationTranscriber`, in 10-minute windows: who speaks when (pyannote + CAM++) → cut at pauses into pieces of at
    most 20 s → text → speaker per piece → a voiceprint per speaker.
-   Hindi (IndicConformer) recognises the whole piece, then splits its words between speakers by time; "English
+   Hindi (IndicConformer) recognises the whole piece, then splits its words by time; "English
    meeting" (Hinglish Swift) recognises each speaker's stretch by itself.
    Finished windows are kept in `no_backup/transcribing/`; an interrupted run goes on after them (860).
 3. `SpeakerLabels.link` joins speakers across windows and marks the enrolled voice as "Me"; `foldMinor` folds tiny
@@ -52,7 +52,7 @@ Diarization 0.8 (in `ConversationTranscriber`) is the only setting that gets all
 - Put every edit a screen can start in `write { }` in `Conversations`, so closing it can't cut it off (830).
 - "Transcribe again" keeps corrections, split lines, stars (`bookmarks`, by time) and names (if half of that voice's talk
   matches). Anything new tied to a line must too.
-- A run that fails or hears nothing keeps the old lines (801).
+- A failed or empty run keeps the old lines (801).
 - `conversation_segments.text` is what the model wrote, never overwritten. Corrections sit beside it.
 - Names are shown through `ConversationText.speakerName`; a rename rewrites "Speaker 2" in stored text.
 
