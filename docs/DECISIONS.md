@@ -8850,7 +8850,6 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** a trained model passes on the locked half and by this check, but not on your lines. Then only a person's ear
   decides: about 20 short clips, two texts each, without saying which model wrote which.
 
-<<<<<<< HEAD
 ## 924. On a conversation's page only the newest speaker edit can be undone (decided while you were away; review)
 - **Found:** after splitting a line at "me:-" and then naming a speaker, two Undo bars showed. Each puts back every speaker as it was
   before its own edit, so the older Undo also took the newer name away.
@@ -8883,7 +8882,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Not known:** how it does on real photos; these positions were worked out, not read by the phone. Curled receipts and photos lying
   on their side aren't covered.
 - **Revisit if:** a real photo still puts an item next to another's price.
-=======
+
 ## 950. The model's second decoder (RNNT): the test is ready before the file is (decided while you were away; review)
 - **Chose:** take the RNNT decoder out of AI4Bharat's own file ourselves and test it before the long training run. The encoder is
   today's file with its last layer cut off (numerically the same); the decoder is two small extra files, written without export
@@ -8932,4 +8931,3 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   and the locked half; the bar is 940's.
 - **Over:** 1.5e-4: the long run takes 14 times as many steps as a trial, so a fast rate has more time to do harm.
 - **Revisit if:** the RNNT decoder wins its test (950): then the long run has to train for that decoder too.
->>>>>>> claude/hindi-audio-1af20d
