@@ -3,7 +3,7 @@
 Only "now" belongs here, in at most 5 KB: at every merge the lead chat replaces lines and removes finished ones, and never
 adds a log. How each part works: `docs/map/`. Merging, night routine, review inbox: `docs/COORDINATOR.md`.
 
-**Last updated:** 25 Dec 2026, 05:46. Database version 15.
+**Last updated:** 25 Dec 2026, 07:50. Database version 15.
 
 **Installed on Trace dev:** the fast "daily" build (829) of main 3d0c7c7, since 25 Dec 05:44, build number 1502 (backup
 `trace-dev-db-backup-2026-12-25-0543`, 36 notes, checks ok). Built with **unsure words on** (one uncommitted line,
@@ -25,8 +25,8 @@ Everything in `docs/map/` is built and on main. Numbers worth knowing:
 What was measured and not used: "Dead ends" in each map. Read that before proposing an idea.
 
 ## On branches
-Being worked on: the holiday plan, `docs/design/holiday-plan.md` (which chat owns which files). Merged and on Trace dev: 840–844,
-850–855, 860–866, 870–879 (microphone test), 890–899 and 930–933 (Ask).
+Being worked on: the holiday plan, `docs/design/holiday-plan.md` (which chat owns which files). On main, not yet
+on Trace dev: 880–886 (self-running phone checks), 920–921 (memory check before Gemma loads, about 20 bug fixes).
 
 Waiting:
 - `claude/memory-profile-aa991e` (760–768), waits for the user: memories proposed from typed notes, off by default. It found
@@ -44,11 +44,11 @@ How to test: `docs/PHONE.md`. Steps per feature: decisions 295, 384, 533, 556, 5
   search results, "name:- …" lines split per speaker, morning card, timeline, General chat, ratings, AI filter.
 - [ ] Emoji guard: ask Gemma about a note full of emoji.
 - [ ] The lock-screen note. Never try a full phone or a damaged database on Trace dev.
-- [ ] 840–933, on Trace test first: `docs/design/holiday-phone-checks.md` (section 1 passed), and Ask: low memory, Trace closed
+- [ ] 840–933, on Trace test first: `docs/design/holiday-phone-checks.md` (run by a script), and Ask: low memory, Trace closed
   behind the photo picker, a photographed Hindi bill. Then Trace dev.
-- [ ] In the fast build, not tried yet: microphone recording, OCR, widgets, notifications, a long real conversation.
+- [ ] In the fast build, not tried yet: a long real conversation.
 - [ ] App lock checklist, 16 points, also Ask while locked. **user**
-- [ ] Ask: rotate while an answer streams. Screenshots: zoom, auto-import, 10 images at once. **user**
+- [ ] Screenshots: zoom, auto-import. **user**
 - [ ] A live recording in Conversation mode, 1–2 min with someone. **user**
 - [ ] Summary quality on a real conversation. **user**
 - [ ] Notification watcher on real WhatsApp messages, and its evening list. **user**
