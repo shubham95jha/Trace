@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.net.Uri
+import androidx.room.withTransaction
 import app.trace.android.TraceApplication
 import app.trace.android.data.ConversationSegment
 import app.trace.android.data.ConversationSpeaker
@@ -14,6 +16,8 @@ import app.trace.android.data.NoteType
 import app.trace.android.data.Person
 import app.trace.android.data.Task
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -40,17 +44,101 @@ class TrialNotes(private val app: TraceApplication) {
         val notes = all.getJSONArray("notes").objects()
         val ids = notes.associate { it.getString("key") to add(it) }
         for (t in all.getJSONArray("tasks").objects()) addTask(t, ids)
+        addForPhoneChecks()
         return addLongConversation(notes.filter { it.getString("type") == "CONVERSATION" })
     }
 
-    /** A conversation as it is right after recording: Trace transcribes it the next time it's opened. */
-    suspend fun addWaiting(audio: String): Long {
+    /** Adds what the phone checks need to notes from an older [fill], once. */
+    suspend fun topUp(): String {
+        val all = dao.getAllOldestFirst()
+        val added = all.none { FAR_WORD_NOTE in it.text }
+        if (added) addForPhoneChecks()
+        val long = checkNotNull(all.lastOrNull { it.title == LONG_TITLE }) { "no long conversation; run fill" }
+        if (FAR_WORD_TALK !in long.text) {
+            // Straight into the two tables: the app's own `finish` only takes a conversation that waits for its transcript.
+            val line = app.database.conversationDao().segments(long.id).sortedBy { it.startMs }[FAR_LINE]
+            val text = long.text.lines().mapIndexed { i, t -> if (i == FAR_LINE) t.replace(line.text, FAR_LINE_TEXT) else t }.joinToString("\n")
+            check(FAR_WORD_TALK in text) { "line $FAR_LINE of the text isn't that line of the conversation" }
+            app.database.withTransaction {
+                val db = app.database.openHelper.writableDatabase
+                db.execSQL("UPDATE conversation_segments SET text = ? WHERE id = ?", arrayOf<Any>(FAR_LINE_TEXT, line.id))
+                db.execSQL("UPDATE notes SET text = ? WHERE id = ?", arrayOf<Any>(text, long.id))
+            }
+        }
+        return if (added) "added" else "there already"
+    }
+
+    /** What only the phone checks need (decision 881). The script searches for these exact words. */
+    private suspend fun addForPhoneChecks() {
+        val at = System.currentTimeMillis() - 3 * 86_400_000L
+        val lines = (1..70).map { if (it == 55) "55. $FAR_WORD_NOTE and the tall ladder go to the store room" else "$it. ${SHELVES[it % SHELVES.size]}" }
+        dao.insert(Note(text = lines.joinToString("\n"), createdAt = at, type = NoteType.TEXT, title = "What is on which shelf"))
+        val jobs = "[ ] order brass hooks\n[ ] oil the gate"
+        val jobsId = dao.insert(Note(text = jobs, createdAt = at - 60_000, type = NoteType.TEXT, title = "Weekend jobs"))
+        checkNotNull(app.tasks.makeFromLine(jobsId, jobs, at - 60_000, "[ ] order brass hooks")) { "no task from the note's line" }
+        // Decision 721: these emoji once closed Trace inside Gemma. The PC can't type them on the phone.
+        dao.insert(Note(text = "Good night beta \uD83D\uDE02\uD83D\uDE4F\uD83C\uDFFD \uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67 \uD83C\uDDEE\uD83C\uDDF3, the lullaby about the silver boat worked", createdAt = at - 120_000, type = NoteType.TEXT))
+    }
+
+    /**
+     * A sound file of about [seconds] in the voice folder: the made-up Hindi sentence Trace checks itself with, again and
+     * again with a second of silence between. Made here, so that no build needs a door for writing files (decision 880).
+     */
+    fun makeSpeech(seconds: Int): File {
+        require(seconds in 5..3600) { "between 5 seconds and an hour" }
+        val said = checkNotNull(TrialNotes::class.java.getResourceAsStream("/app/trace/speech/selfcheck-hi.pcm")) { "no sentence in this build" }.use { it.readBytes() }
+        val once = said + ByteArray(32_000)
+        val times = (seconds * 32_000 + once.size - 1) / once.size
+        val file = File(app.filesDir, "voice/trial-speech-${System.currentTimeMillis()}.wav").apply { parentFile?.mkdirs() }
+        val size = times * once.size
+        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+            .put("RIFF".toByteArray()).putInt(36 + size).put("WAVEfmt ".toByteArray()).putInt(16)
+            .putShort(1).putShort(1).putInt(16_000).putInt(32_000).putShort(2).putShort(16) // plain, mono, 16 kHz, 16 bit
+            .put("data".toByteArray()).putInt(size)
+        file.outputStream().buffered().use { out ->
+            out.write(header.array())
+            repeat(times) { out.write(once) }
+        }
+        return file
+    }
+
+    /** Deletes the conversations made of [makeSpeech]'s sentence, also imported and recorded ones; how many. */
+    suspend fun forgetSpeech(): Int {
+        val sentence = Regex("svaad accha hai|\u0938\u094D\u0935\u093E\u0926 \u0905\u091A\u094D\u091B\u093E \u0939\u0948")
+        val made = dao.getAllOldestFirst().filter {
+            it.type == NoteType.CONVERSATION && (it.audioFile.orEmpty().startsWith("trial-speech") || sentence.findAll(it.text).count() >= 3)
+        }
+        for (note in made) app.conversations.delete(note.id)
+        return made.size
+    }
+
+    /** Reads a picture with [text] on it (drawn large, black on white) with the real OCR; [noteId] 0 = as a screenshot. */
+    suspend fun addPicture(text: String, noteId: Long): String {
+        val bitmap = Bitmap.createBitmap(1080, 1400, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 90f; color = Color.BLACK }
+        Canvas(bitmap).apply {
+            drawColor(Color.WHITE)
+            text.split('|').forEachIndexed { i, line -> drawText(line, 80f, 300f + i * 160, paint) }
+        }
+        val file = File.createTempFile("trial-", ".png", app.cacheDir)
+        try {
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val uri = Uri.fromFile(file)
+            return if (noteId > 0) app.screenshots.attachToNote(noteId, uri).name else app.screenshots.importOne(uri).name
+        } finally {
+            bitmap.recycle()
+            file.delete()
+        }
+    }
+
+    /** A recording as it is right after it was made: Trace transcribes it by itself ([type] VOICE) or the next time it's opened. */
+    suspend fun addWaiting(audio: String, type: NoteType = NoteType.CONVERSATION, language: String? = null): Long {
         check(audio.matches(Regex("[a-z0-9-]+\\.wav"))) { "not a plain file name" }
         val file = File(app.filesDir, "voice/$audio")
         check(file.isFile) { "$audio isn't in the voice folder" }
         return dao.insert(
             Note(
-                text = "", createdAt = System.currentTimeMillis(), type = NoteType.CONVERSATION, audioFile = audio,
+                text = "", createdAt = System.currentTimeMillis(), type = type, language = language, audioFile = audio,
                 audioDurationMs = (file.length() - 44) / 32, transcriptPending = true, // 16 kHz, 16 bit: 32 bytes per ms
             ),
         )
@@ -109,11 +197,11 @@ class TrialNotes(private val app: TraceApplication) {
 
     private suspend fun addLongConversation(conversations: List<JSONObject>): Long {
         val said = conversations.flatMap { lines(it.getString("text")) }
-        val lines = (0 until LONG_LINES).map { i -> said[i % said.size].let { Line(i * LINE_MS, it.who, it.text) } }
+        val lines = (0 until LONG_LINES).map { i -> said[i % said.size].let { Line(i * LINE_MS, it.who, if (i == FAR_LINE) FAR_LINE_TEXT else it.text) } }
         val at = System.currentTimeMillis() - 60 * 60_000
         val id = dao.insert(
             Note(
-                text = lines.joinToString("\n") { it.text }, createdAt = at, type = NoteType.CONVERSATION, title = "A long evening at home",
+                text = lines.joinToString("\n") { it.text }, createdAt = at, type = NoteType.CONVERSATION, title = LONG_TITLE,
                 summary = conversations.firstNotNullOf { it.text("summary") }, audioDurationMs = LONG_LINES * LINE_MS,
             ),
         )
@@ -162,6 +250,17 @@ class TrialNotes(private val app: TraceApplication) {
     private companion object {
         const val LONG_LINES = 345
         const val LINE_MS = 6_000L
+
+        // Words that are nowhere else, far down in the two long notes. scripts/trace-test.py knows them too.
+        const val FAR_LINE = 300
+        const val LONG_TITLE = "A long evening at home"
+        const val FAR_WORD_TALK = "zardozi"
+        const val FAR_LINE_TEXT = "$FAR_WORD_TALK ke dabbe mein chhat wale kamre ki chaabi rakhi hai"
+        const val FAR_WORD_NOTE = "quillfork"
+        val SHELVES = listOf(
+            "Blue box with the old cables and two chargers", "Winter blankets, washed, in the big bag", "Steel plates for guests",
+            "Paint left over from the kitchen, check if it dried", "Cricket bat, two balls and the pump", "Files from 2019 to 2023",
+        )
         val LINE = Regex("""\[(\d+):(\d\d)] ([^:]+): (.*)""")
     }
 }

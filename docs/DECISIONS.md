@@ -8358,6 +8358,117 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   the top. After an answer is done, coming back loads Gemma again for the next question, as before with conversations.
 - **Revisit if:** you miss seeing all the parts Gemma read at once.
 
+## 808. Reading text in images works in the fast builds again, and a check guards it (decided while you were away; review)
+- **Found** on 25 Dec in Trace test: no text was found in any image, and importing a screenshot failed. ML Kit starts three
+  of its classes by name; R8, which shrinks the release, trial and daily builds, removed their constructors. All three
+  builds had it, so also Trace dev since it became the fast build (829).
+- **Chose:** a keep rule in `app/proguard-rules.pro`, and `scripts/check-shrunk.py`: it fails when any class named in the
+  finished manifest lost its constructor. Run on the old builds it names exactly those three.
+- **Over:** only the rule. It's the second thing the shrinker broke without an error (the first: 829's self-check clip).
+- **Limit:** the check sees names in the manifest, not files or classes that code looks up by name.
+- **Images added in a fast build meanwhile** have no text, or a failed import: they may need reading again.
+- **Revisit if:** a library is added that starts classes by name in another way.
+
+## 870. Microphone test: which clips, and "changed words" instead of "wrong words" (decided while you were away; review)
+- **Found:** no Hindi clip in `speech-test/` or `test-audio/` has a text that a person checked. There are only the models' own.
+- **Chose:** count the words that come out different from the text of the clean clip. The same model reads both, so every
+  difference comes from the air and the microphone, and the clean clip itself is 0 %.
+- **The clips:** 1.7 minutes, 236 words, 7 speakers, cut into 14 pieces of 3 to 14 seconds: two everyday recordings and five
+  read sentences from Common Voice.
+- **Left out:** the family recordings (private, and this plays aloud), "meeting snippet" (a work call with other people) and
+  "hindi and english" (mostly English, which this model can't write).
+- **You can turn it into real wrong words:** correct `labels-draft.md` in `local-audio/mic-test/`, save it as `labels.md`, and
+  run `score` again. About 10 minutes, and only worth it if a setting comes close to the bar.
+- **Limit:** a PC speaker isn't a room full of people. This finds a clearly better setting, not a small gain.
+- **Revisit if:** there is Hindi audio with checked text that may be played aloud.
+
+## 871. The bar for a microphone setting: 5 points, in every round (decided while you were away; review)
+- **Chose, before anything was recorded:** after 3 rounds, a setting must change at least 5 points fewer words than today's
+  `VOICE_RECOGNITION`, be better in every single round, and lead by more than twice what today's setting differs from itself.
+- **Why this size:** in a made-up noisy room (38 recordings of all clips, nothing changed but the noise itself), one pass moves
+  by 1.4 points when 19 % of the words change, and by 2.5 when 29 % do. With four settings, chance gets one of them past 5
+  points in every round in about 1 test of 170; past 4 points it would be 1 in 28. Five points is about what 3 dB less noise
+  brings. A real room is less tidy than a made-up one, hence the other two conditions.
+- **Not too easy, not too hard:** if today's setting changes under 12 % or over 35 % of the words, there is no answer, only
+  "move the phone". In a rehearsal at 42 %, a setting that was no better came out 5.4 points ahead, and only the
+  every-round rule stopped it.
+- **Passing isn't adopting:** the winner has to pass once more from another place before the app changes.
+- **Over:** the 1.5 points of the transcript bench (501). That one compares the same recording twice; here every recording is new.
+- **Revisit if:** today's setting, recorded twice, differs by more than the simulation said.
+
+## 872. Every clip is recorded with all settings back to back, in a changing order (decided while you were away; review)
+- **Chose:** clip 1 with all six, then clip 2, and so on. The order is a balanced square: over the clips every setting is
+  equally often first, second and so on, and equally often right after each other one. Today's setting is in there twice.
+- **Over:** a whole round per setting: a warmer phone or a passing car would hit one setting only.
+- **Loudness:** the script plays a few clips quieter and quieter with today's setting until about one word in five changes.
+  Those recordings don't count, or the loudness would be picked where today's setting was unlucky.
+- **A call, or a stop halfway:** that clip is recorded again with all its settings. The rest is kept.
+- **Limit:** pieces of a few seconds don't show what a setting does after minutes (automatic gain, for example).
+- **Revisit if:** the order still matters in the results.
+
+## 873. The recorder is a small screen in Trace test only (decided while you were away; review)
+- **Chose:** `MicTestActivity` in `app/src/trial/`, started over adb and closed to other apps (`DUMP`, like 826). The sound comes
+  back through the PC door that exists (827).
+- **Why a screen:** Android gives an app that isn't on screen only silence from the microphone.
+- **Over:** a setting inside `VoiceRecorder`, which would put test code into the daily and the release build. The price: about 20
+  lines that open the microphone exist twice, with the same rate and buffer.
+- **Revisit if:** a setting wins; then `VoiceRecorder` changes and this can go.
+
+## 875. A recording notices a microphone that gives nothing (decided while you were away; review)
+- **Problem:** during a phone call Android may hand Trace only zeros. Recording goes on and nobody finds out until the transcript
+  is empty.
+- **Chose:** `VoiceRecorder` tells its caller after 3 seconds of nothing but zeros, with the time where it began, and again when
+  sound is back. A real microphone never gives exact zeros, not even in a silent room.
+- **Over:** a loudness limit (a quiet room would set it off); asking Android whether it silenced us (it doesn't cover every
+  case, for example a broken microphone).
+- **Not shown yet:** the recording screen and its notification belong to other files.
+- **Revisit if:** a phone turns up whose microphone gives exact zeros in a quiet room.
+
+## 880. The phone checks tap only inside Trace test; a helper in it does the rest (decided while you were away; review)
+- **Chose:** a helper that exists only in Trace test and answers only the PC. It presses Trace test's own notifications, shows its two
+  widgets in a box, makes sound files and pictures, and sets a reminder to the second.
+- **Over:** tapping in the notification shade, the home screen or the file picker: your real messages and files are there.
+- **Limit:** Android's own part of those steps isn't tried, for example the photo picker.
+- **Revisit if:** something fails only when started from the home screen or the shade.
+
+## 881. The made-up notes for the checks are part of `fill` (decided while you were away; review)
+- **Chose:** a typed note of 70 lines, "Weekend jobs" with a task made from it, a note full of emoji, and one word far down in the
+  long conversation that is nowhere else. Long recordings are the app's own Hindi test sentence, repeated.
+- **Over:** writing them by tapping each time (minutes, and one more thing that can fail).
+- **Limit:** speeds measured before have 3 notes fewer. One voice with one sentence says nothing about transcript quality.
+- **Revisit if:** `measure` is compared with numbers from before 25 Dec.
+
+## 882. No message app is allowed before the watcher gets access (decided while you were away; review)
+- **Chose:** Trace test's watcher starts with no app allowed, and only then gets Android's notification access. If a message from
+  another app is found anyway, it is deleted, everything stops, and its text isn't printed. Afterwards access is taken back.
+- **Over:** switching WhatsApp off on the screen after turning the watcher on: a message could come in between.
+- **Revisit if:** never.
+
+## 883. `first` has to pass before the other checks run (decided while you were away; review)
+- **Chose:** after every install of Trace test, the 3-minute transcription comes first. If it crashes, the other commands refuse.
+  A wrong percentage or notice doesn't block them.
+- **Over:** only writing the order down.
+- **Revisit if:** the call of 862 has run well for a while.
+
+## 884. Pop-up messages are off while the checks run (decided while you were away; review)
+- **Chose:** Android's pop-ups at the top of the screen are switched off during a run, and back on afterwards, together with battery,
+  stay-on, time-out and rotation. A message sliding in over a button would get the tap.
+- **Limit:** you see messages later than usual during a run; sounds stay. If the cable is pulled out, `restore` puts it back.
+- **Revisit if:** a call was missed because of it.
+
+## 885. No phone check is left that you must do
+- **Chose:** the script checks the nearest thing it can reach in Trace test, and the document says next to it what stays unproven.
+- **Over:** a list of 8 checks for you (the plan until 25 Dec): you said testing the app feels like a chore.
+- **Limit:** real voices, real messages, a real midnight and Android's own screens aren't proven by any of this.
+- **Revisit if:** something breaks in daily use that such a check would have shown.
+
+## 886. The app lock is tried without a PIN (decided while you were away; review)
+- **Chose:** Trace test's helper switches its app lock on; the script leaves and returns, sees that the lock covers a note and Ask, and
+  the helper switches the lock off again. Every other request to the helper switches it off too, so no run can lock itself out.
+- **Over:** leaving it to you, or a PIN in a script.
+- **Limit:** Android's own fingerprint sheet isn't tried. Only Trace test has this helper.
+- **Revisit if:** the lock's screen changes.
+
 ## 890. "Ask Gemma without your notes" under "couldn't find" (decided while you were away; review)
 - **Chose:** the button under every "I couldn't find that", also in "Ask this note". It opens the chat and asks the same
   question there. The chat then leaves out its "Ask your notes instead" hint for that question: that is where it came from.
@@ -8480,69 +8591,3 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **A real fix** belongs in the summary writer: a rule that an amount goes only with the thing it was said for, or "amount not
   clear". It changes every summary, so it needs its own bench on real conversations first.
 - **Over:** letting Ask trust the transcript over the summary: it would touch every answer about a conversation, and wasn't measured.
-
-## 870. Microphone test: which clips, and "changed words" instead of "wrong words" (decided while you were away; review)
-- **Found:** no Hindi clip in `speech-test/` or `test-audio/` has a text that a person checked. There are only the models' own.
-- **Chose:** count the words that come out different from the text of the clean clip. The same model reads both, so every
-  difference comes from the air and the microphone, and the clean clip itself is 0 %.
-- **The clips:** 1.7 minutes, 236 words, 7 speakers, cut into 14 pieces of 3 to 14 seconds: two everyday recordings and five
-  read sentences from Common Voice.
-- **Left out:** the family recordings (private, and this plays aloud), "meeting snippet" (a work call with other people) and
-  "hindi and english" (mostly English, which this model can't write).
-- **You can turn it into real wrong words:** correct `labels-draft.md` in `local-audio/mic-test/`, save it as `labels.md`, and
-  run `score` again. About 10 minutes, and only worth it if a setting comes close to the bar.
-- **Limit:** a PC speaker isn't a room full of people. This finds a clearly better setting, not a small gain.
-- **Revisit if:** there is Hindi audio with checked text that may be played aloud.
-
-## 871. The bar for a microphone setting: 5 points, in every round (decided while you were away; review)
-- **Chose, before anything was recorded:** after 3 rounds, a setting must change at least 5 points fewer words than today's
-  `VOICE_RECOGNITION`, be better in every single round, and lead by more than twice what today's setting differs from itself.
-- **Why this size:** in a made-up noisy room (38 recordings of all clips, nothing changed but the noise itself), one pass moves
-  by 1.4 points when 19 % of the words change, and by 2.5 when 29 % do. With four settings, chance gets one of them past 5
-  points in every round in about 1 test of 170; past 4 points it would be 1 in 28. Five points is about what 3 dB less noise
-  brings. A real room is less tidy than a made-up one, hence the other two conditions.
-- **Not too easy, not too hard:** if today's setting changes under 12 % or over 35 % of the words, there is no answer, only
-  "move the phone". In a rehearsal at 42 %, a setting that was no better came out 5.4 points ahead, and only the
-  every-round rule stopped it.
-- **Passing isn't adopting:** the winner has to pass once more from another place before the app changes.
-- **Over:** the 1.5 points of the transcript bench (501). That one compares the same recording twice; here every recording is new.
-- **Revisit if:** today's setting, recorded twice, differs by more than the simulation said.
-
-## 872. Every clip is recorded with all settings back to back, in a changing order (decided while you were away; review)
-- **Chose:** clip 1 with all six, then clip 2, and so on. The order is a balanced square: over the clips every setting is
-  equally often first, second and so on, and equally often right after each other one. Today's setting is in there twice.
-- **Over:** a whole round per setting: a warmer phone or a passing car would hit one setting only.
-- **Loudness:** the script plays a few clips quieter and quieter with today's setting until about one word in five changes.
-  Those recordings don't count, or the loudness would be picked where today's setting was unlucky.
-- **A call, or a stop halfway:** that clip is recorded again with all its settings. The rest is kept.
-- **Limit:** pieces of a few seconds don't show what a setting does after minutes (automatic gain, for example).
-- **Revisit if:** the order still matters in the results.
-
-## 873. The recorder is a small screen in Trace test only (decided while you were away; review)
-- **Chose:** `MicTestActivity` in `app/src/trial/`, started over adb and closed to other apps (`DUMP`, like 826). The sound comes
-  back through the PC door that exists (827).
-- **Why a screen:** Android gives an app that isn't on screen only silence from the microphone.
-- **Over:** a setting inside `VoiceRecorder`, which would put test code into the daily and the release build. The price: about 20
-  lines that open the microphone exist twice, with the same rate and buffer.
-- **Revisit if:** a setting wins; then `VoiceRecorder` changes and this can go.
-
-## 875. A recording notices a microphone that gives nothing (decided while you were away; review)
-- **Problem:** during a phone call Android may hand Trace only zeros. Recording goes on and nobody finds out until the transcript
-  is empty.
-- **Chose:** `VoiceRecorder` tells its caller after 3 seconds of nothing but zeros, with the time where it began, and again when
-  sound is back. A real microphone never gives exact zeros, not even in a silent room.
-- **Over:** a loudness limit (a quiet room would set it off); asking Android whether it silenced us (it doesn't cover every
-  case, for example a broken microphone).
-- **Not shown yet:** the recording screen and its notification belong to other files.
-- **Revisit if:** a phone turns up whose microphone gives exact zeros in a quiet room.
-
-## 808. Reading text in images works in the fast builds again, and a check guards it (decided while you were away; review)
-- **Found** on 25 Dec in Trace test: no text was found in any image, and importing a screenshot failed. ML Kit starts three
-  of its classes by name; R8, which shrinks the release, trial and daily builds, removed their constructors. All three
-  builds had it, so also Trace dev since it became the fast build (829).
-- **Chose:** a keep rule in `app/proguard-rules.pro`, and `scripts/check-shrunk.py`: it fails when any class named in the
-  finished manifest lost its constructor. Run on the old builds it names exactly those three.
-- **Over:** only the rule. It's the second thing the shrinker broke without an error (the first: 829's self-check clip).
-- **Limit:** the check sees names in the manifest, not files or classes that code looks up by name.
-- **Images added in a fast build meanwhile** have no text, or a failed import: they may need reading again.
-- **Revisit if:** a library is added that starts classes by name in another way.
