@@ -20,6 +20,7 @@ on one car recording, and training material for Trace's own speech model. **The 
 | `train.py` | training that goes on after a stop, and `export` |
 | `rnnt.py`, `rnnt.sh` | the model's second decoder: out of the .nemo file into sherpa-onnx's format; its whole test (950) |
 | `probe.py` | how sherpa-onnx prepares the sound, measured; run it after an upgrade (951) |
+| `night.sh` | the long run with its fixed recipe (953); goes on after a stop |
 | `judge.sh` | finish a run, export it, score it; `OWN=0` leaves the user's lines out while recipes are compared (948) |
 | `paired.py`, `kinds.py` | is a gain more than chance, speaker by speaker; the kinds of mistakes |
 | `sides.py` | whom other recognisers side with where two models disagree: the user's lines lean towards today's model (949) |

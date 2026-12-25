@@ -8521,3 +8521,26 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Also fixed:** our own test code (`ctc.py`) handled very quiet parts differently from the app. Training uses the same code, so
   this was found in time for the long run. All comparisons are scored again with it.
 - **Revisit if:** sherpa-onnx is upgraded: run `probe.py` again.
+
+## 952. Today's model on the locked half: scored once, nothing chosen by it (decided while you were away; review)
+- **Wrong words**, 32,833 words, without v1 (944): the line every candidate has to beat by 1.5 points.
+
+  | | all | conversations | free speech | read speech |
+  |---|---|---|---|---|
+  | clean | 17.5 % (15.8-19.3) | 22.8 % | 13.4 % | 12.1 % |
+  | as if from a table | 29.9 % (26.9-32.9) | 40.3 % | 22.0 % | 20.5 % |
+
+- **Fits the practice half** when clean (16.9 %); the table version is harder here (26.3 % there), so only compare within a half.
+- **Chose:** the locked half is opened once more, for the final candidate.
+
+## 953. The long run's recipe, fixed before it starts (decided while you were away; review)
+- **Tried:** three learning rates on the same 1.5 hours, public speech only. Change on table conversations: 2e-5 -0.8 points, 6e-5
+  -1.2, 1.5e-4 -2.0 (-3.5 to -0.4). Clean conversations: -0.1, -0.4, -0.4. Read speech: no change with any.
+- **But:** at 1.5e-4 the gain is mostly fewer dropped words (7.7 to 6.1 %), paid for with more wrong (14.9 to 15.2 %) and more extra
+  ones (2.1 to 2.5 %). At 6e-5 nothing else got worse.
+- **Chose:** 1e-4, one pass over 40.2 hours (36 whole calls and their speakers held out), half of the sound made harder, a save
+  every 5 minutes. About 7-8 hours.
+- **Judging:** the practice half first. Only if it gains at least 1.5 points on both clean and table does it go on to your lines
+  and the locked half; the bar is 940's.
+- **Over:** 1.5e-4: the long run takes 14 times as many steps as a trial, so a fast rate has more time to do harm.
+- **Revisit if:** the RNNT decoder wins its test (950): then the long run has to train for that decoder too.
