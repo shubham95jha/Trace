@@ -8401,6 +8401,9 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Why a screen:** Android gives an app that isn't on screen only silence from the microphone.
 - **Over:** a setting inside `VoiceRecorder`, which would put test code into the daily and the release build. The price: about 20
   lines that open the microphone exist twice, with the same rate and buffer.
+- **On the Pixel 9 (25 Dec, silent check):** all five settings open, through the same built-in microphone. Only
+  `VOICE_COMMUNICATION` adds echo and noise removal. The phone says it has no true `UNPROCESSED`, yet in a quiet room it came out
+  5 times quieter than today's setting, so it isn't simply the same thing: it stays in the test.
 - **Revisit if:** a setting wins; then `VoiceRecorder` changes and this can go.
 
 ## 875. A recording notices a microphone that gives nothing (decided while you were away; review)
