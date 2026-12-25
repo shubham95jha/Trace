@@ -4,6 +4,44 @@ For you, to read when you have time. Newest day first. Each day says what was do
 wrong, and how we got around it. How it all began is told in the chapters next to this file, which are being written.
 Decision numbers point to `docs/DECISIONS.md`. Nothing from your notes or recordings is in here.
 
+## Fri 25 Dec 2026, morning
+
+**In one line:** the 20 bug fixes are in, the exam for the trained speech model turned out to lean towards the old one, and the
+summaries get their first real test.
+
+### What we did
+- **The fixes of the bug hunt and the phone checks were merged** at 07:36. They go to Trace test first, then to Trace dev. A
+  second round of the bug hunt has begun.
+- **The small gain from the training is real** (948). Compared speaker by speaker, the trained model makes 1.1 points fewer
+  mistakes in conversations at a table. That is more than chance, but far from enough.
+- **A test for summaries.** So far they were only measured on one made-up conversation. In the training pack we found 256 phone
+  calls with both sides, written down by people. 36 of them are set aside for the test. For each one, two readers (Claude
+  agents) write down what a good summary has to say, before anyone has seen a summary and without knowing each other's list.
+
+### Why this and not that
+- **The bar for a trained model stays, although the exam leans** (949). Your 60 lines were made by correcting what today's model
+  wrote. A mistake that was overlooked counts as right for today's model and as wrong for every other. Where the two models
+  disagree, another recogniser hears the new words more often (31 %) than the old ones (19 %). So the trained model is
+  probably a little better on your recording than its score says. Lowering the bar would have been the easy way out. Instead,
+  this check now stands beside the score.
+- **Ways of training are compared on strangers' speech only.** If we chose by your lines, they would stop being an exam.
+- **Whole conversations for the summary test.** What somebody meant often only shows in the other one's answer.
+- **The calls in that test stay out of the training,** with everything else their 42 speakers recorded. That costs 2.5 of 42.7
+  hours.
+
+### What went wrong, and how we got around it
+- **Two heavy jobs started within two seconds of each other,** the full check and a training run. Both had looked at the free
+  memory just before; together they left 56 MB. The training was stopped until the check was through. From now on a small
+  script is the gate (`scripts/heavy.sh`): it waits for the memory and never lets two jobs start together.
+- **We had overlooked what else is in the model file** that auto mode stopped during the night. It isn't only a cleaner start for
+  the training. It also holds a second way of turning sound into words, which its makers call a bit more accurate. We had
+  wanted to test that on 9 December (350) and couldn't get it without a login. It should be tried before the long
+  training, because it may change what has to be trained.
+
+### Still open
+- The model file (0.5 GB) and the chat for the summaries each wait for one tap from you.
+- A second trial that learns three times as fast, and then the long training, about 8 hours in one night.
+
 ## Fri 25 Dec 2026, night
 
 **In one line:** three improvements merged, Ask and the chat improved, and a new order of work: transcription first.
@@ -22,6 +60,15 @@ Decision numbers point to `docs/DECISIONS.md`. Nothing from your notes or record
 - **The story so far:** nine chapters next to this file, written from the decisions and the history of the code.
 - **You said yes to 26 GB of downloads** for the Hindi test and the training.
 - **You set a new order:** transcription first, then the summaries, and less testing for you.
+- **The phone now tests Trace by itself** (880–886): a script taps through Trace test and checks what appears, so that you don't
+  have to. The hardest check passed: a 25-minute transcription was stopped by force at 53 %, went on from its last saved
+  point at 39 %, and all 266 sentences were there.
+- **A bug hunt** (920, 921): one chat read the code written since 22 December and fixed 20 bugs before you met them. The worst:
+  - text you had typed could get lost when saving a note failed;
+  - "Transcribe again" could put a person's name on somebody else's voice;
+  - saving an open task could take back a tick you had made meanwhile;
+  - with two lines that read the same, the wrong one could be ticked;
+  - Ask cut off lists whose rows differ only in their numbers, like rides or bills.
 
 ### Why this and not that
 - **Trace test before Trace dev.** One new part calls the speech library in a way that had never run on a phone. A crash
@@ -49,8 +96,17 @@ Decision numbers point to `docs/DECISIONS.md`. Nothing from your notes or record
 - **Two chats asked you the same question, and both began the same installation.** Since then only one chat asks you about
   a thing, and only one chat at a time holds the phone.
 - **Android closed Trace dev at 02:19.** The phone ran out of memory while Trace loaded Gemma in the background. Nothing was
-  lost. Which job did it isn't known yet; the code review at the end of the plan looks for it. Until then, the new Ask
-  code gives Gemma's memory back as soon as you leave Trace.
+  lost. The bug hunt found the job in Android's own record: a summary (920). Trace never asked first whether there was room.
+  Now it only loads Gemma in the background when 2,500 MB are free, and otherwise writes the summary later. That number
+  rests on two readings in one night, so it may still change.
+- **The fast build couldn't read text in pictures** (808). The same build tool also throws out code that nobody seems to use.
+  It threw out three parts of the text reader, because they are only started by name. Every test on the PC was green; the
+  scripted checks on the phone found it. Trace dev had this bug from 00:14, when it got the fast build, until 05:44, when it
+  got the fix. No picture was added to it in between, so nothing is missing. A new check on the PC raises the alarm if this
+  happens again.
+- **Many failures of the phone checks were the script's own.** Android's Settings page got stuck in front of Trace, and from
+  5:00 the "Good morning" card covered the start of Home, which the script didn't expect. So every failure is looked at
+  before it counts as a bug. That was worth it: the lost text in pictures first looked like one more mistake of the script.
 - **Ask gave a wrong amount, and we first blamed the wrong step.** It looked like a mistake of the summary. In fact it began in
   the transcript: a short reply with a second amount was misheard. The summary then gave the first amount to both things,
   and Ask repeated it. You had said that transcription has to be right first; this is the proof.
@@ -60,12 +116,76 @@ Decision numbers point to `docs/DECISIONS.md`. Nothing from your notes or record
   now recognises such questions and reminds Gemma of that.
 - **My budget guess was far off:** 35–50 % of a week for the plan. After the first three pieces it looked more like 15 %.
 
+### The fair test with public Hindi conversations (finished at 05:11)
+Today's speech model on strangers it has never heard, about 21,400 words of clean audio (940–947):
+
+| Kind of speech | Words wrong |
+|---|---|
+| Read aloud | 9.8 % |
+| One person talking freely | 13.7 % |
+| Two people on the phone | 22.5 % |
+| The same calls with echo and noise, like a phone on a table | 35.4 % |
+| Your own recordings, for comparison | 27 to 35 % |
+
+- **The weak spot is the beginning.** In phone calls, one in three first words of a turn is wrong or missing. Replies of one or
+  two words fail 36 % of the time. We thought our own cutting of the audio might cause it.
+- **But cutting differently doesn't help enough.** The best of the other ways, a more sensitive voice detector, was 1.2
+  points better. Our bar, written down before, was 1.5. Adding a bit of sound around each piece looked harmless on
+  clean speech and made it 1.4 points worse at the table. So today's settings stay, and training is the next hope.
+- **Now we have a stand-in for your recordings.** The calls with echo and noise lead to almost the same mix of mistakes as your
+  car recording: 56 % wrong words in both, 34 and 32 % dropped words. So we can choose between trained models with thousands
+  of strangers' words and keep your corrected lines for the last exam. Not covered yet: two people talking at once.
+- **The oldest part of the collection doesn't count.** The model was 5 points better on it, so it had very likely learned from
+  it. That's like an exam with questions the pupil has seen before.
+- **Our own ruler was bent in one place:** it counted साठ (sixty) and साथ (with) as the same word, so that mistake never showed.
+- **One download was stopped.** Auto mode didn't let the Hindi chat fetch the trainable model, because your yes had only
+  reached it through another chat. It didn't look for a way around that. It rebuilt the model from the file Trace already uses;
+  98.6 % of its answers are the same, so training can start.
+
+### A language model for Hindi: tried and dropped (945)
+The idea: a small program that knows which Hindi words usually follow each other, to help the speech model choose.
+
+| Words wrong | Today | With it |
+|---|---|---|
+| Strangers on the phone | 22.5 % | 20.8 % |
+| **Your 60 corrected lines** | **26.9 %** | **30.3 %** |
+
+- **Why it's dropped:** in your lines it fixed 68 words and broke 195. It had learned from the same collection as the strangers'
+  test, so it knew how those people talk and bent your family's words towards that.
+- **What this teaches us:** better on public speech alone proves little. That goes for the trained model too, so your own lines
+  stay the exam that decides.
+- **Ready for training:** 42.7 hours of transcribed Hindi, without anyone who speaks in the test. On 16 Dec we had 15 minutes.
+
+### Training: the first small trial (finished at 06:55)
+The speech model learned from 1.5 hours of public Hindi, in about 35 minutes on the PC. The first question was whether this
+works at all.
+
+| Words wrong | Today | After the trial |
+|---|---|---|
+| Strangers, like a phone on a table | 26.2 % | 25.6 % |
+| Only the phone calls among them | 35.4 % | 34.2 % |
+| **Your 60 corrected lines** | **26.9 %** | **27.7 %** |
+
+- **The method works:** the training runs, saves, and goes on after a stop. The first save couldn't be read again, because one
+  number was stored in a form that the strict loader refuses. That is fixed, and only 8 minutes were lost.
+- **But this model doesn't go into Trace.** The bar is 1.5 points better on your lines, and it got 0.8 worse. It drops fewer
+  words (238 instead of 259), but writes more words that nobody said (106 instead of 82).
+- **That doesn't prove training is useless.** 1.5 hours is little; we have 42.7. But one pass over all of it takes about 8
+  hours, and these numbers don't justify that yet. Is the small gain more than chance, and where do the extra words come
+  from? The answer is in the morning's entry.
+
 ### What we learned
+- The fast build has now broken two features without any error message. What works in the normal build has to be tried again in
+  the fast one, on a phone.
 - **Summaries were only ever tested on a made-up conversation,** never on a real one. That gap is now in the plan.
 - **Our 45 test questions hide some transcript mistakes,** because they were written from the transcripts themselves.
 - **The two copies of the app pay off:** the risky part was tried where nothing could be lost.
 
 ### Still open
 - The microphone test needs a daytime hour, because it plays clips out loud.
-- The Ask work and the chat images are tested on the PC only, not on a phone yet.
-- Whether training really helps. The test with public conversations will tell.
+- The phone checks are over for tonight, and Trace never crashed. Two small faults are left: after Back, ticked search results
+  stay ticked, and Undo after "Make checklist" was once saved only when the note was left. About 15 checks run again after
+  the next installation.
+- The bug hunt's fixes are tested on the PC only, and a few of them have no test of their own. Some screens were only
+  skimmed, and six suspected bugs aren't proven yet. A second round looks at both.
+- Whether training can help on your own recordings. The first small trial didn't.

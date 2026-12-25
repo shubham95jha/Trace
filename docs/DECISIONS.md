@@ -8412,6 +8412,9 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Why a screen:** Android gives an app that isn't on screen only silence from the microphone.
 - **Over:** a setting inside `VoiceRecorder`, which would put test code into the daily and the release build. The price: about 20
   lines that open the microphone exist twice, with the same rate and buffer.
+- **On the Pixel 9 (25 Dec, silent check):** all five settings open, through the same built-in microphone. Only
+  `VOICE_COMMUNICATION` adds echo and noise removal. The phone says it has no true `UNPROCESSED`, yet in a quiet room it came out
+  5 times quieter than today's setting, so it isn't simply the same thing: it stays in the test.
 - **Revisit if:** a setting wins; then `VoiceRecorder` changes and this can go.
 
 ## 875. A recording notices a microphone that gives nothing (decided while you were away; review)
@@ -8700,3 +8703,140 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   Gemma to read at once. Shorten it, then ask again." Such messages now also show while Gemma is loading; before, they were hidden.
 - **Over:** cutting the question without a word, as the chat does at 2,000 letters: the end of a pasted text is often the question.
 - **Revisit if:** you paste long texts often; then Trace could offer to save them as a note and ask about that.
+
+## 940. Public Hindi conversations as a fair test and as training material: the bars, written before measuring (decided while you were away; review)
+- **Chose:** test on IndicVoices (AI4Bharat, CC BY 4.0), split by speaker into a practice half and a locked half. The
+  locked half is scored twice at most: today's model and the final candidate. Your 60 corrected lines stay the exam that
+  counts most; nothing is trained on them.
+- **Scored separately:** IndicVoices' conversations are phone calls (8 kHz, muffled); its free speech is full quality. Your
+  recordings are full quality, so one mixed number would hide which of the two moved.
+- **Has our model seen the test?** If v1 is at least 3 points better than v5 on the same kind of speech, and a resample over
+  speakers agrees (95 %), only the newer versions count.
+- **Bar for a decoding or cutting change:** at least 1.5 points better on the practice half, clean and made harder, and on
+  your 60 lines.
+- **Bar for a trained model:** at least 1.5 points better than today on your 60 lines **and** on the locked half; at most 0.7
+  points worse on read speech; same size and speed; the score per word separates right from wrong words as well as today
+  (AUC at most 0.02 lower).
+- **Over:** one bar on the public test only. Better on strangers' phone calls doesn't mean better at your table.
+- **Revisit if:** the user corrects a second conversation; then it joins the exam.
+
+## 941. A trained model is written back into today's file instead of exported (decided while you were away; review)
+- **Found:** today's `model.int8.onnx` holds the whole network, so it can be read as a trainable model and written back with
+  new numbers (`scripts/public-hindi/weights.py`). A plain rebuild of the network picks the same token as the file in
+  98.7-100 % of frames on two public clips. Writing it back unchanged gives the same 8-bit matrices and the same text.
+- **Chose:** this. **Over:** PyTorch's ONNX export plus a quantizer: more downloads, and the graph could come out different,
+  slower or unreadable for the app. **Also over:** needing the 0.5 GB `.nemo` file: it's only a cleaner start (no 8-bit
+  rounding), so training can begin without it.
+- **Seen on the way:** a change of 0.0000002 in the input moves scores as much as rewriting the file does. That's the 8-bit
+  arithmetic, and probably part of the ±0.7 points of chance (501).
+- **Revisit if:** training wants a different network shape.
+
+## 942. Averaging several passes to even out the model's 8-bit rounding: no gain (decided while you were away; review)
+- **Tried:** tiny input changes flip about 5 % of the words (501), so averaging the scores of 2 or 4 passes might settle on
+  the right ones. On your 60 lines the error rate went from 26.9 % to 27.9 % with both; on the checked stretch from 34.2 %
+  to 35.7 % (2 passes) and 34.9 % (4).
+- **Chose:** don't use it. **Over:** paying 2-4 times the time for nothing. More words get dropped: unsure ones average away.
+- **Revisit if:** never for this model; a trained one gets the normal test only.
+
+## 943. The public test set: 7 hours from IndicVoices, split by speaker, in Trace's own word comparison (decided while you were away; review)
+- **Downloads** (the user's yes on 25 Dec, up to 26 GB; sizes and SHA-256 in `FILES.tsv` next to each file): IndicVoices Hindi
+  valid v1-v5 and v5 train, room echoes and noises (OpenSLR 28), PyTorch 2.16 from PyPI. Credit if a trained model is ever
+  given to others: "IndicVoices, AI4Bharat, IIT Madras, CC BY 4.0".
+- **Set:** 553 recordings, 483 speakers: 2.5 h of phone conversations, 3.5 h of free speech, 26 min read aloud. Practice half
+  258 recordings, locked half 295. 482 of 4,878 stretches with unclear speech are silenced and left out.
+- **Amounts are their own group**, found by the written word: in the app's loose spelling साठ (60) and साथ (with) are the
+  same word, so a mix-up of those two never counts as an error, here or on your lines.
+- **Over:** grouping by the loose spelling, which would count everyday words as amounts.
+- **Revisit if:** v1 turns out to be known to the model (940).
+
+## 944. IndicVoices v1 doesn't count: today's model has very likely been trained on it (decided while you were away; review)
+- **Measured** on the practice half, free speech: 8.7 % wrong words on v1, 13.7 % on v2-v5. v5 minus v1 is 5.0 points (95 %
+  range 0.9 to 12.1), which meets the bar of Decision 940.
+- **Chose:** score on v2-v5 only (`skip=v1`). **Over:** keeping v1, which flatters today's model and would hide a gain.
+- **Today's model, clean audio, practice half (21,361 words):** conversations 22.5 % wrong, free speech 13.7 %, read aloud
+  9.8 %.
+- **Limit:** v2-v4 could have been seen too, just less clearly. v5 is the newest and the smallest.
+- **Revisit if:** AI4Bharat says what the model was trained on.
+
+## 945. Beam search with a language model of general Hindi: better on public calls, worse on your lines, so not used (decided while you were away; review)
+- **Tried:** a word model from 402,000 words of IndicVoices conversations and free speech (none from test speakers).
+- **Public practice half** (best of 9 settings): conversations 22.5 → 20.8 % wrong, free speech 13.7 → 13.0 %.
+- **Your 60 lines, the two best settings:** 26.9 → 30.3 % and 32.6 %. The milder one fixes 68 of your words and breaks 195.
+- **Why, probably:** the text comes from the same collection as the public test, so it knows that way of talking; at your
+  table it replaces and drops words it finds unlikely. Your reference also leans towards today's decoder (501), but not by
+  3 points.
+- **Chose:** keep today's decoder. **Over:** a weight so small that it changes nothing.
+- **Learnt:** a gain on public speech alone proves little. Nothing passes without your 60 lines.
+- **Revisit if:** there are many hours of your own corrected conversations to learn the word model from.
+
+## 946. "Phone on a table" speech makes the same mistakes as your recordings, so it guides the training choices (decided while you were away; review)
+- **Made from** public phone conversations plus a room's echo and noise, 5-12 dB below the voice (your lines: half are 13 dB
+  or more above the background, the quietest 5 % about 8 dB).
+- **Compared** (`kinds.py`; shares of all errors):
+
+  | | WER | wrong | spelling | dropped | extra |
+  |---|---|---|---|---|---|
+  | Your car recording, 00:00-07:00 | 35.4 % | 56 % | 5 % | 32 % | 8 % |
+  | Table, conversations | 35.0 % | 56 % | 5 % | 34 % | 5 % |
+  | Clean, conversations | 21.9 % | 56 % | 5 % | 28 % | 10 % |
+
+- **What differs:** first words of a turn are dropped more often at the table (27 % against 13 %), and your harder words are
+  the longer ones, not the small ones. Short replies can't be compared: Trace joins short turns into longer lines, so your
+  stretch has 3 words in replies of one or two words.
+- **How hard each treatment is** (conversations, a third of the practice half): clean 22.1 %, noise 27.1 %, echo 29.3 %,
+  quiet 31.9 %, table 35.4 %. With a second voice, wrong plus dropped words go from 18 to 33 %; the total (97 %) means
+  nothing, because the second voice's words count as extra.
+- **Chose:** table conversations for choosing between trained models, then your 60 lines and the locked half for the verdict.
+  **Over:** clean public speech, which called padding harmless (see 947).
+- **Revisit if:** a second corrected recording makes other mistakes than the car one.
+
+## 947. Cutting and blank penalty checked again on 7,000-21,000 public words: still no gain (decided while you were away; review)
+- **Change in wrong words against today**, a third of the practice half, all kinds of speech:
+
+  | Change | clean | table | your 60 lines (502) |
+  |---|---|---|---|
+  | Voice detector 0.3 (more sensitive) | -1.3 | -1.2 | not tried; 0.4: +0.6 |
+  | Shortest piece 0.1 s | -0.7 | +0.6 | +3.0 |
+  | Longest piece 10 s | -0.1 | -0.4 | |
+  | 0.2 s of extra sound around each piece | -0.1 | +1.4 | +1.1 |
+  | 0.4 s before, 0.2 s after | +0.1 | +1.5 | |
+
+- **Blank penalty** (whole practice half, v1 included): 1.0 costs 0.5 points, 2.0 costs 1.8. Dropped words come back as extra ones.
+- **Chose:** leave it all as it is. The more sensitive detector comes closest but misses the bar of 1.5 (940).
+- **Revisit if:** a trained model is adopted; then try the detector at 0.3 once more, since it would cost nothing.
+
+## 948. Teaching the model, small trial: it learns a little, not enough yet (decided while you were away; review)
+- **Tried:** the top 8 of 17 layers, twice over 1.5 hours of public Hindi, half of it with echo, noise, a quiet voice or a second
+  voice mixed in. About 30 minutes on the PC (5.5 s of sound per second), so one pass over all 42.7 hours takes about 8 hours.
+- **Change in wrong words against today's model**, same speakers, a third of the practice half:
+
+  | Test | today | change | 95 % range |
+  |---|---|---|---|
+  | table, conversations | 35.4 % | -1.1 | -2.3 to -0.1 |
+  | table, all | 26.2 % | -0.6 | -1.3 to -0.1 |
+  | clean, conversations | 22.1 % | +0.1 | -0.2 to +0.3 |
+  | clean, read speech | 7.4 % | +0.6 | 0.0 to +1.4 |
+  | your 60 lines | 26.9 % | +1.0 (+0.8 in `score.py`) | +0.3 to +1.7 |
+
+  Halfway between the old and the new model: about half of each change.
+- **Chose:** not to hand this model over; it misses the bar (940). Recipes are compared on public speech only, and your lines are
+  scored only for a model that might be handed over: choosing by them would wear the exam out.
+- **Revisit if:** the long run is done.
+
+## 949. Your 60 lines lean towards today's model; a second check goes beside them, the bar stays (decided while you were away; review)
+- **Found:** the lines were made by correcting what today's model wrote, so a mistake that was overlooked counts for today's
+  model and against any other. Where today's model and a new one disagree on the recording, how many of their words did
+  another recogniser hear too?
+
+  | Model | Nemotron: only today's / only the new one's words | Whisper |
+  |---|---|---|
+  | trained (948) | 19 % / 31 % | 10 % / 16 % |
+  | averaged (942), really worse | 46 % / 18 % | 27 % / 15 % |
+
+  By chance it would be 0-6 %. So the trained model's words are more believable than the lines give it credit for, while
+  averaging stays rejected.
+- **Chose:** `sides.py` prints this beside every score on your lines. The bar of 940 is unchanged.
+- **Over:** lowering the bar, or scoring against the other recognisers. They are wrong more often than today's model, and they
+  may have learned from recordings like the public ones; they can only say which side is more believable.
+- **Revisit if:** a trained model passes on the locked half and by this check, but not on your lines. Then only a person's ear
+  decides: about 20 short clips, two texts each, without saying which model wrote which.

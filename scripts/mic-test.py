@@ -216,7 +216,7 @@ class Phone:
         if f"package:{PACKAGE}\n" not in self.shell("pm list packages").replace("\r", ""):
             raise Stop("Trace test isn't on the phone: python scripts/trace-test.py install")
         for app in ("app.trace.android", "app.trace.android.debug"):
-            if "ServiceRecord" in self.shell(f"dumpsys activity services {app}"):
+            if recording(self.shell(f"dumpsys activity services {app}")):
                 raise Stop(f"{app} is recording or transcribing: wait until it's done.")
         self.shell(f"pm grant {PACKAGE} android.permission.RECORD_AUDIO")
         self.listen()
@@ -282,6 +282,11 @@ class Phone:
 def no_call(registry):
     calls = re.findall(r"mCallState=(\d)", registry)
     return bool(calls) and all(c == "0" for c in calls)
+
+
+def recording(services):
+    """Is a Trace app recording or transcribing? Its notification watcher is always in this list and doesn't matter."""
+    return bool(re.search(r"ServiceRecord\{[^}]*ConversationService", services))
 
 
 class MadeUpRoom:
@@ -476,11 +481,11 @@ def choose_settings(probe):
         got = probe["sources"].get(s, {})
         if "why" in got:
             print(f"{s}: not on this phone ({got['why']})")
-        elif s == "UNPROCESSED" and probe["unprocessed"] != "true":
-            print(f"{s}: this phone says it doesn't support it (Android would quietly use another one)")
         else:
             settings.append(s)
             print(f"{s}: works, {json.dumps(got.get('really', {}))}")
+            if s == "UNPROCESSED" and probe["unprocessed"] != "true":  # so on the Pixel 9, yet its sound differs (873)
+                print("  (the phone doesn't promise that it's really unprocessed; it's tried all the same)")
     if len(settings) < 3:
         raise Stop("This phone has no other setting to compare.")
     return settings
