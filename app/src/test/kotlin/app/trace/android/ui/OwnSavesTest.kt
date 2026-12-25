@@ -56,6 +56,18 @@ class OwnSavesTest {
     }
 
     @Test
+    fun `a tick made elsewhere after a failed save doesn't replace what you typed`() {
+        val old = OwnSaves.Saved("[ ] milk", null)
+        val typed = "[ ] milk\n[ ] eggs"
+        val own = OwnSaves().plus(typed, null) // failed: it never comes back
+        val tickedOld = OwnSaves.Saved("[x] milk", null)
+        assertEquals(OpenNoteText.Arrival(OwnSaves(), ours = false, draft = null), OpenNoteText.arrived(old, tickedOld, own, base = typed, draft = typed))
+        // The save did arrive, only its news came together with the tick's: the tick is shown.
+        val tickedNew = OwnSaves.Saved("[x] milk\n[ ] eggs", null)
+        assertEquals(tickedNew.text, OpenNoteText.arrived(old, tickedNew, own, base = typed, draft = typed)!!.draft)
+    }
+
+    @Test
     fun `a tick made elsewhere isn't our own`() {
         val saves = OwnSaves().plus("[ ] milk", null)
         assertNull(saves.arrived("[x] milk", null))

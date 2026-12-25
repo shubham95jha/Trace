@@ -53,6 +53,13 @@ object Checklist {
         return Box(mark, checked = text[mark] != ' ', itemStart = itemStart)
     }
 
+    /** [text] with every box empty: two texts that differ only in their ticks become the same. */
+    fun unticked(text: String): String {
+        val out = StringBuilder(text)
+        for (line in lines(text)) line.box?.let { out[it.mark] = ' ' }
+        return out.toString()
+    }
+
     /** Ticks or unticks the box whose mark is at [mark]. Same length, so a cursor elsewhere stays valid. */
     fun toggle(text: String, mark: Int): String {
         val box = lines(text).firstNotNullOfOrNull { line -> line.box?.takeIf { it.mark == mark } } ?: return text
