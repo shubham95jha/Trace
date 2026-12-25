@@ -24,7 +24,10 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,6 +38,8 @@ import app.trace.android.R
 import app.trace.android.TraceApplication
 import app.trace.android.data.Note
 import app.trace.android.data.NoteType
+import app.trace.android.errors.ErrorLog
+import app.trace.android.errors.attempt
 import kotlinx.coroutines.launch
 
 /**
@@ -59,7 +64,7 @@ fun rememberNoteTasks(note: Note, text: String): NoteTasksHost? {
     val tasks = (context.applicationContext as TraceApplication).tasks
     val scope = rememberCoroutineScope()
     val linked by remember(note.id) { tasks.observeForNote(note.id) }.collectAsState(initial = emptyList())
-    var picking by remember { mutableStateOf(false) }
+    var picking by rememberSaveable(note.id) { mutableStateOf(false) } // kept when the phone is turned, with the ticks below
     val unlinked = remember(text, linked) { tasks.unlinkedOpenBoxes(text, linked) }
 
     fun made(count: Int) {
@@ -67,10 +72,16 @@ fun rememberNoteTasks(note: Note, text: String): NoteTasksHost? {
         Toast.makeText(context, if (count == 0) "Those lines already have tasks." else "Made $words. They're in Tasks.", Toast.LENGTH_SHORT).show()
     }
 
+    // A full phone must not close Trace here (decision 822).
+    fun save(block: suspend () -> Unit) {
+        val failed = { Toast.makeText(context, "Couldn't save the tasks. Try again.", Toast.LENGTH_SHORT).show() }
+        scope.launch { attempt(ErrorLog.Feature.SAVE_TASK, onFailed = failed, block = block) }
+    }
+
     if (picking) {
         MakeTasksDialog(text, onClose = { picking = false }) { lines ->
             picking = false
-            scope.launch {
+            save {
                 var count = 0
                 for (line in lines) {
                     val alreadyLinked = linked.any { it.lineText != null && TaskRules.titleFromLine(it.lineText) == TaskRules.titleFromLine(line) }
@@ -82,7 +93,7 @@ fun rememberNoteTasks(note: Note, text: String): NoteTasksHost? {
     }
     return NoteTasksHost(
         open = { picking = true },
-        fromList = if (unlinked > 0) ({ scope.launch { made(tasks.makeFromList(note.id, text, note.createdAt)) } }) else null,
+        fromList = if (unlinked > 0) ({ save { made(tasks.makeFromList(note.id, text, note.createdAt)) } }) else null,
         count = unlinked,
     )
 }
@@ -93,7 +104,7 @@ private fun MakeTasksDialog(text: String, onClose: () -> Unit, onMake: (List<Str
     val lines = remember(text) {
         text.lines().filter { TaskRules.titleFromLine(it).isNotEmpty() }.distinctBy(TaskRules::titleFromLine).take(MAX_LINES)
     }
-    val picked = remember(text) {
+    val picked = rememberSaveable(text, saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) {
         mutableStateListOf<Boolean>().apply { lines.forEach { add(it.trimStart().let { l -> l.startsWith("[ ]") || l.startsWith("- [ ]") }) } }
     }
     AlertDialog(
