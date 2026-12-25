@@ -501,7 +501,7 @@ fun NotesScreen(
     LaunchedEffect(shownIds, selected) {
         if (selection != null && notes != null && !shownIds.containsAll(selected)) selection.onSelectAll(selected intersect shownIds)
     }
-    // Back stops selecting instead of leaving the screen (and, while searching, before it closes the search).
+    // Back stops selecting instead of leaving the screen (while searching, SearchBar leaves it to this one).
     BackHandler(enabled = selecting) { selection?.onClear() }
     // Ticking a search result puts the keyboard away, so the selection bar shows above the list (decision 640).
     val keyboard = LocalSoftwareKeyboardController.current
@@ -586,6 +586,7 @@ fun NotesScreen(
                     query = query,
                     onQueryChange = onSearchQueryChange,
                     onClose = { onSearchQueryChange(null) },
+                    backCloses = !selecting,
                 ) {
                     // "Ask about these" only once there are results to ask about (a search or a filter).
                     val results = notes?.takeIf { listWords.isNotEmpty() || filter.active }
