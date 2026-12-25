@@ -16,7 +16,9 @@ summaries get their first real test.
   mistakes in conversations at a table. That is more than chance, but far from enough.
 - **A test for summaries.** So far they were only measured on one made-up conversation. In the training pack we found 256 phone
   calls with both sides, written down by people. 36 of them are set aside for the test. For each one, two readers (Claude
-  agents) write down what a good summary has to say, before anyone has seen a summary and without knowing each other's list.
+  agents) wrote down what a good summary has to say, before anyone had seen a summary and without knowing each other's list.
+  91 % of what one wrote, the other wrote too, so the answer key holds. Its limit: nearly everything in these calls is said
+  outright. What people mean between the lines has to be tested on your own conversations.
 
 ### Why this and not that
 - **The bar for a trained model stays, although the exam leans** (949). Your 60 lines were made by correcting what today's model
