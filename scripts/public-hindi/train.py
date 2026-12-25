@@ -150,7 +150,7 @@ def train(path, folder, **kw):
             continue
         s = state["step"]
         for g in opt.param_groups:
-            g["lr"] = c["lr"] * min(1.0, (s + 1) / c["warm"]) * (0.05 + 0.95 * 0.5 * (1 + np.cos(np.pi * min(1.0, s / max(1, total)))))
+            g["lr"] = float(c["lr"] * min(1.0, (s + 1) / c["warm"]) * (0.05 + 0.95 * 0.5 * (1 + np.cos(np.pi * min(1.0, s / max(1, total))))))  # a plain number: the strict loader takes nothing else
         size = torch.nn.utils.clip_grad_norm_(params, 1.0)
         if torch.isfinite(size):
             opt.step()

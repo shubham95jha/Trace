@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Finishes a training run and measures it: table and clean (a third of the practice half), then the user's 60 lines.
 #   bash scripts/public-hindi/judge.sh <run folder> <segments.jsonl> <name> <minutes> [mix ...]
-set -u
+set -uo pipefail
 M=$(cd ../../.. && pwd -W); H=$M/local-audio/public-hindi; P=$M/speech-test/.venv/Scripts/python.exe; X=$M/local-models/train-env/Scripts/python.exe
 E=$M/local-audio/transcript-eval/car-2026-12-05; run=$1; seg=$2; name=$3; min=$4; shift 4
-"$X" -I scripts/public-hindi/train.py "$seg" "$run" minutes=$min 2>&1 | grep -vE 'step [0-9]*[1-9]/' | tail -12
+"$X" -I scripts/public-hindi/train.py "$seg" "$run" minutes=$min 2>&1 | grep -vE 'step [0-9]*[1-9]/' | tail -12 || { echo "training failed"; exit 1; }
 runs=""
 for mix in "${@:-1.0}"; do
   out=$M/local-models/$name-mix$mix
