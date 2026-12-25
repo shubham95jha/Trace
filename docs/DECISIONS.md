@@ -8869,3 +8869,15 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   title rule of Decision 292 (the note's first line), which is older than the title field (Decision 620). Without a title, 292 stays.
 - **Over:** keeping the first line: a card then named a note differently from the note's own page.
 - **Revisit if:** you miss the first line on the cards; it could stand under the title.
+
+## 970. A photo taken at an angle is straightened before its rows are joined (decided while you were away; review)
+- **Found:** on a photo of a Hindi bill, turned by 3.5 degrees, every amount landed one row too high: Ask said the flour cost 65
+  instead of 380. The numbers were read right; Trace joins a row by height alone (372).
+- **Chose:** Trace works out from the lines themselves how the rows run, and moves each line to the height where its row crosses the
+  middle of the page. That also covers rows that fan out because the phone was held a little sideways.
+- **Over:** turning everything back by one angle. Of 400 made-up photos of a 20-row bill from a steady hand (turned up to 3 degrees,
+  tipped up to 5), every row was right in 37 before, in 198 with one angle and in all 400 with this.
+- **Costs:** nothing you'd notice, it's a little maths on lines already read. Level text, so any screenshot, reads as before.
+- **Not known:** how it does on real photos; these positions were worked out, not read by the phone. Curled receipts and photos lying
+  on their side aren't covered.
+- **Revisit if:** a real photo still puts an item next to another's price.

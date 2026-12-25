@@ -39,7 +39,7 @@ Trace test filled earlier already? `top-up` instead of `fill` keeps its notes, m
 **Open on 25 Dec, faults in the app** (details: the checks' own words):
 - `select_in_the_search`: Back closes the search and keeps the ticks (646 says the opposite).
 - `make_a_checklist`: Undo isn't saved until you leave the note, in 2 of 5 tries (665).
-- `hindi_bill`: a slightly tilted photo pairs each item with the next row's amount (372), and the total comes out as 1699 or 1700.
+- `hindi_bill`: the total comes out as 1699 or 1700. `price_on_a_tilted_bill`: is each item next to its own amount (970)? Not run yet.
 - Not a check: a summary in the background was held back for its whole 5 minutes (920: 1,463-2,233 MB free, 2,500 needed); opening Trace wrote it.
 
 A group stops at its next tap when a real finger touches the screen.

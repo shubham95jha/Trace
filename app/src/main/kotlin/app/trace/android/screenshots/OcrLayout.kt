@@ -26,8 +26,14 @@ data class OcrBox(val left: Int, val top: Int, val right: Int, val bottom: Int) 
         OcrBox(min(left, other.left), min(top, other.top), max(right, other.right), max(bottom, other.bottom))
 }
 
-/** One line of recognised text and where it is. */
-data class OcrLine(val text: String, val box: OcrBox)
+/** A point in image pixels. */
+data class OcrPoint(val x: Int, val y: Int)
+
+/**
+ * One line of recognised text and where it is. [corners]: the text's own top-left, top-right, bottom-right and
+ * bottom-left. On a photo they show how far the line leans, which [box] can't. Empty if not known.
+ */
+data class OcrLine(val text: String, val box: OcrBox, val corners: List<OcrPoint> = emptyList())
 
 /** A paragraph-like group of lines, as ML Kit returns them ("TextBlock"). */
 data class OcrBlock(val lines: List<OcrLine>) {
@@ -52,6 +58,12 @@ object OcrLayout {
      * with slightly different boxes, so exact equality would never happen.
      */
     private const val SAME_REGION = 0.5
+
+    /** What both recognisers saw, as one readable text; a photo's lean is taken out first (see [PhotoTilt]). */
+    fun read(latin: List<OcrBlock>, devanagari: List<OcrBlock>): String {
+        val tilt = PhotoTilt.of(latin + devanagari) ?: return toText(merge(latin, devanagari))
+        return toText(merge(tilt.level(latin), tilt.level(devanagari)))
+    }
 
     /**
      * Combines both results, keeping each piece of text once:
@@ -179,7 +191,7 @@ object OcrLayout {
      */
     fun placeSlice(blocks: List<OcrBlock>, slice: Slice): List<OcrBlock> = blocks.mapNotNull { block ->
         val lines = block.lines
-            .map { it.copy(box = it.box.shifted(slice.top)) }
+            .map { line -> line.copy(box = line.box.shifted(slice.top), corners = line.corners.map { it.copy(y = it.y + slice.top) }) }
             .filter { it.box.centerY >= slice.ownTop && it.box.centerY < slice.ownBottom }
         if (lines.isEmpty()) null else OcrBlock(lines)
     }
