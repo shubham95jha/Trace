@@ -3,7 +3,7 @@
 Only "now" belongs here, in at most 5 KB: at every merge the lead chat replaces lines and removes finished ones, and never
 adds a log. How each part works: `docs/map/`. Merging, night routine, review inbox: `docs/COORDINATOR.md`.
 
-**Last updated:** 25 Dec 2026, 09:40. Database version 15.
+**Last updated:** 25 Dec 2026, 13:30. Database version 15.
 
 **Installed on Trace dev:** the fast "daily" build (829) of main 54a7eda, since 25 Dec 09:28, build number 1502 (backup
 `trace-dev-db-backup-2026-12-25-0927`, 36 notes, checks ok). Built with **unsure words on** (one uncommitted line,
@@ -26,7 +26,7 @@ What was measured and not used: "Dead ends" in each map. Read that before propos
 
 ## On branches
 Being worked on: the holiday plan, `docs/design/holiday-plan.md` (which chat owns which files). On main, not yet
-on Trace dev or tried on the phone: 922–926 (second bug hunt: undo, ticks, long notes, Ask).
+on Trace dev or tried on the phone: 922–926 (second bug hunt), 970 (tilted photos).
 
 Waiting:
 - `claude/memory-profile-aa991e` (760–768), waits for the user: memories proposed from typed notes, off by default. It found
@@ -34,7 +34,7 @@ Waiting:
 
 Whoever merges one adds its lines to the maps. Old, don't build on them: `ask-note-answer`, `fix-keys`.
 
-**Next free decision numbers: 970–979** (809: lead chat; 840–969: kept for the holiday plan). To see if a branch took them:
+**Next free decision numbers: 972–979** (809: lead chat; 840–969: kept for the holiday plan). To see if a branch took them:
 `git grep -hE '^## 97[0-9]' $(git for-each-ref --format='%(refname)' refs/heads) -- docs/DECISIONS.md`
 
 ## Needs testing on the phone
@@ -44,8 +44,8 @@ How to test: `docs/PHONE.md`. Steps per feature: decisions 295, 384, 533, 556, 5
   search results, "name:- …" lines split per speaker, morning card, timeline, General chat, ratings, AI filter.
 - [ ] Emoji guard: ask Gemma about a note full of emoji.
 - [ ] The lock-screen note. Never try a full phone or a damaged database on Trace dev.
-- [ ] 922–926 on Trace test (`scripts/trace-test.py`; the rest passed, 25 Dec), then Trace dev.
-- [ ] Open: amounts one row off on a tilted photo of a bill; summaries wait below 2,500 MB free (920) until Trace opens.
+- [ ] 922–926 and 970 on Trace test (`scripts/trace-test.py`; the rest passed, 25 Dec), then Trace dev.
+- [ ] Open: summaries wait below 2,500 MB free (920) until Trace opens.
 - [ ] In the fast build, not tried yet: a long real conversation.
 - [ ] App lock checklist, 16 points, also Ask while locked. **user**
 - [ ] Screenshots: zoom, auto-import. **user**
