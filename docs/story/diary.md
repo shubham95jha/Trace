@@ -63,9 +63,12 @@ Decision numbers point to `docs/DECISIONS.md`. Nothing from your notes or record
   rests on two readings in one night, so it may still change.
 - **The fast build couldn't read text in pictures** (808). The same build tool also throws out code that nobody seems to use.
   It threw out three parts of the text reader, because they are only started by name. Every test on the PC was green; the
-  scripted checks on the phone found it. Trace dev has had this bug since 00:14, when it got the fast build. The fix is in
-  the code since 04:40, with a check that raises the alarm if it happens again. At 05:00 the phone confirmed it in Trace test.
-  Pictures added to Trace dev in between are kept, but without their text.
+  scripted checks on the phone found it. Trace dev had this bug from 00:14, when it got the fast build, until 05:44, when it
+  got the fix. Pictures added to it in between are kept, but without their text. A new check on the PC raises the alarm if
+  this happens again.
+- **Many failures of the phone checks were the script's own.** Android's Settings page got stuck in front of Trace, and from
+  5:00 the "Good morning" card covered the start of Home, which the script didn't expect. So every failure is looked at
+  before it counts as a bug. That was worth it: the lost text in pictures first looked like one more mistake of the script.
 - **Ask gave a wrong amount, and we first blamed the wrong step.** It looked like a mistake of the summary. In fact it began in
   the transcript: a short reply with a second amount was misheard. The summary then gave the first amount to both things,
   and Ask repeated it. You had said that transcription has to be right first; this is the proof.
@@ -115,6 +118,24 @@ The idea: a small program that knows which Hindi words usually follow each other
   stay the exam that decides.
 - **Ready for training:** 42.7 hours of transcribed Hindi, without anyone who speaks in the test. On 16 Dec we had 15 minutes.
 
+### Training: the first small trial (finished at 06:55)
+The speech model learned from 1.5 hours of public Hindi, in about 35 minutes on the PC. The first question was whether this
+works at all.
+
+| Words wrong | Today | After the trial |
+|---|---|---|
+| Strangers, like a phone on a table | 26.2 % | 25.6 % |
+| Only the phone calls among them | 35.4 % | 34.2 % |
+| **Your 60 corrected lines** | **26.9 %** | **27.7 %** |
+
+- **The method works:** the training runs, saves, and goes on after a stop. The first save couldn't be read again, because one
+  number was stored in a form that the strict loader refuses. That is fixed, and only 8 minutes were lost.
+- **But this model doesn't go into Trace.** The bar is 1.5 points better on your lines, and it got 0.8 worse. It drops fewer
+  words (238 instead of 259), but writes more words that nobody said (106 instead of 82).
+- **That doesn't prove training is useless.** 1.5 hours is little; we have 42.7. But one pass over all of it takes about 8
+  hours, and these numbers don't justify that yet. First we check whether the small gain is more than chance, and where the
+  extra words come from.
+
 ### What we learned
 - The fast build has now broken two features without any error message. What works in the normal build has to be tried again in
   the fast one, on a phone.
@@ -124,7 +145,9 @@ The idea: a small program that knows which Hindi words usually follow each other
 
 ### Still open
 - The microphone test needs a daytime hour, because it plays clips out loud.
-- Tonight's Ask work and the chat images passed their first checks on the phone, in Trace test. The other checks still run.
+- The phone checks are over for tonight, and Trace never crashed. Two small faults are left: after Back, ticked search results
+  stay ticked, and Undo after "Make checklist" was once saved only when the note was left. About 15 checks run again after
+  the next installation.
 - The bug hunt's fixes are tested on the PC only, and a few of them have no test of their own. Some screens were only
-  skimmed, and five suspected bugs aren't proven yet. A second round looks at both.
-- Whether training really helps. The test with public conversations will tell.
+  skimmed, and six suspected bugs aren't proven yet. A second round looks at both.
+- Whether training can help on your own recordings. The first small trial didn't.
