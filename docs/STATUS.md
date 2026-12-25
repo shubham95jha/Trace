@@ -3,7 +3,7 @@
 Only "now" belongs here, in at most 5 KB: at every merge the lead chat replaces lines and removes finished ones, and never
 adds a log. How each part works: `docs/map/`. Merging, night routine, review inbox: `docs/COORDINATOR.md`.
 
-**Last updated:** 25 Dec 2026, 13:30. Database version 15.
+**Last updated:** 25 Dec 2026, 12:50. Database version 15.
 
 **Installed on Trace dev:** the fast "daily" build (829) of main 54a7eda, since 25 Dec 09:28, build number 1502 (backup
 `trace-dev-db-backup-2026-12-25-0927`, 36 notes, checks ok). Built with **unsure words on** (one uncommitted line,
