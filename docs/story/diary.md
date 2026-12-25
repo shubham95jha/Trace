@@ -27,6 +27,11 @@ and the summaries get their first real test.
 - **Prices on a photographed bill** (970). The phone checks asked about a bill photographed slightly askew, and Trace said the
   flour cost 65 instead of 380. It had read every number right, but put each one next to the wrong item. Fixed the same
   morning; it still has to be proven on the phone.
+- **What Trace writes for a whole call.** Until now we had tested short pieces of speech. An agent put the 36 calls through all of
+  the app's steps on the PC. With clear sound 32 % of the words are wrong, and 92 % stand under the right speaker. With echo and
+  noise, as from a phone on a table, it's 56 % and 81 %. That is worse than the short pieces suggested (23 and 40 %). Part of
+  the reason is new to us: in 9 of the 36 noisy calls, the voice detector had thrown away more than a third of the words before
+  the speech model heard them. No training can bring those back. How much can be won there is being measured now.
 - **How fast should the speech model learn?** (948, 953) Three speeds were tried, half an hour each. In conversations at a table
   the mistakes fell by 0.8, 1.2 and 2.0 points. The long training is ready to start.
 
