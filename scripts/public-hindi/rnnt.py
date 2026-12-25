@@ -17,7 +17,7 @@ Decoder and joiner stay in float32: about 17 MB together.
 
 feed: the model was trained on 22 languages with 256 pieces each. Which number of a written piece goes back into the decoder
 isn't clear from its source code: its place among all 5,632 (global) or among the 256 of its language (local). Try both on a
-few recordings; the wrong one gives far more errors.
+few recordings; the wrong one gives far more errors. Measured: local is right (954).
 """
 import re
 import sys

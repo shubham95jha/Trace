@@ -8544,3 +8544,25 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   and the locked half; the bar is 940's.
 - **Over:** 1.5e-4: the long run takes 14 times as many steps as a trial, so a fast rate has more time to do harm.
 - **Revisit if:** the RNNT decoder wins its test (950): then the long run has to train for that decoder too.
+
+## 954. The second decoder (RNNT) stays out, alone and joined with today's (decided while you were away; review)
+- **Tested:** AI4Bharat's RNNT decoder on today's encoder. Wrong words in %, change against today's model in brackets:
+
+  | | Today | RNNT | RNNT, skipping made harder | Both joined |
+  |---|---|---|---|---|
+  | practice half, clean | 16.9 | 15.4 (-1.5) | 16.2 (-0.8) | 15.5 (-1.4) |
+  | practice half, table | 26.3 | 25.5 (-0.8) | 24.6 (-1.7) | 25.1 (-1.2) |
+  | your 60 lines | 27.2 | 31.1 (+3.7) | not run | 30.9 (+3.5) |
+  | 18 whole calls, clean | 32.4 | 31.3 (-1.1) | not run | 31.1 (-1.3) |
+  | 18 whole calls, table | 59.4 | 59.3 (-0.1) | not run | 58.6 (-0.8, may be chance) |
+
+- **Why:** it hears fewer words wrong but skips more (table 7.7 to 11.0 %, your lines 256 to 348 words). Making skipping harder
+  brings the words back, many of them wrong; a step further and the gain is gone. No version passes 940's bar.
+- **Joining** (where they differ, the more certain side) mostly ends up as RNNT's own text: it skips the same words. Joining two
+  cuts of the sound with today's decoder does far more on the same calls (clean 28.2, table 55.3), and RNNT on top adds
+  nothing (28.1, 56.0).
+- **For it:** Nemotron and Whisper back RNNT's words about twice as often as today's where they differ, so your lines, which lean
+  towards today's model (949), make it look worse than it is. In noise alone it writes 22 words, today's 75.
+- **Also found:** the encoder in AI4Bharat's file is today's; a written piece goes back in by its place among the Hindi pieces.
+- **Chose:** the long run trains for today's decoder.
+- **Revisit if:** noise turned into words becomes the main complaint, or a trained encoder makes the skipping go away.

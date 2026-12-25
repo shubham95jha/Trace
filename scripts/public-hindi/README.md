@@ -23,6 +23,7 @@ on one car recording, and training material for Trace's own speech model. **The 
 | `night.sh` | the long run with its fixed recipe (953); goes on after a stop |
 | `judge.sh` | finish a run, export it, score it; `OWN=0` leaves the user's lines out while recipes are compared (948) |
 | `paired.py`, `kinds.py` | is a gain more than chance, speaker by speaker; the kinds of mistakes |
+| `join.py` | joins two decoders' texts by certainty, and chooses the floors for it (954) |
 | `sides.py` | whom other recognisers side with where two models disagree: the user's lines lean towards today's model (949) |
 
 Commands are at the top of each file. All but `model.py`, `train.py` and `rnnt.py export` run with `speech-test/.venv/Scripts/python.exe -I`;

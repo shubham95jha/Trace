@@ -99,7 +99,7 @@ def run(folder, cond, cut="base", model=None, part="1/1", split="practice", nois
         m = ctc.Model(model or replay.IC, int(threads))
     params = dict(replay.PHONE_VAD, **CUTS[cut])
     before, after = params.pop("pad", (0.0, 0.0))  # seconds of sound added around each piece, never into the piece before
-    rec, ids, lps, blanks, sizes, texts = [], [], [], [], [], []
+    rec, ids, lps, blanks, sizes, texts, sure = [], [], [], [], [], [], []
     for r in mine:
         x = load(folder / r["wav"])
         if cond != "clean":
@@ -110,7 +110,9 @@ def run(folder, cond, cut="base", model=None, part="1/1", split="practice", nois
             s, e, last = max(last, s - before), e + after, e + after
             rec.append(r["id"])
             if rnnt:
-                texts.append(m.text(m.tokens(x[int(s * replay.SR): int(e * replay.SR)], float(penalty))))
+                toks = m.tokens(x[int(s * replay.SR): int(e * replay.SR)], float(penalty))
+                texts.append(m.text(toks))
+                sure.append(json.dumps([[round(w.start, 2), w.text, round(w.min_prob, 4), round(w.mean_prob, 4)] for w in m.words(toks)], ensure_ascii=False))  # for join.py
                 continue
             lp = m.logprobs(x[int(s * replay.SR): int(e * replay.SR)])
             top = np.argsort(-lp, axis=1)[:, :TOP] if len(lp) else np.zeros((0, TOP), int)
@@ -121,7 +123,7 @@ def run(folder, cond, cut="base", model=None, part="1/1", split="practice", nois
     out = cache_file(folder, split, cond, cut, (Path(model).name + (f"-b{penalty}" if float(penalty) else "") + ("" if sound == "sherpa" else "-" + sound)) if model else "today", part)
     out.parent.mkdir(exist_ok=True)
     if rnnt:
-        np.savez(out, rec=np.array(rec), texts=np.array(texts))
+        np.savez(out, rec=np.array(rec), texts=np.array(texts), sure=np.array(sure))
         print(f"{out.name}: {len(mine)} recordings, {len(rec)} pieces")
         return
     np.savez(out, rec=np.array(rec), sizes=np.array(sizes), ids=np.concatenate(ids), lps=np.concatenate(lps), blank=np.concatenate(blanks))
