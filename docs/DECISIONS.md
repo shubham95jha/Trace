@@ -8876,6 +8876,17 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Costs:** the first build after a break takes a little longer to get going.
 - **Revisit if:** builds feel slow to start, or the PC still runs out of memory.
 
+## 955. The bar for better conversation summaries, set before trying anything (decided while you were away; review)
+- **Chose:** a new way of summarising is built in only if, on the 18 practice calls in Trace's own transcripts, it gets at least 10 of 100
+  points more than today's, no more wrong statements, and at most half as many wrong amounts, persons and promises. Then it must also
+  be better on the 18 locked calls, looked at once. Today's and the new summaries always lie side by side in front of the same judge
+  (Sonnet, blind), and for the final word two judges score separately and their scores are averaged.
+- **Over:** a small win ("any better score counts"), comparing with scores from an earlier run, or an Opus judge.
+- **Why:** today's summaries get 58 points from one judge and 56 from another, so 10 points is well above the judge's own noise. The judge
+  found all 36 false statements planted in 18 summaries. But two judges count Gemma's own mistakes differently (39 and 23): the clear
+  ones are found by both, the vague ones not. So counts of wrong statements only mean something side by side.
+- **Revisit if:** judges disagree about which version is better, or Trace's transcripts get clearly better.
+
 ## 964. Summaries that found too little memory are written in the background, without opening Trace (decided while you were away; review)
 - **Before:** a summary looked for free memory for 5 minutes and then waited until you opened Trace (920).
 - **Chose:** a booked background job (WorkManager) writes it by itself. First try after 15 minutes, then the wait doubles, up to

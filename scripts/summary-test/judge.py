@@ -28,7 +28,6 @@ For each call and each letter:
 """
 
 
-
 def pack(a):
     key = {k["nr"]: k for k in json.load(open(a.key, encoding="utf8"))}
     ids = a.ids.split(",") if a.ids else sorted(key)
@@ -93,6 +92,9 @@ def score(a):
                     total += w
                 kinds = [w["kind"] for w in s["wrong"]]
                 rows.setdefault(letters[nr][code], {})[nr] = (got, total, len(kinds), sum(k != "other" for k in kinds))
+    skipped = sorted(set(letters) - {nr for r in rows.values() for nr in r})
+    if skipped:
+        print(f"NOT SCORED AT ALL: calls {', '.join(skipped)}")
     print("variant\tcalls\tpoints\tmedian\twrong\tserious (amount, person, promise)")
     for name, r in rows.items():
         v = list(r.values())
