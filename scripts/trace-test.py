@@ -2172,6 +2172,25 @@ def ticking_a_task_ticks_its_box():
     return "a task made from a note's line: ticked in Tasks, its box in the note is ticked, the other isn't"
 
 
+@about("664")
+def making_tasks_twice_from_a_list():
+    home()
+    job, other = f"10.30 am dentist {STAMP}", f"collect parcel {STAMP}"
+    note = new_note(f"Task for sunday * {job} * {other}")
+    open_note(note)
+    tap("Make checklist")
+    wait_for(lambda: f"[ ] {job}" in text_of(note), 6, "the boxes", every=1)
+    made = lambda: sorted(t for t, in rows(f"SELECT title FROM tasks WHERE noteId = {note}"))
+    for _ in range(2):  # an open box starts ticked in the dialog, also when it has its task already
+        tap("More options")
+        tap("Make tasks…")
+        tap(f"Make {len([job, other])} tasks")
+        wait_for(lambda: len(made()) >= 2, 6, "the tasks", every=1)
+        time.sleep(2)
+    must(made() == [job, other], f"the note's tasks are now {made()}")
+    return f"{job!r} kept its time in the title; the second time made nothing double"
+
+
 @about("620, 629")
 def own_title():
     home()
@@ -2249,7 +2268,7 @@ GROUPS = {
     "requests": [only_allowed_apps_are_read, three_buttons_on_one_line, not_for_me_without_the_filter, make_task_with_its_day,
                  two_handled_undo_the_first],
     "evening": [only_allowed_apps_are_read, filter_turned_on, sorted_before_the_reminder, reminds_without_sorting_while_trace_is_busy],
-    "features": [make_a_checklist, add_a_task, ticking_a_task_ticks_its_box, own_title, select_in_the_search, timeline_filter],
+    "features": [make_a_checklist, add_a_task, ticking_a_task_ticks_its_box, making_tasks_twice_from_a_list, own_title, select_in_the_search, timeline_filter],
 }
 
 

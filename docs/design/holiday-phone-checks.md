@@ -24,7 +24,7 @@ Trace test filled earlier already? `top-up` instead of `fill` keeps its notes, m
 | [x] | `images` | 2 | text recognition, attached and as a screenshot |
 | [x] | `widgets` | 1 | both real widgets, in a box inside Trace test |
 | [x] | `reminders` | 2 | task and note reminder, Done, a reminder during an edit |
-| [ ] | `features` | 5 | checklist, tasks, titles, selecting, timeline filter |
+| [ ] | `features` | 5 | checklist, tasks, "Make tasks" twice, titles, selecting, timeline filter |
 | [x] | `ask` | 8 | sources, answer goes on, memory freed, bin, emoji, ratings, leaving mid-answer (855, 721, 556) |
 | [x] | `chat` | 2 | follow-up question, "Ask your notes instead" |
 | [ ] | `photo` | 3 | Gemma leaves when memory is short; Trace closed behind Android's picker; a photographed Hindi bill (899, 932, 372). The bill is in the gallery only meanwhile |
