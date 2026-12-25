@@ -93,8 +93,10 @@ def pieces(a, b):
         else:
             out.append([min(s, t), e, who, [(t, w)]])
         last = here
-    for x, y in zip(out, out[1:]):  # no piece reaches into the next one
-        x[1] = max(x[3][-1][0] + 0.1, min(x[1], y[0]))
+    for x, y in zip(out, out[1:]):  # a word brings the beginning of its whole stretch along: no jumping ahead, no reaching into the next
+        spoken = x[3][-1][0]
+        y[0] = max(y[0], min(y[3][0][0], spoken + 0.1))
+        x[1] = max(spoken, min(x[1], y[0]))
     return out
 
 

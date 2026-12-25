@@ -8893,3 +8893,17 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   one noise. On 60 noises (`noises.py`): words in 17, against 31 with the old pieces and 26 with today's model; behind the detector no
   difference (25 and 23 words, today 12).
 - **Revisit if:** the long run writes more into noise than today's model behind the detector, or fails the bar of 940.
+
+## 974. A Hindi conversation is heard twice, and the surer words stay (decided while you were away; review)
+- **Chose:** a second pass with a more sensitive voice detector (0.2) that hears every speaker's stretch by itself. Both are lined up word by
+  word; where they differ, the side with the higher sum of (certainty - 0.4) stays. `HeardTwice`, Hindi only. It needs Trace's own
+  decoder (540), so that is now always on for conversations; `UnsureWords.ENABLED` only switches the underlines. If the decoder fails its
+  self-check, one pass by sherpa-onnx as before.
+- **Measured, wrong words in %:** 18 practice calls 32.4 to 28.3 as recorded, 59.4 to 55.5 with echo and noise; right speaker 88.9 to 89.9 and 80.0 to
+  81.1. The version and the bar (2 points in both, p < 0.01, no more words in noise) were written down before 36 fresh calls were heard: 31.2 to
+  28.9 and 51.4 to 46.9, better on 35 and 36 of 36, words in pure noise 64 to 61.
+- **Against it:** the user's car recording is 1.6 (checked) and 2.5 (yours) worse by the user's lines. They began as today's text (949); of the words
+  that changed, three other recognisers hear the new ones more often than the old (Nemotron 27 against 21 %).
+- **Over:** a more sensitive detector alone (972); a second decoder as the other opinion (954: gains less); three passes (no better than two).
+- **Cost:** writing the words is about 30 % of a transcription, so roughly a third more time. Not measured on the phone yet.
+- **Revisit if:** the phone needs more than half as long again, or the next conversations you correct come out worse than today's.

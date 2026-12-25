@@ -51,7 +51,14 @@ and the summaries get their first real test.
 - **Hearing twice.** One pass as today, one with a sensitive detector and every speaker's stretch by itself; where they differ, the words the
   model is surer of stay. On the 18 practice calls: 32.4 to 28.2 % wrong words as recorded, 59.4 to 55.3 % with echo and noise, 75 to 44
   words in pure noise. Your car recording looks about 2 points worse by your lines, but three other recognisers side with the new words.
-  The version and what counts as a pass were written down before the last check, on 36 calls nobody had measured.
+  The version and what counts as a pass were written down before the last check, on 36 calls nobody had measured. It passed: better on 35
+  and 36 of them. Built the same night (Decision 974); not on your phone yet.
+- **The second decoder is out** (Decision 954): fewer misheard words, but it skips more, and combining it with today's gained less than
+  hearing twice.
+- **The training crawled, and I blamed the wrong thing first.** At 03:07 it began, at 04:20 it was still at step 88 of 1,943. I suspected
+  Gemma, which was using much of the memory. But alone it was no faster and used less than one processor core. The cause: it started a helper
+  program for every short piece of sound, and on this PC that takes 1.5 seconds. Reading the files directly made it seven times faster.
+  Lesson: measure where the time goes before asking others to wait.
 - **How fast should the speech model learn?** (948, 953) Three speeds were tried, half an hour each. In conversations at a table
   the mistakes fell by 0.8, 1.2 and 2.0 points. The long training is ready to start.
 

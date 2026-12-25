@@ -110,7 +110,7 @@ class Conversations(
     /** Where edits run ([write]), so leaving the screen never stops one halfway; null = the caller's own. */
     private val scope: CoroutineScope? = null,
     /** Loads the speech models of a recording type; replaced in tests. */
-    private val loadEngine: suspend (ConversationLanguage) -> ConversationEngine = { ConversationTranscriber.load(models, it, ownDecoder = UnsureWords.ENABLED) },
+    private val loadEngine: suspend (ConversationLanguage) -> ConversationEngine = { ConversationTranscriber.load(models, it, ownDecoder = true) },
     /** How long a paused transcription keeps its models in memory while you record ([HOLD_MODELS_MS]); shorter in tests. */
     private val holdModelsMs: Long = HOLD_MODELS_MS,
     /** How long, and how often, a summary looks for enough free memory ([ROOM_WAIT_MS]); shorter in tests. */

@@ -27,9 +27,9 @@ Transcript quality and correcting: `docs/map/transcripts.md`.
    that can't be saved (802), `recover()` picks up the `.part` file.
 2. `ConversationTranscriber`, in 10-minute windows: who speaks when (pyannote + CAM++) → cut at pauses into pieces of at
    most 20 s → text → speaker per piece → a voiceprint per speaker.
-   Hindi (IndicConformer) recognises the whole piece, then splits its words between speakers by time; "English
-   meeting" (Hinglish Swift) recognises each speaker's stretch by itself.
-   Finished windows are kept in `no_backup/transcribing/`; an interrupted run goes on after them (860).
+   Hindi (IndicConformer) recognises the whole piece, splits its words between speakers by time, then again with other cuts; the
+   surer words stay (`HeardTwice`, 974). English (Hinglish Swift) recognises each speaker's stretch.
+   Finished windows are kept in `no_backup/transcribing/`; an interrupted run goes on (860).
 3. `SpeakerLabels.link` joins speakers across windows and marks the enrolled voice as "Me"; `foldMinor` folds tiny
    speakers into the main ones or shows "?".
 4. Fixes are applied, corrections and names carried over, then the rows and `notes.text` are saved together (`dao.finish`).
@@ -57,7 +57,7 @@ Diarization 0.8 (in `ConversationTranscriber`) is the only setting that gets all
 
 ## Tests
 `:app`: `conversation/*Test`, `voice/*Test` (`ConversationQueueTest`: the queue with a made-up engine). `:speech`:
-`KeptWindowsTest`, `SpeakerLabelsTest`. `:ai`: `ConversationSummaryWriterTest`, `TodoFinderTest`.
+`KeptWindowsTest`, `SpeakerLabelsTest`, `HeardTwiceTest`. `:ai`: `ConversationSummaryWriterTest`, `TodoFinderTest`.
 
 ## Dead ends
 Four other voiceprint models (360), "Me" piece by piece (217), an open-loops list (470–471, 481), Google's recogniser (75–79).
