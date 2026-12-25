@@ -1,10 +1,9 @@
 # Holiday plan: 25 Dec 2026 to 4 Jan 2027
 
 **Your ask:** a work plan for the holiday, while your Claude limit counts double. All times are yours (IST).
-**Status:** you said yes on 25 Dec ("Start all three"). Rows 1, 2 and 3 are merged, and the full check
-of all three passed. You used the reset on 25 Dec, about 02:30. Rows 4 and 5 are being built since 02:37; 6, 10 and 15 are built. The phone is
-connected tonight: the deciding check passed (a 3½-minute transcription in Trace test), and
-[the others](holiday-phone-checks.md) are running. You asked for images in the chat with Gemma: 10 goes with 6, 11 follows.
+**Status on 25 Dec, 08:00:** you said yes ("Start all three") and used the reset at about 02:30. Rows 1 to 6, 10 and 15 are
+merged, and Trace dev has nearly all of that since 05:44. Row 9 is in its second round, 12 is done, 13 is running. The
+microphone test (4) still needs the phone. [The phone checks](holiday-phone-checks.md) now run by themselves in Trace test.
 Next: the new order below.
 
 ## Changed on 25 Dec, about 03:50: transcription first
@@ -13,12 +12,13 @@ You said that transcription has to be right first, then the summary, and that yo
 
 | # | Work | Needs you? | Starts |
 |---|---|---|---|
-| 12 | **Hindi transcripts: a fair test.** Nearly everything was measured on one 15-minute car recording. Unscripted Hindi conversations from the internet, with transcripts written by people, show how good Trace really is | You said yes to 26 GB | running |
-| 13 | **Hindi transcripts: teach the model.** Trace's own speech model learns from such conversations. Your corrected lines are the final exam and are never trained on | no | after 12 |
-| 14 | **Summaries that get what was meant.** Checked on real conversations. New to try: the bigger Gemma, which is on this PC already, and letting Gemma hear the audio | no | after 12 |
-| 15 | **The story of Trace,** to read when you have time: [the diary](../story/diary.md), and chapters about how it came to this | no | now |
+| 12 | **Hindi transcripts: a fair test.** Nearly everything was measured on one 15-minute car recording. Unscripted Hindi conversations from the internet, with transcripts written by people, show how good Trace really is | You said yes to 26 GB | done (940–947) |
+| 13 | **Hindi transcripts: teach the model.** Trace's own speech model learns from such conversations. Your corrected lines are the final exam and are never trained on | One tap: may I fetch the model file? | running (948, 949) |
+| 14 | **Summaries that get what was meant.** Checked on real conversations. New to try: the bigger Gemma, which is on this PC already, and letting Gemma hear the audio | One click on its card | its test is being prepared |
+| 15 | **The story of Trace,** to read when you have time: [the diary](../story/diary.md), and chapters about how it came to this | no | done, the diary goes on |
 
-- **The second look (9) runs now,** not last, so that fewer bugs reach you.
+- **The second look (9):** its first round fixed 20 bugs, merged on 25 Dec at 07:36. The second round proves or drops six
+  suspected bugs, fixes what was found but left, and reads the screens that were only skimmed.
 - **Moved back:** 7 (Settings), 8 (easier correcting: you won't have time to correct, so it matters less) and 11 (photos).
 - **Less for you:** the chats try things in Trace test and with public audio. What only you can do is at the top of
   `MY-TASKS.md`; everything else there is optional now.
