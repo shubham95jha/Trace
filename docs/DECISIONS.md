@@ -8462,17 +8462,16 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 ## 948. Teaching the model, small trial: it learns a little, not enough yet (decided while you were away; review)
 - **Tried:** the top 8 of 17 layers, twice over 1.5 hours of public Hindi, half of it with echo, noise, a quiet voice or a second
   voice mixed in. About 30 minutes on the PC (5.5 s of sound per second), so one pass over all 42.7 hours takes about 8 hours.
-- **Change in wrong words against today's model**, same speakers, a third of the practice half:
+- **Change in wrong words against today's model**, same speakers, a third of the practice half (scored again after the fix in 951):
 
   | Test | today | change | 95 % range |
   |---|---|---|---|
-  | table, conversations | 35.4 % | -1.1 | -2.3 to -0.1 |
-  | table, all | 26.2 % | -0.6 | -1.3 to -0.1 |
-  | clean, conversations | 22.1 % | +0.1 | -0.2 to +0.3 |
-  | clean, read speech | 7.4 % | +0.6 | 0.0 to +1.4 |
-  | your 60 lines | 26.9 % | +1.0 (+0.8 in `score.py`) | +0.3 to +1.7 |
+  | table, conversations | 35.9 % | -0.8 | -1.5 to -0.2 |
+  | table, all | 26.3 % | -0.4 | -0.8 to -0.1 |
+  | clean, conversations | 22.1 % | -0.1 | -0.3 to +0.2 |
+  | clean, read speech | 8.0 % | 0.0 | 0.0 to 0.0 |
+  | your 60 lines | 26.9 % | +0.7 (+0.8 in `score.py`) | -0.1 to +1.5 |
 
-  Halfway between the old and the new model: about half of each change.
 - **Chose:** not to hand this model over; it misses the bar (940). Recipes are compared on public speech only, and your lines are
   scored only for a model that might be handed over: choosing by them would wear the exam out.
 - **Revisit if:** the long run is done.
@@ -8484,7 +8483,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 
   | Model | Nemotron: only today's / only the new one's words | Whisper |
   |---|---|---|
-  | trained (948) | 19 % / 31 % | 10 % / 16 % |
+  | trained (948) | 15 % / 32 % | 7 % / 22 % |
   | averaged (942), really worse | 46 % / 18 % | 27 % / 15 % |
 
   By chance it would be 0-6 %. So the trained model's words are more believable than the lines give it credit for, while
