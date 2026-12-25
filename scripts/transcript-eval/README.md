@@ -40,7 +40,8 @@ variants you want.
 `base` = today's pipeline as the phone runs it. `null-N` = base on audio with ±1 LSB of noise: tiny,
 inaudible changes alter about 5 % of IndicConformer's words, so these show how much WER moves by chance.
 Other variants change one thing each (loudness, cutting, decoding, Whisper). Each takes 2–10 min for 42 minutes
-of audio; run several at once (4 threads each).
+of audio; run several at once (4 threads each). `JOBS=2` shares one variant between two processes (0.7 GB each).
+`SCORED_ONLY=1` skips the pieces no reference covers: the same scores in under half the time, saved as `<variant>-scored`.
 
 `dn-*` variants clean the whole recording first with a sherpa-onnx denoiser (GTCRN or DPDFNet2) from
 `local-models/denoisers-2026-12-16/` (set `TRACE_DENOISERS` to use another folder). The cleaned audio is cached
