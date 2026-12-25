@@ -52,6 +52,29 @@ object SpeakerNames {
     }
 
     /**
+     * What each speaker of [then] is called [now], where that changed: old label to new one. A renamed speaker, and one
+     * whose lines were all given to someone else (a merge). "Me" and "?" keep their labels.
+     */
+    fun newLabels(then: List<ConversationSegment>, thenNames: Map<Int, String>, now: List<ConversationSegment>, nowNames: Map<Int, String>): Map<String, String> {
+        val speakerNow = now.associate { it.id to ConversationText.speakerOf(it) }
+        return then.groupBy { ConversationText.speakerOf(it) }.filterKeys { it != SpeakerLabels.ME && it != SpeakerLabels.UNKNOWN }
+            .map { (speaker, lines) ->
+                val whose = lines.mapNotNull { speakerNow[it.id] }.distinct().singleOrNull() ?: speaker
+                ConversationText.speakerName(speaker, thenNames) to ConversationText.speakerName(whose, nowNames)
+            }
+            .filter { (old, new) -> old != new }.toMap()
+    }
+
+    /** [summary] with every label of [labels] replaced at once, so two speakers can also swap their names. */
+    fun relabel(summary: String, labels: Map<String, String>): String {
+        var text = summary
+        val marks = labels.entries.mapIndexed { i, (old, new) -> Triple(old, (0xE000 + i).toChar().toString(), new) }
+        for ((old, mark, _) in marks) text = ConversationText.renameInSummary(text, old, mark) ?: text
+        for ((_, mark, new) in marks) text = text.replace(mark, new)
+        return text
+    }
+
+    /**
      * [carryOver], and a number of their own for the [named] speakers it finds no voice for: lines you gave to them keep
      * them apart. Under the old number they could join a voice that only happens to have it in the new run.
      */

@@ -106,6 +106,8 @@ class ConversationQueueTest {
     }
 
     private var atSummary: suspend (nr: Int) -> Unit = {}
+    private var summaryText = "They talked."
+    private val people = FakePeople()
 
     @Volatile private var room = true
 
@@ -116,7 +118,7 @@ class ConversationQueueTest {
         override suspend fun summarize(segments: List<ConversationSegment>, onProgress: (Float) -> Unit, names: Map<Int, String>): String? {
             log += "summarising"
             atSummary(++nr)
-            return "They talked."
+            return summaryText
         }
     }
 
@@ -141,6 +143,7 @@ class ConversationQueueTest {
         models = models,
         voiceprint = VoiceprintStore(File(folder.root, "speaker")),
         summarizer = Summaries(summaries),
+        people = people,
         loadEngine = { log += "models loaded"; load(it) },
         holdModelsMs = hold,
         redoStorage = redoFile,
@@ -323,6 +326,16 @@ class ConversationQueueTest {
         assertEquals("They talked.", summaryOf(1))
         assertEquals("done once", 1, log.count { it == "summarising" })
         assertEquals("", redoFile.text)
+    }
+
+    @Test
+    fun `a speaker named while the summary is being written has the new name in it`() = test {
+        summarised(1)
+        notes.lines[1] = notes.lines[1]!!.map { it.copy(id = 5, speaker = 2) }
+        summaryText = "Speaker 2 talked."
+        atSummary = { people.setPerson(1, 2, people.personNamed("Papa", 1).id) }
+        conversations(summaries = true).work()
+        assertEquals("Papa talked.", summaryOf(1))
     }
 
     @Test
