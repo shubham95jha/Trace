@@ -49,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -141,7 +142,7 @@ fun NoteEditorScreen(
     // keyed on transcriptPending: when a voice note's transcript arrives while it's open, the draft starts
     // over from the transcript. (Otherwise the empty draft from before would be saved over it on back,
     // deleting the note.)
-    var draft by rememberSaveable(note.id, note.transcriptPending, stateSaver = TextFieldValue.Saver) {
+    var draft by rememberSaveable(note.id, note.transcriptPending, stateSaver = DraftSaver) {
         mutableStateOf(TextFieldValue(unsaved?.first ?: note.text))
     }
     // Undo and Redo (decision 806): kept while the note is open, through rotation and the lock screen like the
@@ -150,14 +151,14 @@ fun NoteEditorScreen(
     // The saved text the draft started from. When the note changes underneath (a task ticked on the widget or the
     // Tasks screen ticks its line here) and nothing was typed, the draft follows it; otherwise going back would
     // save the old text over that tick (decision 800).
-    var savedText by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf(note.text) }
+    var savedText by rememberSaveable(note.id, note.transcriptPending, stateSaver = LongTextSaver) { mutableStateOf(note.text) }
     // This screen's own saves on their way through the database: not a change underneath (decision 850).
     var ownSaves by rememberSaveable(note.id, note.transcriptPending, stateSaver = OwnSavesSaver) { mutableStateOf(OwnSaves()) }
     // What the database last showed here, so a page that is only drawn again isn't taken for a change underneath.
-    var shownText by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf(note.text) }
+    var shownText by rememberSaveable(note.id, note.transcriptPending, stateSaver = LongTextSaver) { mutableStateOf(note.text) }
     var shownTitle by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf(note.title) }
     // The text and title when editing started, for the Undo of a note you emptied; null = not edited yet.
-    var textBefore by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf<String?>(null) }
+    var textBefore by rememberSaveable(note.id, note.transcriptPending, stateSaver = LongTextOrNoneSaver) { mutableStateOf<String?>(null) }
     var titleBefore by rememberSaveable(note.id, note.transcriptPending) { mutableStateOf<String?>(null) }
     LaunchedEffect(note.id, note.transcriptPending, note.text, note.title) {
         val arrival = OpenNoteText.arrived(
@@ -389,10 +390,10 @@ fun NoteEditorScreen(
                 title = titleDraft, onTitleChange = { changeTitle(it) }, focusTitle = focusTitle,
             )
         } else {
-            ReadView(
             // Lambdas, not ::toggleBox: two references to the same local function are equal even when they hold
             // different notes, so Compose kept the first. A box ticked and unticked, or "Make checklist" and its Undo,
             // was then compared with the note from before and not saved (LocalFunctionReferenceTest).
+            ReadView(
                 note.copy(title = title), text, innerPadding, related, voicePlayer, attacher,
                 onEditAt = { startEditing(it) },
                 onEditTitle = { startEditingTitle() },
@@ -409,9 +410,18 @@ fun NoteEditorScreen(
 /** How long typing must pause before the open note is saved. */
 private const val TYPING_PAUSE_MS = 1_000L
 
+// The open note's texts in Android's saved state: a long one only as a number ([LongTexts]).
+private val LongTextSaver = Saver<String, String>(save = { LongTexts.save(it) }, restore = { LongTexts.restore(it) })
+private val LongTextOrNoneSaver = Saver<String?, String>(save = { it?.let(LongTexts::save) }, restore = { LongTexts.restore(it) })
+
+private val DraftSaver = listSaver<TextFieldValue, Any>(
+    save = { listOf(LongTexts.save(it.text), it.selection.start, it.selection.end) },
+    restore = { (text, start, end) -> LongTexts.restore(text as String)?.let { TextFieldValue(it, TextRange(start as Int, end as Int)) } },
+)
+
 private val OwnSavesSaver = listSaver<OwnSaves, List<String?>>(
-    save = { saves -> saves.waiting.map { listOf(it.text, it.title) } },
-    restore = { rows -> OwnSaves(rows.map { (text, title) -> OwnSaves.Saved(text.orEmpty(), title) }) },
+    save = { saves -> saves.waiting.map { listOf(LongTexts.save(it.text), it.title) } },
+    restore = { rows -> OwnSaves(rows.mapNotNull { (text, title) -> LongTexts.restore(text.orEmpty())?.let { OwnSaves.Saved(it, title) } }) },
 )
 
 /**

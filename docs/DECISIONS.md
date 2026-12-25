@@ -8685,3 +8685,11 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** a higher count than 4: a list of ten rides would still be cut.
 - **Costs:** a loop that counts its own numbers up is now stopped only at 6,000 letters.
 - **Revisit if:** such a counting loop turns up in a real answer.
+
+## 922. A long note's text stays out of Android's saved state (decided while you were away; review)
+- **Found:** when Trace leaves the screen, Android gets the open page's state in one piece, and too big a piece closes the app. The
+  note page kept its text there four times or more, so from about 60,000 letters it could crash (worked out, not seen).
+- **Chose:** a text over 20,000 letters stays in Trace's memory, and only a number goes along (`LongTexts`). Turning the phone and
+  the app lock lose nothing. If Android ended Trace meanwhile, the page starts from the note as it was saved on leaving.
+- **Over:** a file per open note (more to clean up); leaving out only the older versions (the text itself could still be too long).
+- **Revisit if:** a long note comes back without its last letters.
