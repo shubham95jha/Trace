@@ -14,11 +14,12 @@
 The phone checks (decisions 880-885; order, times and what they cover: docs/design/holiday-phone-checks.md):
     python scripts/trace-test.py first             has to pass on this install before any of the others will run
     python scripts/trace-test.py search | back | ask | chat | record | record-long | resume | resume-end | fixes |
-                                 images | widgets | reminders | requests | evening | features  [<check> …]
+                                 images | photo | widgets | reminders | requests | evening | features  [<check> …]
 Each check prints OK or FAILED and what was seen. Name one or more checks after the group to repeat only those.
 
 It can only touch Trace test (app.trace.android.trial): the package name is fixed below, and never Trace dev or the real
 Trace. Before every tap or swipe it checks that no call is on and that Trace test is the app in front; otherwise it stops.
+A group also stops at its next tap once a real finger touches the screen.
 
 `measure` takes about a minute:
 - open: a cold start, the time until the first picture (Android's own "TotalTime"), median of 8;
@@ -103,8 +104,30 @@ GUARD = (
 )
 
 
+FINGER = []  # while a group runs: the process that ends at the first touch by a real finger
+
+
+def watch_for_a_finger():
+    """adb's own taps don't pass through the touch screen's device, so anything seen there is a hand."""
+    device = None
+    for line in shell("getevent -pl 2>/dev/null").splitlines():
+        if found := re.match(r"add device \d+: (\S+)", line):
+            device = found[1]
+        if "ABS_MT_POSITION_X" in line:
+            FINGER[:] = [subprocess.Popen([devfiles.adb_path(), "shell", f"getevent -qc 1 {device}"],
+                                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)]
+            return
+    print("(no touch screen found to watch: a finger on it won't stop this run)")
+
+
+def nobody_touches():
+    if FINGER and FINGER[0].poll() is not None:
+        sys.exit("Somebody touched the phone, or the cable came out: stopped.")
+
+
 def act(command):
     """The only way a tap, swipe, key or letter reaches the phone."""
+    nobody_touches()
     out = shell(GUARD + f'if [ $ok = yes ]; then {command}; echo TRACE-DONE; else echo TRACE-NO; fi', check=False)
     answer = GUARDED.findall(out)
     if answer != ["DONE"]:
@@ -269,7 +292,7 @@ def open_long_conversation():
 
 # ---- check: walks through the screens like a person would ----
 
-def words_in(raw):
+def words_in(raw, package=PACKAGE):
     """What `uiautomator dump` answered -> [(text or description, centre x, centre y)], top to bottom; None = no answer.
     Only Trace test's own: whatever else is on the screen is the user's."""
     import xml.etree.ElementTree as ET
@@ -278,7 +301,7 @@ def words_in(raw):
     tree = ET.fromstring(raw[raw.index("<hierarchy"):raw.rindex("</hierarchy>") + len("</hierarchy>")])
     found = []
     for n in tree.iter("node"):
-        if n.get("package", PACKAGE) != PACKAGE:
+        if n.get("package", package) != package:
             continue
         x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", n.get("bounds", "[0,0][0,0]")))
         for label in {n.get("text"), n.get("content-desc")} - {None, ""}:
@@ -350,6 +373,7 @@ def back():
 
 def home():
     """Trace test, freshly opened. Also not during a call: it would cover the call's own screen."""
+    nobody_touches()
     ready()
     shell(f"am force-stop {PACKAGE}")
     shell(f"am start -W -f 0x10008000 -n {MAIN}")  # new task, emptied: a Settings page left on top would come back with it
@@ -491,6 +515,7 @@ def put_back():
 def group(*steps, cleanup=None):
     """[steps] one after another, each from a fresh Home; whatever happens, the phone gets its settings back."""
     ready()
+    watch_for_a_finger()
     try:
         borrow_settings()
         return walk(*steps)
@@ -500,6 +525,9 @@ def group(*steps, cleanup=None):
                 cleanup()
         finally:
             put_back()
+            for watcher in FINGER:
+                watcher.kill()
+            FINGER.clear()
 
 
 def about(decisions):
@@ -1050,7 +1078,8 @@ def bin_from_tasks():
     tap("Tasks")
     scroll_to("order brass hooks")
     tap("order brass hooks")
-    tap("Open its note")
+    if "NoteActivity" not in top():  # a done task's row can open the note itself
+        tap("Open its note")
     on_top("NoteActivity")
     tap("Delete note")
     seen = expect("Note deleted", "Undo")
@@ -1078,6 +1107,35 @@ def turning_the_phone():
     time.sleep(1.5)
     expect(text + " sails", "Undo")
     return "text and editing stayed, sideways and back"
+
+
+@about("660")
+def turning_with_an_open_task_dialog():
+    home()
+    title = f"Paint fence {STAMP}"
+    tap("Tasks")
+    tap("Add a task")
+    write(title)
+    tap("Add task")
+    wait_for(lambda: rows(f"SELECT 1 FROM tasks WHERE title = '{title}'"), 6, "the task", every=1)
+    hide_keyboard()
+    tap(title, seen=[n for n in scroll_to(title) if n[0].startswith(title)])
+    seen = expect("Cancel", "Save")
+    tap(title, seen=[max((n for n in seen if n[0].startswith(title)), key=lambda n: n[1])])
+    act("input keyevent MOVE_END")
+    write(" blue")
+    shell("settings put system user_rotation 1")
+    try:
+        time.sleep(2)
+        on_top("TasksActivity")
+        must(find(title + " blue"), f"sideways, the dialog or its text is gone: {[n[0][:40] for n in nodes()][:10]}")
+    finally:
+        shell("settings put system user_rotation 0")
+    time.sleep(1.5)
+    hide_keyboard()
+    tap("Save", seen=expect(title + " blue", "Save"))
+    wait_for(lambda: rows(f"SELECT 1 FROM tasks WHERE title = '{title} blue'"), 6, "the new words saved", every=1)
+    return "dialog and typed words stayed, sideways and back, and were saved"
 
 
 def leave_and_return():
@@ -1204,6 +1262,11 @@ def open_ask():
     on_top("AskActivity")
 
 
+def memory():
+    """What Trace test takes now, in MB; about 3,000 of it is Gemma."""
+    return int(re.search(r"TOTAL PSS:\s+(\d+)", shell(f"dumpsys meminfo {PACKAGE}")).group(1)) // 1024
+
+
 def shelf_answer():
     """Ask with an answer from the long typed note on screen; its source card."""
     if "AskActivity" not in top():
@@ -1242,7 +1305,6 @@ def source_opens_at_its_line():
 def answer_goes_on_behind_a_source():
     """A source can only be tapped once its own answer is done, so: the last answer's, while the next is written."""
     shelf_answer()
-    memory = lambda: int(re.search(r"TOTAL PSS:\s+(\d+)", shell(f"dumpsys meminfo {PACKAGE}")).group(1)) // 1024
     tap("Ask anything")
     write("tell me everything about the Goa trip, the party and the wedding")
     tap("Ask")
@@ -1290,9 +1352,135 @@ def turning_while_it_answers():
     finally:
         shell("settings put system user_rotation 0")
     wait_for(lambda: not find("Stop answering", moving_nodes()), 150, "the end of the answer")
-    seen = nodes()
-    must(find("Good answer", seen) and not find("Stopped.", seen), f"no finished answer: {[n[0][:40] for n in seen][:12]}")
+    seen = scroll_to("Good answer", times=6)  # below a long answer
+    must(not find("Stopped.", seen), "the answer was stopped")
     return "turned sideways and back and scrolled while Gemma wrote; the answer was finished"
+
+
+@about("899")
+def low_memory_after_an_answer():
+    open_ask()
+    asked("what time is the demo with Mr Rao")
+    hide_keyboard()
+    back()
+    on_top("MainActivity")
+    before, process = memory(), shell(f"pidof {PACKAGE}").strip()
+    must(before > 2000, f"Gemma wasn't kept for the minute: {before} MB")
+    shell(f"am send-trim-memory {PACKAGE} RUNNING_CRITICAL")
+    began = time.time()
+    now = wait_for(lambda: (m := memory()) < before - 800 and m, 20, f"the memory falling from {before} MB", every=1)
+    took = time.time() - began
+    must(shell(f"pidof {PACKAGE}", check=False).strip() == process, "Trace test was closed")
+    return f"{before} -> {now} MB within {took:.0f} s, Trace test stays open"
+
+
+# ---- a picture in the chat, through Android's own picker ----
+
+BILL = "local-audio/images-2026-12-10/bill-hi-photo.jpg"  # made up: scripts/make-ocr-test-images.py
+ON_PHONE = "/sdcard/Pictures/trace-test-bill.jpg"
+HALF = "Kul kitna"  # a question begun before the picture is picked
+
+
+def bill_away():
+    """Out of the phone's gallery again."""
+    shell(f"rm -f {ON_PHONE}", check=False)
+    shell(f"content call --uri content://media --method scan_file --arg {ON_PHONE}", check=False)
+
+
+def picker_act(command):
+    """[act], for the one screen here that isn't Trace test's own: Android's picker, opened by it."""
+    guard = GUARD.replace(f'*" {PACKAGE}/"*)', '*[Pp]hoto[Pp]icker*)')
+    must(guard != GUARD, "the picker's own guard is broken")
+    nobody_touches()
+    if "TRACE-DONE" not in shell(guard + f"if [ $ok = yes ]; then {command}; echo TRACE-DONE; fi", check=False):
+        sys.exit("Not tapped: the photo picker wasn't in front.")
+
+
+def pick_the_bill(meanwhile=None):
+    """Opens the picker from the chat and picks the made-up bill: the only one of its minute, so never a real photo."""
+    folders = [REPO, *REPO.parents]
+    bill = next((f / BILL for f in folders if (f / BILL).exists()), None)
+    must(bill, f"no {BILL}: make it with scripts/make-ocr-test-images.py")
+    adb("push", str(bill), ON_PHONE)
+    taken, stamp = shell(f"touch {ON_PHONE}; date -r {ON_PHONE} '+%-d %b %Y %-I:%M|%s'").strip().split("|")
+    shell(f"content call --uri content://media --method scan_file --arg {ON_PHONE}")
+    minute = int(stamp) // 60 * 60
+    same = shell("content query --uri content://media/external/file --projection _id "
+                 f"--where 'date_modified>={minute} AND date_modified<{minute + 60} AND media_type IN (1,3)'")
+    must(same.count("Row:") == 1, "another picture is from this very minute, or the bill didn't get into the gallery: not picking")
+    tap("Attach an image")
+    picker = lambda: "photopicker" in shell("dumpsys activity activities | grep -m1 topResumedActivity=").lower()
+    wait_for(picker, 10, "Android's photo picker", every=1)
+    if meanwhile:
+        meanwhile()
+        wait_for(picker, 10, "Android's photo picker again", every=1)
+    # Never print what's on this screen: the user's own photos are there.
+
+    def only(label):
+        raw = devfiles.run("exec-out", "uiautomator", "dump", "/dev/tty", timeout=25).stdout.decode("utf-8", errors="replace")
+        found = [n for n in words_in(raw, "com.google.android.photopicker") or [] if n[0].startswith(label)]
+        return found[0] if len(found) == 1 else None
+    mine = wait_for(lambda: only(f"Photo taken on {taken}"), 15, "the made-up bill in the picker")
+    picker_act(f"input tap {mine[1]} {mine[2]}")
+    wait_for(lambda: only(f"Selected Photo taken on {taken}"), 10, "the bill, and only it, selected")
+    done = wait_for(lambda: only("Done"), 5, "the picker's Done")
+    picker_act(f"input tap {done[1]} {done[2]}")
+    on_top("ChatActivity", seconds=15)
+
+
+def closed_by_android():
+    """What Android does when memory is short: Trace's process ends while the picker is in front of it."""
+    before = shell(f"pidof {PACKAGE}").strip()
+    picker_act("input keyevent HOME")  # only what isn't on screen can be closed this way
+    time.sleep(1.5)
+    shell(f"am kill {PACKAGE}")
+    wait_for(lambda: shell(f"pidof {PACKAGE}", check=False).strip() != before, 10, "Trace test's process to end", every=1)
+    ready()
+    out = shell(f"am start -W -n {MAIN}")  # the same start as before: only brings its screens back to the front
+    must("Error" not in out, f"Trace test didn't come back: {out.strip()[-150:]}")
+
+
+@about("932")
+def closed_behind_the_picker():
+    home()
+    menu("Chat with Gemma")
+    on_top("ChatActivity")
+    asked("What is the capital of Australia", "Canberra")
+    tap("Ask Gemma anything")
+    write(HALF)
+    hide_keyboard()
+    try:
+        pick_the_bill(closed_by_android)
+        seen = expect("Text read from image", seconds=30)
+        for kept in ["Canberra", HALF]:
+            must(find(kept, seen), f"{kept!r} is gone from the chat")
+    finally:
+        bill_away()
+    return "answer, half a question and the picture are all there after Trace was closed behind the picker"
+
+
+@about("372, 930")
+def hindi_bill():
+    if "ChatActivity" not in top() or not find("Text read from image"):
+        home()
+        menu("Chat with Gemma")
+        tap("Ask Gemma anything")
+        write(HALF)
+        hide_keyboard()
+        try:
+            pick_the_bill()
+            expect("Text read from image", seconds=30)
+        finally:
+            bill_away()
+    tap(HALF)
+    act("input keyevent MOVE_END")
+    write(" dena hai?")
+    tap("Send")
+    time.sleep(3)
+    seen = wait_for(lambda: (s := moving_nodes()) and not find("Stop", s) and find("Good answer", s) and s, 150, "the end of the answer")
+    said = [n[0] for n in seen if re.search(r"1,?700\b", n[0])]
+    must(said, f"no 1700 in {[n[0][:90] for n in seen][:14]}")
+    return f"\"Kul kitna dena hai?\" about the photographed Hindi bill: {said[0][:120]!r}"
 
 
 @about("576")
@@ -1350,18 +1538,27 @@ def leaving_mid_answer_then_summarizing():
     return "left Ask in the middle, asked for a summary at once, no crash"
 
 
+def good_ratings():
+    """How many answers "Answer ratings" says were good. Leaves that page open."""
+    home()
+    menu("Answer ratings")
+    seen = nodes()
+    count = next((m for n in seen if (m := re.search(r"(\d+) 👍", n[0]))), None)
+    must(count or find("No ratings yet", seen), f"no count on the page: {[n[0][:50] for n in seen][:8]}")
+    return int(count[1]) if count else 0
+
+
 @about("585, 586")
 def rating_an_answer():
-    if "AskActivity" not in top():
-        open_ask()
-        asked("what time is the demo with Mr Rao")
+    before = good_ratings()
+    open_ask()
+    asked("what time is the demo with Mr Rao")
     hide_keyboard()
     scroll_to("Good answer", times=4)
     tap("Good answer")
     expect("Saved: thanks")
-    home()
-    menu("Answer ratings")
-    expect("1 👍")
+    now = good_ratings()
+    must(now == before + 1, f"{before} good ones before, {now} after")
     return "👍 saved, and counted under Answer ratings"
 
 
@@ -1554,6 +1751,14 @@ def and_ends_complete():
 @about("865")
 def fix_reaches_a_voice_note():
     """In an "English meeting", because that uses the same speech model as voice notes: the same word comes out."""
+    home()
+    if rows("SELECT 1 FROM fixes LIMIT 1"):  # an earlier run's correction would already be in the new transcript
+        menu("My fixes")
+        on_top("FixListActivity")
+        for _ in range(rows("SELECT COUNT(*) FROM fixes")[0][0]):
+            seen = expect("Delete")
+            tap("Delete", seen=[n for n in seen if n[0] == "Delete"])
+        must(not rows("SELECT 1 FROM fixes LIMIT 1"), "an earlier run's fix couldn't be deleted")
     note = int(helper("speech", seconds=12, **{"as": "meeting"}))
     home()
     wait_for(lambda: rows(f"SELECT 1 FROM notes WHERE id = {note} AND transcriptPending = 0"), 120, "the meeting's transcript")
@@ -1747,6 +1952,7 @@ def only_allowed_apps_are_read():
     tap("com.android.shell")
     post("Rohit", "kal call karna", "t1")
     wait_for(lambda: len(caught()) == 1, 10, "the message from the allowed app", every=1)
+    filter_off()
     return "nothing kept while no app is allowed; after allowing Shell its message is there"
 
 
@@ -1775,10 +1981,26 @@ def press_button(message, button):
     tap(button, seen=[at])
 
 
+def filter_off():
+    """An earlier `evening` leaves the AI filter on; then the requests have other lines and other rules."""
+    requests_page()
+    if find("Turn on"):
+        return
+    tap("Settings")
+    on_top("WatcherSettingsActivity")
+    tap("AI filter (Gemma)", seen=scroll_to("AI filter (Gemma)"))
+    time.sleep(1)
+    requests_page()
+    must(find("Turn on"), "the AI filter from an earlier run couldn't be switched off")
+
+
 @about("843")
 def three_buttons_on_one_line():
     requests_page()
-    heights = [button_of("kal call karna", b)[2] for b in ("Make task", "Done", "Not for me")]
+    button_of("kal call karna", "Not for me")  # scrolls there; then all three from one look, because the page may still move
+    seen = nodes()
+    y = find("kal call karna", seen)[2]
+    heights = [min(n[2] for n in seen if n[0] == b and n[2] > y) for b in ("Make task", "Done", "Not for me")]
     must(max(heights) - min(heights) < 25, f"they are at the heights {heights}")
     return "at the phone's own font size"
 
@@ -1788,16 +2010,18 @@ def not_for_me_without_the_filter():
     requests_page()
     press_button("kal call karna", "Not for me")
     expect("Not for you:")
-    must(caught()[-1][1] == "", "its words are still in the database")
+    # The line shows at once, the words go a moment later.
+    wait_for(lambda: not any(t == "kal call karna" for _, t, *_ in caught()), 6, "its words to leave the database", every=1)
     tap("Undo")
-    wait_for(lambda: caught()[-1][1] == "kal call karna", 6, "the message back", every=1)
+    wait_for(lambda: any(t == "kal call karna" for _, t, *_ in caught()), 6, "the message back", every=1)
     return "gone with its words, and Undo brought both back"
 
 
 @about("841, 842, 843")
 def make_task_with_its_day():
     import datetime
-    day = lambda: (rows("SELECT dueDay FROM tasks WHERE title LIKE '%call karna%'") or [("no task",)])[0][0]
+    last = rows("SELECT IFNULL(MAX(id), 0) FROM tasks")[0][0]  # a run that failed half-way leaves its task behind
+    day = lambda: (rows(f"SELECT dueDay FROM tasks WHERE id > {last} AND title LIKE '%call karna%'") or [("no task",)])[0][0]
     today = datetime.date.today()
     requests_page()
     press_button("kal call karna", "Make task")
@@ -1877,10 +2101,18 @@ def sorted_before_the_reminder():
 
 
 @about("840")
-def low_battery_reminds_without_sorting():
-    seen, late, log = evening(20, [("Rohit", "call the plumber please"), ("Neha", "are you coming tomorrow")])
+def reminds_without_sorting_while_trace_is_busy():
+    """Below 30 % it doesn't sort either, but the app asks the battery itself, which adb can't fake: a PC test covers that."""
+    try:
+        home()
+        helper("speech", timeout=120, seconds=1500, **{"as": "import"})
+        wait_for(percent, 90, "a transcription to be busy with", every=1)
+        seen, late, log = evening(60, [("Rohit", "call the plumber please"), ("Neha", "are you coming tomorrow")])
+    finally:
+        shell(f"am force-stop {PACKAGE}", check=False)
+        forget_speech()
+    must(log == "BUSY", f"the log says {log}; the reminder {seen['title']!r}, {seen['text']!r}")
     must("not sorted yet" in (seen["title"] or "") + (seen["text"] or ""), f"it says {seen['title']!r}, {seen['text']!r}")
-    must(log == "BUSY", f"the log says {log}")
     return f"{seen['title']!r}, {seen['text']!r}, {late}"
 
 
@@ -1918,11 +2150,26 @@ def add_a_task():
 @about("663, 679")
 def ticking_a_task_ticks_its_box():
     home()
+    job = f"wash car {STAMP}"
+    note = new_note(f"Task for sunday * {job} * oil gate {STAMP}")
+    open_note(note)
+    tap("Make checklist")
+    wait_for(lambda: f"[ ] {job}" in text_of(note), 6, "the boxes", every=1)
+    home()
     tap("Tasks")
-    row = find("order brass hooks", scroll_to("order brass hooks"))
+    line = next(n for n in scroll_to(job) if n[0] == job)
+    button = min((n for n in nodes() if n[0] == "Make task"), key=lambda n: abs(n[2] - line[2]))
+    must(abs(button[2] - line[2]) < 80, "no \"Make task\" beside the line")
+    tap("Make task", seen=[button])
+    wait_for(lambda: rows(f"SELECT 1 FROM tasks WHERE title = '{job}' AND done = 0"), 6, "the task", every=1)
+    home()
+    tap("Tasks")
+    row = next(n for n in scroll_to(job) if n[0] == job)
     press_at(int(screen_size()[0] * .11), row[2])  # its box, left of the words; it has no name of its own
-    wait_for(lambda: "[x] order brass hooks" in text_of(note_id("oil the gate")), 6, "the box in the note ticked", every=1)
-    return "the box in \"Weekend jobs\" is ticked too"
+    wait_for(lambda: rows(f"SELECT 1 FROM tasks WHERE title = '{job}' AND done = 1"), 6, "the task done", every=1)
+    wait_for(lambda: f"[x] {job}" in text_of(note), 6, "the box in the note ticked", every=1)
+    must(f"[ ] oil gate {STAMP}" in text_of(note), "the other box was ticked too")
+    return "a task made from a note's line: ticked in Tasks, its box in the note is ticked, the other isn't"
 
 
 @about("620, 629")
@@ -1985,11 +2232,12 @@ GROUPS = {
     "first": [transcript_arrives, percentage_climbs, notice_opens_the_conversation],
     "search": [typing_survives_a_forced_close, far_line_of_a_conversation, far_line_of_a_note, results_keep_their_place,
                words_in_an_image, find_in_a_conversation, searched_note_stays_open, found_task_opens_tasks],
-    "back": [from_tasks, from_the_timeline, from_a_person, from_a_related_note, bin_from_tasks, turning_the_phone,
+    "back": [from_tasks, from_the_timeline, from_a_person, from_a_related_note, bin_from_tasks, turning_the_phone, turning_with_an_open_task_dialog,
              screenshots_are_black, opened_from_outside, app_lock_and_back_to_the_same_screen, note_from_the_lock_screen],
     "ask": [source_opens_at_its_line, answer_goes_on_behind_a_source, bin_from_ask, leaving_mid_answer_then_summarizing, turning_while_it_answers,
             emoji_note, rating_an_answer, tasks_from_ask],
     "chat": [chat_follows_up, stop_in_the_chat],
+    "photo": [low_memory_after_an_answer, closed_behind_the_picker, hindi_bill],
     "record": [microphone_refused, voice_note, one_minute_during_a_transcription, redo_summary_keeps_the_old_one],
     "record-long": [six_minutes_during_a_transcription],
     "resume": [goes_on_after_a_forced_close],
@@ -2000,7 +2248,7 @@ GROUPS = {
     "reminders": [task_reminder, note_reminder_during_an_edit],
     "requests": [only_allowed_apps_are_read, three_buttons_on_one_line, not_for_me_without_the_filter, make_task_with_its_day,
                  two_handled_undo_the_first],
-    "evening": [only_allowed_apps_are_read, filter_turned_on, sorted_before_the_reminder, low_battery_reminds_without_sorting],
+    "evening": [only_allowed_apps_are_read, filter_turned_on, sorted_before_the_reminder, reminds_without_sorting_while_trace_is_busy],
     "features": [make_a_checklist, add_a_task, ticking_a_task_ticks_its_box, own_title, select_in_the_search, timeline_filter],
 }
 
