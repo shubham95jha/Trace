@@ -14,33 +14,50 @@ import java.time.ZoneId
 object TaskRules {
 
     /** "Get external drive": a note line's words without its box, bullet or number, at most [MAX_TITLE] long. */
-    fun titleFromLine(line: String): String =
-        line.trim().replace(LINE_MARK, "").trim().trimEnd('.').take(MAX_TITLE).trim()
+    fun titleFromLine(line: String): String {
+        // Until nothing changes: a link keeps these words and reads them again with this same function, so "[ ] 1. milk"
+        // must not become "1. milk" first and "milk" the next time.
+        var words = line
+        while (true) {
+            val next = words.trim().replace(LINE_MARK, "").trim().trimEnd('.').take(MAX_TITLE).trim()
+            if (next == words) return words
+            words = next
+        }
+    }
 
     const val MAX_TITLE = 200
 
-    /** A box line ("[ ] x", "- [x] x") or a list mark ("- ", "• ", "1. ") at a line's start. */
-    private val LINE_MARK = Regex("""^(?:(?:[-*•]\s*)?\[[ xX]?]|[-*•‣◦]|\d{1,2}[.)])\s*""")
+    /** A box line ("[ ] x", "- [x] x") or a list mark ("- ", "• ", "1. ") at a line's start; "10.30" and "1.5 kg" are words. */
+    private val LINE_MARK = Regex("""^(?:(?:[-*•]\s*)?\[[ xX]?]|[-*•‣◦]|\d{1,2}[.)](?!\d))\s*""")
 
     /**
      * The line of [text] a task made from [lineText] belongs to (decision 663): the first line whose words, as
      * [titleFromLine] reads them, are the same. Character positions aren't kept: they move as soon as you type
-     * above the line. null = the line was edited or deleted ("loose" link).
+     * above the line. null = the line was edited or deleted ("loose" link). A line with a box comes before a heading that
+     * reads the same.
      */
     fun findLine(text: String, lineText: String): Checklist.Line? {
         val want = titleFromLine(lineText)
         if (want.isEmpty()) return null
-        return Checklist.lines(text).firstOrNull { titleFromLine(text.substring(it.start, it.end)) == want }
+        val same = linesReading(text, want)
+        return same.firstOrNull { it.box != null } ?: same.firstOrNull()
     }
+
+    private fun linesReading(text: String, words: String) =
+        Checklist.lines(text).filter { titleFromLine(text.substring(it.start, it.end)) == words }
 
     /**
      * [text] with the box of the line linked by [lineText] set to [done]; null when there is no such line, it has
-     * no box, or the box is already like that.
+     * no box, or the box is already like that. Of two lines that read the same ("doodh" bought and wanted again), the
+     * first that isn't like that yet.
      */
-    fun setLineDone(text: String, lineText: String, done: Boolean): String? {
-        val box = findLine(text, lineText)?.box ?: return null
-        if (box.checked == done) return null
-        return Checklist.toggle(text, box.mark)
+    fun setLineDone(text: String, lineText: String, done: Boolean): String? =
+        boxToSet(text, lineText, done)?.let { Checklist.toggle(text, it.mark) }
+
+    /** The box [setLineDone] changes. */
+    fun boxToSet(text: String, lineText: String, done: Boolean): Checklist.Box? {
+        val want = titleFromLine(lineText).ifEmpty { return null }
+        return linesReading(text, want).firstNotNullOfOrNull { l -> l.box?.takeIf { it.checked != done } }
     }
 
     /**

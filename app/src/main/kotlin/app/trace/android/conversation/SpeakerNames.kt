@@ -22,14 +22,17 @@ object SpeakerNames {
      * the recording (at least [CARRY_SHARE] of them). Never onto "Me" or "?"; when two
      * names want the same new speaker, the one with more shared time wins.
      *
+     * Voices without a name compete too: a few words given to a named speaker inside someone else's talk must not
+     * put that name on the whole other voice.
+     *
      * [old] and [new] are the lines as shown (with "Who said this?" and merges applied).
-     * Returns old speaker -> new speaker.
+     * Returns old speaker -> new speaker, for the [named] ones.
      */
     fun carryOver(old: List<ConversationSegment>, new: List<ConversationSegment>, named: Set<Int>): Map<Int, Int> {
         val newBySpeaker = new.groupBy { ConversationText.speakerOf(it) }
             .filterKeys { it != SpeakerLabels.ME && it != SpeakerLabels.UNKNOWN }
         val wishes = ArrayList<Triple<Int, Int, Long>>() // old, new, shared ms
-        for (s in named) {
+        for (s in old.map { ConversationText.speakerOf(it) }.toSet()) {
             if (s == SpeakerLabels.ME || s == SpeakerLabels.UNKNOWN) continue
             val theirs = old.filter { ConversationText.speakerOf(it) == s }
             val total = theirs.sumOf { (it.endMs - it.startMs).coerceAtLeast(0) }
@@ -45,7 +48,17 @@ object SpeakerNames {
             out[s] = t
             taken += t
         }
-        return out
+        return out.filterKeys { it in named }
+    }
+
+    /**
+     * [carryOver], and a number of their own for the [named] speakers it finds no voice for: lines you gave to them keep
+     * them apart. Under the old number they could join a voice that only happens to have it in the new run.
+     */
+    fun numbers(old: List<ConversationSegment>, new: List<ConversationSegment>, named: Set<Int>): Map<Int, Int> {
+        val moved = carryOver(old, new, named)
+        var next = new.maxOfOrNull { it.speaker } ?: 0
+        return named.filter { it != SpeakerLabels.ME && it != SpeakerLabels.UNKNOWN }.sorted().associateWith { moved[it] ?: ++next }
     }
 
     /** The lines [merge] changes: every line shown as [from] now says [into] ("Who said this?" for all of them at once). */

@@ -23,7 +23,8 @@ class GemmaUsers(
     private val keepMs: Long = KEEP_MS,
     private val checkMs: Long = CHECK_MS,
     private val isLow: () -> Boolean = { false },
-    private val close: suspend () -> Unit,
+    /** Closes Gemma, unless what it gets says that someone needs it again by the time its turn comes. */
+    private val close: suspend (stillWanted: () -> Boolean) -> Unit,
 ) {
     private val lock = Any()
     private val closing = Mutex()
@@ -79,7 +80,7 @@ class GemmaUsers(
 
     private suspend fun closeIfUnused() = closing.withLock {
         val unused = synchronized(lock) { users == 0 }
-        if (unused) close()
+        if (unused) close(::inUse)
     }
 
     companion object {

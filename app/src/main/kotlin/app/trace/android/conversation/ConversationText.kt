@@ -126,6 +126,9 @@ interface ConversationSummarizer {
     /** Whether a summary can be written right now (the Gemma model is imported). */
     fun isAvailable(): Boolean
 
+    /** Whether the phone has the memory for the model right now; false = try again later (decision 920). */
+    fun hasRoom(): Boolean = true
+
     /**
      * An English summary of [segments], or null if none could be made (the model
      * is missing or failed; tried again at the next start). [onProgress] 0..1.

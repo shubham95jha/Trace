@@ -135,6 +135,12 @@ class ShareTextTest {
 
     /** Decision 621: a title of its own goes above the text. */
     @Test
+    fun tickedNoteWithATitle_saysItOnce() {
+        val note = app.trace.android.data.Note(id = 1, type = NoteType.TEXT, title = "Shopping", text = "milk", createdAt = 1)
+        assertEquals(1, Regex("Title:").findAll(noteShareBody(note)).count())
+    }
+
+    @Test
     fun noteWithATitle_sharesIt() {
         val shared = ShareText.note("milk\neggs", NoteType.TEXT, "1 Dec", editedAt = null, sourceApp = null, title = "Shopping")
         assertTrue(shared, shared.contains("\n\nTitle: Shopping\n\nmilk\neggs"))

@@ -1,5 +1,8 @@
 package app.trace.android.reminders
 
+import app.trace.android.errors.attempt
+import app.trace.android.errors.ErrorLog
+import app.trace.android.data.Task
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -130,7 +133,8 @@ fun SuggestedReminders(conversation: Note, modifier: Modifier = Modifier) {
                         // Decision 724: a task (no note made), linked to this conversation so Tasks can open it.
                         TextButton(onClick = {
                             app.appScope.launch {
-                                val made = app.tasks.add(task, noteId = conversation.id, noteCreatedAt = conversation.createdAt)
+                                var made: Task? = null
+                                attempt(ErrorLog.Feature.SAVE_TASK) { made = app.tasks.add(task, noteId = conversation.id, noteCreatedAt = conversation.createdAt) }
                                 if (made != null) app.suggestedTodos.added(conversation.id, task)
                                 withContext(Dispatchers.Main) {
                                     Toast.makeText(context, if (made != null) "Made a task. It's in Tasks." else "Couldn't make that task", Toast.LENGTH_SHORT).show()

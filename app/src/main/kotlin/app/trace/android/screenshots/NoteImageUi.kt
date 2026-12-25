@@ -1,5 +1,7 @@
 package app.trace.android.screenshots
 
+import app.trace.android.errors.ErrorLog
+import app.trace.android.errors.attempt
 import androidx.compose.ui.text.TextLayoutResult
 import app.trace.android.ui.NoteLanding
 import app.trace.android.ui.OpenAt
@@ -142,8 +144,14 @@ fun AttachedImages(
 
 @Composable
 private fun AttachedImage(noteId: Long, image: NoteImage, number: Int, count: Int, found: NoteLanding?, onLanded: () -> Unit) {
-    val repository = (LocalContext.current.applicationContext as TraceApplication).notes
+    val context = LocalContext.current
+    val repository = (context.applicationContext as TraceApplication).notes
     val scope = rememberCoroutineScope()
+    fun change(block: suspend () -> Unit) {
+        scope.launch {
+            if (!attempt(ErrorLog.Feature.SAVE, block = block)) Toast.makeText(context, "Couldn't save the change", Toast.LENGTH_SHORT).show()
+        }
+    }
     var showText by rememberSaveable(image.id) { mutableStateOf(found != null) }
     var confirmRemove by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -174,13 +182,13 @@ private fun AttachedImage(noteId: Long, image: NoteImage, number: Int, count: In
                     if (number > 1) {
                         DropdownMenuItem(text = { Text("Move up") }, onClick = {
                             menu = false
-                            scope.launch { repository.moveImage(noteId, image.id, -1) }
+                            change { repository.moveImage(noteId, image.id, -1) }
                         })
                     }
                     if (number < count) {
                         DropdownMenuItem(text = { Text("Move down") }, onClick = {
                             menu = false
-                            scope.launch { repository.moveImage(noteId, image.id, +1) }
+                            change { repository.moveImage(noteId, image.id, +1) }
                         })
                     }
                     DropdownMenuItem(text = { Text("Remove image") }, onClick = {
@@ -211,7 +219,7 @@ private fun AttachedImage(noteId: Long, image: NoteImage, number: Int, count: In
             confirmButton = {
                 TextButton(onClick = {
                     confirmRemove = false
-                    scope.launch { repository.removeImage(noteId, image.id) }
+                    change { repository.removeImage(noteId, image.id) }
                 }) { Text("Remove") }
             },
             dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },

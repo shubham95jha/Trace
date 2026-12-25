@@ -128,7 +128,7 @@ object AnswerStream {
     }
 
     /**
-     * The same line (numbers and spacing aside) [SAME_LINE] times, even with other lines between the
+     * The same line (list number, [n] marks and spacing aside) [SAME_LINE] times, even with other lines between the
      * copies: where the line's second copy starts. Only whole lines count (up to the last line break).
      */
     internal fun repeatedLine(s: CharSequence): Int? {
@@ -152,8 +152,9 @@ object AnswerStream {
         return null
     }
 
+    /** Numbers count: "Rapido ride: Rs 45 on 5 Dec" and "Rs 60 on 7 Dec" are two rows of a list, not a loop. */
     private fun normalLine(line: CharSequence): String =
-        line.toString().lowercase().replace(DIGITS_AND_MARKS, " ").replace(SPACES, " ").trim()
+        line.toString().lowercase().replace(LIST_NUMBER, "").replace(CITATION, " ").replace(MARKS, " ").replace(SPACES, " ").trim()
 
     /** Cuts at [limit], moved back to the last sentence end or line break within 300 letters. */
     private fun cleanCut(s: CharSequence, limit: Int): Int {
@@ -163,6 +164,8 @@ object AnswerStream {
 
     private fun isEnd(c: Char) = c == '\n' || c == '.' || c == '!' || c == '?' || c == '\u0964' // । Hindi full stop
 
-    private val DIGITS_AND_MARKS = Regex("""[\d\p{P}\p{S}]+""")
+    private val LIST_NUMBER = Regex("""^\s*\d{1,3}[.)]\s""")
+    private val CITATION = Regex("""\[[\d,\s]*]""")
+    private val MARKS = Regex("""[\p{P}\p{S}]+""")
     private val SPACES = Regex("""\s+""")
 }

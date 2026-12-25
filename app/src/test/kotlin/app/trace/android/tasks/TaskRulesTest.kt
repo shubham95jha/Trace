@@ -5,11 +5,30 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TaskRulesTest {
+
+    @Test
+    fun wordsOfALine_areTheSameWhenReadAgain() {
+        for (line in listOf("[ ] 10.30 am dentist", "[ ] 1.5 kg aloo", "[ ] 1. Buy milk", "- 2) - call bank...", "१०.३० दवाई", "[ ] ", "x".repeat(199) + ". y")) {
+            val once = TaskRules.titleFromLine(line)
+            assertEquals(line, once, TaskRules.titleFromLine(once))
+            if (once.isNotEmpty()) assertNotNull(line, TaskRules.findLine(line, once))
+        }
+        assertEquals("10.30 am dentist", TaskRules.titleFromLine("10.30 am dentist"))
+        assertEquals("1.5 kg aloo", TaskRules.titleFromLine("[ ] 1.5 kg aloo"))
+        assertEquals("Buy milk", TaskRules.titleFromLine("[ ] 1. Buy milk"))
+    }
+
+    @Test
+    fun setLineDone_twoLinesTheSame_ticksTheOpenOne() {
+        assertEquals("[x] doodh\n[x] doodh", TaskRules.setLineDone("[x] doodh\n[ ] doodh", "doodh", true))
+        assertEquals("Doodh list\ndoodh\n[x] doodh", TaskRules.setLineDone("Doodh list\ndoodh\n[ ] doodh", "doodh", true))
+    }
     private val zone = ZoneId.of("Asia/Kolkata")
 
     @Test

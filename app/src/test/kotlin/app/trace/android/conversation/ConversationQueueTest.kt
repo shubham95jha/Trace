@@ -107,9 +107,12 @@ class ConversationQueueTest {
 
     private var atSummary: suspend (nr: Int) -> Unit = {}
 
+    @Volatile private var room = true
+
     private inner class Summaries(private val available: Boolean) : ConversationSummarizer {
         private var nr = 0
         override fun isAvailable() = available
+        override fun hasRoom() = room
         override suspend fun summarize(segments: List<ConversationSegment>, onProgress: (Float) -> Unit, names: Map<Int, String>): String? {
             log += "summarising"
             atSummary(++nr)
@@ -141,6 +144,8 @@ class ConversationQueueTest {
         loadEngine = { log += "models loaded"; load(it) },
         holdModelsMs = hold,
         redoStorage = redoFile,
+        roomWaitMs = 300,
+        roomCheckMs = 10,
     )
 
     private suspend fun Conversations.work() =
@@ -226,6 +231,32 @@ class ConversationQueueTest {
         }
         assertEquals(listOf("saved 1", "summarising", "saved 2", "summarising", "summary 2", "summarising", "summary 1"), log.filter { it.startsWith("s") })
         assertEquals(ConversationWork.Phase.IDLE, conversations.work.value.phase)
+    }
+
+    @Test
+    fun `too little memory - the summary waits, and is written when there is room`() = test {
+        notes.waiting(1)
+        room = false
+        val conversations = conversations(summaries = true)
+        conversations.work()
+        assertFalse("Gemma isn't loaded into a full memory", "summarising" in log)
+        assertEquals(ConversationWork.Phase.IDLE, conversations.work.value.phase)
+        room = true
+        conversations.work() // Trace is opened again
+        assertEquals("summary 1", log.last())
+    }
+
+    @Test
+    fun `memory that comes free after a moment is enough`() = test {
+        notes.waiting(1)
+        room = false
+        withContext(Dispatchers.Default) {
+            launch { conversations(summaries = true).work() }
+            while ("saved 1" !in log) delay(5)
+            delay(50)
+            room = true
+        }
+        assertEquals("summary 1", log.last())
     }
 
     private val told get() = log.filter { it.startsWith("notice") }

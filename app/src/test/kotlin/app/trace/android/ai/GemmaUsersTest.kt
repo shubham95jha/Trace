@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -33,6 +34,24 @@ class GemmaUsersTest {
         gemma.release(keep = true)
         assertEquals("still there right after leaving", 0, closed.get())
         untilClosed()
+    }
+
+    @Test
+    fun `back while the close still waits for its turn, Gemma stays`() = runBlocking {
+        val loading = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val waits = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val gemma = GemmaUsers(scope, NEVER) { stillWanted ->
+            waits.complete(Unit)
+            loading.await() // the model's lock, held by a load
+            if (!stillWanted()) closed.incrementAndGet()
+        }
+        gemma.acquire()
+        val left = async(Dispatchers.Default) { gemma.release() }
+        waits.await()
+        gemma.acquire()
+        loading.complete(Unit)
+        left.await()
+        assertEquals(0, closed.get())
     }
 
     @Test

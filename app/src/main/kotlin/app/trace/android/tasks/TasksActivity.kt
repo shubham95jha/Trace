@@ -2,6 +2,8 @@
 
 package app.trace.android.tasks
 
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.runtime.mutableIntStateOf
 import android.app.DatePickerDialog
 import android.content.Context
 import android.content.Intent
@@ -141,7 +143,13 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int, show: Long? = null) {
     val tasks = app.tasks
     val scope = rememberCoroutineScope()
     val zone = remember { ZoneId.systemDefault() }
-    val today = LocalDate.now(zone)
+    // Read again each time the screen comes back: left open overnight, "Tomorrow" is today.
+    var resumes by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        resumes++
+        onPauseOrDispose { }
+    }
+    val today = remember(resumes) { LocalDate.now(zone) }
     val since = remember { System.currentTimeMillis() - DONE_DAYS * DAY_MS }
     val notesSince = remember { System.currentTimeMillis() - TaskRules.NOTE_LINES_DAYS * DAY_MS }
     val open by remember { tasks.observeOpen() }.collectAsState(initial = null)
@@ -158,7 +166,9 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int, show: Long? = null) {
     // On top, at the task's line: back returns here (decisions 851, 854).
     val openItsNote = { task: Task -> task.noteId?.let { openNote(context, it, lineAt(task.lineText)) } ?: Unit }
     val snackbar = remember { SnackbarHostState() }
-    var editing by remember { mutableStateOf<Task?>(null) }
+    // The id, kept through turning the phone and the app lock, with what you typed in the dialog.
+    var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val editing = all.firstOrNull { it.id == editingId }
     var showDone by rememberSaveable { mutableStateOf(false) }
 
     // Opened from a search result or the timeline: scroll to that task, once (decision 853).
@@ -173,7 +183,7 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int, show: Long? = null) {
         when {
             task == null -> snackbar.showSnackbar("That task isn't there any more")
             // Done too long ago for this screen: its own box shows it.
-            task.done && (task.doneAt ?: 0) < since -> editing = task
+            task.done && (task.doneAt ?: 0) < since -> editingId = task.id
             else -> {
                 if (task.done) {
                     showDone = true
@@ -218,9 +228,9 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int, show: Long? = null) {
                 }
             }  }
             val onTick = { task: Task, value: Boolean -> change { tasks.setDone(task, value) } }
-            section("Today", sections.today, today, zone, changed, show, openItsNote, onTick) { editing = it }
-            section("Upcoming", sections.upcoming, today, zone, changed, show, openItsNote, onTick) { editing = it }
-            section("No date", sections.noDate, today, zone, changed, show, openItsNote, onTick) { editing = it }
+            section("Today", sections.today, today, zone, changed, show, openItsNote, onTick) { editingId = it.id }
+            section("Upcoming", sections.upcoming, today, zone, changed, show, openItsNote, onTick) { editingId = it.id }
+            section("No date", sections.noDate, today, zone, changed, show, openItsNote, onTick) { editingId = it.id }
             if (noteLines.isNotEmpty()) {
                 item(key = "notes-label") {
                     SectionLabel("In your notes", Modifier.padding(start = 12.dp, top = 20.dp, bottom = 8.dp), hint = "open boxes from the last 2 weeks")
@@ -252,7 +262,7 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int, show: Long? = null) {
                 }
                 if (showDone) {
                     itemsIndexed(done, key = { _, t -> "done:${t.id}" }) { i, task ->
-                        TaskRow(task, i, done.size, today, zone, task.id in changed, task.id == show, openItsNote, onTick = { onTick(task, it) }, onOpen = { editing = task })
+                        TaskRow(task, i, done.size, today, zone, task.id in changed, task.id == show, openItsNote, onTick = { onTick(task, it) }, onOpen = { editingId = task.id })
                     }
                 }
             }
@@ -271,10 +281,10 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int, show: Long? = null) {
     editing?.let { task ->
         TaskDialog(
             task,
-            onClose = { editing = null },
-            onSave = { change { tasks.update(it) }; editing = null },
-            onDelete = { editing = null; delete(task) },
-            onOpenNote = { editing = null; openItsNote(it) },
+            onClose = { editingId = null },
+            onSave = { change { tasks.update(it) }; editingId = null },
+            onDelete = { editingId = null; delete(task) },
+            onOpenNote = { editingId = null; openItsNote(it) },
         )
     }
 }

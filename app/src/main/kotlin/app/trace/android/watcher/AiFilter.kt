@@ -103,6 +103,7 @@ class AiFilter(private val context: Context, private val watcher: Watcher) {
         if (!gemmaInstalled()) return Outcome.NO_MODEL
         if (busy() || !powerAllows(power)) return Outcome.BUSY
         val gemma = GemmaSummarizer(app.ai)
+        if (power != SortPower.ANY && !gemma.hasRoom()) return Outcome.BUSY // not asked for by you: later
         val owner = s.ownerName.takeIf { it.isNotBlank() }
         var done = 0
         var stopped = false

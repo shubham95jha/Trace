@@ -130,16 +130,19 @@ class Digests(private val app: TraceApplication) {
     /** What the night job does (see the class comment). */
     internal suspend fun nightlyRun(now: LocalDateTime) {
         if (!nightly || !available()) return
-        if (now.hour in NIGHT_END until NIGHT_START) return // daytime: never
-        // After midnight it's still "last night": the day before.
-        val day = if (now.hour < NIGHT_END) now.toLocalDate().minusDays(1) else now.toLocalDate()
-        if (prefs.getString(KEY_LAST_NIGHT, null) == day.toString()) return // done tonight already
-        if (!quietAndCharging()) return
-        val daily = writeDaily(day)
-        Log.i(TAG, "Nightly digest for $day: ${daily.outcome}")
-        if (daily.outcome == Outcome.FAILED) return // tried again at the next run
-        prefs.edit().putString(KEY_LAST_NIGHT, day.toString()).apply()
-        if (day.dayOfWeek == DayOfWeek.SUNDAY) Log.i(TAG, "Weekly digest: ${writeWeekly(day).outcome}")
+        val todo = nightWork(now, prefs.getString(KEY_LAST_NIGHT, null), prefs.getString(KEY_LAST_WEEK, null)) ?: return
+        if (!quietAndCharging() || !gemma.hasRoom()) return // tried again at the next run
+        if (todo.daily) {
+            val daily = writeDaily(todo.day)
+            Log.i(TAG, "Nightly digest for ${todo.day}: ${daily.outcome}")
+            if (daily.outcome == Outcome.FAILED) return // tried again at the next run
+            prefs.edit().putString(KEY_LAST_NIGHT, todo.day.toString()).apply()
+        }
+        if (todo.weekly) {
+            val weekly = writeWeekly(todo.day)
+            Log.i(TAG, "Weekly digest: ${weekly.outcome}")
+            if (weekly.outcome != Outcome.FAILED) prefs.edit().putString(KEY_LAST_WEEK, todo.day.toString()).apply()
+        }
     }
 
     /** A second check on top of the job's own rules: screen off and on the charger, right now. */
@@ -153,6 +156,8 @@ class Digests(private val app: TraceApplication) {
         private const val TAG = "TraceDigest"
         private const val KEY_NIGHTLY = "nightly"
         private const val KEY_LAST_NIGHT = "lastNight"
+        /** The Sunday whose week digest is written: Android may stop the job between the two (you pick the phone up). */
+        private const val KEY_LAST_WEEK = "lastWeek"
         /** The daily and weekly digest as Trace last wrote them, to tell your lines from Trace's (decision 821). */
         private const val KEY_WRITTEN_DAY = "writtenDay"
         private const val KEY_WRITTEN_WEEK = "writtenWeek"
@@ -196,6 +201,19 @@ class Digests(private val app: TraceApplication) {
             }
             val text = if (note.type == NoteType.CONVERSATION && !note.summary.isNullOrBlank()) note.summary.orEmpty() else note.text
             return DigestItem(time, kind, text)
+        }
+
+        /** What a night run still has to write, for the day that ends that night. */
+        internal data class NightWork(val day: LocalDate, val daily: Boolean, val weekly: Boolean)
+
+        /** null = nothing: it's daytime, or all of it is written ([lastNight], [lastWeek]: the days already done). */
+        internal fun nightWork(now: LocalDateTime, lastNight: String?, lastWeek: String?): NightWork? {
+            if (now.hour in NIGHT_END until NIGHT_START) return null
+            // After midnight it's still "last night": the day before.
+            val day = if (now.hour < NIGHT_END) now.toLocalDate().minusDays(1) else now.toLocalDate()
+            val daily = lastNight != day.toString()
+            val weekly = day.dayOfWeek == DayOfWeek.SUNDAY && lastWeek != day.toString()
+            return NightWork(day, daily, weekly).takeIf { daily || weekly }
         }
 
         /** Turns the nightly job on or off. */

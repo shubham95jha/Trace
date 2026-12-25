@@ -16,6 +16,11 @@ class GeneralChatTest {
         assertEquals("From Gemma's general knowledge: no internet, may be wrong or out of date.", GeneralChat.LABEL)
     }
 
+    @Test(timeout = 10_000)
+    fun `an image of nothing but digits doesn't hang the chat`() {
+        GeneralChat.prompt("Explain this in detail", emptyList(), today, "1".repeat(2000))
+    }
+
     @Test
     fun `earlier turns go in, oldest first, with the new question last`() {
         val history = listOf(ChatTurn("Capital of France?", "Paris."), ChatTurn("And its population?", "About 2 million."))

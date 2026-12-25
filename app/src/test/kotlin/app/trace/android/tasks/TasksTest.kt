@@ -53,6 +53,27 @@ class TasksTest {
     private val tasks = Tasks(dao, CoroutineScope(Dispatchers.Unconfined), now = { written + 1000 }, zone = { zone }, onChanged = { id, _ -> changed += id })
 
     @Test
+    fun makeFromList_twice_makesNoSecondTasks() = runBlocking {
+        val text = "tasks\n[ ] 10.30 am dentist\n[ ] 1. Buy milk"
+        dao.notes[7] = TaskNoteRow(7, text, written)
+        assertEquals(2, tasks.makeFromList(7, text, written))
+        assertEquals(0, tasks.makeFromList(7, text, written))
+        assertEquals(2, dao.tasks.size)
+        tasks.setDone(dao.tasks.values.first(), true)
+        assertEquals("tasks\n[x] 10.30 am dentist\n[ ] 1. Buy milk", dao.notes.getValue(7).text)
+    }
+
+    @Test
+    fun savingAnOlderCopy_keepsTheTickMadeMeanwhile() = runBlocking {
+        val open = tasks.add("call bank")!!
+        tasks.setDone(open, true) // "Done" on its notification, with the dialog open
+        tasks.update(open.copy(title = "call the bank"))
+        val now = dao.tasks.getValue(open.id)
+        assertTrue(now.done)
+        assertEquals("call the bank", now.title)
+    }
+
+    @Test
     fun makeFromLine_takesTheListsDay_andTickingTheTaskTicksTheLine() = runBlocking {
         val text = "task for tomorrow\n[ ] get external drive\n[ ] call bank"
         dao.notes[7] = TaskNoteRow(7, text, written)

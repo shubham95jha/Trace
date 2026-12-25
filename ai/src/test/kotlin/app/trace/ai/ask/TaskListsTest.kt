@@ -10,6 +10,13 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 class TaskListsTest {
+    @Test
+    fun `an item's place is its own words, not the box or number before them`() {
+        val text = "tasks\n[x] x-ray report\n[ ] 1 kg atta"
+        val list = TaskLists.parse(RetrievalNote(1, text, 0, NoteKind.TEXT.kind), ZoneId.of("Asia/Kolkata"))!!
+        assertEquals(listOf("x-ray report", "1 kg atta"), list.items.map { text.substring(it.range) })
+    }
+
 
     private val zone = ZoneId.of("Asia/Kolkata")
     private fun at(day: Int, hour: Int, minute: Int = 0, month: Int = 12) =

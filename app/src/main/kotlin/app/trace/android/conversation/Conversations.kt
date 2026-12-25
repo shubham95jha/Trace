@@ -21,6 +21,7 @@ import app.trace.android.data.Bookmark
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -112,6 +113,9 @@ class Conversations(
     private val loadEngine: suspend (ConversationLanguage) -> ConversationEngine = { ConversationTranscriber.load(models, it, ownDecoder = UnsureWords.ENABLED) },
     /** How long a paused transcription keeps its models in memory while you record ([HOLD_MODELS_MS]); shorter in tests. */
     private val holdModelsMs: Long = HOLD_MODELS_MS,
+    /** How long, and how often, a summary looks for enough free memory ([ROOM_WAIT_MS]); shorter in tests. */
+    private val roomWaitMs: Long = ROOM_WAIT_MS,
+    private val roomCheckMs: Long = ROOM_CHECK_MS,
     /** Where "Redo summary" requests wait; null = this class's own settings file. */
     redoStorage: ReminderStore.Storage? = null,
 ) {
@@ -417,7 +421,7 @@ class Conversations(
                     // stays theirs when the new run numbers them differently (decision 635).
                     val fresh = withFixes(ConversationText.toRows(result.segments))
                     val named = people?.speakers(note.id).orEmpty().filter { it.personId != null }.map { it.speaker }.toSet()
-                    val speakerMap = if (named.isEmpty()) emptyMap() else SpeakerNames.carryOver(old, fresh, named)
+                    val speakerMap = if (named.isEmpty()) emptyMap() else SpeakerNames.numbers(old, fresh, named)
                     val (rows, notPlaced) = LineCorrection.carryOver(old, fresh, ConversationText::romanLine, speakerMap)
                     if (notPlaced > 0) Log.i(TAG, "Conversation ${note.id}: $notPlaced corrections didn't match a new line (shown as not placed)")
                     Log.i(TAG, "Conversation ${note.id}: ${result.audioSeconds.toInt()} s in ${result.processingMillis} ms, ${result.speakers} speakers")
@@ -475,6 +479,7 @@ class Conversations(
             redos.done(note.id, askedAt)
             return true
         }
+        if (!waitForRoom()) return false // written when Trace is next opened ([kickIfPending])
         // Keep a failure message (speech models missing) on screen once the summary is done.
         val before = _work.value.takeIf { it.phase == ConversationWork.Phase.MODELS_MISSING || it.phase == ConversationWork.Phase.MODEL_FAILED }
         if (_recording.value is ConversationRecording.Active) return true // started meanwhile
@@ -484,6 +489,15 @@ class Conversations(
         summarizing = null
         return true
     }
+
+    /**
+     * Gemma needs about 3 GB. Too little free (often only for a moment, right after the speech models left): waits a few
+     * minutes for it. False = still too little. A recording that starts meanwhile ends the wait; the caller sees it.
+     */
+    private suspend fun waitForRoom(): Boolean = withTimeoutOrNull(roomWaitMs) {
+        while (!summarizer.hasRoom() && _recording.value !is ConversationRecording.Active) delay(roomCheckMs)
+        true
+    } ?: false
 
     private suspend fun writeSummary(note: Note, segments: List<ConversationSegment>, names: Map<Int, String>, before: ConversationWork?, askedAt: Long?) {
         try {
@@ -912,6 +926,8 @@ class Conversations(
      */
     suspend fun undoSplit(undo: SplitUndo) = write {
         val dao = corrections ?: return@write
+        // Transcribed again meanwhile: these pieces are gone, and the old lines would come beside the new ones.
+        if (!dao.segments(undo.noteId).map { it.id }.containsAll(undo.pieceIds)) return@write
         val now = System.currentTimeMillis()
         for (o in undo.originals) {
             val marked = undo.marked[o.id] ?: continue
@@ -1332,6 +1348,10 @@ class Conversations(
          * long recording isn't the one Android closes when memory runs short; at most one 10-minute window is redone.
          */
         const val HOLD_MODELS_MS = 5 * 60 * 1000L
+
+        /** See [waitForRoom]. */
+        const val ROOM_WAIT_MS = 5 * 60 * 1000L
+        const val ROOM_CHECK_MS = 10_000L
 
         /** A word the model wrote in this many other lines is treated as a real word (decision 173). */
         const val REAL_WORD_LINES = 3

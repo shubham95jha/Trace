@@ -63,6 +63,12 @@ class Drafts(private val store: Store) {
             else -> "$failed\n$now"
         }
 
+        /**
+         * What the box shows when Trace is back on screen: the [kept] text, which has everything the box had ([shown])
+         * and also a lock-screen note or a share that couldn't be saved meanwhile. The next letter overwrites what's kept.
+         */
+        fun onResume(kept: String, shown: String): String = kept.ifBlank { shown }
+
         /** The drafts kept on this phone. */
         fun of(context: Context): Drafts {
             val prefs = context.applicationContext.getSharedPreferences("drafts", Context.MODE_PRIVATE)

@@ -36,15 +36,19 @@ suspend fun selectionShareText(context: Context, notes: List<Note>): String {
                 names = conversations.namesOf(note.id),
             )
         } else {
-            ShareText.noteBody(
-                text = note.textWithImage, // an attached image's text too, so an image-only note isn't blank
-                title = NoteTitle.clean(note.title) ?: DetailText.screenshotTitle(note), // decision 621
-                type = note.type,
-                createdAt = formatDateTime(note.createdAt),
-                editedAt = note.editedAt?.let(::formatDateTime),
-                sourceApp = note.sourceApp,
-            )
+            noteShareBody(note)
         }
     }
     return ShareText.many(parts)
 }
+
+/** One note that isn't a conversation, as it's shared with others. */
+internal fun noteShareBody(note: Note): String = ShareText.noteBody(
+    // An attached image's text too, so an image-only note isn't blank. Without the title, which has its own line.
+    text = note.copy(title = null).textWithImage,
+    title = NoteTitle.clean(note.title) ?: DetailText.screenshotTitle(note), // decision 621
+    type = note.type,
+    createdAt = formatDateTime(note.createdAt),
+    editedAt = note.editedAt?.let(::formatDateTime),
+    sourceApp = note.sourceApp,
+)

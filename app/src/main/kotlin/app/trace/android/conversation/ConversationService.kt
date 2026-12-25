@@ -143,7 +143,8 @@ class ConversationService : Service() {
                 val durationMs = rec.run { elapsed, level ->
                     conversations.setRecording(ConversationRecording.Active(startedAt, elapsed, level, maxMs))
                 }
-                conversations.finish(part, durationMs, startedAt)
+                // No note although the audio is there (the storage is full): it's tried again at the next start.
+                if (conversations.finish(part, durationMs, startedAt) == null && part.exists()) notices.recordingFailed(null, kept = true)
             } catch (e: Exception) {
                 Log.e(TAG, "Conversation recording failed", e)
                 ErrorLog.caught(ErrorLog.Feature.CONVERSATION_RECORDING, e)
@@ -187,7 +188,10 @@ class ConversationService : Service() {
                     }
                 }
                 Log.i(TAG, "Import decoded: ${durationMs / 1000} s")
-                conversations.finish(part, durationMs, createdAt)
+                if (conversations.finish(part, durationMs, createdAt) == null && part.exists()) {
+                    conversations.importFailed("Couldn't save it yet. Trace tries again the next time it starts.")
+                    notifyImportFailed()
+                }
             } catch (e: CancellationException) {
                 part.delete()
                 conversations.setWork(ConversationWork())
@@ -224,6 +228,7 @@ class ConversationService : Service() {
             // Already busy; but the service must still be in the foreground for this start. After a recording this is
             // where the paused transcription goes on, and "microphone" becomes "mediaProcessing".
             lookAgain = true
+            acquireWakeLock()
             val recording = recordingJob != null
             val shown = if (recording) recordingNotification() else workNotification(textOf(conversations.work.value) ?: "Working on conversations…")
             if (!ensureForeground(shown, microphone = recording) && !recording) {
@@ -397,11 +402,13 @@ class ConversationService : Service() {
 
     // ---------------------------------------------------------------- wake lock ----
 
+    /** Each call starts the time limit again: after a 3-hour recording, its transcription needs hours of its own. */
     private fun acquireWakeLock() {
-        if (wakeLock?.isHeld == true) return
-        wakeLock = getSystemService(PowerManager::class.java)
+        val lock = wakeLock ?: getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Trace:conversation")
-            .apply { acquire(WAKE_LOCK_TIMEOUT_MS) } // a safety limit, in case we never release it
+            .apply { setReferenceCounted(false) } // one release ends it, however often it was started
+            .also { wakeLock = it }
+        lock.acquire(WAKE_LOCK_TIMEOUT_MS) // a safety limit, in case we never release it
     }
 
     private fun releaseWakeLock() {

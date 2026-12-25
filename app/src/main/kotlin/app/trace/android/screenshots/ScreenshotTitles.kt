@@ -2,16 +2,13 @@ package app.trace.android.screenshots
 
 import android.util.Log
 import app.trace.ai.summary.ScreenshotNoteWriter
-import app.trace.ai.summary.TextGenerator
-import app.trace.ai.AiModels
-import app.trace.android.ai.AiServices
+import app.trace.android.conversation.ConversationSummarizer
 import app.trace.android.data.NoteDao
 import app.trace.speech.Romanizer
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.fold
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 
@@ -27,9 +24,11 @@ import kotlinx.coroutines.sync.Mutex
  * - Shares Gemma with Ask and conversation summaries (one answer at a time); indexing pauses meanwhile.
  */
 class ScreenshotTitles(
-    private val ai: AiServices,
+    private val gemma: ConversationSummarizer,
     private val dao: NoteDao,
     private val appScope: CoroutineScope,
+    /** Whether Trace is on screen. */
+    private val inUse: () -> Boolean,
 ) {
     private val running = Mutex()
     private val again = AtomicBoolean(false)
@@ -37,17 +36,18 @@ class ScreenshotTitles(
     /** Screenshots whose title failed in this run of the app: not tried again until Trace restarts. */
     private val failed = ConcurrentHashMap.newKeySet<Long>()
 
-    private fun available() = ai.files.isInstalled(AiModels.gemma4E2B)
+    /** Checked before every title: leaving Trace ends the work; the next time Trace comes on screen it goes on. */
+    private fun mayWrite() = gemma.isAvailable() && inUse() && gemma.hasRoom()
 
     /** Writes titles for screenshots that lack one, if Gemma is there. Safe to call often. */
     fun kick() {
-        if (!available()) return
+        if (!gemma.isAvailable()) return
         again.set(true)
         appScope.launch {
             if (!running.tryLock()) return@launch // the running loop picks up the new work
             try {
                 while (again.getAndSet(false)) {
-                    while (writeNext()) Unit
+                    gemma.holding { while (writeNext()) Unit } // loaded once for all of them
                 }
             } finally {
                 running.unlock()
@@ -57,25 +57,13 @@ class ScreenshotTitles(
 
     /** False when there's nothing (more) to do. */
     private suspend fun writeNext(): Boolean {
-        if (!available()) return false
+        if (!mayWrite()) return false
         val note = dao.newestUntitledScreenshot(failed.toList()) ?: return false
         val started = System.currentTimeMillis()
         return try {
             // Gemma reads Devanagari in a-z letters, as in Ask (decision 156); numbers become 0-9.
             val text = if (note.text.any { it in 'ऀ'..'ॿ' }) Romanizer.romanize(note.text) else note.text
-            val summary = if (!ScreenshotNoteWriter.worthATitle(text)) "" else ai.withGemma { llm ->
-                ScreenshotNoteWriter(
-                    TextGenerator { system, user ->
-                        ai.summarizing.value = true
-                        try {
-                            llm.generate(system, user, maxOutputTokens = MAX_OUTPUT_TOKENS)
-                                .fold(StringBuilder()) { all, piece -> all.append(piece) }.toString()
-                        } finally {
-                            ai.summarizing.value = false
-                        }
-                    },
-                ).write(text)
-            }
+            val summary = if (!ScreenshotNoteWriter.worthATitle(text)) "" else ScreenshotNoteWriter { system, user -> gemma.write(system, user, MAX_OUTPUT_TOKENS).orEmpty() }.write(text)
             // Only if the text is still the one read: an edit meanwhile cleared the summary for a new try.
             dao.setScreenshotSummary(note.id, summary, note.text)
             Log.i(TAG, "Screenshot ${note.id}: title ${if (summary.isEmpty()) "not needed" else "written"} in ${System.currentTimeMillis() - started} ms")

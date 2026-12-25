@@ -119,6 +119,15 @@ class SpeakerNamesTest {
     }
 
     @Test
+    fun carryOver_aFewWordsInsideAnothersTalk_dontNameThatVoice() {
+        // "me:- … preeti:- …" split one line of unnamed Speaker 1; the new run hears one long line there.
+        val old = listOf(line(0, 30, 1), line(30, 34, 0), line(34, 40, 1, corrected = 3))
+        val new = listOf(line(0, 30, 1), line(30, 40, 1), line(40, 60, 3))
+        assertEquals(emptyMap<Int, Int>(), SpeakerNames.carryOver(old, new, setOf(3)))
+        assertEquals("not the stranger's number 3", mapOf(3 to 4), SpeakerNames.numbers(old, new, setOf(3)))
+    }
+
+    @Test
     fun carryOver_usesTheLinesAsShown() {
         // Old: you said lines of model speaker 2 were speaker 1 ("Who said this?"); the name was on 1.
         val old = listOf(line(0, 10, 2, corrected = 1), line(10, 20, 2, corrected = 1))

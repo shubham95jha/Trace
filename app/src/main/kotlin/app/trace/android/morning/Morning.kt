@@ -133,7 +133,8 @@ object Morning {
         val linked = input.tasks.filter { it.noteId == noteId && it.lineText != null }
             .map { TaskRules.titleFromLine(it.lineText!!) }.toSet()
         val onCard = shownTasks.map { it.title.trim().lowercase() }.toSet()
-        val open = list.open.map { TaskRules.titleFromLine(it.text) }
+        // Only boxes a tap can tick: TaskLists also reads "☐ milk" and "[ ]milk", which a note's own boxes don't.
+        val open = list.open.map { TaskRules.titleFromLine(it.text) }.filter { TaskRules.boxToSet(list.note.text, it, true) != null }
             .filter { it.isNotEmpty() && it !in linked && it.lowercase() !in onCard }
             .distinct()
         if (open.isEmpty()) return null

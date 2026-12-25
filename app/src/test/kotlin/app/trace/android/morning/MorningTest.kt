@@ -67,6 +67,12 @@ class MorningTest {
     }
 
     @Test
+    fun listLines_onlyThoseATapCanTick() {
+        val note = note(9, "tasks\n[ ] 1.5 kg aloo\n☐ milk\n[ ]bread", morning.minusHours(1).toInstant().toEpochMilli())
+        assertEquals(listOf("1.5 kg aloo"), build(notes = listOf(note)).list!!.lines)
+    }
+
+    @Test
     fun listLines_alreadyTasks_notDoubled() {
         val list = note(10, "Task for tomorrow\n[ ] milk\n[ ] get drive\n[x] cut nails\n[ ] call bank", ms(today.minusDays(1), 22))
         val tasks = listOf(

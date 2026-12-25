@@ -465,7 +465,7 @@ fun NotesScreen(
     LifecycleResumeEffect(Unit) {
         resumes++
         // The lock-screen note or the share popup may have left text here that it couldn't save (decision 822).
-        drafts?.capture?.let { if (it.isNotBlank() && draft.isBlank()) draft = it }
+        drafts?.capture?.let { draft = Drafts.onResume(kept = it, shown = draft) }
         onPauseOrDispose { }
     }
     val now = remember(notes, resumes) { ZonedDateTime.now() }
