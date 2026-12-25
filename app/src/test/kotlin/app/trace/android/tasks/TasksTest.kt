@@ -8,6 +8,8 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -42,7 +44,8 @@ class TasksTest {
         override suspend fun all() = tasks.values.toList()
         override fun observeAll(): Flow<List<Task>> = flowOf(tasks.values.toList())
         override suspend fun maxPosition() = tasks.values.maxOfOrNull { it.position } ?: 0
-        override suspend fun note(id: Long) = notes[id]
+        var readTakes = 0L
+        override suspend fun note(id: Long) = notes[id].also { if (readTakes > 0) kotlinx.coroutines.delay(readTakes) }
         override suspend fun setNoteText(id: Long, text: String, editedAt: Long) { notes[id] = notes.getValue(id).copy(text = text) }
         override fun observeTextNotesSince(sinceMs: Long): Flow<List<TaskNoteRow>> = flowOf(notes.values.toList())
         override fun observeLinkedNotes(): Flow<List<TaskNoteRow>> = flowOf(notes.values.filter { n -> tasks.values.any { it.noteId == n.id && it.lineText != null } })
@@ -51,6 +54,17 @@ class TasksTest {
     private val dao = FakeDao()
     private val changed = mutableListOf<Long>()
     private val tasks = Tasks(dao, CoroutineScope(Dispatchers.Unconfined), now = { written + 1000 }, zone = { zone }, onChanged = { id, _ -> changed += id })
+
+    @Test
+    fun twoTicksAtTheSameMoment_bothReachTheNote() = runBlocking {
+        val text = "tasks\n[ ] milk\n[ ] eggs"
+        dao.notes[7] = TaskNoteRow(7, text, written)
+        tasks.makeFromList(7, text, written)
+        dao.readTakes = 30
+        val (milk, eggs) = dao.tasks.values.toList()
+        listOf(async { tasks.setDone(milk, true) }, async { tasks.setDone(eggs, true) }).awaitAll()
+        assertEquals("tasks\n[x] milk\n[x] eggs", dao.notes.getValue(7).text)
+    }
 
     @Test
     fun makeFromList_twice_makesNoSecondTasks() = runBlocking {
