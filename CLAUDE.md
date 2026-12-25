@@ -90,8 +90,8 @@ this used, and how?") send an Explore agent: only its answer fills your context.
 - **While working, run only the tests you touched:** `./gradlew --offline :ai:testDebugUnitTest --tests 'app.trace.ai.ask.*'`
   or `./gradlew --offline :app:testDebugUnitTest --tests '*tasks*'`.
 - **Before you commit code:** `scripts/heavy.sh 4 ./gradlew --offline test assembleDebug assembleRelease > <file> 2>&1`
-  in the background (10+ min; waits for 4 GB of memory; Gemma needs 3, training 2), then
-  `grep -E "^e: |FAILED|BUILD" <file>`. Docs only: not needed.
+  in the background (10+ min; waits for 4 GB free; Gemma needs 3, training 2), then
+  `grep -E "^e: |FAILED|BUILD" <file>`. Docs only: skip.
 - **Modules:** `:app`; `:speech` (sherpa-onnx); `:ai` (LiteRT-LM, all the Ask and search logic); `:ai-bench` and
   `:recognizer-probe` (measuring apps). PC benches: `tools/`, `scripts/`.
 
