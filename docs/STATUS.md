@@ -3,10 +3,10 @@
 Only "now" belongs here, in at most 5 KB: at every merge the lead chat replaces lines and removes finished ones, and never
 adds a log. How each part works: `docs/map/`. Merging, night routine, review inbox: `docs/COORDINATOR.md`.
 
-**Last updated:** 25 Dec 2026, 07:50. Database version 15.
+**Last updated:** 25 Dec 2026, 09:40. Database version 15.
 
-**Installed on Trace dev:** the fast "daily" build (829) of main 3d0c7c7, since 25 Dec 05:44, build number 1502 (backup
-`trace-dev-db-backup-2026-12-25-0543`, 36 notes, checks ok). Built with **unsure words on** (one uncommitted line,
+**Installed on Trace dev:** the fast "daily" build (829) of main 54a7eda, since 25 Dec 09:28, build number 1502 (backup
+`trace-dev-db-backup-2026-12-25-0927`, 36 notes, checks ok). Built with **unsure words on** (one uncommitted line,
 `UnsureWords.ENABLED = true`); main has it off. Every new build for Trace dev needs both.
 **Trace test** (`app.trace.android.trial`, made-up notes) is on the phone too: try new versions there first (826).
 **Real Trace:** still its build of 5 Dec (database version 3), until the user says go.
@@ -26,7 +26,7 @@ What was measured and not used: "Dead ends" in each map. Read that before propos
 
 ## On branches
 Being worked on: the holiday plan, `docs/design/holiday-plan.md` (which chat owns which files). On main, not yet
-on Trace dev: 880–886 (self-running phone checks), 920–921 (memory check before Gemma loads, about 20 bug fixes).
+on Trace dev or tried on the phone: 922–926 (second bug hunt: undo, ticks, long notes, Ask).
 
 Waiting:
 - `claude/memory-profile-aa991e` (760–768), waits for the user: memories proposed from typed notes, off by default. It found
@@ -44,8 +44,8 @@ How to test: `docs/PHONE.md`. Steps per feature: decisions 295, 384, 533, 556, 5
   search results, "name:- …" lines split per speaker, morning card, timeline, General chat, ratings, AI filter.
 - [ ] Emoji guard: ask Gemma about a note full of emoji.
 - [ ] The lock-screen note. Never try a full phone or a damaged database on Trace dev.
-- [ ] 840–933, on Trace test first: `docs/design/holiday-phone-checks.md` (run by a script), and Ask: low memory, Trace closed
-  behind the photo picker, a photographed Hindi bill. Then Trace dev.
+- [ ] 922–926 on Trace test (`scripts/trace-test.py`; the rest passed, 25 Dec), then Trace dev.
+- [ ] Open: amounts one row off on a tilted photo of a bill; summaries wait below 2,500 MB free (920) until Trace opens.
 - [ ] In the fast build, not tried yet: a long real conversation.
 - [ ] App lock checklist, 16 points, also Ask while locked. **user**
 - [ ] Screenshots: zoom, auto-import. **user**
