@@ -83,7 +83,7 @@ def cache_file(folder, split, cond, cut, model, part):
 
 # ---------- run ----------
 
-def run(folder, cond, cut="base", model=None, part="1/1", split="practice", noises=None, threads=4, take=1):
+def run(folder, cond, cut="base", model=None, part="1/1", split="practice", noises=None, threads=4, take=1, penalty=0, sound="sherpa"):
     import ctc
     import replay
     from harder import Sounds, apply, load
@@ -91,10 +91,15 @@ def run(folder, cond, cut="base", model=None, part="1/1", split="practice", nois
     k, n = map(int, part.split("/"))
     mine = list(every(rows, take).values())[k - 1:: n]
     sounds = Sounds(noises)
-    m = ctc.Model(model or replay.IC, int(threads))
+    rnnt = model and (Path(model) / "joiner.onnx").exists()  # the second decoder (950): it writes text, there are no scores per frame to keep
+    if rnnt:
+        from rnnt import Model
+        m = Model(model, int(threads), sound)
+    else:
+        m = ctc.Model(model or replay.IC, int(threads))
     params = dict(replay.PHONE_VAD, **CUTS[cut])
     before, after = params.pop("pad", (0.0, 0.0))  # seconds of sound added around each piece, never into the piece before
-    rec, ids, lps, blanks, sizes = [], [], [], [], []
+    rec, ids, lps, blanks, sizes, texts = [], [], [], [], [], []
     for r in mine:
         x = load(folder / r["wav"])
         if cond != "clean":
@@ -103,15 +108,22 @@ def run(folder, cond, cut="base", model=None, part="1/1", split="practice", nois
         last = 0.0
         for s, e in replay.vad_pieces(x, params):
             s, e, last = max(last, s - before), e + after, e + after
+            rec.append(r["id"])
+            if rnnt:
+                texts.append(m.text(m.tokens(x[int(s * replay.SR): int(e * replay.SR)], float(penalty))))
+                continue
             lp = m.logprobs(x[int(s * replay.SR): int(e * replay.SR)])
             top = np.argsort(-lp, axis=1)[:, :TOP] if len(lp) else np.zeros((0, TOP), int)
             ids.append(top.astype(np.int16))
             lps.append(np.take_along_axis(lp, top, 1).astype(np.float32) if len(lp) else np.zeros((0, TOP), np.float32))
             blanks.append(lp[:, m.blank].astype(np.float32) if len(lp) else np.zeros(0, np.float32))
             sizes.append(len(lp))
-            rec.append(r["id"])
-    out = cache_file(folder, split, cond, cut, Path(model).name if model else "today", part)
+    out = cache_file(folder, split, cond, cut, (Path(model).name + (f"-b{penalty}" if float(penalty) else "") + ("" if sound == "sherpa" else "-" + sound)) if model else "today", part)
     out.parent.mkdir(exist_ok=True)
+    if rnnt:
+        np.savez(out, rec=np.array(rec), texts=np.array(texts))
+        print(f"{out.name}: {len(mine)} recordings, {len(rec)} pieces")
+        return
     np.savez(out, rec=np.array(rec), sizes=np.array(sizes), ids=np.concatenate(ids), lps=np.concatenate(lps), blank=np.concatenate(blanks))
     print(f"{out.name}: {len(mine)} recordings, {len(rec)} pieces, {sum(sizes) * 0.04 / 60:.1f} min of speech")
 
@@ -184,6 +196,11 @@ def beam_decode(job):
 
 def decode(z, blank, vocab, how):
     """{recording id: text} with greedy decoding, or greedy with the blank made less likely (blank-<penalty>)."""
+    if "texts" in z:
+        text = defaultdict(list)
+        for r, t in zip(z["rec"], z["texts"]):
+            text[str(r)].append(str(t))
+        return {r: " ".join(t) for r, t in text.items()}
     penalty = float(how.split("-", 1)[1]) if how.startswith("blank-") else 0.0
     out, at, ids, lps, bl = defaultdict(list), 0, z["ids"], z["lps"], z["blank"]
     nonblank = ids != blank

@@ -7,7 +7,7 @@ sherpa-onnx already ships `onnxruntime.dll` (1.28.2). This file calls its C API 
 
 The C API is a table of function pointers (`OrtApi`) whose order never changes between versions (new entries
 are only appended), so the indices below are fixed. `selftest()` checks the ones it can before anything runs.
-Only float32 / int64 inputs and float32 outputs are supported: enough for the NeMo CTC model.
+Only float32 / int32 / int64 inputs and float32 or length outputs are supported: enough for the NeMo CTC model.
 """
 import ctypes
 import os
@@ -27,7 +27,7 @@ GET_DIMENSIONS_COUNT, GET_DIMENSIONS, GET_TENSOR_TYPE_AND_SHAPE = 61, 62, 65
 CREATE_CPU_MEMORY_INFO, GET_DEFAULT_ALLOCATOR = 69, 78
 RELEASE_VALUE, RELEASE_TENSOR_TYPE_AND_SHAPE = 96, 99
 
-FLOAT, INT64 = 1, 7  # ONNXTensorElementDataType
+FLOAT, INT32, INT64 = 1, 6, 7  # ONNXTensorElementDataType
 
 
 def _dll_path():
@@ -96,7 +96,7 @@ class Session:
 
     def _tensor(self, arr):
         arr = np.ascontiguousarray(arr)
-        kind = {np.dtype(np.float32): FLOAT, np.dtype(np.int64): INT64}[arr.dtype]
+        kind = {np.dtype(np.float32): FLOAT, np.dtype(np.int32): INT32, np.dtype(np.int64): INT64}[arr.dtype]
         shape = (c_int64 * arr.ndim)(*arr.shape)
         val = c_void_p()
         self.ort.check(self.ort.f(CREATE_TENSOR_WITH_DATA, c_void_p, c_void_p, c_size_t, POINTER(c_int64), c_size_t, c_int, POINTER(c_void_p))(
@@ -127,6 +127,8 @@ class Session:
             count = int(np.prod(shape)) if shape else 1
             if name == "length" or name.endswith("_len") or name.endswith("lens"):
                 data = np.ctypeslib.as_array(ctypes.cast(ptr, POINTER(c_int64)), shape=(count,)).copy().reshape(shape)
+            elif name.endswith("_lengths"):  # int32, in the RNNT decoder
+                data = np.ctypeslib.as_array(ctypes.cast(ptr, POINTER(c_int)), shape=(count,)).copy().reshape(shape)
             else:
                 data = np.ctypeslib.as_array(ctypes.cast(ptr, POINTER(ctypes.c_float)), shape=(count,)).copy().reshape(shape)
             self.ort.f(RELEASE_VALUE, c_void_p, restype=None)(val)

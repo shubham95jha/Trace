@@ -18,12 +18,14 @@ on one car recording, and training material for Trace's own speech model. **The 
 | `pieces.py` | Hindi text to the model's word pieces |
 | `model.py` | the network in PyTorch, and the proof that it equals the ONNX file |
 | `train.py` | training that goes on after a stop, and `export` |
+| `rnnt.py`, `rnnt.sh` | the model's second decoder: out of the .nemo file into sherpa-onnx's format; its whole test (950) |
+| `probe.py` | how sherpa-onnx prepares the sound, measured; run it after an upgrade (951) |
 | `judge.sh` | finish a run, export it, score it; `OWN=0` leaves the user's lines out while recipes are compared (948) |
 | `paired.py`, `kinds.py` | is a gain more than chance, speaker by speaker; the kinds of mistakes |
 | `sides.py` | whom other recognisers side with where two models disagree: the user's lines lean towards today's model (949) |
 
-Commands are at the top of each file. All but `model.py` and `train.py` run with `speech-test/.venv/Scripts/python.exe -I`;
-those two need PyTorch in an environment of their own.
+Commands are at the top of each file. All but `model.py`, `train.py` and `rnnt.py export` run with `speech-test/.venv/Scripts/python.exe -I`;
+those need PyTorch in an environment of their own.
 
 **Memory:** `evaluate.py run` takes about 0.7 GB. Look at the free memory first, then split with `part=1/2` and `part=2/2`.
 

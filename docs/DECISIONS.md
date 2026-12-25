@@ -8494,3 +8494,29 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   may have learned from recordings like the public ones; they can only say which side is more believable.
 - **Revisit if:** a trained model passes on the locked half and by this check, but not on your lines. Then only a person's ear
   decides: about 20 short clips, two texts each, without saying which model wrote which.
+
+## 950. The model's second decoder (RNNT): the test is ready before the file is (decided while you were away; review)
+- **Chose:** take the RNNT decoder out of AI4Bharat's own file ourselves and test it before the long training run. The encoder is
+  today's file with its last layer cut off (numerically the same); the decoder is two small extra files, written without export
+  tools. About 203 MB instead of 198.
+- **Proven with made-up numbers in the real shapes:** sherpa-onnx 2.0.3 loads it and writes the same as our own decoding (9,991 of
+  9,992 word pieces), gives a score for every word piece, and loads words to lean towards. Whether leaning helps isn't measured.
+- **Order:** which piece number goes back into the decoder (try both, a few recordings), then the practice half, `sides.py`, your 60
+  lines, the score per word. Bar: 940.
+- **Over:** NVIDIA's export tools: a download of several GB for two files of 17 MB.
+- **Revisit if:** the file's decoder has another shape than expected; the export then stops and says so.
+
+## 951. How sherpa-onnx prepares the sound, measured: right for today's model, not for RNNT models (decided while you were away; review)
+- **Found** with tiny models that give the sound features away (`probe.py`, 4 seconds):
+
+  | | Window | Highest pitch |
+  |---|---|---|
+  | how the model learnt | Hann | 8,000 Hz |
+  | sherpa-onnx, models like today's (CTC) | Hann | 8,000 Hz |
+  | sherpa-onnx, NeMo RNNT models | Povey | 7,600 Hz |
+
+- **Means:** nothing is wrong in the app today. An RNNT model would hear slightly different sound than it learnt with, and the app
+  can't set that. So the RNNT test measures both ways: the difference is what a fix in sherpa-onnx would be worth.
+- **Also fixed:** our own test code (`ctc.py`) handled very quiet parts differently from the app. Training uses the same code, so
+  this was found in time for the long run. All comparisons are scored again with it.
+- **Revisit if:** sherpa-onnx is upgraded: run `probe.py` again.
