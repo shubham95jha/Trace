@@ -8472,6 +8472,8 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   | clean, read speech | 8.0 % | 0.0 | 0.0 to 0.0 |
   | your 60 lines | 26.9 % | +0.7 (+0.8 in `score.py`) | -0.1 to +1.5 |
 
+- **Learning three times as fast** (6e-5 instead of 2e-5), the same otherwise, scored on public speech only: table conversations -1.2
+  (-1.8 to -0.5), clean conversations -0.4 (-0.8 to 0.0), read speech no worse.
 - **Chose:** not to hand this model over; it misses the bar (940). Recipes are compared on public speech only, and your lines are
   scored only for a model that might be handed over: choosing by them would wear the exam out.
 - **Revisit if:** the long run is done.
