@@ -9,6 +9,8 @@ import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * What screens, the widget and notifications use to read and change tasks (decisions 660–667).
@@ -97,7 +99,10 @@ class Tasks(
         }
     }
 
-    private suspend fun syncLine(task: Task) {
+    /** Held from reading a note's text to saving it with one more tick: of two ticks at the same moment, neither is lost. */
+    val lineLock = Mutex()
+
+    private suspend fun syncLine(task: Task): Unit = lineLock.withLock {
         val noteId = task.noteId ?: return
         val lineText = task.lineText ?: return
         val note = dao.note(noteId)?.takeIf { task.noteCreatedAt == null || it.createdAt == task.noteCreatedAt } ?: return

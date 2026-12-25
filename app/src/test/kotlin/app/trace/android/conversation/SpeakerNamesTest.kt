@@ -134,4 +134,17 @@ class SpeakerNamesTest {
         val new = listOf(line(0, 20, 4))
         assertEquals(mapOf(1 to 4), SpeakerNames.carryOver(old, new, setOf(1)))
     }
+
+    // ---- a summary written with labels that have changed since ----
+
+    @Test
+    fun newLabels_followARenameAndAMerge_andTwoNamesCanSwap() {
+        val then = listOf(line(0, 1, 0), line(1, 2, 2), line(2, 3, 3), line(3, 4, -1))
+        val merged = then.map { if (it.speaker == 3) it.copy(correctedSpeaker = 0) else it }
+        val labels = SpeakerNames.newLabels(then, emptyMap(), merged, mapOf(2 to "Papa"))
+        assertEquals(mapOf("Speaker 2" to "Papa", "Speaker 3" to "Me"), labels)
+        assertEquals("Papa told Me. Speaker 21?", SpeakerNames.relabel("Speaker 2 told Speaker 3. Speaker 21?", labels))
+        assertEquals("B met A.", SpeakerNames.relabel("A met B.", mapOf("A" to "B", "B" to "A")))
+        assertEquals(emptyMap<String, String>(), SpeakerNames.newLabels(then, mapOf(2 to "Papa"), then, mapOf(2 to "Papa")))
+    }
 }

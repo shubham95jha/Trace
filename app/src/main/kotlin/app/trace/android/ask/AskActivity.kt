@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +56,8 @@ import app.trace.android.chat.openChatWith
 import app.trace.android.lock.setLockedContent
 import app.trace.android.models.openSpeechModels
 import app.trace.android.ui.AfterOpenNote
+import app.trace.android.ui.LongTexts
+import app.trace.android.ui.followAnswer
 import app.trace.android.ui.openNote
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -78,6 +81,9 @@ fun openAskWith(context: Context, question: String) {
 }
 
 private const val EXTRA_QUESTION = "question"
+
+/** What was in the box, kept with the screen. */
+private const val STATE_DRAFT = "draft"
 
 /**
  * "Ask your notes": its own Activity (like the Models screen) so the notes
@@ -105,6 +111,11 @@ class AskActivity : ComponentActivity() {
                 viewModel.setDraft(it)
                 viewModel.ask()
             }
+        }
+        // Android closed Trace meanwhile, e.g. behind the photo picker: the question is back in the box.
+        if (savedInstanceState != null && viewModel.isNew) {
+            val typed = savedInstanceState.getString(STATE_DRAFT)?.let(LongTexts::restore).orEmpty()
+            viewModel.setDraft(typed.ifBlank { intent.getStringExtra(EXTRA_QUESTION).orEmpty() })
         }
         setLockedContent {
             val ai = (application as TraceApplication).ai
@@ -186,6 +197,11 @@ class AskActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_DRAFT, LongTexts.save(viewModel.state.value.draft))
+    }
+
     override fun onStart() {
         super.onStart()
         sourceOpened = false
@@ -198,6 +214,7 @@ class AskActivity : ComponentActivity() {
         super.onStop()
         // A rotation recreates the screen within a moment: keep the model loaded then.
         if (isChangingConfigurations) return
+        viewModel.cancelListening() // also when the answer goes on behind a source: the microphone never does
         if (sourceOpened && viewModel.state.value.busy) {
             // Looking at a source must not cut off the answer that is still being written (decision 855).
             releaseLater = lifecycleScope.launch {
@@ -253,11 +270,12 @@ private fun AskScreen(state: AskState, indexingLine: String?, actions: AskAction
     // per question: rememberSaveable stops a rotation from jumping back there.
     val newestTurn = state.turns.lastOrNull()?.id ?: -1
     var scrolledTo by rememberSaveable { mutableIntStateOf(-1) }
+    val newestRows by rememberUpdatedState(rows)
+    val answering by rememberUpdatedState(state.busy)
     LaunchedEffect(newestTurn) {
         if (newestTurn != scrolledTo) {
             scrolledTo = newestTurn
-            val index = rows.indexOfFirst { it is AskRow.Question && it.turn.id == newestTurn }
-            if (index >= 0) listState.animateScrollToItem(index)
+            listState.followAnswer({ newestRows.indexOfFirst { it is AskRow.Question && it.turn.id == newestTurn } }, { answering })
         }
     }
 

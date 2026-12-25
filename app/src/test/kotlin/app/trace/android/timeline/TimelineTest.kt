@@ -89,6 +89,13 @@ class TimelineTest {
         assertTrue(pages in 3..4)
     }
 
+    @Test
+    fun aFirstPageAfterAFailedReload_replacesTheRows_soNoneIsThereTwice() {
+        val rows = (1L..3L).map { TimelineItem("n:$it", it, TimelineKind.NOTE, it, NoteType.TEXT, "note $it") }
+        assertEquals(rows, TimelinePages.shown(rows, rows, first = true))
+        assertEquals(rows, TimelinePages.shown(rows.take(1), rows.drop(1), first = false))
+    }
+
     @Test fun `row words come from stored text`() {
         assertEquals("Groceries", TimelineText.firstLine("\n### Groceries\n- milk"))
         assertEquals("hang clothes", TimelineText.firstLine("[ ] hang clothes"))

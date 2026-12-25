@@ -24,6 +24,12 @@ class PromptTokensTest {
         assertFalse(PromptTokens.fits("system", big, 350))
     }
 
+    @Test fun `only a question that fills Gemma's whole memory is too long`() {
+        val system = AskPrompt.systemInstruction("25 Dec 2026")
+        assertFalse(PromptTokens.tooLong(system, "kab dena hai ".repeat(300))) // 3,900 letters
+        assertTrue(PromptTokens.tooLong(system, "kab dena hai ".repeat(900))) // 11,700 letters
+    }
+
     @Test fun `fit chooses again with a smaller budget until the prompt fits`() {
         val budgets = mutableListOf<Int>()
         // Each budget unit becomes one "word " (about 1.4 tokens).

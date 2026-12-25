@@ -55,6 +55,7 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 /**
  * The morning card at the top of the home list (decisions 700–704): from 5 am until noon, or until its ✕. What goes
@@ -284,12 +285,15 @@ object MorningCardState {
      * different note that got the same id after a restore.
      */
     suspend fun setListLine(app: TraceApplication, noteId: Long, noteCreatedAt: Long?, line: String, done: Boolean) {
-        val note = app.database.noteDao().notesByIds(listOf(noteId)).firstOrNull()
-            ?.takeIf { noteCreatedAt == null || it.createdAt == noteCreatedAt } ?: return
-        val mark = TaskRules.boxToSet(note.text, line, done)?.mark ?: return
-        val after = Checklist.toggle(note.text, mark)
-        app.tickLog.boxTapped(noteId, note.text, after, mark, System.currentTimeMillis())
-        app.notes.saveEdit(note, after)
-        app.tasks.noteTextChanged(noteId, note.text, after)
+        val (before, after) = app.tasks.lineLock.withLock {
+            val note = app.database.noteDao().notesByIds(listOf(noteId)).firstOrNull()
+                ?.takeIf { noteCreatedAt == null || it.createdAt == noteCreatedAt } ?: return
+            val mark = TaskRules.boxToSet(note.text, line, done)?.mark ?: return
+            val after = Checklist.toggle(note.text, mark)
+            app.tickLog.boxTapped(noteId, note.text, after, mark, System.currentTimeMillis())
+            app.notes.saveEdit(note, after)
+            note.text to after
+        }
+        app.tasks.noteTextChanged(noteId, before, after)
     }
 }

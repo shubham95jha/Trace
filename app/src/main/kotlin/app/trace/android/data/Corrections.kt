@@ -176,4 +176,15 @@ interface CorrectionDao {
         for ((id, text, by) in changes) setCorrected(id, text, by)
         setNoteText(noteId, noteText(segments(noteId)))
     }
+
+    /**
+     * [updateLines] for the fix list. It read the lines a while ago (working out the fixes takes seconds in a long
+     * conversation), so a line you corrected meanwhile is looked at again here and left alone.
+     */
+    @Transaction
+    suspend fun updateFixListLines(noteId: Long, changes: List<Triple<Long, String?, Int?>>, noteText: (List<ConversationSegment>) -> String) {
+        val yours = segments(noteId).filter { it.correctedBy == ConversationSegment.BY_YOU }.map { it.id }.toSet()
+        for ((id, text, by) in changes) if (id !in yours) setCorrected(id, text, by)
+        setNoteText(noteId, noteText(segments(noteId)))
+    }
 }

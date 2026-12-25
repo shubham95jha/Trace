@@ -51,7 +51,7 @@ import app.trace.android.R
  * The ViewModel owns the text, so a search survives screen rotation.
  */
 @Composable
-fun SearchBar(query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit, below: @Composable () -> Unit = {}) {
+fun SearchBar(query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit, backCloses: Boolean = true, below: @Composable () -> Unit = {}) {
     // A handle to move keyboard focus into the text field from code.
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -65,7 +65,9 @@ fun SearchBar(query: String, onQueryChange: (String) -> Unit, onClose: () -> Uni
     // While searching, back closes the search instead of leaving the app.
     // If the keyboard is open, the first back only closes the keyboard
     // (Android handles that before us); the next one closes the search.
-    BackHandler(onBack = onClose)
+    // Not while results are ticked ([backCloses]): then back clears the ticks first (decision 646). Said here,
+    // because of several back handlers the newest one wins, and this one comes with the search.
+    BackHandler(enabled = backCloses, onBack = onClose)
 
     Surface {
       // [below]: the filter chips (decision 460), under the box, inside the same bar.

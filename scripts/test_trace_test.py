@@ -68,11 +68,19 @@ class WithPhone(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
-        for name, value in {"shell": self.phone.shell, "ready": lambda: None, "home": lambda: None,
+        for name, value in {"shell": self.phone.shell, "ready": lambda: None, "watch_for_a_finger": lambda: None, "home": lambda: None,
                             "SETTINGS": self.folder / "settings.json", "FIRST": self.folder / "first.txt"}.items():
             patch = mock.patch.object(tt, name, value)
             patch.start()
             self.addCleanup(patch.stop)
+
+
+class StopsForAHand(WithPhone):
+    def test_a_touch_stops_the_next_tap(self):
+        touched = mock.Mock(**{"poll.return_value": 0})
+        with mock.patch.object(tt, "FINGER", [touched]), self.assertRaises(SystemExit):
+            tt.act("input tap 1 1")
+        self.assertEqual([], self.phone.said)
 
 
 class LeavesThePhoneAsItWas(WithPhone):

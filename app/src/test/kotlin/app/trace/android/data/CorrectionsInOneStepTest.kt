@@ -85,6 +85,16 @@ class CorrectionsInOneStepTest {
     }
 
     @Test
+    fun `the fix list doesn't overwrite a correction made while it was thinking`() = runBlocking {
+        val line = conversation()
+        dao.updateLines(line.noteId, listOf(Triple(line.id, "ek phone", ConversationSegment.BY_YOU))) { it.single().correctedText!! }
+        // Worked out from the line as it was before that.
+        dao.updateFixListLines(line.noteId, listOf(Triple(line.id, "ek mobile", ConversationSegment.BY_FIX_LIST))) { it.single().correctedText!! }
+        assertEquals("ek phone", dao.segment(line.id)?.correctedText)
+        assertEquals("ek phone", noteText())
+    }
+
+    @Test
     fun `a correction cut off before the note's text leaves the line as it was`() {
         val line = conversation()
         assertThrows(Cut::class.java) {

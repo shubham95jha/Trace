@@ -105,9 +105,7 @@ class TimelineViewModel(
     }
 
     private suspend fun loadPage(filter: TimelineFilter, atLeast: Int = 0) {
-        // The first page replaces what's shown, also when it comes after a reload that failed: added below the old
-        // rows, the same rows would be there twice, which closes the app.
-        val replace = cursor == null
+        val first = cursor == null
         val items = mutableListOf<TimelineItem>()
         do {
             val after = cursor
@@ -118,7 +116,7 @@ class TimelineViewModel(
             cursor = page.next
             items += page.items
         } while (items.size < atLeast && cursor != null)
-        _state.update { it.copy(items = (if (replace) emptyList() else it.items) + items, loading = false, done = cursor == null) }
+        _state.update { it.copy(items = TimelinePages.shown(it.items, items, first), loading = false, done = cursor == null) }
     }
 
     private var shownBefore = false

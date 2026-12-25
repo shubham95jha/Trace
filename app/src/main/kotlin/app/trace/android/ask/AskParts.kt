@@ -589,8 +589,9 @@ private fun StatusAboveInput(state: AskState, onRetryLoad: () -> Unit) {
                 )
             }
         }
-        state.inputNote != null -> Text(state.inputNote, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = modifier)
     }
+    // On a line of its own: Gemma loads for 10 seconds after each opening, and Send or the mic seemed to do nothing then.
+    if (state.inputNote != null) Text(state.inputNote, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = modifier)
 }
 
 /** While you speak: cancel, time and level, and "done". */

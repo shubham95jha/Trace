@@ -8472,6 +8472,14 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Limit:** Android's own fingerprint sheet isn't tried. Only Trace test has this helper.
 - **Revisit if:** the lock's screen changes.
 
+## 887. The phone checks stop for a hand, and use Android's photo picker (decided while you were away; review)
+- **Chose:** while a group runs, the script watches the touch screen itself. Its own taps don't show up there, so any touch is a
+  person, and the group stops at its next tap. For the photo check it puts one made-up bill in the gallery, picks it only if it
+  is the only picture of that minute, prints nothing the picker shows, and deletes the bill afterwards.
+- **Over:** only looking which app is in front (you could be holding the phone with Trace test open); testing the picker by hand.
+- **Costs:** the bill is in your gallery for about half a minute.
+- **Revisit if:** the picker changes how it names pictures ("Photo taken on 25 Dec 2026 8:21 am").
+
 ## 890. "Ask Gemma without your notes" under "couldn't find" (decided while you were away; review)
 - **Chose:** the button under every "I couldn't find that", also in "Ask this note". It opens the chat and asks the same
   question there. The chat then leaves out its "Ask your notes instead" hint for that question: that is where it came from.
@@ -8689,6 +8697,21 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Costs:** a loop that counts its own numbers up is now stopped only at 6,000 letters.
 - **Revisit if:** such a counting loop turns up in a real answer.
 
+## 922. A long note's text stays out of Android's saved state (decided while you were away; review)
+- **Found:** when Trace leaves the screen, Android gets the open page's state in one piece, and too big a piece closes the app. The
+  note page kept its text there four times or more, so from about 60,000 letters it could crash (worked out, not seen).
+- **Chose:** a text over 20,000 letters stays in Trace's memory, and only a number goes along (`LongTexts`). Turning the phone and
+  the app lock lose nothing. If Android ended Trace meanwhile, the page starts from the note as it was saved on leaving.
+- **Over:** a file per open note (more to clean up); leaving out only the older versions (the text itself could still be too long).
+- **Revisit if:** a long note comes back without its last letters.
+
+## 923. A question too long for Gemma goes back in the box (decided while you were away; review)
+- **Found:** a pasted question of about 11,000 letters or more always ended in "Something went wrong".
+- **Chose:** Ask counts first. If nearly no room is left for an answer, the question goes back in the box, with "That's too long for
+  Gemma to read at once. Shorten it, then ask again." Such messages now also show while Gemma is loading; before, they were hidden.
+- **Over:** cutting the question without a word, as the chat does at 2,000 letters: the end of a pasted text is often the question.
+- **Revisit if:** you paste long texts often; then Trace could offer to save them as a note and ask about that.
+
 ## 940. Public Hindi conversations as a fair test and as training material: the bars, written before measuring (decided while you were away; review)
 - **Chose:** test on IndicVoices (AI4Bharat, CC BY 4.0), split by speaker into a practice half and a locked half. The
   locked half is scored twice at most: today's model and the final candidate. Your 60 corrected lines stay the exam that
@@ -8825,3 +8848,24 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   may have learned from recordings like the public ones; they can only say which side is more believable.
 - **Revisit if:** a trained model passes on the locked half and by this check, but not on your lines. Then only a person's ear
   decides: about 20 short clips, two texts each, without saying which model wrote which.
+
+## 924. On a conversation's page only the newest speaker edit can be undone (decided while you were away; review)
+- **Found:** after splitting a line at "me:-" and then naming a speaker, two Undo bars showed. Each puts back every speaker as it was
+  before its own edit, so the older Undo also took the newer name away.
+- **Chose:** one bar, for the last edit; "Transcribe again" removes it, since the speaker numbers may then be other voices.
+- **Over:** an Undo that puts back only its own part (more code, and unclear when both edits touched the same speaker).
+- **Revisit if:** you miss undoing a split after naming someone.
+
+## 925. The newest question goes to the top while its answer grows (decided while you were away; review)
+- **Found:** a list can't scroll past its end. From the second question on, the new question stopped at the bottom and a long answer
+  grew below the screen, its thumbs too: that is why a phone check found no rating buttons after turning the phone.
+- **Chose:** Ask and the chat scroll on while the answer grows, until the question is at the top, the answer is finished, or you
+  scroll yourself. Once per question: turning the phone or the lock screen no longer makes the chat jump.
+- **Over:** following the last word to the end (the start of the answer would run out of sight while you read).
+- **Revisit if:** the moving list bothers you while reading.
+
+## 926. A source card shows the note's own title (decided while you were away; review)
+- **Chose:** Ask's source cards and the note widget show the title you gave a note first, as every other screen does. This replaces the
+  title rule of Decision 292 (the note's first line), which is older than the title field (Decision 620). Without a title, 292 stays.
+- **Over:** keeping the first line: a card then named a note differently from the note's own page.
+- **Revisit if:** you miss the first line on the cards; it could stand under the title.

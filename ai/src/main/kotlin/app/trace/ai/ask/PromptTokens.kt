@@ -64,6 +64,14 @@ object PromptTokens {
         prompt(system, user) + maxAnswerTokens <= AnswerStyle.CONTEXT_TOKENS
 
     /**
+     * Nearly nothing would be left for the answer, or not even the prompt fits: Gemma then fails without a useful word.
+     * With the notes already cut to [MIN_BUDGET] that is only so for a very long question.
+     */
+    fun tooLong(system: String, user: String): Boolean = prompt(system, user) + SHORTEST_ANSWER > AnswerStyle.CONTEXT_TOKENS
+
+    private const val SHORTEST_ANSWER = 100
+
+    /**
      * Chooses notes with [budget]; if the prompt built from them ([user]) doesn't leave room for the answer,
      * chooses again with a budget cut by the overshoot, up to [MAX_TRIES] times. The last choice is returned
      * either way: LiteRT-LM then cuts the answer short, as it did before.

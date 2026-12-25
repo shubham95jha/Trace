@@ -12,6 +12,7 @@ import app.trace.android.feedback.AnswerFeedback
 import app.trace.android.feedback.FeedbackScreen
 import app.trace.android.feedback.Rating
 import app.trace.android.data.NoteType
+import app.trace.android.data.ownTitle
 import app.trace.android.data.textWithImage
 import app.trace.android.ui.OpenAt
 import java.io.FileNotFoundException
@@ -196,6 +197,16 @@ object AskTurns {
     fun askedBefore(turns: List<AskTurn>): List<AskedBefore> =
         if (turns.lastOrNull()?.let(::askedBefore) == null) emptyList() else turns.mapNotNull(::askedBefore)
 
+    /** The filter "Ask again" keeps: one you chose with ×, also when × left nothing of it. Null: read it from the question. */
+    fun chosenFilter(turn: AskTurn): AskFilter? = if (turn.filterChosen) turn.filter ?: AskFilter() else null
+
+    /** A question too long for Gemma: out of the chat and back in the box, unless you have typed something there since. */
+    fun giveBack(state: AskState, id: Int, question: String): AskState = state.copy(
+        turns = state.turns.filter { it.id != id },
+        draft = state.draft.ifBlank { question },
+        inputNote = "That's too long for Gemma to read at once. Shorten it, then ask again.",
+    )
+
     /** Stop pressed: an unfinished turn keeps what it has so far and is marked stopped. */
     fun stop(turn: AskTurn): AskTurn = if (turn.inProgress) turn.copy(phase = TurnPhase.STOPPED) else turn
 
@@ -262,11 +273,12 @@ object AskTurns {
         listOf(draft.trim(), heard.trim()).filter { it.isNotEmpty() }.joinToString(" ")
 
     /**
-     * A source card's title (decision 292): a conversation's first summary sentence (its
+     * A source card's title, and the widget's: the note's own title (decision 926), else a conversation's first summary sentence (its
      * transcript starts with speaker names, which say little), a screenshot without text
      * "Screenshot", otherwise the note's first non-empty line. The card cuts it to one line.
      */
     fun sourceTitle(note: Note?, fallbackText: String): String {
+        note?.ownTitle?.let { return it }
         val summary = note?.summary?.takeIf { note.type == NoteType.CONVERSATION && it.isNotBlank() }
         if (summary != null) return firstSentence(summary)
         val text = note?.text ?: fallbackText

@@ -125,12 +125,12 @@ fun VoiceCapture(
 
     LaunchedEffect(message) {
         val current = message ?: return@LaunchedEffect
-        showVoiceMessage(snackbarHostState, current, onOpenSettings = {
+        showVoiceMessage(snackbarHostState, current.what, onOpenSettings = {
             // The app's own page in Android's settings (Permissions > Microphone).
             context.startActivity(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
             )
-        }, onImportModels = { openSpeechModels(context) }, onUndoCancel = viewModel::undoCancel, onDropCancelled = viewModel::dropCancelled)
+        }, onImportModels = { openSpeechModels(context) }, onUndoCancel = viewModel::undoCancel, onUndoGone = { viewModel.undoGone(current) })
         viewModel.messageShown(current)
     }
 
@@ -215,13 +215,13 @@ private suspend fun showVoiceMessage(
     onOpenSettings: () -> Unit,
     onImportModels: () -> Unit,
     onUndoCancel: () -> Unit,
-    onDropCancelled: () -> Unit,
+    onUndoGone: () -> Unit,
 ) {
     when (message) {
         VoiceMessage.CANCELLED -> {
             // Long = 10 seconds, like Undo for a deleted note.
             val result = host.showSnackbar("Recording deleted", actionLabel = "Undo", duration = SnackbarDuration.Long)
-            if (result == SnackbarResult.ActionPerformed) onUndoCancel() else onDropCancelled()
+            if (result == SnackbarResult.ActionPerformed) onUndoCancel() else onUndoGone()
         }
         VoiceMessage.NO_SPACE -> host.showSnackbar(RecordingSpace.MESSAGE, duration = SnackbarDuration.Long)
         VoiceMessage.NOT_SAVED_YET -> host.showSnackbar("Couldn't save the note. The recording is kept; Trace tries again when it next starts.")

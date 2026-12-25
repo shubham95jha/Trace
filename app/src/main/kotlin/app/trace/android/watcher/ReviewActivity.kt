@@ -263,7 +263,7 @@ private fun ReviewScreen(
                         unsorted = sections.unsorted.size,
                         gemmaInstalled = gemmaInstalled,
                         message = message,
-                        onSortNow = ::sortNow,
+                        onSortNow = { sortNow() },
                     )
                 }
             }
