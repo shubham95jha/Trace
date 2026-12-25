@@ -15,6 +15,7 @@ import app.trace.android.errors.ErrorLog
 import app.trace.android.errors.attempt
 import app.trace.speech.SpeechModels
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,6 +42,9 @@ sealed interface TranscriptStatus {
 /** One-off things to tell the user, shown as a snackbar. */
 enum class VoiceMessage { CANCELLED, NO_SPACE, TOO_SHORT, NOT_SAVED_YET, MIC_FAILED, PERMISSION_NEEDED, PERMISSION_BLOCKED, SAVED_NEEDS_MODEL }
 
+/** A message to show. [nr]: the same one twice is two messages, so a second "Recording deleted" gets its own 10 seconds. */
+data class VoiceNotice(val what: VoiceMessage, val nr: Int)
+
 /**
  * Drives recording on the notes screen: start, stop, cancel, and the status of
  * transcription.
@@ -60,8 +64,13 @@ class VoiceViewModel(
     private val _recorder = MutableStateFlow<RecorderState>(RecorderState.Idle)
     val recorder: StateFlow<RecorderState> = _recorder.asStateFlow()
 
-    private val _message = MutableStateFlow<VoiceMessage?>(null)
-    val message: StateFlow<VoiceMessage?> = _message.asStateFlow()
+    private val _message = MutableStateFlow<VoiceNotice?>(null)
+    val message: StateFlow<VoiceNotice?> = _message.asStateFlow()
+    private val notices = AtomicInteger()
+
+    private fun say(what: VoiceMessage) {
+        _message.value = VoiceNotice(what, notices.incrementAndGet())
+    }
 
     /**
      * `combine` merges two Flows: whenever either the number of waiting notes
@@ -94,7 +103,7 @@ class VoiceViewModel(
         val file = voiceNotes.newRecordingFile(startedAt)
         val maxMs = RecordingSpace.longestMs(file, MAX_DURATION_MS)
         if (maxMs == null) {
-            _message.value = VoiceMessage.NO_SPACE
+            say(VoiceMessage.NO_SPACE)
             return
         }
         val recorder = VoiceRecorder(file, maxMs)
@@ -112,28 +121,28 @@ class VoiceViewModel(
                 } else if (cancelled) {
                     dropCancelled() // an earlier one, if its Undo is still showing
                     cancelledFile = voiceNotes.setAside(file)?.let { it to durationMs }
-                    if (cancelledFile != null) _message.value = VoiceMessage.CANCELLED
+                    if (cancelledFile != null) say(VoiceMessage.CANCELLED)
                 } else {
                     val note = voiceNotes.finish(file, durationMs)
                     when {
                         // Long enough, but the note couldn't be saved: the recording is kept (decision 802).
-                        note == null && durationMs >= VoiceNotes.MIN_DURATION_MS -> _message.value = VoiceMessage.NOT_SAVED_YET
-                        note == null -> _message.value = VoiceMessage.TOO_SHORT
+                        note == null && durationMs >= VoiceNotes.MIN_DURATION_MS -> say(VoiceMessage.NOT_SAVED_YET)
+                        note == null -> say(VoiceMessage.TOO_SHORT)
                         models.missingForNoteMode().isNotEmpty() ->
-                            _message.value = VoiceMessage.SAVED_NEEDS_MODEL
+                            say(VoiceMessage.SAVED_NEEDS_MODEL)
                     }
                 }
             } catch (e: SecurityException) {
                 // The permission was taken away between the check and the start.
                 Log.w(TAG, "Recording refused", e)
                 voiceNotes.discard(file)
-                _message.value = VoiceMessage.PERMISSION_NEEDED
+                say(VoiceMessage.PERMISSION_NEEDED)
             } catch (e: Exception) {
                 Log.e(TAG, "Recording failed", e)
                 ErrorLog.caught(ErrorLog.Feature.RECORDING, e)
                 // Keep whatever audio got written, if it's long enough to matter.
                 val saved = runCatching { voiceNotes.finish(file, Wav.repair(file)) }.getOrNull()
-                if (saved == null) _message.value = VoiceMessage.MIC_FAILED
+                if (saved == null) say(VoiceMessage.MIC_FAILED)
             } finally {
                 active = null
                 _recorder.value = RecorderState.Idle
@@ -159,22 +168,26 @@ class VoiceViewModel(
         appScope.launch {
             var saved = false
             attempt(ErrorLog.Feature.RECORDING) { saved = voiceNotes.bringBack(file, durationMs) != null }
-            if (!saved) _message.value = VoiceMessage.NOT_SAVED_YET
-            else if (models.missingForNoteMode().isNotEmpty()) _message.value = VoiceMessage.SAVED_NEEDS_MODEL
+            if (!saved) say(VoiceMessage.NOT_SAVED_YET)
+            else if (models.missingForNoteMode().isNotEmpty()) say(VoiceMessage.SAVED_NEEDS_MODEL)
         }
     }
 
-    /** The Undo is gone: so is the recording. */
-    fun dropCancelled() {
+    /** The Undo of [notice] is gone, and so is its recording. Not when another one was cancelled since. */
+    fun undoGone(notice: VoiceNotice) {
+        if (_message.value == notice) dropCancelled()
+    }
+
+    private fun dropCancelled() {
         cancelledFile?.first?.delete()
         cancelledFile = null
     }
 
     fun permissionDenied(canAskAgain: Boolean) {
-        _message.value = if (canAskAgain) VoiceMessage.PERMISSION_NEEDED else VoiceMessage.PERMISSION_BLOCKED
+        say(if (canAskAgain) VoiceMessage.PERMISSION_NEEDED else VoiceMessage.PERMISSION_BLOCKED)
     }
 
-    fun messageShown(message: VoiceMessage) {
+    fun messageShown(message: VoiceNotice) {
         _message.compareAndSet(message, null)
     }
 
