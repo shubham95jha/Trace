@@ -181,6 +181,7 @@ class AskViewModel(
                 _state.update { it.copy(backend = b) }
                 if (b != null) loader.clearError() // loaded after all, whoever asked for it
             }
+                else if (screenOn && holdingGemma) loader.start() // you came back while it was being closed: load it early after all
         }
         viewModelScope.launch { gemmaBusy.collect { b -> _state.update { it.copy(gemmaBusy = b) } } }
         viewModelScope.launch {
