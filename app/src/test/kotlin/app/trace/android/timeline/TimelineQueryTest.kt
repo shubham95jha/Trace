@@ -116,6 +116,19 @@ class TimelineQueryTest {
         assertEquals(all, everything(TimelineFilter(), source(reminders, ticks), pageSize = 1000))
     }
 
+    @Test fun `a line you only said is right isn't counted as corrected`() {
+        seed()
+        for (note in listOf(2L, 3L)) {
+            db.exec(
+                "INSERT INTO correction_events (noteId, startMs, endMs, modelText, beforeText, afterText, createdAt) VALUES (?, 5, 6, 'a', 'theek hai', 'theek hai', ?)",
+                listOf(note, at(19, 22)),
+            )
+        }
+        val rows = everything(TimelineFilter(kinds = setOf(TimelineKind.CORRECTIONS)), source(), 10)
+        assertEquals(listOf(5L, 2L), rows.map { it.noteId })
+        assertEquals("Corrected 2 lines", rows.last().detail)
+    }
+
     @Test fun `filters by type, person and date`() {
         seed()
         val voiceAndShots = everything(TimelineFilter(kinds = setOf(TimelineKind.VOICE, TimelineKind.SCREENSHOT)), source(), 2)

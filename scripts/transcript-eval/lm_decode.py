@@ -169,7 +169,7 @@ def corpus(db_dir, scored, lm):
     dropped = sum(1 for n in notes if any(tuple(keys(n)[i:i + 6]) in grams for i in range(len(keys(n)) - 5)))
     sents += clean
     # a fix belongs to the conversation whose correction was saved at the same moment
-    ev = [(r[0], r[1]) for r in con.execute("SELECT createdAt,noteId FROM correction_events")]
+    ev = [(r[0], r[1]) for r in con.execute("SELECT createdAt,noteId FROM correction_events WHERE beforeText <> afterText")]  # not "this line is right" (910)
     other, mine = set(), set()
     for r in con.execute("SELECT toText,createdAt FROM fixes"):
         note = min(ev, key=lambda e: abs(e[0] - r["createdAt"]))[1]

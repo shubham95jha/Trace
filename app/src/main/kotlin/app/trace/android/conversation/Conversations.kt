@@ -7,12 +7,14 @@ import android.util.Log
 import app.trace.android.TraceApplication
 import androidx.core.content.ContextCompat
 import app.trace.ai.summary.ConversationSummaryWriter
+import app.trace.android.correction.Checked
 import app.trace.android.correction.FixContext
 import app.trace.android.correction.LineCorrection
 import app.trace.android.correction.LineDiff
 import app.trace.android.data.ConversationDao
 import app.trace.android.data.CorrectionDao
 import app.trace.android.data.CorrectionEvent
+import app.trace.android.data.DeletedNotes
 import app.trace.android.data.Fix
 import app.trace.android.data.ConversationSpeaker
 import app.trace.android.data.PeopleDao
@@ -54,6 +56,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 
 /** What the conversation recorder is doing (shown on the screens and in the notification). */
 sealed interface ConversationRecording {
@@ -176,7 +179,11 @@ class Conversations(
      * Conversations whose summary failed in this run of the app: not tried again
      * until the next start, so a model that keeps failing doesn't loop.
      */
-    private val summaryFailed = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+    private val _summaryFailed = MutableStateFlow<Set<Long>>(emptySet())
+    private val summaryFailed: Set<Long> get() = _summaryFailed.value
+
+    /** The same for the screen: it says so instead of "will be written" (decision 915). */
+    val failedSummaries: StateFlow<Set<Long>> = _summaryFailed.asStateFlow()
 
     /** Transcribed conversations still waiting for a summary (a first or a new one) that can be written now. */
     private suspend fun summariesWaiting(): Int =
@@ -490,7 +497,9 @@ class Conversations(
                     val fresh = withFixes(ConversationText.toRows(result.segments))
                     val named = people?.speakers(note.id).orEmpty().filter { it.personId != null }.map { it.speaker }.toSet()
                     val speakerMap = if (named.isEmpty()) emptyMap() else SpeakerNames.numbers(old, fresh, named)
-                    val (rows, notPlaced) = LineCorrection.carryOver(old, fresh, ConversationText::romanLine, speakerMap)
+                    val (placed, notPlaced) = LineCorrection.carryOver(old, fresh, ConversationText::romanLine, speakerMap)
+                    // Lines you said are right keep the words you confirmed (decision 912).
+                    val rows = Checked.carryOver(old, checkedLines(note.id, old), placed, ConversationText::romanLine)
                     if (notPlaced > 0) Log.i(TAG, "Conversation ${note.id}: $notPlaced corrections didn't match a new line (shown as not placed)")
                     Log.i(TAG, "Conversation ${note.id}: ${result.audioSeconds.toInt()} s in ${result.processingMillis} ms, ${result.speakers} speakers")
                     // Names you gave follow their voices to the new speaker numbers (decision 392).
@@ -587,7 +596,7 @@ class Conversations(
                 // It takes minutes: speakers you named or merged meanwhile get their new names in it.
                 val summary = written?.let { SpeakerNames.relabel(it, SpeakerNames.newLabels(segments, names, dao.segments(note.id), namesOf(note.id))) }
                 if (summary.isNullOrBlank()) {
-                    summaryFailed += note.id
+                    _summaryFailed.update { it + note.id }
                 } else {
                     dao.setSummary(note.id, summary)
                     redos.done(note.id, askedAt)
@@ -602,7 +611,7 @@ class Conversations(
             // Throwable: a native model failure can surface as an Error; it must not crash Trace.
             Log.e(TAG, "Summarizing conversation ${note.id} failed", e)
             ErrorLog.caught(ErrorLog.Feature.SUMMARY, e)
-            summaryFailed += note.id
+            _summaryFailed.update { it + note.id }
         } finally {
             if (job) cutOffs.end()
             _work.value = before ?: ConversationWork()
@@ -636,7 +645,7 @@ class Conversations(
      * summaries. The old one and its suggestions stay until it's there (decision 864).
      */
     suspend fun redoSummary(noteId: Long) = write {
-        summaryFailed -= noteId
+        _summaryFailed.update { it - noteId }
         redos.ask(noteId)
         kick()
     }
@@ -719,6 +728,7 @@ class Conversations(
         val fix = dao.fix(fixId) ?: return@withContext null
         val others = dao.fixes().filter { it.id != fixId }
         val all = dao.conversationIds().associateWith { dao.segments(it) }
+        val checked = all.flatMap { (id, segments) -> checkedLines(id, segments) }.toSet()
         // An everyday word (common, or written by the model in several lines) shows EVERY line it would change, not a
         // sample: one wrong "Always" on such a word damages every conversation and every search for it (decision 246).
         val commonWords = LineCorrection.isEveryday(fix.fromText)
@@ -730,7 +740,7 @@ class Conversations(
         var lines = 0
         val conversations = HashSet<Long>()
         for ((id, segments) in all) for (s in segments) {
-            if (s.correctedBy == ConversationSegment.BY_YOU) continue
+            if (s.correctedBy == ConversationSegment.BY_YOU || s.id in checked) continue
             val model = modelRoman(s)
             val without = LineCorrection.applyFixes(model, others, context, s.id) ?: model
             val with = LineCorrection.applyFixes(model, others + fix.copy(mode = target), context, s.id) ?: model
@@ -768,8 +778,10 @@ class Conversations(
      *   uncommon words as [Fix.AUTO] (fixed by themselves from now on), common
      *   ones as [Fix.SUGGEST]. The rest of this conversation gets the fixes too.
      * Saving exactly what the model wrote removes the correction.
+     * Saving the line as it was says it's right (decision 910): remembered as checked, and nothing is learned.
+     * [onSaved] is called as soon as the line itself is stored, before the learning, which takes longer.
      */
-    suspend fun correctLine(segment: ConversationSegment, newText: String, newSpeaker: Int? = null): List<Learned> = write {
+    suspend fun correctLine(segment: ConversationSegment, newText: String, newSpeaker: Int? = null, onSaved: () -> Unit = {}): List<Learned> = write {
         val dao = corrections ?: return@write emptyList()
         // "Who said this?" (decision 174): stored apart from the model's label; choosing the model's label clears it.
         if (newSpeaker != null && newSpeaker != ConversationText.speakerOf(segment)) {
@@ -777,16 +789,41 @@ class Conversations(
         }
         val before = ConversationText.romanLine(segment)
         val after = newText.trim().replace(WHITESPACE, " ")
-        if (after.isEmpty() || after == before) return@write emptyList()
+        if (after.isEmpty()) return@write emptyList()
+        if (after == before) {
+            if (segment.id !in checkedLines(segment.noteId, listOf(segment))) dao.insertEvent(checkOf(segment, before))
+            onSaved()
+            return@write emptyList()
+        }
         val now = System.currentTimeMillis()
         dao.insertEvent(CorrectionEvent(noteId = segment.noteId, startMs = segment.startMs, endMs = segment.endMs, modelText = segment.text, beforeText = before, afterText = after, createdAt = now))
         val change = if (after == modelRoman(segment)) Triple(segment.id, null, null) else Triple(segment.id, after, ConversationSegment.BY_YOU)
+        // Back to the model's words: no correction is left on the line, but you did say it's right.
+        if (change.second == null) dao.insertEvent(checkOf(segment, after))
         dao.updateLines(segment.noteId, listOf(change), textOf(segment.noteId))
+        onSaved()
         learnFrom(segment, before, after)
     }
 
+    /** "This line is right", for the history: the same text before and after ([Checked]). */
+    private fun checkOf(s: ConversationSegment, text: String) =
+        CorrectionEvent(noteId = s.noteId, startMs = s.startMs, endMs = s.endMs, modelText = s.text, beforeText = text, afterText = text, createdAt = System.currentTimeMillis())
+
+    /** Which of [segments], lines of [noteId], you corrected or said are right (decision 910). */
+    suspend fun checkedLines(noteId: Long, segments: List<ConversationSegment>): Set<Long> {
+        val dao = corrections ?: return emptySet()
+        val events = dao.events(noteId)
+        return withContext(Dispatchers.Default) { Checked.of(segments, events, ConversationText::romanLine) }
+    }
+
+    /** One correction teaches at a time: saved quickly one after the other, two could add the same fix twice. */
+    private val learning = Mutex()
+
     /** What a correction of [segment] from [before] to [after] teaches the fix list (decisions 162-173, 513). */
-    private suspend fun learnFrom(segment: ConversationSegment, before: String, after: String): List<Learned> {
+    private suspend fun learnFrom(segment: ConversationSegment, before: String, after: String): List<Learned> =
+        learning.withLock { learnNow(segment, before, after) }
+
+    private suspend fun learnNow(segment: ConversationSegment, before: String, after: String): List<Learned> {
         val dao = corrections ?: return emptyList()
         val now = System.currentTimeMillis()
         val fixesNow = dao.fixes()
@@ -842,7 +879,8 @@ class Conversations(
     suspend fun unplacedCorrections(noteId: Long): List<Unplaced> {
         val dao = corrections ?: return emptyList()
         val segments = dao.segments(noteId)
-        val newest = dao.events(noteId).groupBy { it.startMs to it.endMs }.values.map { it.last() }
+        // A line you only said is right isn't a correction to put back.
+        val newest = dao.events(noteId).filterNot(Checked::isCheck).groupBy { it.startMs to it.endMs }.values.map { it.last() }
         return withContext(Dispatchers.Default) {
             newest.filter { e ->
                 val span = (e.endMs - e.startMs).coerceAtLeast(1)
@@ -1082,7 +1120,7 @@ class Conversations(
 
     /**
      * Redoes the fix list's changes in one conversation from the model's words:
-     * lines you corrected yourself are left alone; other lines get exactly the
+     * lines you corrected yourself or said are right are left alone; other lines get exactly the
      * fixes that apply now (so a removed fix is undone too).
      */
     private suspend fun applyFixes(noteId: Long, context: FixContext? = null) {
@@ -1090,8 +1128,9 @@ class Conversations(
         val fixes = dao.fixes()
         val segments = dao.segments(noteId)
         val known = context ?: fixContext()
+        val checked = checkedLines(noteId, segments)
         // Off the main thread: a long conversation made its page stutter on opening and after each correction.
-        val changes = withContext(Dispatchers.Default) { LineCorrection.fixListChanges(segments, fixes, known, ::modelRoman) }
+        val changes = withContext(Dispatchers.Default) { LineCorrection.fixListChanges(segments, fixes, known, checked, ::modelRoman) }
         if (changes.isNotEmpty()) dao.updateFixListLines(noteId, changes, textOf(noteId))
     }
 
@@ -1423,12 +1462,30 @@ class Conversations(
         scope?.launch { block() }
     }
 
-    /** Deletes the conversation and (CASCADE) its segments. Its audio file goes at the next start's clean-up. */
+    // The conversation just deleted from its own page, for Undo. Here, so a rotation keeps it.
+    @Volatile private var deleted: DeletedNotes? = null
+
+    /**
+     * Deletes the conversation with its lines, history, names and reminder, the way the home list does; [undoDelete]
+     * brings all of it back (decision 916). Its audio file goes at the next start's clean-up.
+     */
     suspend fun delete(noteId: Long) = write {
-        dao.deleteNote(noteId)
+        deleted = (context.applicationContext as TraceApplication).notes.deleteMany(listOf(noteId))
         kept.delete(noteId)
         TranscriptNotices.cancel(context, noteId)
-        (context.applicationContext as TraceApplication).reminders.noteDeleted(noteId) // its reminder goes too
+    }
+
+    /** Undo for [delete]. If it fails, the copy stays, so Undo can be tapped again. */
+    suspend fun undoDelete() = write {
+        val copy = checkNotNull(deleted) { "Nothing to bring back" } // Trace was closed meanwhile
+        (context.applicationContext as TraceApplication).notes.restoreMany(copy)
+        deleted = null
+        if (copy.notes.any { it.transcriptPending }) kick()
+    }
+
+    /** The time for Undo is over. */
+    fun forgetDeleted() {
+        deleted = null
     }
 
     companion object {

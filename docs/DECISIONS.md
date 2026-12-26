@@ -9139,3 +9139,47 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   how much of such a talk this model understands, not how it is asked. That is a guess from reading the outputs.
 - **Revisit if:** a better model fits the phone's memory, or fewer wrong statements become worth more to you than completeness: then `ask` is
   the one to test, with a bar written for that.
+
+## 910. "This line is right" is kept in the correction history, as an entry whose text didn't change (decided while you were away; review)
+- **Chose:** a row in `correction_events` with the same text before and after. A line counts as checked when you corrected it, or when the newest row
+  for its stretch is such a row and the line still reads that way (`Checked`).
+- **Over:** a new column (a database change), a file of its own (not in backups or Undo), or marking the line as corrected by you (it would turn a Hindi
+  line into Roman letters for good, and count as your correction everywhere).
+- **Why:** backups, Undo and "deleted with the conversation" already work for that table. Its readers: the fix list learns only from changes, so it
+  ignores such a row; "not placed" and the Timeline's "Corrected 5 lines" skip it; backups copy it as it is.
+  `corrections-export.py` counts such lines apart, as right; `lm_decode.py` skips the rows.
+- **Revisit if:** another reader of `correction_events` appears: it must skip rows that changed nothing.
+
+## 911. Correcting line by line is a page of its own (decided while you were away; review)
+- **Chose:** one line fills the page and plays by itself. "This line is right" / "Save & next", "Skip" and "Previous". It opens at the first line not checked;
+  "Correct from here on" (hold a line) begins elsewhere, and Trace remembers that place.
+- **Over:** a bar with these buttons under the whole transcript (small targets, and the keyboard hides the line), or the Correct box opening again and again.
+- **Why:** listening and typing are the work; everything else should be one tap. The next line comes as soon as this one is stored; what it teaches
+  is worked out behind it.
+- **While you're typing,** "Skip" becomes "Discard" and "Previous" waits: Trace keeps one half-typed line, so going on would have lost the first.
+- **Revisit if:** your time per line isn't lower than 73 seconds.
+
+## 912. A line you said is right stays as you confirmed it (decided while you were away; review)
+- **Chose:** the fix list no longer changes it. After "Transcribe again" it stays checked if the model writes the same words there; if not, it gets the
+  words you confirmed, as your correction. Cut differently, it has to be checked again.
+- **Over:** letting new fixes change it and asking you again, or trusting the new transcript over you.
+- **Why:** you listened to it; the fix list and the model only guess.
+- **Revisit if:** you confirm lines without listening and then miss fixes in them.
+
+## 913. No auto-correct while correcting Hindi (decided while you were away; review)
+- **Chose:** the field asks the keyboard not to auto-correct in Hindi conversations. Suggestions stay; English meetings keep auto-correct.
+- **Over:** a password-type field: surely no correction, but also no suggestions and no swiping.
+- **Revisit if:** Gboard changes your words anyway (not tried on the phone yet).
+
+## 914. The conversation page remembers Roman or Devanagari (decided while you were away; review)
+- **Chose:** one choice for all Hindi conversations, kept on this phone. **Over:** one per conversation. **Why:** you read one script, not one per talk.
+- **Revisit if:** you want both.
+
+## 915. A failed summary says so (decided while you were away; review)
+- **Chose:** "couldn't be written this time", with "Try again now". **Over:** "will be written in the background", which was untrue until Trace started again.
+- **Revisit if:** summaries fail often; then the reason belongs there too.
+
+## 916. A conversation deleted on its own page can be undone there (decided while you were away; review)
+- **Chose:** the page empties and shows "Conversation deleted · Undo" for about 10 seconds, then closes. Undo brings back lines, corrections, names and moments.
+- **Over:** closing at once with Undo on the screen behind: that message only knows how to bring back a note without its lines.
+- **Revisit if:** waiting on an empty page feels odd; then the message on the other screens must learn to bring back lines.

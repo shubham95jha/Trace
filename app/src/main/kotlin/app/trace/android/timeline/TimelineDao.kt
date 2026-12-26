@@ -44,6 +44,7 @@ interface TimelineDao {
     /**
      * Every corrected line in [fromMs, toMs). correction_events has no index on createdAt and adding one would change
      * the schema, so this reads the table once: one short row per line you corrected (hundreds), per filter change.
+     * The same text before and after means "this line is right" (decision 910), not a correction.
      */
     @Query(CORRECTIONS)
     suspend fun corrections(fromMs: Long, toMs: Long, personId: Long?): List<CorrectionTime>
@@ -76,7 +77,7 @@ interface TimelineDao {
 
         const val CORRECTIONS = """
         SELECT noteId, createdAt, startMs FROM correction_events
-        WHERE createdAt >= :fromMs AND createdAt < :toMs
+        WHERE createdAt >= :fromMs AND createdAt < :toMs AND beforeText <> afterText
           AND (:personId IS NULL OR noteId IN (SELECT noteId FROM conversation_speakers WHERE personId = :personId))
         """
     }

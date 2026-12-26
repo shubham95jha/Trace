@@ -71,6 +71,7 @@ class EditsFinishTest {
             return events.size.toLong()
         }
         override suspend fun allEvents() = events.toList()
+        override suspend fun events(noteId: Long) = events.filter { it.noteId == noteId }
         override suspend fun allSegments() = lines.values.toList()
         override suspend fun conversationIds() = lines.values.map { it.noteId }.distinct()
         override suspend fun segments(noteId: Long) = lines.values.filter { it.noteId == noteId }
@@ -198,6 +199,45 @@ class EditsFinishTest {
         val learned = conversations(tables).correctLine(tables.lines.getValue(1), "ek mobile")
         assertEquals(listOf("mobaail" to "mobile"), learned.map { it.fromText to it.toText })
         assertEquals(Fix.AUTO, learned.single().mode)
+    }
+
+    /** Decisions 910-912: "This line is right" is kept in the history and teaches nothing. */
+    @Test
+    fun `a line saved as it was is checked, once, and later fixes leave it alone`() = runBlocking {
+        val tables = Tables(line(1, "ek mobaail"), line(2, "naya mobaail"), line(3, "purana mobaail"))
+        val c = conversations(tables)
+        val shown = ConversationText.romanLine(tables.lines.getValue(2))
+        repeat(2) { assertEquals(emptyList<Conversations.Learned>(), c.correctLine(tables.lines.getValue(2), shown)) }
+        assertEquals(1, tables.events.size)
+        assertTrue(tables.fixes.isEmpty())
+        assertNull(tables.lines.getValue(2).correctedText)
+        assertEquals("not a correction without a line", emptyList<Conversations.Unplaced>(), c.unplacedCorrections(1))
+        c.correctLine(tables.lines.getValue(1), "ek mobile")
+        assertNull("you said it's right", tables.lines.getValue(2).correctedText)
+        assertEquals("purana mobile.", tables.lines.getValue(3).correctedText)
+        assertEquals(setOf(1L, 2L), c.checkedLines(1, tables.segments(1)))
+    }
+
+    @Test
+    fun `putting back the model's words leaves the line checked, undo doesn't`() = runBlocking {
+        val tables = Tables(line(1, "ek mobaail", yours = "ek mobile"), line(2, "do kitaab", yours = "do kitab"))
+        val c = conversations(tables)
+        c.correctLine(tables.lines.getValue(1), ConversationText.romanLine(tables.lines.getValue(1).copy(correctedText = null)))
+        c.undoCorrection(tables.lines.getValue(2))
+        assertEquals(listOf(null, null), tables.lines.values.map { it.correctedText })
+        assertEquals(setOf(1L), c.checkedLines(1, tables.segments(1)))
+    }
+
+    @Test
+    fun `the page moves on once the line is stored, before it has learned`() = runBlocking {
+        val tables = Tables(line(1, "ek mobaail"))
+        var fixesThen = -1
+        conversations(tables).correctLine(tables.lines.getValue(1), "ek mobile") {
+            assertEquals("ek mobile", tables.lines.getValue(1).correctedText)
+            fixesThen = tables.fixes.size
+        }
+        assertEquals(0, fixesThen)
+        assertEquals(1, tables.fixes.size)
     }
 
     /** Decision 865: voice notes get the same fix list. */
