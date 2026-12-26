@@ -89,6 +89,13 @@ and the summaries get their first real test.
 - **You chose the longer night all the same** (982). It takes the best of the three trainings to all 27 hours. What counts as a pass was
   written down before it started.
 
+**27 Dec, early morning**
+- **The night's training ran through and missed the first check** (983). It writes 9 % fewer extra words with a second voice underneath; 20 % was
+  asked. Normal calls came out the same. It also skips more of the speaker's own words when somebody talks underneath. So the final test wasn't
+  run, today's model stays, and training on this material ends.
+- **What stays from all the training:** hearing twice, found along the way, helps the practice calls as much as the long training with noise and more with clear sound, and needs
+  no new model.
+
 ### Why this and not that
 - **A bill isn't just turned back by one angle.** That was the obvious repair. But hold the phone a little sideways, and the
   lines fan out: they climb at the top of the page and fall at the bottom. In 400 made-up photos of a long bill, every price
