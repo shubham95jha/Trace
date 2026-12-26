@@ -1,7 +1,8 @@
 """Makes clean speech sound like a phone lying on a table (decisions 940-954): echo, noise, a quiet voice, a second voice.
 
 Everything is random but fixed by a seed, so a recording gets the same treatment in every run. Works on 16 kHz float audio.
-Conditions: clean, echo, noise, quiet (speech barely above the noise), two, table (echo + noise). Training mixes them.
+Conditions: clean, echo, noise, quiet (speech barely above the noise), two (a second voice 3-10 dB lower), far (a second voice 10-20 dB
+lower), table (echo + noise). Training mixes them.
 The noise levels follow the user's own recording: half the corrected lines are 13 dB or more above the background, the
 quietest 5 % about 8 dB. Volume itself doesn't matter: the model evens it out (Decision 250), so it isn't a condition.
 """
@@ -13,7 +14,8 @@ from pathlib import Path
 import numpy as np
 
 SR = 16000
-CONDITIONS = ("clean", "echo", "noise", "quiet", "two", "table")
+CONDITIONS = ("clean", "echo", "noise", "quiet", "two", "far", "table")
+VOICE_BELOW = {"two": (3, 10), "far": (10, 20)}  # dB
 ABOVE_NOISE = {"noise": (8, 15), "quiet": (3, 8), "table": (5, 12)}  # dB
 
 
@@ -48,14 +50,14 @@ def loop(noise, n, rng):
 
 
 def apply(x, cond, seed, sounds, other=None, strength=None):
-    """x treated as `cond`. sounds: Sounds; other: another speaker's audio for "two"."""
+    """x treated as `cond`. sounds: Sounds; other: another speaker's audio for "two" and "far"."""
     rng = np.random.default_rng(zlib.crc32(f"{cond}|{seed}".encode()))
     y = x.astype(np.float32).copy()
     if cond in ("echo", "table"):
         y = convolve(y, sounds.pick("rirs", rng))
-    if cond == "two":
+    if cond in VOICE_BELOW:
         o = loop(other, len(y), rng)
-        y = y + o * 10 ** ((level(y) - rng.uniform(3, 10) - level(o)) / 20)
+        y = y + o * 10 ** ((level(y) - rng.uniform(*(strength or VOICE_BELOW[cond])) - level(o)) / 20)
     if cond in ABOVE_NOISE:
         n = loop(sounds.pick("noises", rng), len(y), rng)
         y = y + n * 10 ** ((level(y) - rng.uniform(*(strength or ABOVE_NOISE[cond])) - level(n)) / 20)

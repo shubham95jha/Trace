@@ -9,6 +9,7 @@ count with the times moved by 25 and 40 s. Prints numbers, never words. It says 
 words are wrong.
 """
 import difflib
+import json
 import sys
 from pathlib import Path
 
@@ -22,8 +23,9 @@ JUDGES = {"nemotron": 1.5, "nemotron-lead": 1.5, "pick-whisper-all": 4.0}
 
 
 def heard(folder, run):
-    rows = [line.split("\t") for line in (folder / "runs" / run / "words.tsv").read_text(encoding="utf-8").splitlines()]
-    return [(float(r[1]), k) for r in rows for _, k in words(r[2])]
+    """Every word with its own time. Not from words.tsv: that has only the start of the piece (until 977 this check used it by mistake)."""
+    pieces = json.loads((folder / "runs" / run / "pieces.json").read_text(encoding="utf-8"))["pieces"]
+    return [(w["t"], k) for p in pieces for w in p["words"] for _, k in words(w["w"])]
 
 
 def only(a, b):

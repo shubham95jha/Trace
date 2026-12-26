@@ -8953,7 +8953,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Against it:** the user's car recording is 1.6 (checked) and 2.5 (yours) worse by the user's lines. They began as today's text (949); of the words
   that changed, three other recognisers hear the new ones more often than the old (Nemotron 27 against 21 %).
 - **Over:** a more sensitive detector alone (972); a second decoder as the other opinion (954: gains less); three passes (no better than two).
-- **Cost:** writing the words is about 30 % of a transcription, so roughly a third more time. Not measured on the phone yet.
+- **Cost:** writing the words is about 30 % of a transcription, so a third more time was expected. On the Pixel (Trace test, a 3-minute clip): about 18 % longer.
 - **Revisit if:** the phone needs more than half as long again, or the next conversations you correct come out worse than today's.
 
 ## 975. The long training helps in hard sound and hardly in clean sound; it stops at the first gate (decided while you were away; review)
@@ -8999,10 +8999,48 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   | 5. sure or unsure, AUC | 0.73 to 0.81 | passed |
 
 - **Why your lines are so much worse:** it skips fewer words (256 to 142) but writes 254 that your lines don't have (76 today).
-- **Were those words said?** Nemotron hears 54 % of the 254 at the same moment (4 % by chance), and 90 % of the words that are surely right. So probably
-  more than half of them were spoken and are missing in the lines, which began as today's text (949). The rest may be made up.
-  `sides.py`: 40 % of the words only the new model writes are heard by Nemotron too, 14 % of those only today's writes.
+- **Were those words said?** Nemotron hears 44 % of the 254 at the same moment (6 % by chance), and 87 % of the words that are surely right. So probably
+  about half of them were spoken and are missing in the lines, which began as today's text (949). The rest may be made up.
+  `sides.py`: 35 % of the words only the new model writes are heard by Nemotron too, 11 % of those only today's writes.
+- **Mistake found and fixed the same day:** `sides.py` took the start of a word's whole piece for its time, since 949. With the real times the shares
+  are a little lower, and every conclusion stands: trained trial (948) 11 against 31 %, averaged (942) still worse, hearing twice (974) 21
+  against 26 % (was 27).
 - **Chose:** it stays out. The rule says that no such check can turn a fail into a pass; only listening can (949): about 20 short clips, two texts
   each, without saying which model wrote which. The locked half is used up.
 - **Over:** calling it passed because the other recognisers agree. Two models can mishear the same way.
 - **Revisit if:** you listen to the clips, or correct another conversation, best one from a phone on a table.
+
+## 978. Twenty blind clips decide about the trained model: how they are picked and counted, written before
+- **Decided by the user** on 26 Dec: they listen, as 949 and 977 foresaw.
+- **Picked by chance, not by me:** the pieces of the car recording where both models were heard, cut at moments at which neither has a word (0.4 s or
+  more) into clips of 2 to 10 s. Only clips in which at least 2 words differ, at most one per piece, 20 by lot (seed 978). Nobody looks at the
+  texts before. An empty text stays in: skipping words is a mistake too.
+- **Blind:** which text stands first is drawn by lot; the key is in another file, and the page doesn't know it.
+- **Counted:** "same" and "can't tell" don't count. The trained model wins if at least 12 clips are decided and so many go to it that chance would do it
+  in less than 5 % (12 of 16, 15 of 20). Then part 4 of 976 counts as passed and the model goes into Trace test first. Otherwise it stays out.
+- **Once:** no second round with other clips.
+
+## 979. The blind clips: 9 to 2 for the trained model, but one clear answer short of the rule, so it stays out (decided while you were away; review)
+- **Your answers:** 20 clips, trained better in 9, today's in 2, the same in 6, can't tell in 3. Chance would do 9 of 11 in 3.3 %. But 978 asks for at
+  least 12 decided clips, and there are 11.
+- **Chose:** it stays out for now. The noise check (973) and the clean bar (976) were already changed for this model after a result; a third
+  time would make every bar worthless. Only you can overrule it.
+- **Your remark, checked:** unclear words and people talking at once. The recording is only an exam, no model was trained on it. Of the time with
+  voices, 16 % has two or more. Wrong words by line (`paired.py`), today and trained: 60 lines 27.9 / 36.7 %; lines with nobody else talking 35.3 / 40.3 %; a little,
+  under a quarter of the line, 22.4 / 29.2 %; a quarter or more 33.6 / 47.3 %. Of the trained model's 254 extra words 120 fall where people
+  overlap (today 32 of 76). A line holds one person's words, so the other person's count as extra there.
+- **So:** the next exam scores overlapping lines by themselves. It doesn't explain everything: without overlap the trained model is still 5 points worse.
+- **Revisit if:** you say it may go in, or a second recording is corrected.
+
+## 980. Where the extra words come from, and three small trials against them; the rule before the result (decided while you were away; review)
+- **Asked by the user:** improve the trained model first, aimed at people talking at once and at words nobody said.
+- **Found:** on your lines 67 % of its 254 extra words have a certainty below 0.4, against 10 % of the right ones. Leaving out unsure words alone gains nothing on
+  the practice calls. With a stranger's voice 3-10 dB below the speaker (`two`) today's model writes 34 extra words per 100, the trained one 46:
+  its lists said that every voice counts, however quiet.
+- **Three trials**, each going on from `long-2` with the same 1.5 h, one pass, lr 5e-5: a stranger 8-18 dB below whose words are not to be written;
+  the same 3-10 dB below; and none, to see what more training does by itself.
+- **The rule for choosing:** only trials that keep the 18 practice calls: wrong words at most 0.5 points worse than `long-2`, table and clean,
+  heard once. Of those the one with the fewest extra words in `two` and `far` (10-20 dB below) together, if that is at least a fifth fewer than
+  `long-2`. If none is, no training night. Your lines are not looked at.
+- **The final test for a full night's model** can't be the locked half (used up, 977). It will be the 18 locked calls of `split.tsv`, which no model was
+  trained on, and your lines with overlapping ones scored by themselves; its rule is written before the night.
