@@ -9095,3 +9095,15 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   words are dropped instead of 2.5. In conversation pieces the gain is small (`two` 76.9 to 74.7), in one person talking freely larger (21.5 to 15.1).
 - **Over:** running the final test anyway because it came closer: that is what the rule was written against.
 - **Revisit if:** there is material with real overlapping talk, or 2 hours of the user's own corrected audio (508).
+
+## 958. The summary job needs less free memory while the phone is charging and its screen is off (decided while you were away; review)
+- **Found:** on the night of 27 Dec, phone locked and charging, the job of 964 tried three times and was refused each time: 2,224, 2,030 and
+  1,608 MB free, 2,500 needed (920). In 1.5 hours it was never above 2,411. At night no summary would ever come.
+- **Chose:** 1,900 MB, for this job only, and only while the phone is plugged in with its screen off. Two of those three tries would have
+  gone ahead. Android's own low-memory alarm still says no.
+- **If Android closes Trace anyway:** the summary keeps waiting and the job tries again, as neither is only in memory. The job leaves a mark
+  on disk while it writes; a mark still there at the next try means "cut off", and for a week the job needs 2,500 MB again.
+- **Unchanged:** the conversation service, digest, watcher and screenshot titles need 2,500 MB.
+- **Over:** 1,500 MB (all three tries, but nothing has ever been seen to work that low), and no limit at all with only the mark as protection.
+- **Unproven:** the only load known to work below 2,500 MB began at 1,929 MB with Trace on screen, where Android protects it more.
+- **Revisit if:** Trace is closed during the job (`dumpsys activity exit-info`; raise the number), or two nights pass without a summary (lower it).

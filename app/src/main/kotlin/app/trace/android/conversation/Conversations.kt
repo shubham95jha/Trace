@@ -121,6 +121,8 @@ class Conversations(
     redoStorage: ReminderStore.Storage? = null,
     /** Books the job that writes summaries while Trace isn't open ([SummaryJob], decision 964). */
     private val bookSummaryJob: () -> Unit = {},
+    /** Where that job marks the summary it is writing ([CutOffs]); null = this class's own settings file. */
+    cutOffStorage: ReminderStore.Storage? = null,
 ) {
     private val _recording = MutableStateFlow<ConversationRecording>(ConversationRecording.Idle)
     val recording: StateFlow<ConversationRecording> = _recording.asStateFlow()
@@ -222,6 +224,16 @@ class Conversations(
     }
 
     /** Transcribes waiting conversations. Starts the service (and its notification) even if none wait. */
+    private val cutOffs by lazy {
+        CutOffs(
+            cutOffStorage ?: object : ReminderStore.Storage {
+                override fun read(): String? = prefs.getString("summary_job_cut_off", null)
+                // commit, not apply: it must be on disk before Gemma loads.
+                override fun write(text: String) { prefs.edit().putString("summary_job_cut_off", text).commit() }
+            },
+        )
+    }
+
     fun kick() = send(ConversationService.ACTION_PROCESS)
 
     /**
@@ -553,13 +565,19 @@ class Conversations(
      * Gemma needs about 3 GB. Too little free (often only for a moment, right after the speech models left): waits a few
      * minutes for it. False = still too little. A recording that starts meanwhile ends the wait; the caller sees it.
      */
-    private suspend fun waitForRoom(waitMs: Long): Boolean = summarizer.hasRoom() || withTimeoutOrNull(waitMs) {
-        while (!summarizer.hasRoom() && _recording.value !is ConversationRecording.Active) delay(roomCheckMs)
+    private suspend fun waitForRoom(waitMs: Long): Boolean = hasRoom() || withTimeoutOrNull(waitMs) {
+        while (!hasRoom() && _recording.value !is ConversationRecording.Active) delay(roomCheckMs)
         true
     } ?: false
 
+    /** The background job may do with less while nobody uses the phone, unless it was cut off lately (decision 958). */
+    private fun hasRoom(): Boolean = summarizer.hasRoom() ||
+        (inBackground && !cutOffs.recently().also { if (it) Log.i(TAG, "Summary job: cut off lately, so it needs the usual memory") } && summarizer.hasRoomAtRest())
+
     private suspend fun writeSummary(note: Note, segments: List<ConversationSegment>, names: Map<Int, String>, before: ConversationWork?, askedAt: Long?) {
+        val job = inBackground
         try {
+            if (job) cutOffs.begin()
             // holding: Gemma stays loaded from the summary through the to-do pass (one load, not two).
             summarizer.holding {
                 val started = System.currentTimeMillis()
@@ -586,6 +604,7 @@ class Conversations(
             ErrorLog.caught(ErrorLog.Feature.SUMMARY, e)
             summaryFailed += note.id
         } finally {
+            if (job) cutOffs.end()
             _work.value = before ?: ConversationWork()
         }
     }

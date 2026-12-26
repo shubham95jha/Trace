@@ -16,9 +16,17 @@ object GemmaRoom {
     const val NEEDED_BYTES = 2_500L * 1024 * 1024
 
     /**
+     * For the summary job only, while the phone lies on the charger with its screen off (decision 958): being closed then
+     * costs nothing you see, and the job tries again. On the night of 27 Dec 1,608, 2,030 and 2,224 MB were free, never
+     * [NEEDED_BYTES]. The one load known to have worked below that began at 1,929 MB, but with Trace on screen.
+     * Unproven: only the phone can show whether Android leaves Trace alone at this number.
+     */
+    const val NEEDED_AT_REST_BYTES = 1_900L * 1024 * 1024
+
+    /**
      * [free]: what Android could hand out now. [low]: Android's own alarm. [visible]: Trace is on screen, so Android
      * closes other apps first and [free] says too little about what Trace can get.
      */
-    fun enough(free: Long, low: Boolean, visible: Boolean, loaded: Boolean): Boolean =
-        loaded || (!low && (visible || free >= NEEDED_BYTES))
+    fun enough(free: Long, low: Boolean, visible: Boolean, loaded: Boolean, needed: Long = NEEDED_BYTES): Boolean =
+        loaded || (!low && (visible || free >= needed))
 }

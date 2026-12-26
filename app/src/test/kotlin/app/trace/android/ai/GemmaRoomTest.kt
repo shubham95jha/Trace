@@ -20,6 +20,16 @@ class GemmaRoomTest {
     }
 
     @Test
+    fun `the summary job may load with less on a phone at rest, but never against Android's alarm`() {
+        fun atRest(mb: Int, low: Boolean = false) =
+            GemmaRoom.enough(mb * 1024L * 1024, low, visible = false, loaded = false, needed = GemmaRoom.NEEDED_AT_REST_BYTES)
+        assertTrue("27 Dec, 02:39", atRest(2_224))
+        assertTrue("27 Dec, 02:55", atRest(2_030))
+        assertFalse("27 Dec, 03:25", atRest(1_608))
+        assertFalse(atRest(2_224, low = true))
+    }
+
+    @Test
     fun `with Trace on screen only Android's own alarm counts`() {
         assertTrue(GemmaRoom.enough(gb(2.0), low = false, visible = true, loaded = false))
         assertFalse(GemmaRoom.enough(gb(2.5), low = true, visible = true, loaded = false))

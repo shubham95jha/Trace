@@ -25,6 +25,8 @@ class GemmaSummarizer(private val ai: AiServices) : ConversationSummarizer {
 
     override fun hasRoom(): Boolean = ai.roomForGemma()
 
+    override fun hasRoomAtRest(): Boolean = ai.roomForGemmaAtRest()
+
     override suspend fun summarize(segments: List<ConversationSegment>, onProgress: (Float) -> Unit, names: Map<Int, String>): String? {
         if (!isAvailable()) return null
         return ai.withGemma { llm ->
