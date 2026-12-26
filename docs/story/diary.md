@@ -101,6 +101,11 @@ and the summaries get their first real test.
 - **Three ideas against that, and none helped** (960): smaller parts, asking for tasks, amounts and outcomes, and showing an example. They make fewer wrong
   statements, but leave out even more: 23 to 29 points against today's 33. The small Gemma seems to understand too little of such a talk,
   however it is asked. So the summaries stay as they are.
+- **The first night of the memory test gave no answer:** in 177 readings more than 1.9 GB was free only before 03:00, and the only try with the new
+  limit came at 04:30. So when the job tries may matter as much as the limit. The second night starts in the evening.
+- **Two smaller jobs, built side by side:** a Settings screen, so that ⋮ has 6 items instead of 17 (900-904), and correcting a conversation line by
+  line, going on where you stopped (910-916). "This line is right" is kept in the correction history as a change that changed nothing, so the
+  database stays as it is. Both go into Trace test together.
 - **The night's training ran through and missed the first check** (983). It writes 9 % fewer extra words with a second voice underneath; 20 % was
   asked. Normal calls came out the same. It also skips more of the speaker's own words when somebody talks underneath. So the final test wasn't
   run, today's model stays, and training on this material ends.
