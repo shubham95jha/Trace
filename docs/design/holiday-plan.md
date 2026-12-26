@@ -13,7 +13,7 @@ You said that transcription has to be right first, then the summary, and that yo
 | # | Work | Needs you? | Starts |
 |---|---|---|---|
 | 12 | **Hindi transcripts: a fair test.** Nearly everything was measured on one 15-minute car recording. Unscripted Hindi conversations from the internet, with transcripts written by people, show how good Trace really is | You said yes to 26 GB | done (940–947) |
-| 13 | **Hindi transcripts: teach the model.** Trace's own speech model learns from such conversations. Your corrected lines are the final exam and are never trained on | One tap: may I fetch the model file? And tonight: laptop open, charger in | long run done: better on public calls, worse on your lines, so it stays out (977). Three short trials against invented words helped too little for another night (981) |
+| 13 | **Hindi transcripts: teach the model.** Trace's own speech model learns from such conversations. Your corrected lines are the final exam and are never trained on | One tap: may I fetch the model file? And tonight: laptop open, charger in | long run done: better on public calls, worse on your lines, so it stays out (977). Three short trials against invented words helped too little (981); you chose one longer night all the same (982) |
 | 14 | **Summaries that get what was meant.** Checked on real conversations. New to try: the bigger Gemma, which is on this PC already, and letting Gemma hear the audio | One click on its card | its test is ready, with what Trace itself wrote for the 36 calls; the chat waits for your click |
 | 15 | **The story of Trace,** to read when you have time: [the diary](../story/diary.md), and chapters about how it came to this | no | done, the diary goes on |
 

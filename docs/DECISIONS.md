@@ -9005,3 +9005,14 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   makes the model leave out more of the calls' own words (table 30.9 to 32.1 % missing).
 - **Not shown:** that a full night would fail too. A trial was 113 steps at a low speed. But nothing here justifies a night.
 - **Revisit if:** there is training material with real overlapping talk, or 2 hours of the user's own corrected audio (508).
+
+## 982. One night of training against invented words, although the trials didn't pass; the rule before the result
+- **The user chose** a longer trial over 981's "no night". Tonight: `long-3`, going on from `long-2`.
+- **Settings:** the best trial's (a stranger 3-10 dB below, three times as often, words not to be written), on all 27 h instead of 1.5, once,
+  with `long-2`'s speed (lr 1e-4) instead of half of it. Over: new settings nobody has tried, which would leave us guessing what did it.
+- **First gate,** practice material only, heard once: extra words in `two` + `far` at most 64.2 per 100 (a fifth fewer than `long-2`'s 80.2), and
+  the 18 practice calls at most 0.5 points worse than `long-2` (table 55.2, clean 31.3).
+- **Final test, only if the gate is passed, once:** against today's model, both heard twice (974). (a) The 18 locked calls of `split.tsv`: table at least
+  1.5 points better, clean at most 0.5 worse. (b) The user's lines where nobody else speaks at the same time: at most 2 points worse; these lines
+  lean towards today's model (949). Lines with overlap are reported, but don't decide: they hold one person's words only.
+- **If it passes both:** into Trace test first; Trace dev only after that. **If not:** no more training on this material.
