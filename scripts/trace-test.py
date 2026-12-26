@@ -1761,7 +1761,7 @@ def summary_while_closed():
     tap("More options")
     since = shell("date '+%m-%d %H:%M:%S.000'").strip()
     tap("Redo summary")
-    wait_for(lambda: PACKAGE in shell("dumpsys jobscheduler | grep -E 'JOB #.*trace.android.trial'", check=False), 20, "a booked job", every=1)
+    wait_for(lambda: PACKAGE in shell("dumpsys jobscheduler | grep -E 'JOB .*trace.android.trial/androidx.work'", check=False), 20, "a booked job", every=1)
     log = lambda: shell(f"logcat -d -s Trace:I -T '{since}'")
     must(f"Conversation {note}: summary of" not in log(), "the summary was written before Trace could be closed")
     act("input keyevent KEYCODE_HOME")
