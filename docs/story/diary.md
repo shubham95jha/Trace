@@ -93,6 +93,14 @@ and the summaries get their first real test.
 - **Hearing twice is in Trace dev** since 26 Dec, 22:23.
 - **Summaries in the background don't get written yet** (964). The phone starts the job with Trace closed, but Gemma waits for 2.5 GB of free
   memory, and in three tries at night there were 2.2, 2.0 and 1.6 GB. A slightly lower limit wouldn't have been enough for the third.
+- **So that job may now start with 1.9 GB** (958), but only while the phone is plugged in with its screen off. If Android closes Trace over it, the
+  job is careful again for a week. Whether 1.9 GB is enough only the phone can show; it's tried in Trace test first.
+- **You chose the summaries as the next job.** First the cause (959): in your real conversations about 74 % of the lost points are things that stood readable
+  in the transcript and that Gemma left out, mostly in favour of something trivial. I had expected mishearing; it plays a part only in some
+  of the wrong statements.
+- **Three ideas against that, and none helped** (960): smaller parts, asking for tasks, amounts and outcomes, and showing an example. They make fewer wrong
+  statements, but leave out even more: 23 to 29 points against today's 33. The small Gemma seems to understand too little of such a talk,
+  however it is asked. So the summaries stay as they are.
 - **The night's training ran through and missed the first check** (983). It writes 9 % fewer extra words with a second voice underneath; 20 % was
   asked. Normal calls came out the same. It also skips more of the speaker's own words when somebody talks underneath. So the final test wasn't
   run, today's model stays, and training on this material ends.
