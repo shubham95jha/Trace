@@ -63,6 +63,16 @@ Rules for the bullet points:
 - Be sure who wants something and who offers or refuses it. If that is not clear, write "they".
 - Leave out every line whose words make no sense. A short correct summary is better than a long one with guesses."""
 
+    private val PROVE = """You check a summary of a recorded conversation, sentence by sentence.
+$ABOUT
+For every numbered sentence write one line:
+number | the words of the transcript that prove it, copied | verdict
+The verdict is one word:
+- right: the words prove all of it: who says, wants, offers or promises it, and every amount, date and time with its own thing.
+- unsure: the words are garbled or could mean something else, or it is not clear which person or thing is meant.
+- wrong: the words say something else, the other person does it, or no words prove it.
+Be strict. Something only asked is not agreed. Write nothing else."""
+
     private fun transcript(turns: List<SummaryTurn>) =
         SummaryPrompt.transcriptMessage(SummaryChunks.lines(turns).joinToString("\n") { SummaryChunks.format(it) }, part = null)
 
@@ -72,6 +82,20 @@ Rules for the bullet points:
     suspend fun facts(g: TextGenerator, turns: List<SummaryTurn>): String? {
         val notes = g.generate(FACTS, transcript(turns))
         return SummaryPrompt.clean(g.generate(FROM_FACTS, transcript(turns) + "\n<notes>\n" + notes.trim() + "\n</notes>"))
+    }
+
+    /** [PLUS], then the model proves each sentence; the code removes those it calls unsure or wrong. */
+    suspend fun proved(g: TextGenerator, turns: List<SummaryTurn>): String? {
+        val draft = once(g, turns, PLUS) ?: return null
+        val sentences = draft.lines().filter { it.isNotBlank() }
+            .flatMap { if (it.startsWith("- ")) listOf(it) else it.split(Regex("(?<=[.!?]) +(?=[A-Z])")) }
+        val numbered = sentences.mapIndexed { i, s -> "${i + 1}. ${s.removePrefix("- ")}" }.joinToString("\n")
+        val answer = g.generate(PROVE, transcript(turns) + "\n<summary>\n" + numbered + "\n</summary>")
+        val doubted = answer.lines().filter { Regex("""\b(unsure|wrong)\b""").containsMatchIn(it.substringAfterLast('|').lowercase()) }
+            .mapNotNull { Regex("""^\D{0,3}(\d+)""").find(it)?.groupValues?.get(1)?.toInt() }.toSet()
+        val kept = sentences.filterIndexed { i, _ -> i + 1 !in doubted }
+        val (points, intro) = kept.partition { it.startsWith("- ") }
+        return listOf(intro.joinToString(" "), points.joinToString("\n")).filter { it.isNotBlank() }.joinToString("\n\n").ifBlank { null }
     }
 
     suspend fun twice(g: TextGenerator, turns: List<SummaryTurn>): String? {

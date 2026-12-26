@@ -18,6 +18,7 @@ on the phone (`Bench.prompts`).
 | Ask on the user's 45 real questions (private) | `asktest` | `scripts/ask-lab/README.md` |
 | Commands, routing, general knowledge | `assist` | `scripts/ask-lab/README.md` |
 | Summaries, suggested reminders, digest | no mode name, `todos`, `digest` | `tools/summary-bench/README.md` |
+| Summaries against an answer key, blind judge | mode `talks`, `scripts/summary-test/judge.py` | `tools/summary-bench/README.md` |
 | A picture's text in the chat, 27 questions | `chatimage` | `ChatImageBench.kt` |
 | Watcher AI filter, 165 made-up messages | `triage` | `tools/summary-bench/README.md` |
 | Hindi transcript against corrections | `scripts/transcript-eval` (`replay.py`, `score.py`) | its `README.md` |
@@ -58,6 +59,7 @@ Baselines are in `ask-real-misses-2026-12-24/`, made with the code of 740–745.
 | Memory cards written ahead | no gain, 16 % of cards wrong | 590–592 |
 | Other piece picking for Ask | each fixes one answer and breaks another | 530 |
 | Gemma looking at bills | 23 against 27 of 27 with read text | 373–374 |
+| Better summary prompts, Gemma thinking or checking itself, E4B | more points with E4B, as many serious mistakes | 955–957 |
 | Open loops from conversations | missed the bar | 470–471, 481 |
 | Four other voiceprint models | worse or slower | 360 |
 | Five other Hindi models, noise removal, Gemma clean-up | all worse | table in `docs/map/transcripts.md` |
