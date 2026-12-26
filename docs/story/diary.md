@@ -73,7 +73,7 @@ and the summaries get their first real test.
   the other twelve are running.
 - **You allowed the trained model one last test** with a new rule, saved before it ran (976). It passed four of five parts: on public recordings
   with echo and noise 29.9 to 27.6 % wrong words, clean no worse. It failed on your own lines, 27.2 to 34.3 % (977). Much of that is
-  probably the lines: they lack words that today's model skipped, and another recogniser hears about half of the "extra" words too. But a
+  probably the lines: they lack words that today's model skipped, and another recogniser hears 44 % of the "extra" words too. But a
   rule is a rule, so it stays out unless your ear says otherwise.
 - **Summaries stay as they are** (957). The large Gemma with four extra rules got 74 instead of 58 points on 18 practice calls, but no fewer
   serious mistakes (17.5 against 14.5; the bar was half). Checking its own draft didn't help: it called nearly every sentence right.

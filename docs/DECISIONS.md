@@ -8951,9 +8951,12 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   | 5. sure or unsure, AUC | 0.73 to 0.81 | passed |
 
 - **Why your lines are so much worse:** it skips fewer words (256 to 142) but writes 254 that your lines don't have (76 today).
-- **Were those words said?** Nemotron hears 54 % of the 254 at the same moment (4 % by chance), and 90 % of the words that are surely right. So probably
-  more than half of them were spoken and are missing in the lines, which began as today's text (949). The rest may be made up.
-  `sides.py`: 40 % of the words only the new model writes are heard by Nemotron too, 14 % of those only today's writes.
+- **Were those words said?** Nemotron hears 44 % of the 254 at the same moment (6 % by chance), and 87 % of the words that are surely right. So probably
+  about half of them were spoken and are missing in the lines, which began as today's text (949). The rest may be made up.
+  `sides.py`: 35 % of the words only the new model writes are heard by Nemotron too, 11 % of those only today's writes.
+- **Mistake found and fixed the same day:** `sides.py` took the start of a word's whole piece for its time, since 949. With the real times the shares
+  are a little lower, and every conclusion stands: trained trial (948) 11 against 31 %, averaged (942) still worse, hearing twice (974) 21
+  against 26 % (was 27).
 - **Chose:** it stays out. The rule says that no such check can turn a fail into a pass; only listening can (949): about 20 short clips, two texts
   each, without saying which model wrote which. The locked half is used up.
 - **Over:** calling it passed because the other recognisers agree. Two models can mishear the same way.

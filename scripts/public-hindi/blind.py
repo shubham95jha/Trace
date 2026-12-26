@@ -27,7 +27,7 @@ SHORT, LONG, GAP, COUNT, SEED, PAD = 2.0, 10.0, 0.4, 20, 978, 0.25
 
 def windows(a, b):
     """One piece, cut where neither text has a word: [(start, end, words a, words b)], each at most LONG seconds."""
-    x, y = ([(a["start"] + w["t"], w["w"]) for w in p["words"]] for p in (a, b))
+    x, y = ([(w["t"], w["w"]) for w in p["words"]] for p in (a, b))
     times = sorted(t for t, _ in x + y)
     edges = [a["start"]] + [q - 0.1 for p, q in zip(times, times[1:]) if q - p >= GAP] + [a["end"]]
     out, i = [], 0
@@ -82,8 +82,8 @@ button[aria-pressed=true]{background:#1a5fb4;color:#fff;border-color:#1a5fb4}#ba
 <h1>Which text is closer to what was said?</h1>
 <p>Listen to each clip, as often as you like, and pick the better text. The marked words are where the two differ. A skipped word is as wrong as an invented one.
 Spelling doesn't matter. The two models are shuffled, so A isn't always the same one. Your choices are kept if you close the page.</p>
-%s<div id="bar"><div><span id="n"></span> <button id="copy">Copy my answers</button><input id="out" readonly aria-label="Your answers"></div></div>
-<script>const N=%d,K="blind-978";let a={};try{a=JSON.parse(localStorage.getItem(K))||{}}catch(e){}
+@CARDS<div id="bar"><div><span id="n"></span> <button id="copy">Copy my answers</button><input id="out" readonly aria-label="Your answers"></div></div>
+<script>const N=@COUNT,K="blind-978";let a={};try{a=JSON.parse(localStorage.getItem(K))||{}}catch(e){}
 function show(){document.querySelectorAll("button[data-i]").forEach(b=>b.setAttribute("aria-pressed",a[b.dataset.i]===b.dataset.v));
 const d=Object.keys(a).length;document.getElementById("n").textContent=d+" of "+N+" done";
 document.getElementById("out").value=Array.from({length:N},(_,i)=>a[i+1]?(i+1)+a[i+1]:"").filter(Boolean).join(" ")}
@@ -112,7 +112,7 @@ def make(folder, today, new, page, key):
         cards.append(f'<div class="c"><h2>{i}</h2><audio controls preload="metadata" src="data:audio/wav;base64,{clip(folder / "audio.wav", s, e)}"></audio>'
                      f'<div class="t"><div><small>A</small>{p}</div><div><small>B</small>{q}</div></div>{buttons}</div>')
     Path(page).parent.mkdir(parents=True, exist_ok=True)
-    Path(page).write_text(PAGE % ("\n".join(cards), COUNT), encoding="utf-8")
+    Path(page).write_text(PAGE.replace("@COUNT", str(COUNT)).replace("@CARDS", "\n".join(cards)), encoding="utf-8")
     Path(key).write_text(json.dumps(order), encoding="utf-8")
     long = [w[1] - w[0] for w in picked]
     print(f"{len(found)} pieces with a clip that fits, {COUNT} picked, {min(long):.1f} to {max(long):.1f} s, {sum(long):.0f} s together; empty texts: {sum(not w[2] or not w[3] for w in picked)}")
