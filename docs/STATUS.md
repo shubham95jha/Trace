@@ -3,10 +3,10 @@
 Only "now" belongs here, in at most 5 KB: at every merge the lead chat replaces lines and removes finished ones, and never
 adds a log. How each part works: `docs/map/`. Merging, night routine, review inbox: `docs/COORDINATOR.md`.
 
-**Last updated:** 26 Dec 2026, 21:50. Database version 15.
+**Last updated:** 26 Dec 2026, 22:25. Database version 15.
 
-**Installed on Trace dev:** the fast "daily" build (829) of main 94df3d3, since 26 Dec 17:32, build number 1502 (backup
-`trace-dev-db-backup-2026-12-26-1731`, 37 notes, checks ok). Built with **unsure words on** (one uncommitted line,
+**Installed on Trace dev:** the fast "daily" build (829) of main 834e50c, since 26 Dec 22:23, build number 1502 (backup
+`trace-dev-db-backup-2026-12-26-2223`, 37 notes, checks ok). Built with **unsure words on** (one uncommitted line,
 `UnsureWords.ENABLED = true`); main has it off. Every new build for Trace dev needs both.
 **Trace test** (`app.trace.android.trial`, made-up notes) is on the phone too: try new versions there first (826).
 **Real Trace:** still its build of 5 Dec (database version 3), until the user says go.
@@ -25,8 +25,8 @@ Everything in `docs/map/` is built and on main. Numbers worth knowing:
 What was measured and not used: "Dead ends" in each map. Read that before proposing an idea.
 
 ## On branches
-Being worked on: the holiday plan, `docs/design/holiday-plan.md` (which chat owns which files). On main, not yet
-on Trace dev: 964 (summaries in the background), 974 (Hindi heard twice, 18 % longer).
+Being worked on: the holiday plan, `docs/design/holiday-plan.md` (which chat owns which files). All of
+main's app code is on Trace dev, also 964 (summaries in the background) and 974 (Hindi heard twice, 18 % longer).
 
 Waiting:
 - `claude/memory-profile-aa991e` (760–768), waits for the user: memories proposed from typed notes, off by default. It found
@@ -44,7 +44,7 @@ How to test: `docs/PHONE.md`. Steps per feature: decisions 295, 384, 533, 556, 5
   search results, "name:- …" lines split per speaker, morning card, timeline, General chat, ratings, AI filter.
 - [ ] Emoji guard: ask Gemma about a note full of emoji.
 - [ ] The lock-screen note. Never try a full phone or a damaged database on Trace dev.
-- [ ] 964, 974: all phone checks passed in Trace test (26 Dec), next Trace dev. Not proven: `trace-test.py background`.
+- [ ] 964: a summary written while Trace is closed (`trace-test.py background`); the other checks passed (26 Dec).
 - [ ] In the fast build, not tried yet: a long real conversation.
 - [ ] App lock checklist, 16 points, also Ask while locked. **user**
 - [ ] Screenshots: zoom, auto-import. **user**
