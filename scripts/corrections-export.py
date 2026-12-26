@@ -130,6 +130,21 @@ def list_notes(args):
     return 0
 
 
+def said_right(con, note, segments):
+    """The lines you said are right ("This line is right", decision 910): not corrected by you, and the newest entry for
+    their stretch of the recording has the same text before and after."""
+    events = con.execute("SELECT * FROM correction_events WHERE noteId = ? ORDER BY createdAt, id", (note,)).fetchall()
+    out = []
+    for s in segments:
+        if s["correctedBy"] == BY_YOU:
+            continue
+        same = [e for e in events if min(s["endMs"], e["endMs"]) - max(s["startMs"], e["startMs"])
+                >= 0.8 * max(s["endMs"] - s["startMs"], e["endMs"] - e["startMs"], 1)]
+        if same and same[-1]["beforeText"] == same[-1]["afterText"]:
+            out.append(s)
+    return out
+
+
 def export(args):
     con = connect(args.dir)
     start, end = parse_clock(args.start), parse_clock(args.end)
@@ -157,15 +172,16 @@ def export(args):
 
     yours = [s for s in segments if s["correctedBy"] == BY_YOU]
     fixed = sum(1 for s in segments if s["correctedBy"] == BY_FIX_LIST)
-    last = con.execute("SELECT MAX(createdAt) FROM correction_events WHERE noteId = ?", (args.note,)).fetchone()[0]
+    last = con.execute("SELECT MAX(createdAt) FROM correction_events WHERE noteId = ? AND beforeText <> afterText", (args.note,)).fetchone()[0]
+    right = said_right(con, args.note, segments)
     speakers = sum(1 for s in segments if has_speaker and s["correctedSpeaker"] is not None)
     print(f"{len(segments)} lines from {args.start} to {args.end}: {len(yours)} corrected by you, {fixed} by the fix list, "
-          f"{speakers} with the speaker changed.")
+          f"{speakers} with the speaker changed, {len(right)} you said are right as they are.")
     if last:
         print(f"Last correction: {datetime.datetime.fromtimestamp(last / 1000):%Y-%m-%d %H:%M}.")
-    if yours:
-        furthest = max(s["startMs"] for s in yours)
-        print(f"Your furthest correction is at {clock(furthest)}. Lines after it count as right only if you checked them.")
+    if yours or right:
+        furthest = max(s["startMs"] for s in yours + right)
+        print(f"The furthest line you checked is at {clock(furthest)}. Lines after it count as right only if you checked them.")
     else:
         print("WARNING: nothing corrected in this stretch yet, so the reference is just the model's text.")
     print(f"-> {out}")

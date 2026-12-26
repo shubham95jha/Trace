@@ -64,6 +64,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
@@ -100,6 +106,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.trace.android.ask.openAskAbout
 import app.trace.android.R
+import app.trace.android.correction.Checked
 import app.trace.android.correction.LineCorrection
 import app.trace.android.data.Fix
 import app.trace.android.TraceApplication
@@ -181,7 +188,9 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
     val segments = loadedLines.orEmpty()
     val work by conversations.work.collectAsStateWithLifecycle()
     val pending by remember { conversations.observePending() }.collectAsStateWithLifecycle(initialValue = 0)
-    var roman by rememberSaveable { mutableStateOf(false) }
+    val choices = remember { PageChoices(context) }
+    // Your last choice, for every conversation (decision 914).
+    var roman by rememberSaveable { mutableStateOf(choices.roman) }
     // The model's exact words instead of the tidied text (DECISIONS.md #84).
     var exact by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -194,8 +203,25 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
     var editingStart by rememberSaveable { mutableStateOf<String?>(null) }
     // An unsaved Correct box survives Trace leaving the screen (decision 331): opened again with what you typed.
     val drafts = remember { Drafts.of(context) }
+    // Correcting line by line (decision 911): open or not, the line you're on (null = the end), and the lines checked.
+    var correcting by rememberSaveable { mutableStateOf(false) }
+    var correctingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var correctingEnd by rememberSaveable { mutableStateOf(false) }
+    // The line being stored: it stays on screen until it is, whatever happens to its row meanwhile (a split replaces it).
+    var savingLine by remember { mutableStateOf<ConversationSegment?>(null) }
+    // Null until worked out, and [checkedFor] the lines it was worked out for: new lines ("Transcribe again") look
+    // unchecked until then, and starting would begin at the first one.
+    var checked by remember { mutableStateOf<Set<Long>?>(null) }
+    var checkedFor by remember { mutableStateOf<List<ConversationSegment>?>(null) }
+    // Counts the checks: "This line is right" changes no line, so nothing else says the history grew.
+    var checks by remember { mutableStateOf(0) }
+    LaunchedEffect(noteId, segments, checks) {
+        checked = conversations.checkedLines(noteId, segments)
+        checkedFor = segments
+    }
+    val checkedFresh = checked != null && checkedFor === segments
     LaunchedEffect(noteId, segments.isNotEmpty()) {
-        if (editingId == null) drafts.correction(noteId)?.takeIf { d -> segments.any { it.id == d.segmentId } }?.let { editingId = it.segmentId }
+        if (editingId == null && !correcting) drafts.correction(noteId)?.takeIf { d -> segments.any { it.id == d.segmentId } }?.let { editingId = it.segmentId }
     }
     val editing = editingId?.let { id -> segments.find { it.id == id } }
     var learned by remember { mutableStateOf<List<Conversations.Learned>>(emptyList()) }
@@ -237,6 +263,13 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
     // Nothing is drawn before the lines are there: a list still without lines would lose the place you had scrolled to
     // before a rotation or the lock screen.
     val current = note.takeIf { loadedLines != null }
+    // You deleted this conversation here: the page stays for a moment, with Undo (decision 916).
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    var undone by remember { mutableStateOf(false) }
+    LaunchedEffect(undone, current != null) {
+        if (undone && current != null) { deleting = false; undone = false }
+    }
+    val failedSummaries by conversations.failedSummaries.collectAsStateWithLifecycle()
     // Recording type (DECISIONS.md #145): an English meeting's text is already in Roman letters.
     val language = ConversationLanguage.fromCode(current?.language)
     val file = current?.audioFile?.let { File(conversations.audioDir, it) }
@@ -248,7 +281,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
     // saved through the lock screen like everything rememberSaveable.
     val listState = rememberLazyListState()
     val lineLead = with(LocalDensity.current) { LINE_LEAD.roundToPx() }
-    var seen by remember { mutableStateOf(false) }
+    var seen by rememberSaveable { mutableStateOf(false) }
     if (current != null) seen = true
     // Opened from a search result, an Ask source or the timeline: at that line, with its words marked (decision 851).
     // Only once: after a rotation or the lock screen the page stays where you left it.
@@ -298,6 +331,93 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
         openedMarks -> MarkedLines(openAt?.words.orEmpty(), landing?.segmentId, landing?.words.orEmpty())
         else -> MarkedLines()
     }
+    // To the line [to]; null = the end.
+    fun goTo(to: ConversationSegment?) {
+        correctingId = to?.id
+        correctingEnd = to == null
+    }
+    fun startCorrecting(from: ConversationSegment? = null) {
+        val known = checked?.takeIf { checkedFresh } ?: return
+        if (from != null) choices.setCorrectFrom(noteId, from.startMs)
+        // A line left half typed comes first: its words are still there.
+        val half = drafts.correction(noteId)?.let { d -> segments.find { it.id == d.segmentId } }
+        goTo(from ?: half ?: Checked.start(segments, known, choices.correctFrom(noteId)))
+        player.pause()
+        correcting = true
+    }
+
+    // The rest of the page keeps its place (scroll, player) while the correcting page is shown instead of it.
+    val known = checked
+    if (correcting && current != null && !current.transcriptPending && segments.isNotEmpty()) {
+        val here = savingLine ?: segments.find { it.id == correctingId }
+        if (known == null || (here == null && !checkedFresh)) {
+            Surface(Modifier.fillMaxSize()) {} // for a moment, until it's clear where to go on
+            return
+        }
+        // "Transcribe again" made new lines: go on at the first one not checked.
+        val line = here ?: if (correctingEnd) null else Checked.start(segments, known, choices.correctFrom(noteId))
+        LaunchedEffect(line?.id) { if (savingLine == null) goTo(line) }
+        CorrectingPage(
+            segments = segments,
+            checked = known,
+            current = line,
+            names = names,
+            speakers = speakerChoices(segments),
+            player = player,
+            hindi = language == ConversationLanguage.HINDI,
+            saving = savingLine != null,
+            learned = CorrectingText.learned(learned.takeLast(3).map { it.fromText to it.toText }),
+            draftOf = { s -> drafts.correction(noteId)?.takeIf { it.segmentId == s.id } },
+            onDraft = { s, pieces, speaker ->
+                if (pieces == null) drafts.clearCorrection(s.id) else drafts.saveCorrection(Drafts.Correction(noteId, s.id, speaker, pieces))
+            },
+            onSave = { s, text, speaker ->
+                player.pause()
+                savingLine = s
+                val next = Checked.next(segments, known, s)
+                // Called once the line is stored; what it teaches is worked out while you're on the next line.
+                fun stored() {
+                    drafts.clearCorrection(s.id)
+                    checks++
+                    goTo(next)
+                    savingLine = null
+                }
+                scope.launch {
+                    var done = false
+                    val ok = attempt(ErrorLog.Feature.SAVE) {
+                        // "me:- kya ye sab? preeti bhabhi:- haa…" splits the line by speaker (decision 630).
+                        val split = conversations.splitIfMarked(s, text, speaker)
+                        val taught = if (split != null) {
+                            undoable(split = split.undo)
+                            done = true
+                            stored()
+                            split.learned
+                        } else {
+                            conversations.correctLine(s, text, speaker) { done = true; stored() }
+                        }
+                        // Shown in one card when you go back to the transcript.
+                        learned = learned.filterNot { l -> taught.any { it.fixId == l.fixId } } + taught
+                    }
+                    if (!done) savingLine = null
+                    if (!ok && !done) Toast.makeText(context, "Couldn't save the correction. It's still in the box.", Toast.LENGTH_LONG).show()
+                }
+            },
+            onGo = { to -> player.pause(); goTo(to) },
+            onClose = {
+                player.pause()
+                correcting = false
+                // The transcript opens at the line you were on.
+                scope.launch { listState.scrollToLine(segments.indexOfFirst { it.id == line?.id }, lineLead) }
+            },
+        )
+        return
+    }
+
+    if (deleting && current == null) {
+        DeletedPage(onUndo = { conversations.undoDelete(); undone = true }, onTimeUp = { conversations.forgetDeleted(); onBack() })
+        return
+    }
+
     // Summary | Transcript (new look): shown once there is both a summary and lines to jump between.
     val showSwitch = current != null && !current.transcriptPending && segments.isNotEmpty() && current.summary != ""
 
@@ -335,7 +455,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
                         }) { Icon(painterResource(R.drawable.ic_search), contentDescription = "Find in this conversation") }
                     }
                     if (language == ConversationLanguage.HINDI) {
-                        TextButton(onClick = { roman = !roman }, shapes = ButtonDefaults.shapes()) { Text(if (roman) "देवनागरी" else "Roman") }
+                        TextButton(onClick = { roman = !roman; choices.roman = roman }, shapes = ButtonDefaults.shapes()) { Text(if (roman) "देवनागरी" else "Roman") }
                     }
                     Box {
                         var menu by remember { mutableStateOf(false) }
@@ -528,6 +648,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
                 focus = focusSpeaker,
                 marked = marked,
                 onCorrect = { editingId = it.id },
+                onCorrectFrom = ::startCorrecting,
                 onUndo = { s -> scope.launch { conversations.undoCorrection(s) } },
                 onSpeaker = { speakerBox = it },
                 header = {
@@ -548,7 +669,8 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
                                 },
                             )
                         }
-                        SummarySection(current, marked.words, work.takeIf { it.noteId == noteId }, conversations.summariesAvailable(), onImportModels = { openSpeechModels(context) })
+                        SummarySection(current, marked.words, work.takeIf { it.noteId == noteId }, conversations.summariesAvailable(), failed = noteId in failedSummaries,
+                            onRetry = { scope.launch { conversations.redoSummary(noteId) } }, onImportModels = { openSpeechModels(context) })
                         SuggestedReminders(current, Modifier.padding(top = 12.dp))
                         MomentsSection(
                             moments, segments, names, player,
@@ -573,6 +695,12 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
                                 else -> "Tap a line to play it · hold to correct · tap a name to rename"
                             },
                         )
+                        checked?.takeIf { segments.isNotEmpty() }?.let { lines ->
+                            val next = remember(segments, lines) { Checked.start(segments, lines, choices.correctFrom(noteId)) }
+                            FilledTonalButton(onClick = { startCorrecting() }, enabled = next != null, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)) {
+                                Text(CorrectingText.button(Checked.stretchBefore(segments, lines, next), lines.isNotEmpty(), next))
+                            }
+                        }
                         // A conversation without lines (from before speaker labels, or nothing heard): its text.
                         if (segments.isEmpty()) Text(current.text, style = MaterialTheme.typography.bodyLarge)
                     }
@@ -587,7 +715,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
     ReminderDialogHost(current, open = remind, onClose = { remind = false })
 
     // A deleted conversation closes its screen (null before it was ever seen = still loading).
-    LaunchedEffect(current) { if (current == null && seen) onBack() }
+    LaunchedEffect(current) { if (current == null && seen && !deleting) onBack() }
 
     if (showUnplaced) {
         UnplacedDialog(
@@ -621,6 +749,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
             speakers = speakerChoices(segments),
             names = names,
             player = player,
+            hindi = language == ConversationLanguage.HINDI,
             startText = editingStart,
             draft = drafts.correction(noteId)?.takeIf { it.segmentId == s.id },
             onDraft = { pieces, speaker ->
@@ -644,6 +773,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
                             learned = conversations.correctLine(s, text, speaker)
                         }
                         drafts.clearCorrection(s.id)
+                        checks++
                     }
                     if (!saved) {
                         if (editingId == null) editingId = s.id
@@ -716,20 +846,43 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete this conversation?") },
-            text = { Text("Its transcript and recording are removed. This can't be undone (backups made before keep a copy).") },
+            text = { Text("Its transcript and recording are removed. You can undo it right after.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
                     player.release()
+                    choices.setCorrectFrom(noteId, 0)
+                    deleting = true // the page then offers Undo (DeletedPage)
                     scope.launch {
-                        conversations.delete(noteId)
-                        onBack()
+                        if (!attempt(ErrorLog.Feature.SAVE) { conversations.delete(noteId) }) {
+                            deleting = false
+                            Toast.makeText(context, "Couldn't delete the conversation.", Toast.LENGTH_LONG).show()
+                        }
                     }
                 }) { Text("Delete") }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
     }
+}
+
+/**
+ * What's left of the page after its conversation was deleted (decision 916): "Conversation deleted · Undo" for about
+ * 10 seconds, as on the home list, then it closes. Undo brings back everything, corrections and names too.
+ */
+@Composable
+private fun DeletedPage(onUndo: suspend () -> Unit, onTimeUp: () -> Unit) {
+    val snackbar = remember { SnackbarHostState() }
+    BackHandler(onBack = onTimeUp)
+    LaunchedEffect(Unit) {
+        var text = "Conversation deleted"
+        while (snackbar.showSnackbar(text, actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
+            if (attempt(ErrorLog.Feature.SAVE) { onUndo() }) return@LaunchedEffect
+            text = "Couldn't bring the conversation back"
+        }
+        onTimeUp()
+    }
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding -> Box(Modifier.fillMaxSize().padding(padding)) }
 }
 
 /** What to mark in the transcript: [words] in every line, and in the line found ([lineId], outlined) also [lineWords]. */
@@ -759,6 +912,7 @@ private fun SegmentList(
     footer: @Composable () -> Unit = {},
     focus: Int? = null,
     marked: MarkedLines = MarkedLines(),
+    onCorrectFrom: ((ConversationSegment) -> Unit)? = null,
 ) {
     val active = if (player.isPlaying) ConversationText.segmentAt(segments, player.positionMs) else null
     LazyColumn(
@@ -772,6 +926,7 @@ private fun SegmentList(
                 s, names, s.id == active?.id, roman, exact, player, onCorrect, onUndo, onSpeaker, focus,
                 words = if (s.id == marked.lineId) (marked.words + marked.lineWords).distinct() else marked.words,
                 found = s.id == marked.lineId,
+                onCorrectFrom = onCorrectFrom,
             )
         }
         item(key = "footer") { footer() }
@@ -812,6 +967,7 @@ private fun SegmentRow(
     focus: Int? = null,
     words: List<String> = emptyList(),
     found: Boolean = false,
+    onCorrectFrom: ((ConversationSegment) -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     var showModel by remember(s.id) { mutableStateOf(false) }
@@ -904,6 +1060,7 @@ private fun SegmentRow(
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("Correct") }, onClick = { menu = false; onCorrect?.invoke(s) })
+            if (onCorrectFrom != null) DropdownMenuItem(text = { Text("Correct from here on") }, onClick = { menu = false; onCorrectFrom(s) })
             if (s.correctedText != null || s.correctedSpeaker != null) {
                 DropdownMenuItem(
                     text = { Text(if (showModel) "Hide what the model heard" else "What the model heard") },
@@ -915,103 +1072,6 @@ private fun SegmentRow(
             }
         }
     }
-}
-
-/**
- * The "Correct" box for one line: the line in Roman letters to edit, and ▶ to
- * hear just that line (it stops at the line's end). You never pick words:
- * Trace compares the old and new line itself (decision 162).
- */
-@Composable
-private fun CorrectDialog(
-    segment: ConversationSegment,
-    speakers: List<Int>,
-    names: Map<Int, String>,
-    player: Playback,
-    startText: String? = null,
-    draft: Drafts.Correction? = null,
-    onDraft: (pieces: List<String>?, speaker: Int) -> Unit = { _, _ -> },
-    onDismiss: () -> Unit,
-    onSave: (String, Int) -> Unit,
-) {
-    val shownSpeaker = ConversationText.speakerOf(segment)
-    // [draft]: what you had typed before Trace left the screen (decision 331); it wins over the line as shown.
-    var speaker by rememberSaveable(segment.id) { mutableStateOf(draft?.speaker ?: shownSpeaker) }
-    // A long turn is shown as several short boxes, cut at sentence ends (decision 169); saved as one line.
-    // [startText]: your words from a correction that wasn't placed (decision 247), instead of the line as shown.
-    val firstText = startText ?: ConversationText.romanLine(segment)
-    val start = remember(segment.id, firstText) { LineCorrection.pieces(firstText) }
-    val pieces = rememberSaveable(segment.id, firstText, saver = listSaver<SnapshotStateList<String>, String>(save = { it.toList() }, restore = { it.toMutableStateList() })) {
-        (draft?.pieces ?: start).toMutableStateList()
-    }
-    val times = remember(segment.id) { LineCorrection.pieceTimes(start, segment.startMs, segment.endMs) }
-    // Every change is kept as a draft (only a draft: nothing is saved or learned until Save); back to how it
-    // started, the draft goes.
-    LaunchedEffect(segment.id, firstText) {
-        snapshotFlow { pieces.toList() to speaker }.collect { (now, who) ->
-            onDraft(now.takeUnless { it == start && who == shownSpeaker }, who)
-        }
-    }
-    // A ▶ that is playing shows ⏸. Paused (also by leaving the app or the lock screen), the same ▶
-    // continues where it stopped; it starts the line over once it has played to the end (decision 230).
-    fun playingNow(range: LongRange) = player.isPlayingRange(range.first, range.last)
-    fun play(range: LongRange) {
-        if (playingNow(range)) player.pause() else player.playRange(range.first, range.last)
-    }
-    val joined = pieces.joinToString(" ") { it.trim() }.trim()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Correct ${ConversationText.speakerName(ConversationText.speakerOf(segment), names)} · ${ConversationText.clock(segment.startMs)}") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                // "Who said this?" (decision 174): the voices of this conversation, and one more.
-                Text("Who said this?", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    (speakers + listOf(speaker)).distinct().sorted().forEach { choice ->
-                        val chosen = choice == speaker
-                        TextButton(onClick = { speaker = choice }) {
-                            Text(
-                                (if (chosen) "✓ " else "") + ConversationText.speakerName(choice, names),
-                                fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
-                                color = speakerColor(choice),
-                            )
-                        }
-                    }
-                    val next = (speakers.maxOrNull() ?: 0) + 1
-                    if (speaker != next) TextButton(onClick = { speaker = next }) { Text("+ New speaker") }
-                }
-                if (!player.failed) {
-                    val on = playingNow(segment.startMs..segment.endMs)
-                    TextButton(onClick = { play(segment.startMs..segment.endMs) }) {
-                        Icon(painterResource(if (on) R.drawable.ic_pause else R.drawable.ic_play), contentDescription = null)
-                        Text(if (on) "Pause" else "Play this line", Modifier.padding(start = 4.dp))
-                    }
-                }
-                pieces.forEachIndexed { index, piece ->
-                    if (pieces.size > 1 && !player.failed) {
-                        val range = times.getOrElse(index) { segment.startMs..segment.endMs } // a draft may have more boxes
-                        val on = playingNow(range)
-                        TextButton(onClick = { play(range) }) {
-                            Icon(painterResource(if (on) R.drawable.ic_pause else R.drawable.ic_play), contentDescription = null)
-                            Text("Part ${index + 1} of ${pieces.size} (about ${ConversationText.clock(range.first)})", Modifier.padding(start = 4.dp))
-                        }
-                    }
-                    OutlinedTextField(value = piece, onValueChange = { pieces[index] = it }, modifier = Modifier.fillMaxWidth())
-                }
-                Text(
-                    "Write what was said, in Roman letters. English words in English; [unclear] where you can't tell. " +
-                        "Someone else said part of it? Put their name and :- before their words (preeti bhabhi:- haa…) " +
-                        "and Trace splits the line." +
-                        if (pieces.size > 1) " A part's ▶ is a guess at where it is: it plays a little extra on each side." else "",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-            }
-        },
-        confirmButton = { TextButton(onClick = { onSave(joined, speaker) }, enabled = joined.isNotBlank()) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
 }
 
 /**
@@ -1121,7 +1181,7 @@ private fun LearnedCard(
  * instead of a filled card; the summary itself in the reading size, since it's what you read first.
  */
 @Composable
-private fun SummarySection(note: Note, words: List<String>, work: ConversationWork?, available: Boolean, onImportModels: () -> Unit) {
+private fun SummarySection(note: Note, words: List<String>, work: ConversationWork?, available: Boolean, failed: Boolean, onRetry: () -> Unit, onImportModels: () -> Unit) {
     val summary = note.summary
     if (summary == "") return
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
@@ -1144,6 +1204,15 @@ private fun SummarySection(note: Note, words: List<String>, work: ConversationWo
             work?.phase == ConversationWork.Phase.SUMMARIZING -> {
                 Text("Writing an English summary…", style = MaterialTheme.typography.bodyMedium)
                 work.progress?.let { WavyProgress(progress = { it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) }
+            }
+            // It isn't tried again by itself until Trace starts anew (decision 915).
+            available && failed -> {
+                Text(
+                    "The summary couldn't be written this time. Trace tries again when it next starts.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = onRetry) { Text("Try again now") }
             }
             available -> Text(
                 "An English summary will be written in the background.",

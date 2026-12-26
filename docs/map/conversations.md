@@ -10,7 +10,7 @@ Transcript quality: `docs/map/transcripts.md`.
 - **Service:** `ConversationService` (foreground; works with the screen off).
   `TranscriptNotices`: never words from the talk (863).
 - **Screens:** `ConversationModeActivity` (record, import, enrol), `people/PeopleActivity`, `FixListActivity` ("My
-  fixes"), and `ConversationActivity` (read, play, correct). `FindInConversation`
+  fixes"), and `ConversationActivity` (read, play; Undo after deleting, 916). `FindInConversation`
   (852). Opens at a found line: `ui/OpenAt` (851).
 - **Pure rules:** `ui/ShareText.kt` (what Share sends, 210–213), `ConversationText`, `SpeakerNames`, `SpeakerSplit`,
   `PersonMatch`, `Moments`, `PeopleText`.
@@ -29,11 +29,11 @@ Transcript quality: `docs/map/transcripts.md`.
    most 20 s → text → speaker per piece → a voiceprint per speaker.
    Hindi (IndicConformer) recognises the whole piece, splits its words between speakers by time, then again with other cuts; the
    surer words stay (`HeardTwice`, 974). English (Hinglish Swift) recognises each speaker's stretch.
-   Finished windows are kept in `no_backup/transcribing/`; a cut-off run goes on (860).
+   Finished windows stay in `no_backup/transcribing/`: a cut-off run goes on (860).
 3. `SpeakerLabels.link` joins speakers across windows and marks the enrolled voice as "Me"; `foldMinor` folds tiny
    speakers into the main ones or shows "?".
 4. Fixes are applied, corrections and names carried over, then the rows and `notes.text` are saved together (`dao.finish`).
-5. Gemma writes an English summary, and from it "Suggested reminders". "Redo summary"
+5. Gemma writes an English summary, and from it "Suggested reminders"; if that fails, the page says so (915). "Redo summary"
    waits in `SummaryRedos`; the old one stays till then (864). Memory short: `SummaryJob`
    writes it later (964), at rest with less memory (958).
 
@@ -45,15 +45,15 @@ Diarization 0.8 (in `ConversationTranscriber`) alone gets all three labelled rec
 **Don't move one without replaying all three recordings** (`docs/map/benches.md`).
 
 ## Don't break
-- Installing a build kills a running recording. A transcription goes on after its last finished window.
+- Installing a build kills a running recording; a transcription goes on.
 - **Changing what a window gives** (cutting, words, its speakers)? Raise `WINDOWS_VERSION`.
 - Kept windows hold words and voices: never in backups, exports or the error log.
 - Summarising a 42-min talk takes about 4 GB (805): never beside the speech models.
 - Put every edit a screen can start in `write { }` in `Conversations`, so closing it can't cut it off (830).
-- "Transcribe again" keeps corrections, split lines, stars (`bookmarks`, by time) and names (if half of that voice's talk
+- "Transcribe again" keeps corrections, checked lines, split lines, stars (`bookmarks`, by time) and names (if half of that voice's talk
   matches). Anything new tied to a line must too.
 - A failed or empty run keeps old lines (801).
-- `conversation_segments.text` is what the model wrote, never overwritten. Corrections sit beside it.
+- `conversation_segments.text` is the model's, never overwritten.
 - Names are shown through `ConversationText.speakerName`; a rename rewrites "Speaker 2" in stored text.
 
 ## Tests

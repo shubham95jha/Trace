@@ -130,15 +130,16 @@ object LineCorrection {
     /**
      * The fix list redone over one conversation's lines from the model's words
      * ([roman]): (line id, new text or null, who changed it) for each line whose
-     * fix-list text changes. Lines you corrected yourself are never in it.
+     * fix-list text changes. Lines you corrected yourself are never in it, nor are lines you said are right ([checked]).
      */
     fun fixListChanges(
         segments: List<ConversationSegment>,
         fixes: List<Fix>,
         context: FixContext = FixContext.NONE,
+        checked: Set<Long> = emptySet(),
         roman: (ConversationSegment) -> String,
     ): List<Triple<Long, String?, Int?>> =
-        segments.filter { it.correctedBy != ConversationSegment.BY_YOU }.mapNotNull { s ->
+        segments.filter { it.correctedBy != ConversationSegment.BY_YOU && it.id !in checked }.mapNotNull { s ->
             val fixed = applyFixes(roman(s), fixes, context, s.id)
             if (fixed == s.correctedText) null else Triple(s.id, fixed, fixed?.let { ConversationSegment.BY_FIX_LIST })
         }
@@ -409,7 +410,10 @@ object LineCorrection {
         return shares.map { it.takeIf { w -> w.isNotEmpty() }?.joinToString(" ") }
     }
 
-    private fun ConversationSegment.isYours() = correctedBy == ConversationSegment.BY_YOU && correctedText != null
+    /** Whether you corrected [s]'s words yourself. */
+    fun correctedByYou(s: ConversationSegment): Boolean = s.correctedBy == ConversationSegment.BY_YOU && s.correctedText != null
+
+    private fun ConversationSegment.isYours() = correctedByYou(this)
 
     private fun length(s: ConversationSegment) = (s.endMs - s.startMs).coerceAtLeast(0)
 
@@ -421,9 +425,12 @@ object LineCorrection {
     private fun overlap(a: ConversationSegment, b: ConversationSegment): Long =
         (minOf(a.endMs, b.endMs) - maxOf(a.startMs, b.startMs)).coerceAtLeast(0)
 
-    private fun sameStretch(a: ConversationSegment, b: ConversationSegment): Boolean {
-        val longer = maxOf(a.endMs - a.startMs, b.endMs - b.startMs)
-        return longer > 0 && overlap(a, b) >= SAME_STRETCH * longer
+    private fun sameStretch(a: ConversationSegment, b: ConversationSegment) = sameStretch(a.startMs, a.endMs, b.startMs, b.endMs)
+
+    /** Whether two parts of a recording are nearly the same one: they share [SAME_STRETCH] of the longer. */
+    fun sameStretch(aStart: Long, aEnd: Long, bStart: Long, bEnd: Long): Boolean {
+        val longer = maxOf(aEnd - aStart, bEnd - bStart)
+        return longer > 0 && minOf(aEnd, bEnd) - maxOf(aStart, bStart) >= SAME_STRETCH * longer
     }
 
     private val SENTENCE_END = Regex("""(?<=[.?!।])\s+""")

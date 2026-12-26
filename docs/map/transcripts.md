@@ -1,6 +1,6 @@
 # Map: Hindi transcript quality, correcting, My fixes, unsure words
 
-This is one of the user's two priorities. Recording, speakers and summaries: `docs/map/conversations.md`.
+Recording, speakers and summaries: `docs/map/conversations.md`.
 
 ## Where things are
 - **Making the text** (`speech/…/`): `ConversationTranscriber` (pipeline), `HindiText` (sentence breaks, "?",
@@ -8,12 +8,12 @@ This is one of the user's two priorities. Recording, speakers and summaries: `do
   with a score per word; only used when unsure words are on).
 - **Correcting** (`app/…/correction/`): `LineCorrection` (what a correction teaches, common words, applying fixes, carrying
   corrections over), `FixContext` (a one-word automatic fix on a real word applies only next to the words it was learned with), `WordAlign`
-  (lines two versions up), `LineDiff` (preview colours).
+  (lines two versions up), `LineDiff` (preview colours), `Checked` (lines you corrected or said are right, where to go on).
 - **Glue:** `Conversations.correctLine`, `learnFrom`, `setFixMode`, `applyFixes`, `previewAlways`, `retranscribe`,
   `unplacedCorrections`, `splitIfMarked` in `app/…/conversation/Conversations.kt`.
-- **UI:** `ConversationActivity` (`CorrectDialog`, `LearnedCard`, `UnplacedDialog`), `FixListActivity` (My fixes,
+- **UI:** `CorrectLines.kt` (`CorrectingPage`: line by line; `CorrectDialog`), `ConversationActivity` (`LearnedCard`, `UnplacedDialog`), `FixListActivity` (My fixes,
   `AlwaysFixDialog`), `UnsureWords` (underline; `ENABLED = false` on main).
-- **Tables:** `fixes`, `correction_events` (history of text corrections; `FixContext`, "not placed" and the Timeline read it), and in `conversation_segments`:
+- **Tables:** `fixes`, `correction_events` (history; `FixContext`, "not placed", `Checked` and the Timeline read it; same text before and after = "this line is right", 910), and in `conversation_segments`:
   `text` (the model's words, never changed), `correctedText`, `correctedBy`, `correctedSpeaker`, word scores.
 
 ## How a correction works
@@ -28,9 +28,9 @@ This is one of the user's two priorities. Recording, speakers and summaries: `do
 ## Don't break
 - Compare words through `WordAlign.key`, not plain equality or `LooseRoman` alone: "hai" and "he", "nhi" and "nahi" are
   one word here. A fix never changes digits, but it can change a number written as a word.
-- A fix must never touch a line you corrected by hand.
+- A fix must never touch a line you corrected or said is right (912).
 - Turning `UnsureWords.ENABLED` on changes the decoder for real. It is a phone test first, then the user's decision.
-- Family recordings and everything made from them stay in `local-audio/`. No transcript text in commits, tests or chat.
+- Family recordings and what's made from them stay in `local-audio/`: no transcript text in commits, tests or chat.
 
 ## Judging a change to the transcript
 Use the replay bench: 60 corrected lines, 15.6 min (`docs/map/benches.md`, "Transcripts"). **Chance alone moves the score by
@@ -60,5 +60,5 @@ dropped words, mostly small ones in quiet, short turns. Names are only 4 % (245)
 
 ## Decisions
 Punctuation 83–84 · scoring and correcting 160–174 · error breakdown, everyday words, split lines 245–247, 250 · My fixes 324–326 · model
-bake-off 350–352, 650 · transcript lab 500–509 · fixes in context 510–514 · unsure words 540–543 · "Always" dialog 564–565 ·
+bake-off 350–352, 650 · transcript lab 500–509 · fixes in context 510–514 · line by line 910–913 · unsure words 540–543 · "Always" dialog 564–565 ·
 "name:-" lines 630–638.

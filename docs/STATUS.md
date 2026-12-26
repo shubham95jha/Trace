@@ -27,11 +27,10 @@ What was measured and not used: "Dead ends" in each map. Read that before propos
 ## On branches
 Plan: `docs/design/holiday-plan.md`. Main's app code is on Trace dev, also
 964 (summaries in the background) and 974 (Hindi heard twice, 18 % longer), except 958 (background summaries from
-1,900 MB free): that is in Trace test first, for two nights.
+1,900 MB free; in Trace test first, for two nights) and 910–916 (correcting line by line; not on the phone yet).
 
-Being worked on (neither changes the database):
+Being worked on (no database change):
 - "One Settings screen, shorter menus" (900–909): `ui/`, `reminders/`, `timeline/`, `TasksActivity`, `WatcherSettingsActivity`.
-- "Correct a short stretch, not every line" (910–919): `ConversationActivity`, `Conversations`, `correction/`.
 
 Waiting:
 - `claude/memory-profile-aa991e` (760–768), waits for the user: memories proposed from typed notes, off by default. It found
