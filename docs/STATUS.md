@@ -28,6 +28,8 @@ What was measured and not used: "Dead ends" in each map. Read that before propos
 Being worked on: the holiday plan, `docs/design/holiday-plan.md` (which chat owns which files). All of
 main's app code is on Trace dev, also 964 (summaries in the background) and 974 (Hindi heard twice, 18 % longer).
 
+- The summaries chat owns `GemmaRoom` and `SummaryJob` (964: a lower memory limit at night); nobody else changes them now.
+
 Waiting:
 - `claude/memory-profile-aa991e` (760–768), waits for the user: memories proposed from typed notes, off by default. It found
   nothing to propose in 16 notes. **It takes database version 16**: the next schema change is 17, after this merge.
