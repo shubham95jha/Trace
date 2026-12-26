@@ -29,6 +29,10 @@ The holiday plan (`docs/design/holiday-plan.md`) says which chat owns which file
 964 (summaries in the background) and 974 (Hindi heard twice, 18 % longer), except 958 (background summaries from
 1,900 MB free): that is in Trace test first, for two nights.
 
+Being worked on (neither changes the database):
+- "One Settings screen, shorter menus" (900–909): `ui/`, `reminders/`, `timeline/`, `TasksActivity`, `WatcherSettingsActivity`.
+- "Correct a short stretch, not every line" (910–919): `ConversationActivity`, `Conversations`, `correction/`.
+
 Waiting:
 - `claude/memory-profile-aa991e` (760–768), waits for the user: memories proposed from typed notes, off by default. It found
   nothing to propose in 16 notes. **It takes database version 16**: the next schema change is 17, after this merge.
