@@ -13,7 +13,7 @@
 
 The phone checks (decisions 880-885; order, times and what they cover: docs/design/holiday-phone-checks.md):
     python scripts/trace-test.py first             has to pass on this install before any of the others will run
-    python scripts/trace-test.py search | back | ask | chat | record | record-long | resume | resume-end | fixes |
+    python scripts/trace-test.py search | back | ask | chat | record | record-long | resume | resume-end | background | fixes |
                                  images | photo | widgets | reminders | requests | evening | features  [<check> …]
 Each check prints OK or FAILED and what was seen. Name one or more checks after the group to repeat only those.
 
@@ -271,17 +271,9 @@ def measure(args):
 
 
 def open_long_conversation():
-    """From a fresh Home, by tapping its card: on top after `fill`, further down once there are newer notes."""
+    """From a fresh Home, by its id: after many runs its card lies too far down to scroll to."""
     home()
-    seen = nodes()
-    for _ in range(12):
-        if find(LONG, seen):
-            break
-        w, h = screen_size()
-        act(f"input swipe {w // 2} {int(h * .7)} {w // 2} {int(h * .35)} 600")
-        time.sleep(0.5)
-        seen = nodes()
-    tap(LONG, seen=seen)
+    open_note(rows(f"SELECT id FROM notes WHERE title = '{LONG}'")[0][0])
     for _ in range(10):
         if "ConversationActivity" in shell("dumpsys activity activities | grep topResumedActivity"):
             time.sleep(1.5)
@@ -541,6 +533,8 @@ def about(decisions):
 def crashes(since):
     """The first lines of a crash of Trace test since then, or None."""
     out = shell(f"logcat -b crash -d -T '{since}'", check=False)
+    if "CrashedByAdbException" in out:  # `summary_while_closed` ends Trace that way itself
+        return None
     return " | ".join(out.splitlines()[:8]) if PACKAGE in out else None
 
 
@@ -1755,6 +1749,34 @@ def and_ends_complete():
     return f"{heard} of about 266 sentences, up to the last minute, nothing missing at the joint"
 
 
+# ---- background: Android writes a summary while Trace is closed (964) ----
+
+@about("964")
+def summary_while_closed():
+    """Ends Trace while Gemma loads, then never opens it: the booked job has to write the longest conversation's summary."""
+    note = rows(f"SELECT id FROM notes WHERE title = '{LONG}'")[0][0]
+    home()
+    open_note(note)
+    on_top("ConversationActivity")
+    tap("More options")
+    since = shell("date '+%m-%d %H:%M:%S.000'").strip()
+    tap("Redo summary")
+    wait_for(lambda: PACKAGE in shell("dumpsys jobscheduler | grep -E 'JOB #.*trace.android.trial'", check=False), 20, "a booked job", every=1)
+    log = lambda: shell(f"logcat -d -s Trace:I -T '{since}'")
+    must(f"Conversation {note}: summary of" not in log(), "the summary was written before Trace could be closed")
+    act("input keyevent KEYCODE_HOME")
+    time.sleep(1)
+    shell(f"am crash {PACKAGE}")  # not force-stop: that would cancel the job too
+    closed = time.time()
+    time.sleep(5)
+    must(not shell(f"pidof {PACKAGE}", check=False).strip(), "Trace test is still running")
+    tries = lambda: re.findall(r"Background summaries, try \d+: [a-z ]+", log())
+    wait_for(lambda: "nothing left" in " ".join(tries()), 50 * 60, "a summary written in the background", every=20)
+    must(f"Conversation {note}: summary of" in log(), "the job ended without this summary")
+    must("MainActivity" not in top(), "Trace test was opened")
+    return f"written {(time.time() - closed) / 60:.0f} minutes after Trace was closed, without opening it ({'; '.join(tries())})"
+
+
 # ---- fixes: "Always fix this" also in voice notes (865) ----
 
 @about("865")
@@ -2270,6 +2292,7 @@ GROUPS = {
     "record-long": [six_minutes_during_a_transcription],
     "resume": [goes_on_after_a_forced_close],
     "resume-end": [and_ends_complete],
+    "background": [summary_while_closed],
     "fixes": [fix_reaches_a_voice_note],
     "images": [text_in_an_attached_image, text_in_a_screenshot, ten_images_on_one_note],
     "widgets": [tasks_widget, note_widget],
