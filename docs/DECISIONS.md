@@ -8905,7 +8905,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Against it:** the user's car recording is 1.6 (checked) and 2.5 (yours) worse by the user's lines. They began as today's text (949); of the words
   that changed, three other recognisers hear the new ones more often than the old (Nemotron 27 against 21 %).
 - **Over:** a more sensitive detector alone (972); a second decoder as the other opinion (954: gains less); three passes (no better than two).
-- **Cost:** writing the words is about 30 % of a transcription, so roughly a third more time. Not measured on the phone yet.
+- **Cost:** writing the words is about 30 % of a transcription, so a third more time was expected. On the Pixel (Trace test, a 3-minute clip): about 18 % longer.
 - **Revisit if:** the phone needs more than half as long again, or the next conversations you correct come out worse than today's.
 
 ## 975. The long training helps in hard sound and hardly in clean sound; it stops at the first gate (decided while you were away; review)
