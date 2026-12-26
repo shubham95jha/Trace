@@ -26,6 +26,7 @@ on one car recording, and training material for Trace's own speech model. **The 
 | `night.sh` | the long run with its fixed recipe (953); goes on after a stop |
 | `judge.sh` | finish a run, export it, score it; `OWN=0` leaves the user's lines out while recipes are compared (948) |
 | `paired.py`, `kinds.py` | is a gain more than chance, speaker by speaker; the kinds of mistakes |
+| `join.py` | joins two decoders' texts by certainty, and chooses the floors for it (954) |
 | `sides.py` | whom other recognisers side with where two models disagree: the user's lines lean towards today's model (949) |
 | `blind.py` | a page to listen and choose between two models without knowing which is whose, and the count of the answers (978) |
 
