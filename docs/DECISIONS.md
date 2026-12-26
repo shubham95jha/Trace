@@ -9016,3 +9016,12 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   1.5 points better, clean at most 0.5 worse. (b) The user's lines where nobody else speaks at the same time: at most 2 points worse; these lines
   lean towards today's model (949). Lines with overlap are reported, but don't decide: they hold one person's words only.
 - **If it passes both:** into Trace test first; Trace dev only after that. **If not:** no more training on this material.
+
+## 983. The night's model misses the first gate; training on this material ends (decided while you were away; review)
+- **Chose:** `long-3` stays out, the final test of 982 was not run, and the 18 locked calls stay unused.
+- **Result** (26 h, 5 h 20 min): extra words per 100, `two` + `far`, 80.2 to 73.2 (41.1 + 32.1), 9 % fewer; the gate was 64.2. The 18 practice calls kept their
+  level: table 54.9 (`long-2` 55.2), clean 31.2 (31.3).
+- **What it shows:** more training does help here (3 % after 1.5 h, 9 % after 26 h), at a price: with a voice 3-10 dB below, 5.2 % of the speaker's own
+  words are dropped instead of 2.5. In conversation pieces the gain is small (`two` 76.9 to 74.7), in one person talking freely larger (21.5 to 15.1).
+- **Over:** running the final test anyway because it came closer: that is what the rule was written against.
+- **Revisit if:** there is material with real overlapping talk, or 2 hours of the user's own corrected audio (508).
