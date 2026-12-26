@@ -93,6 +93,7 @@ object TalkVariants {
         "understand" to { g, turns -> TalkPrompts.once(g, turns, TalkPrompts.UNDERSTANDING) },
         "plus" to { g, turns -> TalkPrompts.once(g, turns, TalkPrompts.PLUS) },
         "facts" to TalkPrompts::facts,
+        "proved" to TalkPrompts::proved,
         "twice" to TalkPrompts::twice,
     )
 }
