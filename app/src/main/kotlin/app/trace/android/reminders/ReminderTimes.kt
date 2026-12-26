@@ -1,5 +1,6 @@
 package app.trace.android.reminders
 
+import app.trace.android.ui.clockTime
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -62,7 +63,7 @@ object ReminderTimes {
     fun label(due: LocalDateTime, now: LocalDateTime): String {
         val day = due.toLocalDate()
         val today = now.toLocalDate()
-        val time = due.format(TIME).lowercase(Locale.ENGLISH)
+        val time = clockTime(due)
         return when {
             day == today -> "Today $time"
             day == today.plusDays(1) -> "Tomorrow $time"
@@ -71,7 +72,6 @@ object ReminderTimes {
         }
     }
 
-    private val TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
     private val DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
     private val DAY_YEAR = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 }

@@ -4,6 +4,7 @@ import app.trace.android.data.NoteType
 import app.trace.android.search.DateFilter
 import app.trace.android.search.SearchFilter
 import app.trace.android.ui.OpenAt
+import app.trace.android.ui.clockTime
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -107,7 +108,6 @@ object TimelineDays {
 
     private val SAME_YEAR = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
     private val OTHER_YEAR = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH)
-    private val TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 
     /** "Today", "Yesterday", "Tomorrow", "Mon 21 Dec", or "Wed 3 Dec 2025" in another year. */
     fun label(day: LocalDate, today: LocalDate): String = when (day) {
@@ -117,7 +117,7 @@ object TimelineDays {
         else -> day.format(if (day.year == today.year) SAME_YEAR else OTHER_YEAR)
     }
 
-    fun time(at: Long, zone: ZoneId): String = Instant.ofEpochMilli(at).atZone(zone).format(TIME)
+    fun time(at: Long, zone: ZoneId): String = clockTime(Instant.ofEpochMilli(at).atZone(zone))
 
     fun dayOf(at: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
 

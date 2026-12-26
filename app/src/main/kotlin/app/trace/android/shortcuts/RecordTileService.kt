@@ -9,7 +9,7 @@ import app.trace.android.conversation.ConversationModeActivity
 import app.trace.android.conversation.ConversationRecording
 
 /**
- * The "Record conversation" Quick Settings tile (decision 309). Add it from the
+ * The "Record a conversation" Quick Settings tile (decision 309). Add it from the
  * pencil in the Quick Settings panel; tapping it opens Conversation mode, where
  * the Record button is. It doesn't start recording by itself: that needs a change
  * in the Conversation mode screen, and Android only lets the microphone start

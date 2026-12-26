@@ -11,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,16 +34,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Home ⋮ → "Morning & digest" (decisions 386, 707): the morning card's settings and the digest share one dialog, since
- * the morning card's "Yesterday" line opens the digest the night wrote.
- */
-@Composable
-fun DigestMenuItem(onOpen: () -> Unit, closeMenu: () -> Unit) {
-    DropdownMenuItem(text = { Text("Morning & digest") }, onClick = { closeMenu(); onOpen() })
-}
-
-/**
- * The digest dialog: "Write today's digest", "Write this week's digest", and the nightly switch. Writing runs
+ * Settings → "Morning & digest" (decisions 386, 707, 900): the morning card's settings and the digest share one dialog,
+ * since the morning card's "Yesterday" line opens the digest the night wrote. The digest part: "Write today's digest", "Write this week's digest", and the nightly switch. Writing runs
  * in the app's scope, so closing the dialog or the screen doesn't stop it; the new note opens when it's ready.
  */
 @Composable
@@ -65,7 +56,7 @@ fun DigestDialog(open: Boolean, onClose: () -> Unit) {
                     Digests.Outcome.SAVED -> "Digest saved as a #digest note"
                     Digests.Outcome.UPDATED -> "Digest written again (same note)"
                     Digests.Outcome.NOTHING -> if (weekly) "Nothing saved this week yet" else "Nothing saved today yet"
-                    Digests.Outcome.NO_MODEL -> "Import the Ask model (Gemma 4 E2B) first: ⋮ → Speech models"
+                    Digests.Outcome.NO_MODEL -> "Import the Ask model (Gemma 4 E2B) first: ⋮ → Settings → Models"
                     Digests.Outcome.FAILED -> "The digest couldn't be written. Try again later."
                 }
                 Toast.makeText(context, message, Toast.LENGTH_LONG).show()

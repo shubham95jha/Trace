@@ -30,7 +30,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,7 +39,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -76,15 +74,13 @@ import kotlinx.coroutines.withContext
 private val Context.screenshots: Screenshots get() = (applicationContext as TraceApplication).screenshots
 
 /**
- * What the ⋮ menu entries need to do: open the photo picker, open the
- * auto-import dialog. Created by [rememberScreenshotController] next to the
+ * What "Import images" needs to do: open the photo picker. Created by [rememberScreenshotController] next to the
  * notes screen, because the menu (and anything inside it) leaves the screen as
  * soon as an entry is tapped, and a picker launcher must outlive that.
  */
 @Stable
 class ScreenshotController internal constructor(
     val pickImages: () -> Unit,
-    internal val showDialog: MutableState<Boolean>,
 )
 
 @Composable
@@ -98,35 +94,24 @@ fun rememberScreenshotController(): ScreenshotController {
             context.screenshots.importPicked(uris)
         }
     }
-    val dialog = rememberSaveable { mutableStateOf(false) }
     return remember(picker) {
         ScreenshotController(
             pickImages = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-            showDialog = dialog,
         )
     }
 }
 
-/** The two ⋮ menu entries. */
-@Composable
-fun ScreenshotMenuItems(controller: ScreenshotController, closeMenu: () -> Unit) {
-    DropdownMenuItem(text = { Text("Import images") }, onClick = { closeMenu(); controller.pickImages() })
-    DropdownMenuItem(text = { Text("Auto-import screenshots") }, onClick = { closeMenu(); controller.showDialog.value = true })
-}
-
 /**
- * Lives next to the notes screen: the auto-import dialog when it's open, and
- * short messages when an import finishes.
+ * Lives next to the notes screen: short messages when an import finishes.
  */
 @Composable
-fun ScreenshotHost(controller: ScreenshotController) {
+fun ScreenshotHost() {
     val context = LocalContext.current
     LaunchedEffect(Unit) {
         context.screenshots.events.collect { event ->
             Toast.makeText(context, describe(event), Toast.LENGTH_LONG).show()
         }
     }
-    if (controller.showDialog.value) AutoImportDialog(onClose = { controller.showDialog.value = false })
 }
 
 private fun describe(event: Screenshots.Event): String = when (event) {
@@ -140,8 +125,9 @@ private fun describe(event: Screenshots.Event): String = when (event) {
 
 private fun images(n: Int) = if (n == 1) "1 image" else "$n images"
 
+/** Settings → "Auto-import screenshots". */
 @Composable
-private fun AutoImportDialog(onClose: () -> Unit) {
+internal fun AutoImportDialog(onClose: () -> Unit) {
     val context = LocalContext.current
     val screenshots = context.screenshots
     var enabled by remember { mutableStateOf(screenshots.settings.autoImport) }
@@ -175,7 +161,7 @@ private fun AutoImportDialog(onClose: () -> Unit) {
                     "When this is on, Trace copies each new screenshot into its own private storage and reads " +
                         "the text in it (English and Hindi), all on this phone. Your screenshots also stay in " +
                         "Photos.\n\nOnly screenshots taken after you turn this on are imported. For older ones, " +
-                        "use ⋮ → Import images.",
+                        "use Import images in Home's ⋮ menu.",
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Auto-import", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)

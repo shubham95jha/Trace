@@ -232,6 +232,11 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Settings: one list that leads to every setting (decision 900). Only opened from inside Trace. -->
+        <activity
+            android:name=".settings.SettingsActivity"
+            android:exported="false" />
+
         <!-- App lock settings (lock on/off, timeout, screenshots). Only opened from inside Trace. -->
         <activity
             android:name=".lock.LockSettingsActivity"
@@ -242,7 +247,7 @@
             android:name=".errors.ErrorLogActivity"
             android:exported="false" />
 
-        <!-- Automatic backups as a screen (decision 307). Only opened from Trace's own "couldn't back up" notification. -->
+        <!-- Automatic backups as a screen (decision 307). Opened from Settings and from Trace's own "couldn't back up" notification. -->
         <activity
             android:name=".backup.ui.AutoBackupActivity"
             android:exported="false" />
@@ -271,7 +276,7 @@
         </service>
 
         <!--
-          "Record conversation" Quick Settings tile (decision 309): opens Conversation mode.
+          "Record a conversation" Quick Settings tile (decision 309): opens the recording screen.
           exported="true" because Android's system UI must bind it; the BIND_ permission means
           only the system can (no app holds it). No intent-filter beyond the tile's own action.
         -->

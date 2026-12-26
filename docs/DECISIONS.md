@@ -9139,3 +9139,48 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   how much of such a talk this model understands, not how it is asked. That is a guess from reading the outputs.
 - **Revisit if:** a better model fits the phone's memory, or fewer wrong statements become worth more to you than completeness: then `ask` is
   the one to test, with a bar written for that.
+
+## 900. One Settings screen; Home's ⋮ menu has six items (decided while you were away; review)
+- **Chose:** ⋮ holds what you do or look at: Record a conversation, Timeline, Requests from messages, Import images, Chat with Gemma, Settings.
+  Everything you set, back up or check is in Settings, one scrolling list in groups. A tap opens the screen or dialog that was there before.
+  Every page is at most three taps from Home (⋮, Settings, the row).
+- **Old place → new place:** still in ⋮: Conversation mode (now "Record a conversation"), Timeline, Requests to review (now "Requests from
+  messages"), Import images, Chat with Gemma. From ⋮ to Settings: Models, My fixes, Auto-import screenshots, Back up now, Restore from backup,
+  Automatic backups, Export as Markdown, App lock, Error log, Morning & digest, Answer ratings, Colours. New in Settings: the settings of
+  Requests (still also on the Requests page) and Your voice (still on the recording screen).
+- **Over:** Settings with pages inside pages (shorter, but a fourth tap); Export kept in ⋮ as a seventh item (it is used rarely and belongs with the backups).
+- **Why:** 17 items in one flat list hid the few you use every day. `HomeMenuTest` keeps the menu at seven and checks that each old item has a place.
+- **Also:** Automatic backups opens its own screen instead of the dialog. "Your voice" opens the recording screen, where the sample is the last card.
+- **Revisit if:** you look for something in ⋮ that is now in Settings.
+
+## 901. All kinds of notifications in one list, each leading to where it is changed (decided while you were away; review)
+- **Chose:** the last group of Settings lists the seven kinds (Reminders, Task reminders, Morning, Requests from messages, Transcripts,
+  Conversations, Backup problems) with "On", "Off" or "Off in Android's settings". Morning and Requests have a switch in Trace and lead there;
+  the others lead to Android's own page for that kind, or to the page for all of Trace when notifications are off altogether.
+- **Over:** switches in Trace for all seven: a second switch beside Android's for the same thing, and the two could disagree.
+- **Why:** Android has no page for a kind that was never shown, so Settings creates it first. The first one to create a kind decides how loud it
+  is: `SettingsTest` checks that Settings and the features say exactly the same.
+- **Revisit if:** a kind needs more than on or off.
+
+## 902. One name for each thing: "Record a conversation" and "Requests from messages" (decided while you were away; review)
+- **Chose:** "Record a conversation" in ⋮, the "+" menu, the shortcut and the Quick Settings tile. A recorded one is a "Conversation". "Requests
+  from messages" in ⋮, on its page, in its settings and as the notification kind; the notification says "3 requests from your messages".
+- **Over:** "Conversation mode" (says nothing about what it does), "Requests to review", "Evening review".
+- **Not done:** the recording screen's own title still says "Conversation mode"; `conversation/` belonged to another chat.
+- **Revisit if:** the "+" menu's longer name looks crowded on the phone.
+
+## 903. Times read "9:05 pm" everywhere (decided while you were away; review)
+- **Chose:** one function, `clockTime`, for the timeline, the Requests settings, notes, cards, reminders, tasks and the damaged-database card. The
+  clock dialog of the Requests settings follows the phone's 12 or 24 hours, like the others. Dates on notes always read "4 Dec 2026, 10:15 am"; before,
+  the phone's language decided.
+- **Not changed:** files (export, backup names, the shared error log), what Gemma reads, and the error log's list (`errors/`, still 21:05).
+- **Revisit if:** you want 24 hours: it is one line now.
+
+## 904. Reminders: a ⏰ on Home's cards; tapping the ⏰ on a note asks (decided while you were away; review)
+- **Chose:** a small alarm clock on the card or row of a note with a reminder; TalkBack says when. On an open note or conversation, tapping the ⏰
+  opens the usual times plus "Remove reminder". Before, one tap removed it, with no way back.
+- **Over:** the time written on the card (long next to the date and #tags; the note shows it).
+- **Checked, no fault left:** a half-edited task already survived turning the phone and the app lock (its text, day and reminder are kept). Only the
+  open "Remind me" window over it got lost; it is kept now too.
+- **Left as it is:** "Remind me" on a conversation's suggestion makes a #todo note, "Make task" a task. Decision 383 chose that on purpose.
+- **Revisit if:** the mark is too small to notice.

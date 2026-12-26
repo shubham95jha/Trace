@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,13 +57,6 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/** The ⋮ menu entry that opens the Error log (decision 458). */
-@Composable
-fun ErrorLogMenuItem(closeMenu: () -> Unit) {
-    val context = LocalContext.current
-    DropdownMenuItem(text = { Text("Error log") }, onClick = { closeMenu(); openErrorLog(context) })
-}
 
 fun openErrorLog(context: Context) {
     context.startActivity(Intent(context, ErrorLogActivity::class.java))

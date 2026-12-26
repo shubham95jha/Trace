@@ -86,7 +86,7 @@ object WatchRules {
 
     fun decide(msg: IncomingMessage, config: WatchConfig, ownPackage: String, now: Long): Verdict {
         if (!config.enabled) return Verdict.Skip("off")
-        // Trace's own notifications ("3 requests to review", recording) are never read,
+        // Trace's own notifications ("3 requests from your messages", recording) are never read,
         // even if someone puts Trace on the allow list.
         if (msg.packageName == ownPackage || msg.packageName.startsWith("app.trace.android")) return Verdict.Skip("own")
         if (msg.packageName !in config.allowedApps) return Verdict.Skip("app not allowed")

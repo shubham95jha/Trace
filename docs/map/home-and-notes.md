@@ -6,7 +6,7 @@ activity, on top, so Back returns (854). An open note: `NoteActivity`, showing `
 ## Where things are (`app/…/ui/` unless noted)
 | What | File |
 |---|---|
-| Home list, capture pill, floating toolbar, "+" menu, ⋮ menu | `NotesScreen` (1,250 lines: grep `NotesRoute`, `NotesTop`, `CaptureArea`, `HomeToolbar`, `CaptureMenu`) |
+| Home list, capture pill, floating toolbar, "+" menu, ⋮ menu (`HomeMenu`) | `NotesScreen` (grep `NotesRoute`, `NotesTop`, `CaptureArea`, `HomeToolbar`, `CaptureMenu`) |
 | State and actions of the list | `NotesViewModel` |
 | Save, delete, Undo of an open note | `OpenNotes`; wrap a screen that opens notes in `AfterOpenNote` |
 | Card and compact row; the round tick while selecting | `NoteCards` |
@@ -19,13 +19,13 @@ activity, on top, so Back returns (854). An open note: `NoteActivity`, showing `
 | Open at the words found (851) | `OpenAt` |
 | Tick boxes | `app/…/checklist/`: `Checklist` (rules), `ListToChecklist`, `MakeChecklistBanner`; drawing: `ChecklistViews` |
 | Cards above the list | `components/OnThisDayCard`, `components/TodayBanner`, `app/…/morning/MorningCard` |
-| Shared look | `theme/`: `Theme`, `Colours`, `Expressive`; `components/HomeParts` |
+| Shared look | `theme/`; `components/HomeParts` |
 | "Save to Trace" popup, lock-screen note | `app/…/capture/` |
 | Home-screen widget, Quick Settings tiles, shortcuts | `app/…/shortcuts/`, `res/xml/shortcuts.xml` |
 
 ## Common jobs
-- **New ⋮ entry on Home:** write `XMenuItem(closeMenu)` in your feature's own package, add one line in `NotesRoute`'s
-  `extraMenuItems`. Keep features out of `NotesScreen`.
+- **New ⋮ entry on Home:** seven at most (900); a setting goes in Settings (`docs/map/app-and-privacy.md`). Else `HomeMenuItem`
+  and `NotesRoute`'s `onMenu`.
 - **New ⋮ entry on a note:** pass it in `extraItems` of `ReminderMenuButton` (called in `NoteEditorScreen`). Conversations
   have their own ⋮ menu, in `ConversationActivity`.
 - **New action on ticked notes:** `SelectionActions` in `Selection` (four icons fit, the rest goes in its ⋮: 641), passed
@@ -48,7 +48,7 @@ activity, on top, so Back returns (854). An open note: `NoteActivity`, showing `
 - **A title is worked out in five places.** Change a rule in all: `NoteLabels` (Home, search), `DetailText.title` (page,
   Related, reminders), `TimelineText.noteTitle`, `Morning.titleOf`, `AskTurns.sourceTitle` (Ask, widget).
 - Read `searchQuery()` only in the top bar: typing must not redraw the list.
-- Reuse `theme/Expressive.kt` and `components/HomeParts.kt`. New screen: `docs/map/app-and-privacy.md`.
+- Reuse `theme/Expressive.kt` and `components/HomeParts.kt`. Write times with `clockTime` (`DateFormat`, 903).
 
 ## Look
 Material 3 Expressive, wallpaper colours or "Trace ink" (610–619). Only what you touch bounces. Home: cards or a list (690–697).
@@ -60,4 +60,4 @@ Material 3 Expressive, wallpaper colours or "Trace ink" (610–619). Only what y
 ## Decisions
 Basics 19–25 · share 116, 210–214 · keep your place 230–235 · refresh 270–285, 300–304 · shortcuts and tile 308–309, 319 ·
 saving and drafts 320, 328, 330–331, 800, 803–804, 806–807, 822 · checklists 332–334, 665, 678 · pin and select 335–339, 640–646 · widget, tile, lock-screen
-note 410–418 · look 610–619 · titles 620–623 · cards 690–697 · opening at the words, Back 850–854.
+note 410–418 · look 610–619 · titles 620–623 · cards 690–697 · opening at the words, Back 850–854 · menu, names, times, ⏰ 900–904.

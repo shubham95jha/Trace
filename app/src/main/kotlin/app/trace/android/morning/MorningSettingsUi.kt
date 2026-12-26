@@ -29,7 +29,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * The morning card's part of ⋮ → "Morning & digest" (decision 707): the card on or off, and the morning notification
+ * The morning card's part of Settings → "Morning & digest" (decision 707): the card on or off, and the morning notification
  * (off until you turn it on) with its time.
  */
 @Composable

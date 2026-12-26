@@ -19,14 +19,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,6 +40,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,7 +61,7 @@ import kotlinx.coroutines.withContext
 
 /*
  * "Remind me" on screen (decision 313): the ⋮ button with "Remind me" for the note screen, the dialog with
- * the choices, the "⏰ Tomorrow 9:00 am ×" chip, and the "Task found" banner (decision 314). The note and
+ * the choices, the "⏰ Tomorrow 9:00 am" chip, and the "Task found" banner (decision 314). The note and
  * conversation screens only place these; everything else is here.
  */
 
@@ -116,10 +116,17 @@ fun ReminderDialogHost(note: Note?, open: Boolean, onClose: () -> Unit) {
 /**
  * The choices themselves (in 3 h, 7 pm, 9 am, pick a time), for any use: a note's own reminder above, or a
  * suggested reminder from a conversation ([SuggestedReminders]). [onPicked] gets the time; afterwards
- * Android's notification permission is asked for if Trace doesn't have it yet.
+ * Android's notification permission is asked for if Trace doesn't have it yet. [onRemove]: adds "Remove reminder", for
+ * one that is set.
  */
 @Composable
-fun ReminderChoicesDialog(open: Boolean, title: String, onClose: () -> Unit, onPicked: (LocalDateTime) -> Unit) {
+fun ReminderChoicesDialog(
+    open: Boolean,
+    title: String,
+    onClose: () -> Unit,
+    onRemove: (() -> Unit)? = null,
+    onPicked: (LocalDateTime) -> Unit,
+) {
     val context = LocalContext.current
     // Android's "Allow Trace to send you notifications?" (asked by the first reminder if it wasn't yet).
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -153,7 +160,7 @@ fun ReminderChoicesDialog(open: Boolean, title: String, onClose: () -> Unit, onP
                 }
             }
         },
-        confirmButton = {},
+        confirmButton = { onRemove?.let { remove -> TextButton(onClick = { onClose(); remove() }) { Text("Remove reminder") } } },
         dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
     )
 }
@@ -190,22 +197,31 @@ private fun pickTime(context: Context, onPicked: (LocalDateTime) -> Unit) {
     }.show()
 }
 
-/** "⏰ Tomorrow 9:00 am ×" while note [noteId] has a reminder; tapping it cancels the reminder. Nothing otherwise. */
+/**
+ * "⏰ Tomorrow 9:00 am" while note [noteId] has a reminder; tapping it offers another time or removing it (decision 904).
+ * Nothing otherwise.
+ */
 @Composable
 fun ReminderChip(noteId: Long, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val state by remember { reminders(context).state }.collectAsStateWithLifecycle()
     val reminder = state.reminders[noteId] ?: return
     val label = ReminderTimes.label(toLocal(reminder.at), LocalDateTime.now())
-    InputChip(
-        selected = false,
-        onClick = {
+    var changing by rememberSaveable(noteId) { mutableStateOf(false) }
+    ReminderChoicesDialog(
+        open = changing,
+        title = "Reminder: $label",
+        onClose = { changing = false },
+        onRemove = {
             reminders(context).cancel(noteId)
-            Toast.makeText(context, "Reminder cancelled", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Reminder removed", Toast.LENGTH_SHORT).show()
         },
+    ) { due -> reminders(context).move(noteId, toMillis(due)) }
+    AssistChip(
+        onClick = { changing = true },
         label = { Text("⏰ $label") },
-        trailingIcon = { Icon(painterResource(R.drawable.ic_close), contentDescription = "Cancel reminder", Modifier.size(18.dp)) },
-        modifier = modifier,
+        // TalkBack: "double-tap to change or remove the reminder".
+        modifier = modifier.semantics { onClick(label = "Change or remove the reminder", action = null) },
     )
 }
 
