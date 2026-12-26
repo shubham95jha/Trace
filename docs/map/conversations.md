@@ -34,7 +34,7 @@ Transcript quality: `docs/map/transcripts.md`.
    speakers into the main ones or shows "?".
 4. Fixes are applied, corrections and names carried over, then the rows and `notes.text` are saved together (`dao.finish`).
 5. Gemma writes an English summary, and from it "Suggested reminders". "Redo summary"
-   waits in `SummaryRedos`; the old one stays till then (864). Too little memory: `SummaryJob`
+   waits in `SummaryRedos`; the old one stays till then (864). Memory short: `SummaryJob`
    writes it later; it and the service share one lock (`queue`, 964).
 
 A new recording pauses 2 between pieces and stops 5; after 5 minutes the models leave memory (861).
@@ -52,7 +52,7 @@ Diarization 0.8 (in `ConversationTranscriber`) alone gets all three labelled rec
 - Put every edit a screen can start in `write { }` in `Conversations`, so closing it can't cut it off (830).
 - "Transcribe again" keeps corrections, split lines, stars (`bookmarks`, by time) and names (if half of that voice's talk
   matches). Anything new tied to a line must too.
-- A failed or empty run keeps the old lines (801).
+- A failed or empty run keeps old lines (801).
 - `conversation_segments.text` is what the model wrote, never overwritten. Corrections sit beside it.
 - Names are shown through `ConversationText.speakerName`; a rename rewrites "Speaker 2" in stored text.
 
