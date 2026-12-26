@@ -44,7 +44,8 @@ How to test: `docs/PHONE.md`. Steps per feature: decisions 295, 384, 533, 556, 5
   search results, "name:- …" lines split per speaker, morning card, timeline, General chat, ratings, AI filter.
 - [ ] Emoji guard: ask Gemma about a note full of emoji.
 - [ ] The lock-screen note. Never try a full phone or a damaged database on Trace dev.
-- [ ] 964: a summary written while Trace is closed (`trace-test.py background`); the other checks passed (26 Dec).
+- [ ] 964: a summary written while Trace is closed. On 27 Dec Android ran the job, but the first 3 tries found only
+  1.6–2.2 GB free (2.5 needed, Decision 920); Google's own AI holds about 3 GB.
 - [ ] In the fast build, not tried yet: a long real conversation.
 - [ ] App lock checklist, 16 points, also Ask while locked. **user**
 - [ ] Screenshots: zoom, auto-import. **user**
