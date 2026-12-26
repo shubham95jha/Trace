@@ -8958,3 +8958,13 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   each, without saying which model wrote which. The locked half is used up.
 - **Over:** calling it passed because the other recognisers agree. Two models can mishear the same way.
 - **Revisit if:** you listen to the clips, or correct another conversation, best one from a phone on a table.
+
+## 978. Twenty blind clips decide about the trained model: how they are picked and counted, written before
+- **Decided by the user** on 26 Dec: they listen, as 949 and 977 foresaw.
+- **Picked by chance, not by me:** the pieces of the car recording where both models were heard, cut at moments at which neither has a word (0.4 s or
+  more) into clips of 2 to 10 s. Only clips in which at least 2 words differ, at most one per piece, 20 by lot (seed 978). Nobody looks at the
+  texts before. An empty text stays in: skipping words is a mistake too.
+- **Blind:** which text stands first is drawn by lot; the key is in another file, and the page doesn't know it.
+- **Counted:** "same" and "can't tell" don't count. The trained model wins if at least 12 clips are decided and so many go to it that chance would do it
+  in less than 5 % (12 of 16, 15 of 20). Then part 4 of 976 counts as passed and the model goes into Trace test first. Otherwise it stays out.
+- **Once:** no second round with other clips.
