@@ -881,7 +881,7 @@ private fun SegmentRow(
                     val line = ConversationText.lineText(s, roman = roman, exact = exact)
                     // Unsure words (decisions 540-549): a faint underline until the line is corrected; tap one to correct.
                     val unsure = remember(line, s.wordScores, s.correctedText) {
-                        UnsureWords.decode(s.wordScores)?.takeIf { s.correctedText == null }
+                        UnsureWords.decode(s.wordScores)?.takeIf { UnsureWords.ENABLED && s.correctedText == null }
                             ?.let { UnsureWords.ranges(line, s.text, it, roman) }.orEmpty()
                     }
                     if (unsure.isEmpty()) {

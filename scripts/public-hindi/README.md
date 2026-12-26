@@ -17,6 +17,9 @@ on one car recording, and training material for Trace's own speech model. **The 
 | `onnx_read.py`, `weights.py` | read the app's model without the onnx package; write a trained one back in the same format |
 | `pieces.py` | Hindi text to the model's word pieces |
 | `model.py` | the network in PyTorch, and the proof that it equals the ONNX file |
+| `times.py` | when each word of a call was said, found with today's model; for `mixed.py` and for scoring whole calls |
+| `mixed.py` | training pieces with both people of a conversation in them, made-up ones, and noises without words |
+| `noises.py` | how many words a model writes into 60 held-out noises without speech |
 | `train.py` | training that goes on after a stop, and `export` |
 | `rnnt.py`, `rnnt.sh` | the model's second decoder: out of the .nemo file into sherpa-onnx's format; its whole test (950) |
 | `probe.py` | how sherpa-onnx prepares the sound, measured; run it after an upgrade (951) |

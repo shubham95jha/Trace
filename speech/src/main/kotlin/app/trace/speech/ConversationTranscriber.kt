@@ -17,6 +17,7 @@ import com.k2fsa.sherpa.onnx.VadModelConfig
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -33,7 +34,8 @@ import kotlinx.coroutines.withContext
  *  1. Speaker diarization (pyannote segmentation + CAM++ voiceprints, sherpa-onnx)
  *     says who speaks when, with speaker numbers local to that window.
  *  2. The voice detector cuts the window at pauses into pieces of at most 20 s.
- *  3. IndicConformer Hindi writes each piece's text (Devanagari).
+ *  3. IndicConformer Hindi writes each piece's text (Devanagari). With [own] loaded it hears the window twice, cut in
+ *     two ways, and the surer words stay ([HeardTwice], decision 974).
  *  4. Each piece gets the window-speaker who talks most during it.
  *  5. Each window-speaker gets one voiceprint from up to 30 s of their speech.
  * Then [SpeakerLabels.link] joins window-speakers that are the same person,
@@ -46,6 +48,8 @@ class ConversationTranscriber private constructor(
     private val diarizer: OfflineSpeakerDiarization,
     private val voiceprints: Voiceprints,
     private val vadConfig: VadModelConfig,
+    /** The more sensitive detector of the second pass ([HeardTwice]). */
+    private val secondVadConfig: VadModelConfig,
     /** Which model writes the words (DECISIONS.md #145). */
     override val language: ConversationLanguage,
     /** Hindi only, when asked for and loaded: IndicConformer run by Trace, words with scores (decisions 540-549). */
@@ -99,7 +103,16 @@ class ConversationTranscriber private constructor(
                     firstHeard[speaker] = theirs.minOf { it.start }
                 }
 
-                splitAtPauses(samples, vadConfig).forEachIndexed { index, segment ->
+                if (own != null) {
+                    pieces += hearTwice(own, samples, offset, turns, pause, { progress.words(w, it, samples.size) }) { start, sound, index ->
+                        val alone = WindowSpeaker(w, OWN_PIECE_BASE + index)
+                        voiceprints.compute(sound)?.let {
+                            prints[alone] = it
+                            firstHeard[alone] = start
+                            alone
+                        }
+                    }
+                } else splitAtPauses(samples, vadConfig).forEachIndexed { index, segment ->
                     ensureActive()
                     pause()
                     progress.words(w, segment.start.toInt(), samples.size)
@@ -174,6 +187,57 @@ class ConversationTranscriber private constructor(
         emptyList()
     }
 
+    /**
+     * One window's pieces, heard twice ([HeardTwice]). Both passes treat a piece alike: it's recognised whole, and each word goes to the
+     * speaker's stretch it begins in; only the second one is cut at every change of speaker first. [newVoice] gives a speaker of
+     * its own to a longer piece of the first pass in which diarization found nobody.
+     */
+    private suspend fun hearTwice(
+        model: OwnIndicConformer,
+        samples: FloatArray,
+        offset: Double,
+        turns: List<Turn<WindowSpeaker>>,
+        pause: suspend () -> Unit,
+        progress: (upTo: Int) -> Unit,
+        newVoice: (start: Double, sound: FloatArray, index: Int) -> WindowSpeaker?,
+    ): List<Piece> {
+        fun seconds(config: VadModelConfig) = splitAtPauses(samples, config).map { (offset + it.start.toDouble() / SR).let { s -> s to s + it.samples.size.toDouble() / SR } }
+
+        val stretches = List(2) { mutableListOf<HeardTwice.Stretch>() }
+        val words = List(2) { mutableListOf<HeardTwice.Word>() }
+        for (pass in 0..1) {
+            val cuts = if (pass == 0) seconds(vadConfig) else seconds(secondVadConfig).flatMap { (s, e) ->
+                SpeakerLabels.splitAtSpeakerChanges(s, e, turns).map { it.start to it.end }.ifEmpty { listOf(s to e) }
+            }
+            for ((index, cut) in cuts.withIndex()) {
+                currentCoroutineContext().ensureActive()
+                pause()
+                val (start, end) = cut
+                progress((samples.size * (pass + (start - offset) * SR / samples.size) / 2).toInt())
+                val sound = slice(samples, start - offset, end - offset)
+                val heard = model.recognize(sound)
+                val runs = SpeakerLabels.splitAtSpeakerChanges(start, end, turns)
+                if (runs.size > 1) {
+                    val own = runs.map { HeardTwice.Stretch(it.start, it.end, it.speaker) }
+                    stretches[pass] += own
+                    SpeakerLabels.itemsByRun(heard.map { it.start to it }, start, runs).forEachIndexed { i, theirs ->
+                        words[pass] += theirs.map { HeardTwice.Word(start + it.start, it.text, it.score, own[i]) }
+                    }
+                    continue
+                }
+                val speaker = SpeakerLabels.mostOverlap(start, end, turns)
+                    ?: (if (pass == 0 && heard.isNotEmpty() && end - start >= 1.0) newVoice(start, sound, index) else null)
+                    ?: SpeakerLabels.nearest(start, end, turns)
+                    // Nobody known here: whoever the first pass found at this moment.
+                    ?: stretches[0].firstOrNull { it.start < end && it.end > start }?.speaker
+                val whole = HeardTwice.Stretch(start, end, speaker)
+                stretches[pass] += whole
+                words[pass] += heard.map { HeardTwice.Word(start + it.start, it.text, it.score, whole) }
+            }
+        }
+        return HeardTwice.pieces(HeardTwice.join(words[0], words[1]), stretches[0], stretches[1])
+    }
+
     /** The piece's text, and one score per word when [own] runs it (else null). */
     private fun recognize(piece: FloatArray): Pair<String, List<Float>?> {
         own?.let { o ->
@@ -246,7 +310,7 @@ class ConversationTranscriber private constructor(
          * Raise this when a change makes a window come out differently (cutting, recognising, speakers inside it):
          * an update of Trace then starts a half-done transcription again instead of mixing old and new (decision 860).
          */
-        private const val WINDOWS_VERSION = 1
+        private const val WINDOWS_VERSION = 2
 
         /** What a kept window depends on. Your voiceprint isn't in it: "Me" is only decided at the end. */
         internal fun windowsKey(wav: File, samples: Long, language: ConversationLanguage, scoresWords: Boolean, modelFiles: List<File>): String =
@@ -288,7 +352,7 @@ class ConversationTranscriber private constructor(
             models: SpeechModels,
             language: ConversationLanguage = ConversationLanguage.HINDI,
             threads: Int = 4,
-            /** Run IndicConformer through Trace's own decoder for word scores (decisions 540-549). Off by default. */
+            /** Run IndicConformer through Trace's own decoder for word scores (decisions 540-549); then Hindi is heard twice (974). */
             ownDecoder: Boolean = false,
         ): ConversationTranscriber = withContext(Dispatchers.IO) {
             val missing = models.missingForConversationMode(language)
@@ -362,7 +426,7 @@ class ConversationTranscriber private constructor(
                     null
                 }
             } else null
-            ConversationTranscriber(recognizer, diarizer, voiceprints, vadConfig(models.sileroVad, maxSpeechSeconds = 20f), language, own, files)
+            ConversationTranscriber(recognizer, diarizer, voiceprints, vadConfig(models.sileroVad, maxSpeechSeconds = 20f), vadConfig(models.sileroVad, maxSpeechSeconds = 20f, threshold = HeardTwice.SECOND_THRESHOLD), language, own, files)
         }
     }
 }

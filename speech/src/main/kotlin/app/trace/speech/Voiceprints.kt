@@ -108,10 +108,10 @@ class Voiceprints private constructor(
 }
 
 /** Voice-detector settings shared by the conversation code: the same as Note mode's (Transcriber). */
-internal fun vadConfig(model: File, maxSpeechSeconds: Float) = VadModelConfig(
+internal fun vadConfig(model: File, maxSpeechSeconds: Float, threshold: Float = 0.5f) = VadModelConfig(
     sileroVadModelConfig = SileroVadModelConfig(
         model = model.path,
-        threshold = 0.5f,
+        threshold = threshold,
         minSilenceDuration = 0.3f,
         minSpeechDuration = 0.25f,
         maxSpeechDuration = maxSpeechSeconds,

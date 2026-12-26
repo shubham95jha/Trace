@@ -3,9 +3,9 @@
 Transcript quality: `docs/map/transcripts.md`.
 
 ## Where things are
-- **Hub:** `app/…/conversation/Conversations.kt` (grep it). Record and
+- **Hub:** `app/…/conversation/Conversations.kt`. Record and
   import (`startRecording`, `importAudio`, `finish`, `recover`), queue (`transcribePending`, `retranscribe`,
-  `redoSummary`), correcting (`correctLine`, `splitIfMarked`, `setFixMode`, `applyFixes`), speakers and people
+  `redoSummary`), correct (`correctLine`, `splitIfMarked`, `setFixMode`, `applyFixes`), speakers and people
   (`renameSpeaker`, `mergeSpeaker`, `suggestions`), moments (`addBookmark`).
 - **Service:** `ConversationService` (foreground; works with the screen off).
   `TranscriptNotices`: never words from the talk (863).
@@ -15,7 +15,7 @@ Transcript quality: `docs/map/transcripts.md`.
 - **Pure rules:** `ui/ShareText.kt` (what Share sends, 210–213), `ConversationText`, `SpeakerNames`, `SpeakerSplit`,
   `PersonMatch`, `Moments`, `PeopleText`.
 - **`:speech` module:** `ConversationTranscriber` (the pipeline; the app sees `ConversationEngine`), `KeptWindows`
-  (finished windows on disk), `TranscriptionProgress`, `SpeakerLabels` (linking, "Me", folding), `Voiceprints` (CAM++),
+  (on disk), `TranscriptionProgress`, `SpeakerLabels` (linking, "Me", folding), `Voiceprints` (CAM++),
   `ModelCatalog`, `Transcriber` (voice notes).
 - **Voice notes:** `voice/`: `VoiceCapture`, `VoiceViewModel`, `VoiceRecorder` (875), `RecordingSpace` (824), `TranscriptionQueue`,
   `Playback`, `Wav`.
@@ -23,24 +23,24 @@ Transcript quality: `docs/map/transcripts.md`.
   `app/…/ai/GemmaSummarizer.kt`.
 
 ## From microphone to note
-1. The service writes `conv-….wav.part`; `finish` makes it a WAV and a note with `transcriptPending`. After a crash, or a note
+1. The service writes `conv-….wav.part`; `finish` makes a WAV and a note with `transcriptPending`. After a crash, or a note
    that can't be saved (802), `recover()` picks up the `.part` file.
 2. `ConversationTranscriber`, in 10-minute windows: who speaks when (pyannote + CAM++) → cut at pauses into pieces of at
    most 20 s → text → speaker per piece → a voiceprint per speaker.
-   Hindi (IndicConformer) recognises the whole piece, then splits its words by time; "English
-   meeting" (Hinglish Swift) recognises each speaker's stretch by itself.
-   Finished windows are kept in `no_backup/transcribing/`; an interrupted run goes on after them (860).
+   Hindi (IndicConformer) recognises the whole piece, splits its words between speakers by time, then again with other cuts; the
+   surer words stay (`HeardTwice`, 974). English (Hinglish Swift) recognises each speaker's stretch.
+   Finished windows are kept in `no_backup/transcribing/`; a cut-off run goes on (860).
 3. `SpeakerLabels.link` joins speakers across windows and marks the enrolled voice as "Me"; `foldMinor` folds tiny
    speakers into the main ones or shows "?".
 4. Fixes are applied, corrections and names carried over, then the rows and `notes.text` are saved together (`dao.finish`).
 5. Gemma writes an English summary, and from it "Suggested reminders". "Redo summary"
-   waits in `SummaryRedos`; the old one stays until then (864). Too little memory: `SummaryJob`
+   waits in `SummaryRedos`; the old one stays till then (864). Too little memory: `SummaryJob`
    writes it later; it and the service share one lock (`queue`, 964).
 
 A new recording pauses 2 between pieces and stops 5; after 5 minutes the models leave memory (861).
 
 ## Speaker thresholds
-Diarization 0.8 (in `ConversationTranscriber`) is the only setting that gets all three labelled recordings right (222). Linking 0.6, "Me" 0.5, folding 0.5, same person inside a window 0.8, "Sounds like Papa?" 0.85 with a 0.05 lead and
+Diarization 0.8 (in `ConversationTranscriber`) alone gets all three labelled recordings right (222). Linking 0.6, "Me" 0.5, folding 0.5, same person inside a window 0.8, "Sounds like Papa?" 0.85 with a 0.05 lead and
 15 s of speech (`PersonMatch`). Main speaker: 20 s, or 10 % of a short recording, or 2 % of a long one (at most 60 s).
 **Don't move one without replaying all three recordings** (`docs/map/benches.md`).
 
@@ -58,7 +58,7 @@ Diarization 0.8 (in `ConversationTranscriber`) is the only setting that gets all
 
 ## Tests
 `:app`: `conversation/*Test`, `voice/*Test` (`ConversationQueueTest`: the queue). `:speech`:
-`KeptWindowsTest`, `SpeakerLabelsTest`. `:ai`: `ConversationSummaryWriterTest`, `TodoFinderTest`.
+`KeptWindowsTest`, `SpeakerLabelsTest`, `HeardTwiceTest`. `:ai`: `ConversationSummaryWriterTest`, `TodoFinderTest`.
 
 ## Dead ends
 Four other voiceprint models (360), "Me" piece by piece (217), an open-loops list (470–471, 481), Google's recogniser (75–79).

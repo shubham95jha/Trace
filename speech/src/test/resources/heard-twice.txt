@@ -1,0 +1,2909 @@
+case
+stretch 0 0.0 3.51 1
+stretch 0 3.61 9.29 1
+stretch 0 10.79 13.01 1
+stretch 0 14.51 16.0 1
+stretch 0 16.5 17.45 1
+stretch 0 17.45 21.27 1
+word 0 0.072 kal 0.329 0
+word 0 0.6 do 0.976 0
+word 0 2.285 do 0.038 0
+word 0 2.767 baje 0.029 0
+word 0 3.158 meeting 0.137 0
+word 0 4.222 meeting 0.522 1
+word 0 5.106 theek 0.785 1
+word 0 6.25 meeting 0.979 1
+word 0 8.161 ji 0.165 1
+word 0 8.92 ji 0.692 1
+word 0 10.91 baje 0.727 2
+word 0 12.978 ji 0.099 2
+word 0 15.562 meeting 0.746 3
+word 0 15.875 das 0.163 3
+word 0 17.48 aana 0.223 4
+word 0 19.163 nahi 0.124 5
+stretch 1 0.0 2.95 1
+stretch 1 2.95 8.11 1
+stretch 1 8.21 11.26 1
+stretch 1 12.76 18.54 1
+word 1 0.037 haan 0.389 0
+word 1 2.78 baje 0.107 0
+word 1 3.218 theek 0.082 1
+word 1 4.176 meeting 0.054 1
+word 1 4.996 meeting 0.839 1
+word 1 5.158 theek 0.958 1
+word 1 6.238 do 0.556 1
+word 1 8.896 ji 0.654 2
+word 1 10.865 baje 0.743 2
+word 1 15.554 do 0.977 3
+word 1 17.373 nahi 0.84 3
+word 1 18.349 nahi 0.736 3
+piece 0.000 12.760 1 kal do baje meeting meeting meeting theek meeting ji ji baje
+piece 12.760 18.540 1 do nahi nahi
+case
+stretch 0 0.0 2.18 1
+stretch 0 2.28 5.15 1
+stretch 0 6.65 8.01 -
+stretch 0 9.51 15.28 1
+stretch 0 15.28 17.78 0
+stretch 0 19.28 20.46 1
+word 0 0.049 nahi 0.443 0
+word 0 0.689 nahi 0.396 0
+word 0 1.909 das 0.315 0
+word 0 3.355 ji 0.931 1
+word 0 3.862 baje 0.962 1
+word 0 4.334 ji 0.405 1
+word 0 4.766 theek 0.485 1
+word 0 7.054 baje 0.3 2
+word 0 7.529 kal 0.866 2
+word 0 10.213 baje 0.714 3
+word 0 11.023 aana 0.363 3
+word 0 12.651 kal 0.023 3
+word 0 13.329 nahi 0.694 3
+word 0 14.403 kal 0.603 3
+word 0 15.535 aana 0.862 4
+word 0 19.77 meeting 0.763 5
+stretch 1 0.0 2.24 0
+stretch 1 3.74 7.48 -
+stretch 1 7.98 9.35 -
+stretch 1 10.85 16.71 1
+stretch 1 18.21 21.97 0
+word 1 -0.013 nahi 0.082 0
+word 1 1.433 meeting 0.417 0
+word 1 1.862 das 0.622 0
+word 1 4.754 theek 0.202 1
+word 1 6.991 baje 0.667 1
+word 1 7.458 kal 0.136 1
+word 1 8.832 ji 0.11 2
+word 1 11.016 ji 0.703 3
+word 1 12.633 kal 0.912 3
+word 1 13.322 nahi 0.561 3
+word 1 14.435 kal 0.151 3
+word 1 15.477 aana 0.196 3
+word 1 18.679 das 0.109 4
+word 1 19.049 nahi 0.879 4
+word 1 19.712 meeting 0.049 4
+piece 0.000 0.149 1 nahi
+piece 0.149 1.533 0 meeting
+piece 1.533 2.180 1 das
+piece 2.280 5.150 1 ji baje ji theek
+piece 6.650 8.010 - baje kal
+piece 9.510 15.280 1 baje ji kal nahi kal
+piece 15.280 17.780 0 aana
+piece 18.210 19.280 0 das nahi
+piece 19.280 20.460 1 meeting
+case
+stretch 0 0.0 5.58 1
+stretch 0 7.08 10.17 1
+stretch 0 10.27 14.4 0
+stretch 0 14.9 20.19 -
+word 0 -0.029 do 0.755 0
+word 0 0.613 theek 0.926 0
+word 0 1.314 kal 0.68 0
+word 0 3.955 do 0.675 0
+word 0 7.056 meeting 0.044 1
+word 0 7.518 theek 0.974 1
+word 0 7.671 ji 0.297 1
+word 0 10.372 baje 0.256 2
+word 0 13.004 nahi 0.442 2
+word 0 13.576 meeting 0.422 2
+word 0 14.035 das 0.574 2
+word 0 15.02 haan 0.482 3
+word 0 16.424 ji 0.786 3
+word 0 17.823 do 0.648 3
+word 0 19.47 do 0.204 3
+word 0 19.903 meeting 0.105 3
+stretch 1 0.0 5.92 1
+stretch 1 5.92 11.15 1
+stretch 1 11.15 14.13 1
+stretch 1 15.63 18.51 -
+stretch 1 18.61 23.13 1
+word 1 1.234 kal 0.784 0
+word 1 3.9 do 0.546 0
+word 1 5.82 baje 0.968 0
+word 1 5.988 baje 0.264 1
+word 1 7.12 haan 0.09 1
+word 1 7.548 theek 0.02 1
+word 1 7.734 ji 0.048 1
+word 1 10.369 baje 0.038 1
+word 1 12.953 nahi 0.809 2
+word 1 13.202 theek 0.155 2
+word 1 13.602 meeting 0.552 2
+word 1 13.983 nahi 0.97 2
+word 1 17.793 do 0.217 3
+word 1 18.856 nahi 0.18 4
+word 1 19.461 do 0.161 4
+word 1 19.853 meeting 0.347 4
+piece -0.029 0.071 1 do
+piece 0.071 5.920 1 theek kal do baje
+piece 5.920 10.270 1 baje haan theek ji
+piece 10.270 13.676 0 baje nahi meeting
+piece 13.676 14.130 1 nahi
+piece 14.900 20.190 - haan ji do do meeting
+case
+stretch 0 0.0 2.58 1
+stretch 0 2.58 6.52 -
+stretch 0 7.02 8.39 1
+stretch 0 9.89 12.55 0
+stretch 0 12.65 15.39 1
+stretch 0 15.49 20.4 1
+word 0 2.576 nahi 0.804 0
+word 0 3.981 meeting 0.595 1
+word 0 6.049 das 0.047 1
+word 0 7.128 meeting 0.709 2
+word 0 7.898 meeting 0.925 2
+word 0 10.68 do 0.602 3
+word 0 11.906 ji 0.764 3
+word 0 11.922 haan 0.096 3
+word 0 13.691 aana 0.931 4
+word 0 18.134 meeting 0.963 5
+word 0 18.285 do 0.934 5
+word 0 19.566 kal 0.11 5
+stretch 1 0.0 1.25 1
+stretch 1 2.75 5.48 0
+stretch 1 6.98 9.62 1
+stretch 1 10.12 12.81 0
+stretch 1 13.31 15.25 0
+stretch 1 15.35 17.54 1
+stretch 1 17.54 22.98 1
+word 1 4.002 meeting 0.575 1
+word 1 7.842 meeting 0.538 2
+word 1 10.661 ji 0.433 3
+word 1 11.9 haan 0.572 3
+word 1 11.903 ji 0.791 3
+word 1 13.668 ji 0.838 4
+word 1 18.335 do 0.928 6
+word 1 19.58 kal 0.487 6
+piece 0.000 2.580 1 nahi
+piece 2.676 6.520 - meeting
+piece 7.020 8.390 1 meeting meeting
+piece 9.890 12.650 0 do ji ji haan
+piece 12.650 15.390 1 aana
+piece 15.490 20.400 1 meeting do kal
+case
+stretch 0 0.0 4.71 -
+stretch 0 5.21 10.21 1
+stretch 0 10.21 12.79 0
+stretch 0 12.89 14.6 1
+stretch 0 14.7 17.78 0
+stretch 0 17.88 20.66 -
+word 0 0.078 ji 0.69 0
+word 0 2.276 haan 0.501 0
+stretch 1 0.0 4.45 0
+stretch 1 4.45 9.42 1
+stretch 1 9.52 15.08 -
+stretch 1 15.18 17.35 -
+stretch 1 17.35 21.06 1
+word 1 0.065 ji 0.069 0
+word 1 2.204 theek 0.092 0
+word 1 3.0 baje 0.985 0
+piece 0.000 0.178 - ji
+piece 0.178 4.450 0 theek baje
+case
+stretch 0 0.0 4.03 0
+stretch 0 4.13 4.86 -
+stretch 0 6.36 11.91 -
+stretch 0 11.91 17.9 1
+stretch 0 18.4 19.8 1
+word 0 0.227 das 0.207 0
+word 0 0.416 das 0.641 0
+word 0 1.086 meeting 0.694 0
+word 0 1.701 aana 0.655 0
+word 0 1.839 theek 0.469 0
+word 0 2.538 haan 0.627 0
+word 0 3.231 das 0.149 0
+word 0 3.863 do 0.308 0
+word 0 9.138 nahi 0.411 2
+word 0 10.201 kal 0.454 2
+word 0 17.312 haan 0.398 3
+word 0 18.817 baje 0.035 4
+stretch 1 0.0 1.74 1
+stretch 1 1.84 6.72 0
+stretch 1 6.82 7.63 -
+stretch 1 8.13 12.92 1
+stretch 1 14.42 17.45 0
+stretch 1 17.95 21.62 1
+word 1 0.207 haan 0.652 0
+word 1 0.401 das 0.116 0
+word 1 1.092 meeting 0.421 0
+word 1 1.666 aana 0.573 0
+word 1 1.794 theek 0.135 1
+word 1 3.184 das 0.494 1
+word 1 3.842 do 0.044 1
+word 1 7.187 kal 0.708 2
+word 1 8.728 ji 0.602 3
+word 1 9.2 nahi 0.141 3
+word 1 10.179 kal 0.681 3
+word 1 11.923 do 0.424 3
+word 1 16.874 meeting 0.546 4
+word 1 17.381 haan 0.6 4
+word 1 18.822 baje 0.534 5
+piece 0.000 0.307 1 haan
+piece 0.307 4.030 0 das meeting aana theek haan das do
+piece 6.820 7.630 - kal
+piece 8.130 8.828 1 ji
+piece 8.828 10.301 - nahi kal
+piece 10.301 12.920 1 do
+piece 14.420 16.974 0 meeting
+piece 16.974 17.900 1 haan
+piece 18.400 19.800 1 baje
+case
+stretch 0 0.0 5.53 1
+stretch 0 7.03 9.07 -
+stretch 0 9.17 12.77 1
+stretch 0 14.27 17.85 1
+stretch 0 18.35 20.54 0
+word 0 2.396 aana 0.497 0
+word 0 2.959 haan 0.696 0
+word 0 3.46 aana 0.847 0
+word 0 4.055 nahi 0.189 0
+word 0 5.197 aana 0.861 0
+word 0 9.294 nahi 0.081 2
+word 0 10.288 das 0.418 2
+word 0 12.387 nahi 0.94 2
+word 0 14.406 haan 0.393 3
+word 0 18.722 theek 0.662 4
+word 0 19.118 aana 0.32 4
+stretch 1 0.0 3.05 -
+stretch 1 3.05 4.78 1
+stretch 1 6.28 10.42 1
+stretch 1 10.52 12.88 0
+stretch 1 12.98 15.24 -
+stretch 1 15.74 18.73 1
+stretch 1 19.23 20.73 1
+word 1 2.436 aana 0.152 0
+word 1 3.019 haan 0.121 0
+word 1 4.067 haan 0.457 1
+word 1 6.31 baje 0.589 2
+word 1 9.296 ji 0.726 2
+word 1 10.346 do 0.6 2
+word 1 12.429 baje 0.296 3
+word 1 12.838 do 0.432 3
+word 1 13.168 aana 0.662 4
+word 1 13.763 do 0.945 4
+word 1 14.455 haan 0.432 4
+word 1 18.694 theek 0.515 5
+piece 0.000 5.530 1 aana haan aana nahi aana
+piece 6.280 10.420 1 baje ji do
+piece 10.520 12.880 0 baje do
+piece 12.980 14.270 - aana do
+piece 14.270 17.850 1 haan
+piece 18.350 20.540 0 theek
+case
+stretch 0 0.0 4.84 0
+stretch 0 5.34 8.8 0
+stretch 0 8.9 11.8 -
+stretch 0 11.8 13.42 1
+stretch 0 13.42 14.95 -
+stretch 0 16.45 19.63 0
+stretch 0 19.63 24.38 -
+word 0 3.228 meeting 0.969 0
+word 0 4.07 meeting 0.89 0
+word 0 4.54 kal 0.077 0
+word 0 4.797 nahi 0.776 0
+word 0 6.118 haan 0.149 1
+word 0 7.506 baje 0.534 1
+word 0 8.369 meeting 0.281 1
+word 0 9.543 haan 0.816 2
+word 0 12.943 kal 0.738 3
+word 0 13.028 nahi 0.87 3
+word 0 13.072 ji 0.378 3
+word 0 14.751 ji 0.161 4
+word 0 16.733 kal 0.026 5
+word 0 19.536 das 0.34 5
+stretch 1 0.0 5.59 0
+stretch 1 7.09 8.5 0
+stretch 1 8.5 13.01 1
+stretch 1 14.51 16.54 -
+stretch 1 17.04 20.92 -
+word 1 3.196 kal 0.245 0
+word 1 4.132 meeting 0.546 0
+word 1 4.567 kal 0.112 0
+word 1 4.751 nahi 0.859 0
+word 1 7.474 haan 0.06 1
+word 1 7.478 baje 0.529 1
+word 1 8.347 meeting 0.168 1
+word 1 9.565 haan 0.681 2
+word 1 10.999 do 0.317 2
+word 1 12.87 kal 0.946 2
+word 1 14.758 ji 0.116 3
+word 1 15.839 do 0.874 3
+word 1 19.469 das 0.826 4
+piece 0.000 4.840 0 meeting meeting kal nahi
+piece 5.340 8.800 0 baje meeting
+piece 8.900 11.800 - haan
+piece 11.800 13.420 1 kal nahi ji
+piece 13.420 16.450 - ji do
+piece 16.450 19.630 0 das
+case
+stretch 0 0.0 2.14 1
+stretch 0 2.14 5.08 1
+stretch 0 5.18 9.53 -
+stretch 0 11.03 14.97 0
+stretch 0 15.07 17.65 1
+stretch 0 17.65 18.85 1
+stretch 0 19.35 24.92 1
+word 0 0.866 ji 0.162 0
+word 0 2.146 kal 0.984 1
+word 0 2.648 do 0.211 1
+word 0 5.941 aana 0.136 2
+word 0 6.089 theek 0.418 2
+word 0 6.498 kal 0.046 2
+word 0 8.265 meeting 0.35 2
+word 0 8.455 baje 0.212 2
+word 0 8.918 aana 0.923 2
+word 0 11.377 do 0.705 3
+word 0 11.751 kal 0.137 3
+word 0 18.707 baje 0.922 5
+stretch 1 0.0 5.11 1
+stretch 1 5.61 8.43 1
+stretch 1 8.93 9.88 1
+stretch 1 9.98 14.47 -
+stretch 1 14.47 19.21 -
+stretch 1 19.31 24.51 1
+word 1 0.79 haan 0.694 0
+word 1 1.315 haan 0.926 0
+word 1 2.134 kal 0.026 0
+word 1 2.58 das 0.405 0
+word 1 5.913 baje 0.309 1
+word 1 6.071 theek 0.244 1
+word 1 6.44 kal 0.221 1
+word 1 8.268 meeting 0.736 1
+word 1 8.462 baje 0.6 1
+word 1 10.139 aana 0.697 3
+word 1 10.489 das 0.554 3
+word 1 11.414 do 0.486 3
+word 1 11.824 kal 0.569 3
+word 1 12.316 nahi 0.294 3
+word 1 18.69 haan 0.151 4
+piece 0.000 5.110 1 haan haan kal das
+piece 5.610 6.013 1 baje
+piece 6.013 9.530 - theek kal meeting baje aana
+piece 9.980 11.030 - aana das
+piece 11.030 14.970 0 do kal
+piece 17.650 18.850 1 baje
+case
+stretch 0 0.0 3.22 1
+stretch 0 4.72 8.92 -
+stretch 0 8.92 13.68 -
+stretch 0 13.68 15.37 1
+stretch 0 15.87 19.19 1
+stretch 0 19.69 22.62 1
+word 0 1.371 nahi 0.246 0
+word 0 1.602 theek 0.759 0
+word 0 5.542 aana 0.77 1
+word 0 5.934 kal 0.575 1
+word 0 8.861 haan 0.14 1
+word 0 10.957 meeting 0.031 2
+word 0 12.021 aana 0.686 2
+word 0 12.461 kal 0.766 2
+word 0 16.088 nahi 0.04 4
+word 0 18.264 das 0.645 4
+stretch 1 0.0 4.46 1
+stretch 1 5.96 9.32 1
+stretch 1 9.32 14.08 1
+stretch 1 14.08 17.38 0
+stretch 1 17.48 19.11 1
+stretch 1 19.61 25.45 1
+word 1 1.307 nahi 0.922 0
+word 1 1.581 theek 0.448 0
+word 1 3.999 ji 0.301 0
+word 1 6.279 haan 0.568 1
+word 1 8.843 aana 0.063 1
+word 1 10.996 meeting 0.315 2
+word 1 12.113 aana 0.339 2
+word 1 12.493 kal 0.395 2
+word 1 14.863 baje 0.403 3
+word 1 16.08 nahi 0.569 3
+word 1 18.292 ji 0.376 4
+piece 0.000 3.220 1 nahi theek
+piece 4.720 8.920 - aana kal haan
+piece 8.961 13.680 - meeting aana kal
+piece 14.080 15.870 0 baje
+piece 15.870 19.190 1 nahi das
+case
+stretch 0 0.0 1.41 1
+stretch 0 1.51 5.82 -
+stretch 0 5.92 7.72 -
+stretch 0 7.82 10.82 1
+stretch 0 11.32 14.53 -
+stretch 0 15.03 16.02 -
+stretch 0 16.52 20.73 1
+word 0 0.128 do 0.91 0
+word 0 0.434 baje 0.358 0
+word 0 0.893 do 0.385 0
+word 0 1.001 baje 0.197 0
+word 0 1.742 baje 0.064 1
+word 0 2.021 das 0.535 1
+word 0 3.801 theek 0.235 1
+word 0 3.994 meeting 0.362 1
+word 0 5.038 aana 0.503 1
+word 0 5.208 kal 0.762 1
+word 0 6.049 haan 0.967 2
+word 0 6.175 do 0.704 2
+word 0 6.717 meeting 0.406 2
+word 0 8.754 kal 0.794 3
+word 0 10.319 baje 0.174 3
+word 0 10.449 theek 0.27 3
+word 0 12.447 das 0.447 4
+word 0 12.871 das 0.235 4
+word 0 17.058 do 0.302 6
+word 0 18.751 ji 0.836 6
+word 0 19.212 do 0.336 6
+word 0 19.823 nahi 0.482 6
+stretch 1 0.0 3.63 1
+stretch 1 4.13 8.97 0
+stretch 1 8.97 12.72 -
+stretch 1 12.72 17.92 1
+stretch 1 19.42 24.76 0
+word 1 0.132 do 0.272 0
+word 1 1.023 nahi 0.948 0
+word 1 1.7 haan 0.363 0
+word 1 2.012 das 0.769 0
+word 1 2.043 meeting 0.231 0
+word 1 5.01 aana 0.795 1
+word 1 5.218 meeting 0.736 1
+word 1 6.098 haan 0.246 1
+word 1 6.221 baje 0.847 1
+word 1 6.714 aana 0.151 1
+word 1 8.135 kal 0.989 1
+word 1 8.736 das 0.433 1
+word 1 10.382 baje 0.94 2
+word 1 10.982 kal 0.209 2
+word 1 12.874 das 0.671 3
+word 1 15.599 meeting 0.402 3
+word 1 17.068 do 0.852 3
+word 1 19.865 haan 0.258 4
+piece 0.000 1.800 1 do nahi haan
+piece 1.800 6.817 - das aana kal haan do meeting
+piece 6.817 8.754 0 das
+piece 8.754 10.820 1 kal baje theek
+piece 11.320 12.720 - das
+piece 12.720 20.730 1 meeting do ji do nahi
+case
+stretch 0 0.0 3.27 0
+stretch 0 4.77 8.39 1
+stretch 0 8.49 12.23 0
+stretch 0 12.23 16.27 1
+stretch 0 16.27 21.32 -
+word 0 0.214 do 0.045 0
+word 0 1.665 aana 0.129 0
+word 0 5.282 baje 0.474 1
+word 0 6.469 ji 0.885 1
+word 0 7.749 baje 0.035 1
+word 0 15.641 do 0.753 3
+word 0 18.088 ji 0.356 4
+stretch 1 0.0 1.17 1
+stretch 1 1.67 7.57 1
+stretch 1 8.07 9.67 -
+stretch 1 9.77 13.01 1
+stretch 1 13.01 14.51 1
+stretch 1 15.01 19.93 0
+word 1 1.643 aana 0.374 1
+word 1 3.814 meeting 0.98 1
+word 1 5.347 nahi 0.249 1
+word 1 6.386 ji 0.67 1
+word 1 11.836 kal 0.283 3
+word 1 12.597 kal 0.025 3
+word 1 15.729 das 0.693 5
+word 1 16.9 theek 0.471 5
+word 1 18.144 baje 0.606 5
+piece 0.000 1.765 0 aana
+piece 1.765 8.390 1 meeting baje ji
+piece 12.230 15.741 1 do
+piece 15.741 19.930 0 theek baje
+case
+stretch 0 0.0 1.38 0
+stretch 0 1.48 2.5 1
+stretch 0 2.5 3.81 1
+stretch 0 4.31 8.33 0
+stretch 0 9.83 11.96 -
+stretch 0 13.46 15.39 0
+stretch 0 15.49 17.22 1
+stretch 0 17.32 20.64 1
+word 0 6.813 theek 0.152 3
+word 0 11.153 aana 0.822 4
+word 0 15.513 aana 0.865 6
+word 0 16.601 aana 0.193 6
+word 0 18.13 theek 0.454 7
+word 0 19.973 aana 0.638 7
+stretch 1 0.0 3.58 1
+stretch 1 3.68 6.83 -
+stretch 1 7.33 12.67 1
+stretch 1 12.77 16.41 1
+stretch 1 16.51 20.5 1
+word 1 3.888 aana 0.646 1
+word 1 6.828 theek 0.536 1
+word 1 11.199 aana 0.021 2
+word 1 15.544 nahi 0.631 3
+word 1 18.157 theek 0.642 4
+word 1 19.054 do 0.925 4
+word 1 19.946 aana 0.989 4
+piece 3.680 4.310 - aana
+piece 4.310 8.330 0 theek
+piece 9.830 11.960 - aana
+piece 15.490 17.220 1 aana
+piece 17.320 20.640 1 theek do aana
+case
+stretch 0 0.0 3.25 0
+stretch 0 3.75 7.81 -
+stretch 0 8.31 9.67 1
+stretch 0 10.17 12.2 1
+stretch 0 12.3 16.53 -
+stretch 0 16.63 21.45 -
+word 0 1.361 do 0.976 0
+word 0 1.718 das 0.408 0
+word 0 1.787 ji 0.536 0
+word 0 3.868 theek 0.717 1
+word 0 4.643 do 0.058 1
+word 0 5.012 nahi 0.169 1
+word 0 6.121 meeting 0.037 1
+word 0 6.945 baje 0.527 1
+word 0 7.057 theek 0.945 1
+word 0 8.608 do 0.061 2
+word 0 8.974 das 0.294 2
+word 0 9.37 aana 0.738 2
+word 0 11.578 meeting 0.754 3
+word 0 11.675 aana 0.217 3
+word 0 13.685 nahi 0.317 4
+word 0 14.213 ji 0.456 4
+word 0 17.234 theek 0.26 5
+word 0 17.294 meeting 0.926 5
+word 0 18.424 meeting 0.509 5
+stretch 1 0.0 1.28 1
+stretch 1 1.38 7.35 1
+stretch 1 7.45 12.89 -
+stretch 1 12.99 13.77 1
+stretch 1 14.27 17.52 -
+stretch 1 17.52 21.53 1
+word 1 0.584 aana 0.029 0
+word 1 1.353 do 0.895 1
+word 1 1.805 haan 0.345 1
+word 1 3.846 theek 0.139 1
+word 1 4.663 do 0.407 1
+word 1 4.954 nahi 0.91 1
+word 1 6.197 meeting 0.264 1
+word 1 6.926 baje 0.607 1
+word 1 6.991 ji 0.642 1
+word 1 7.599 do 0.169 2
+word 1 8.584 do 0.289 2
+word 1 8.986 das 0.075 2
+word 1 11.529 meeting 0.134 2
+word 1 11.695 aana 0.304 2
+word 1 13.654 nahi 0.192 3
+word 1 16.902 kal 0.37 4
+word 1 17.17 do 0.632 4
+word 1 17.312 meeting 0.048 4
+word 1 18.423 meeting 0.924 5
+word 1 18.821 haan 0.557 5
+piece 0.000 3.250 0 do das ji
+piece 3.750 7.810 - theek do nahi meeting baje theek
+piece 8.310 12.200 1 do das aana meeting aana
+piece 12.300 14.313 - nahi ji
+piece 14.313 18.524 - kal do meeting meeting
+piece 18.524 21.530 1 haan
+case
+stretch 0 0.0 4.04 -
+stretch 0 4.04 8.99 1
+stretch 0 9.09 10.29 1
+stretch 0 11.79 16.67 1
+stretch 0 17.17 19.48 1
+word 0 3.104 nahi 0.709 0
+word 0 3.858 kal 0.563 0
+word 0 5.68 aana 0.864 1
+word 0 5.984 baje 0.046 1
+word 0 6.958 meeting 0.837 1
+word 0 7.409 kal 0.732 1
+word 0 9.657 theek 0.54 2
+word 0 10.173 meeting 0.747 2
+word 0 12.296 aana 0.803 3
+word 0 13.603 nahi 0.098 3
+word 0 13.754 das 0.78 3
+word 0 13.842 das 0.393 3
+word 0 13.997 das 0.202 3
+word 0 14.097 haan 0.837 3
+word 0 15.251 aana 0.729 3
+word 0 17.189 das 0.307 4
+word 0 17.285 theek 0.654 4
+word 0 18.848 ji 0.128 4
+stretch 1 0.0 3.81 0
+stretch 1 3.91 7.62 0
+stretch 1 7.62 10.45 0
+stretch 1 10.95 12.13 1
+stretch 1 12.13 17.4 1
+stretch 1 18.9 20.9 -
+word 1 3.108 nahi 0.474 0
+word 1 5.614 aana 0.936 1
+word 1 6.008 baje 0.785 1
+word 1 6.964 ji 0.399 1
+word 1 7.357 kal 0.429 1
+word 1 9.077 baje 0.096 2
+word 1 9.644 theek 0.358 2
+word 1 10.191 theek 0.302 2
+word 1 11.152 aana 0.969 3
+word 1 12.257 aana 0.379 4
+word 1 12.648 theek 0.15 4
+word 1 13.698 nahi 0.316 4
+word 1 13.741 das 0.473 4
+word 1 13.757 das 0.15 4
+word 1 14.01 das 0.186 4
+word 1 17.187 aana 0.878 4
+word 1 17.329 theek 0.961 4
+word 1 19.557 baje 0.865 5
+piece 0.000 4.040 - nahi kal
+piece 4.040 8.990 1 aana baje meeting kal
+piece 9.090 10.290 1 theek meeting
+piece 10.950 11.790 1 aana
+piece 11.790 18.900 1 aana nahi das das das haan aana aana theek
+piece 18.900 20.900 - baje
+case
+stretch 0 0.0 1.61 1
+stretch 0 3.11 3.88 -
+stretch 0 5.38 6.52 0
+stretch 0 7.02 12.22 1
+stretch 0 12.22 17.69 -
+stretch 0 17.69 21.37 1
+word 0 13.959 meeting 0.058 4
+stretch 1 0.0 5.11 1
+stretch 1 5.11 8.15 0
+stretch 1 9.65 15.51 -
+stretch 1 17.01 22.61 -
+word 1 17.658 haan 0.191 3
+case
+stretch 0 0.0 2.92 1
+stretch 0 2.92 4.21 1
+stretch 0 4.71 5.48 0
+stretch 0 5.98 9.14 1
+stretch 0 9.64 12.98 -
+stretch 0 13.08 17.98 1
+stretch 0 18.08 23.05 1
+word 0 6.692 do 0.756 3
+word 0 7.663 aana 0.649 3
+word 0 17.583 kal 0.528 5
+word 0 18.169 ji 0.462 6
+word 0 19.323 theek 0.835 6
+stretch 1 0.0 1.87 -
+stretch 1 1.87 2.93 1
+stretch 1 4.43 6.36 0
+stretch 1 7.86 11.66 1
+stretch 1 13.16 13.99 1
+stretch 1 14.49 18.72 0
+stretch 1 19.22 20.46 -
+word 1 0.45 aana 0.908 0
+word 1 11.15 haan 0.806 3
+word 1 13.907 ji 0.392 4
+word 1 17.579 kal 0.516 5
+word 1 18.078 das 0.09 5
+word 1 18.328 nahi 0.311 5
+word 1 19.276 theek 0.543 6
+piece 0.000 1.870 - aana
+piece 5.980 7.860 1 do aana
+piece 7.860 11.660 1 haan
+piece 13.080 23.050 1 kal ji theek
+case
+stretch 0 0.0 5.17 1
+stretch 0 5.67 8.07 -
+stretch 0 8.17 9.87 -
+stretch 0 11.37 12.09 1
+stretch 0 12.59 18.38 1
+stretch 0 18.48 22.36 1
+word 0 0.93 do 0.353 0
+word 0 1.947 baje 0.145 0
+word 0 2.831 das 0.496 0
+word 0 2.956 baje 0.983 0
+word 0 4.238 theek 0.597 0
+word 0 4.282 aana 0.578 0
+word 0 4.747 nahi 0.714 0
+word 0 5.112 haan 0.039 0
+word 0 8.403 das 0.326 2
+word 0 8.641 haan 0.591 2
+word 0 8.714 meeting 0.739 2
+word 0 11.623 aana 0.376 3
+word 0 14.902 baje 0.53 4
+word 0 15.549 nahi 0.37 4
+word 0 16.104 theek 0.947 4
+word 0 19.641 nahi 0.91 5
+word 0 19.953 aana 0.193 5
+stretch 1 0.0 2.48 -
+stretch 1 3.98 6.74 1
+stretch 1 8.24 13.58 1
+stretch 1 13.58 15.29 1
+stretch 1 15.39 19.44 1
+stretch 1 19.54 20.72 0
+word 1 0.726 theek 0.075 0
+word 1 0.86 do 0.983 0
+word 1 1.916 baje 0.182 0
+word 1 2.405 aana 0.426 0
+word 1 4.316 aana 0.169 1
+word 1 5.07 haan 0.724 1
+word 1 8.44 das 0.127 2
+word 1 8.581 das 0.479 2
+word 1 8.756 meeting 0.355 2
+word 1 10.894 kal 0.074 2
+word 1 11.344 kal 0.516 2
+word 1 11.686 aana 0.184 2
+word 1 12.374 aana 0.346 2
+word 1 14.94 baje 0.833 3
+word 1 15.558 nahi 0.13 4
+word 1 16.094 baje 0.254 4
+word 1 19.922 aana 0.725 5
+piece 0.000 5.170 1 do baje das baje theek aana nahi haan
+piece 8.170 9.870 - das haan meeting
+piece 11.370 12.090 1 aana
+piece 12.590 18.380 1 baje nahi theek
+piece 18.480 22.360 1 nahi aana
+case
+stretch 0 0.0 4.81 1
+stretch 0 6.31 12.02 -
+stretch 0 12.02 13.59 -
+stretch 0 13.69 15.36 0
+stretch 0 15.36 17.52 -
+stretch 0 17.52 23.15 0
+word 0 0.373 ji 0.347 0
+word 0 15.95 do 0.441 4
+stretch 1 0.0 5.98 1
+stretch 1 7.48 13.15 1
+stretch 1 13.15 15.98 0
+stretch 1 17.48 18.65 0
+word 1 0.448 ji 0.469 0
+piece 0.000 4.810 1 ji
+piece 15.360 17.520 - do
+case
+stretch 0 0.0 1.78 -
+stretch 0 1.78 4.64 1
+stretch 0 5.14 6.02 -
+stretch 0 6.02 10.09 1
+stretch 0 10.19 10.93 0
+stretch 0 10.93 15.0 -
+stretch 0 15.1 19.48 -
+stretch 0 19.48 21.36 0
+word 0 0.521 nahi 0.385 0
+word 0 1.639 ji 0.614 0
+word 0 2.28 baje 0.324 1
+word 0 2.75 das 0.649 1
+word 0 4.39 aana 0.701 1
+word 0 5.713 das 0.283 2
+word 0 10.75 theek 0.508 4
+word 0 13.239 ji 0.897 5
+word 0 14.008 kal 0.301 5
+word 0 14.012 haan 0.037 5
+word 0 14.997 das 0.633 5
+word 0 15.432 meeting 0.964 6
+word 0 15.617 haan 0.905 6
+word 0 15.779 haan 0.438 6
+word 0 16.902 haan 0.554 6
+word 0 17.969 haan 0.933 6
+word 0 18.143 ji 0.657 6
+word 0 19.765 do 0.054 7
+stretch 1 0.0 4.46 1
+stretch 1 4.56 6.3 1
+stretch 1 7.8 8.71 1
+stretch 1 8.71 11.0 0
+stretch 1 11.0 16.61 1
+stretch 1 16.61 20.03 -
+word 1 0.533 nahi 0.709 0
+word 1 1.618 ji 0.883 0
+word 1 2.758 das 0.902 0
+word 1 4.68 haan 0.766 1
+word 1 5.706 ji 0.78 1
+word 1 10.083 ji 0.569 3
+word 1 12.198 do 0.838 4
+word 1 13.169 ji 0.139 4
+word 1 13.931 kal 0.466 4
+word 1 14.041 haan 0.081 4
+word 1 15.502 theek 0.574 4
+word 1 15.623 theek 0.55 4
+word 1 15.8 meeting 0.753 4
+word 1 16.889 haan 0.619 5
+word 1 17.912 haan 0.978 5
+word 1 19.698 do 0.997 5
+piece 0.000 1.780 - nahi ji
+piece 1.780 4.560 1 das
+piece 4.560 6.300 1 haan ji
+piece 8.710 11.000 0 ji
+piece 11.000 12.298 1 do
+piece 12.298 15.502 - ji kal haan meeting
+piece 15.502 15.602 1 theek
+piece 15.602 15.623 - haan
+piece 15.623 15.723 1 theek
+piece 15.723 19.480 - haan haan haan ji
+piece 19.480 21.360 0 do
+case
+stretch 0 0.0 5.62 1
+stretch 0 7.12 11.47 1
+stretch 0 11.97 17.07 1
+stretch 0 17.57 19.83 1
+stretch 0 19.93 24.52 -
+word 0 0.096 aana 0.162 0
+word 0 1.48 ji 0.734 0
+word 0 1.636 das 0.757 0
+word 0 2.093 haan 0.45 0
+word 0 3.405 theek 0.34 0
+word 0 5.082 baje 0.16 0
+word 0 5.122 haan 0.87 0
+word 0 10.607 meeting 0.072 1
+word 0 12.506 aana 0.956 2
+word 0 13.198 meeting 0.353 2
+word 0 18.322 meeting 0.242 3
+word 0 19.579 do 0.723 3
+stretch 1 0.0 0.63 1
+stretch 1 2.13 4.63 0
+stretch 1 4.73 7.75 1
+stretch 1 7.75 12.09 1
+stretch 1 13.59 18.29 0
+stretch 1 18.29 23.32 0
+word 1 0.121 aana 0.579 0
+word 1 3.395 theek 0.834 1
+word 1 5.009 baje 0.638 2
+word 1 6.31 ji 0.886 2
+word 1 9.102 meeting 0.456 3
+word 1 10.264 do 0.587 3
+word 1 11.365 nahi 0.077 3
+word 1 18.282 meeting 0.437 4
+word 1 19.355 meeting 0.893 5
+piece 0.000 7.750 1 aana ji das haan theek baje haan ji
+piece 7.750 11.970 1 meeting do nahi
+piece 11.970 17.070 1 aana meeting
+piece 17.570 18.422 1 meeting
+piece 18.422 23.320 0 meeting
+case
+stretch 0 0.0 4.67 1
+stretch 0 4.77 10.09 -
+stretch 0 10.59 13.68 -
+stretch 0 13.68 19.46 1
+stretch 0 19.46 21.72 1
+word 0 0.077 ji 0.178 0
+word 0 1.362 meeting 0.813 0
+word 0 2.712 ji 0.461 0
+word 0 4.163 das 0.904 0
+word 0 4.58 das 0.109 0
+word 0 8.65 meeting 0.662 1
+word 0 9.615 nahi 0.772 1
+word 0 11.789 kal 0.432 2
+word 0 12.165 meeting 0.902 2
+word 0 12.219 haan 0.973 2
+word 0 15.885 das 0.749 3
+word 0 18.159 aana 0.46 3
+word 0 19.983 nahi 0.305 4
+stretch 1 0.0 3.55 -
+stretch 1 3.55 7.39 -
+stretch 1 7.39 8.14 0
+stretch 1 9.64 14.27 1
+stretch 1 14.77 18.54 1
+stretch 1 18.64 21.26 1
+word 1 1.406 meeting 0.033 0
+word 1 2.702 ji 0.428 0
+word 1 4.208 das 0.714 1
+word 1 4.586 baje 0.058 1
+word 1 5.67 kal 0.903 1
+word 1 7.724 nahi 0.898 2
+word 1 9.679 nahi 0.032 3
+word 1 9.843 meeting 0.324 3
+word 1 11.07 haan 0.042 3
+word 1 11.847 kal 0.338 3
+word 1 12.149 meeting 0.815 3
+word 1 15.851 das 0.366 4
+word 1 18.118 aana 0.465 4
+word 1 19.964 nahi 0.912 5
+piece 0.000 4.670 1 meeting ji das das
+piece 4.680 7.390 - kal
+piece 7.390 7.824 0 nahi
+piece 7.824 10.090 - meeting nahi
+piece 10.590 13.680 - kal meeting haan
+piece 13.680 19.460 1 das aana
+piece 19.460 21.720 1 nahi
+case
+stretch 0 0.0 4.25 1
+stretch 0 4.25 9.9 0
+stretch 0 9.9 13.55 0
+stretch 0 15.05 15.76 -
+stretch 0 16.26 21.45 1
+word 0 0.868 das 0.843 0
+word 0 1.908 baje 0.888 0
+word 0 2.302 nahi 0.641 0
+word 0 4.355 meeting 0.505 1
+word 0 6.231 do 0.326 1
+word 0 6.45 das 0.295 1
+word 0 6.943 baje 0.212 1
+word 0 7.195 haan 0.639 1
+word 0 8.025 aana 0.299 1
+word 0 9.017 kal 0.848 1
+word 0 10.099 ji 0.067 2
+word 0 10.21 aana 0.373 2
+word 0 12.761 ji 0.155 2
+word 0 16.556 theek 0.658 4
+word 0 16.563 aana 0.061 4
+stretch 1 0.0 1.2 0
+stretch 1 1.2 3.61 -
+stretch 1 4.11 10.05 1
+stretch 1 11.55 12.33 0
+stretch 1 13.83 19.69 1
+stretch 1 19.69 25.66 1
+word 1 0.848 das 0.562 0
+word 1 1.91 das 0.42 1
+word 1 2.259 kal 0.23 1
+word 1 2.329 nahi 0.252 1
+word 1 4.367 meeting 0.44 2
+word 1 6.182 baje 0.617 2
+word 1 6.368 das 0.172 2
+word 1 6.513 aana 0.145 2
+word 1 6.932 aana 0.036 2
+word 1 7.247 das 0.181 2
+word 1 8.789 ji 0.764 2
+word 1 8.987 kal 0.053 2
+word 1 9.915 aana 0.158 2
+word 1 14.881 ji 0.083 4
+word 1 16.55 ji 0.299 4
+word 1 16.628 theek 0.166 4
+word 1 19.614 kal 0.351 4
+piece 0.000 4.250 1 das baje nahi
+piece 4.250 9.900 0 meeting baje haan aana kal
+piece 9.900 13.550 0 aana
+piece 16.260 21.450 1 theek
+case
+stretch 0 0.0 2.0 1
+stretch 0 2.5 7.15 1
+stretch 0 7.15 10.93 1
+stretch 0 10.93 14.48 1
+stretch 0 14.58 15.26 1
+stretch 0 16.76 19.73 1
+word 0 2.736 ji 0.373 1
+word 0 2.886 ji 0.66 1
+word 0 3.942 theek 0.965 1
+word 0 4.153 baje 0.128 1
+word 0 4.397 aana 0.765 1
+word 0 4.851 kal 0.502 1
+word 0 5.284 theek 0.391 1
+word 0 7.841 haan 0.392 2
+word 0 8.313 nahi 0.125 2
+word 0 8.76 das 0.747 2
+word 0 9.901 baje 0.603 2
+word 0 11.425 haan 0.249 3
+word 0 12.702 das 0.182 3
+word 0 13.389 do 0.406 3
+word 0 13.779 baje 0.131 3
+word 0 18.397 do 0.689 5
+stretch 1 0.0 4.48 1
+stretch 1 4.48 8.98 1
+stretch 1 9.48 13.73 0
+stretch 1 14.23 16.02 -
+stretch 1 16.52 18.23 0
+stretch 1 19.73 22.26 1
+word 1 2.713 aana 0.237 0
+word 1 2.91 ji 0.536 0
+word 1 3.992 theek 0.762 0
+word 1 4.083 baje 0.458 0
+word 1 4.393 aana 0.718 0
+word 1 4.93 kal 0.492 1
+word 1 5.254 theek 0.981 1
+word 1 7.819 haan 0.657 1
+word 1 8.358 meeting 0.379 1
+word 1 8.776 das 0.164 1
+word 1 9.9 baje 0.329 2
+word 1 11.414 haan 0.966 2
+word 1 12.652 das 0.507 2
+word 1 13.419 do 0.512 2
+word 1 16.714 nahi 0.295 4
+piece 2.500 14.480 1 ji ji theek baje aana kal theek haan meeting das baje haan das do
+piece 16.760 19.730 1 do
+case
+stretch 0 0.0 0.81 1
+stretch 0 0.81 5.74 0
+stretch 0 5.84 11.75 0
+stretch 0 13.25 16.54 0
+stretch 0 17.04 18.79 -
+stretch 0 18.89 23.62 1
+word 0 0.909 kal 0.644 1
+word 0 1.463 meeting 0.573 1
+word 0 2.12 haan 0.631 1
+word 0 3.609 theek 0.431 1
+word 0 5.189 das 0.402 1
+word 0 5.966 do 0.755 2
+word 0 9.812 aana 0.746 2
+word 0 11.356 nahi 0.302 2
+stretch 1 0.0 4.45 0
+stretch 1 4.95 7.85 0
+stretch 1 9.35 14.92 1
+stretch 1 14.92 16.79 1
+stretch 1 16.79 22.69 1
+word 1 0.901 baje 0.191 0
+word 1 3.619 baje 0.263 0
+word 1 5.945 meeting 0.23 1
+word 1 9.732 aana 0.559 2
+word 1 11.316 nahi 0.854 2
+word 1 12.393 theek 0.284 2
+word 1 12.641 baje 0.613 2
+word 1 12.857 do 0.636 2
+piece 0.810 11.456 0 kal meeting haan theek das do aana nahi
+piece 11.456 14.920 1 theek baje do
+case
+stretch 0 0.0 3.53 0
+stretch 0 4.03 7.86 0
+stretch 0 8.36 13.57 1
+stretch 0 15.07 16.08 -
+stretch 0 16.18 19.0 -
+stretch 0 19.5 21.03 1
+word 0 4.465 theek 0.638 1
+word 0 5.481 das 0.452 1
+word 0 10.218 theek 0.415 2
+stretch 1 0.0 5.16 -
+stretch 1 5.26 10.84 0
+stretch 1 10.84 13.32 1
+stretch 1 13.32 14.74 -
+stretch 1 15.24 21.06 1
+word 1 4.46 theek 0.712 0
+word 1 5.454 nahi 0.377 1
+word 1 10.297 theek 0.431 1
+piece 4.030 7.860 0 theek das
+piece 8.360 13.570 1 theek
+case
+stretch 0 0.0 2.75 0
+stretch 0 2.75 5.07 0
+stretch 0 5.07 7.59 1
+stretch 0 8.09 13.68 1
+stretch 0 14.18 17.3 0
+stretch 0 17.3 20.43 0
+word 0 1.151 baje 0.201 0
+word 0 1.574 nahi 0.419 0
+word 0 3.607 theek 0.849 1
+word 0 3.941 das 0.376 1
+word 0 6.535 aana 0.949 2
+word 0 6.537 aana 0.152 2
+word 0 8.739 baje 0.427 3
+word 0 8.805 do 0.128 3
+word 0 10.89 theek 0.113 3
+word 0 11.01 meeting 0.246 3
+word 0 11.628 kal 0.387 3
+word 0 14.305 theek 0.874 4
+word 0 15.523 das 0.844 4
+word 0 16.914 haan 0.224 4
+word 0 18.02 kal 0.364 5
+word 0 18.717 baje 0.535 5
+stretch 1 0.0 1.93 -
+stretch 1 2.03 2.86 1
+stretch 1 3.36 7.84 -
+stretch 1 7.84 13.04 -
+stretch 1 14.54 16.64 -
+stretch 1 17.14 19.51 -
+stretch 1 19.61 23.77 1
+word 1 1.144 baje 0.518 0
+word 1 1.326 aana 0.99 0
+word 1 1.539 nahi 0.036 0
+word 1 3.571 theek 0.147 2
+word 1 3.903 das 0.509 2
+word 1 4.194 aana 0.332 2
+word 1 6.491 aana 0.167 2
+word 1 6.52 aana 0.663 2
+word 1 7.726 ji 0.738 2
+word 1 8.058 aana 0.758 3
+word 1 8.703 baje 0.794 3
+word 1 8.975 meeting 0.986 3
+word 1 11.668 aana 0.82 3
+word 1 15.535 ji 0.918 4
+word 1 18.067 kal 0.503 5
+word 1 18.48 nahi 0.044 5
+word 1 18.734 baje 0.487 5
+word 1 18.788 theek 0.55 5
+piece 0.000 1.251 0 baje
+piece 1.251 1.426 - aana
+piece 1.426 2.750 0 nahi
+piece 2.750 5.070 0 theek das
+piece 5.070 6.637 1 aana aana
+piece 6.637 7.840 - ji
+piece 7.840 8.158 - aana
+piece 8.158 8.839 1 baje
+piece 8.839 13.040 - meeting aana
+piece 14.180 14.540 0 theek
+piece 14.540 16.640 - ji
+piece 17.300 18.788 0 kal baje
+piece 18.788 19.510 - theek
+case
+stretch 0 0.0 2.48 1
+stretch 0 2.98 5.39 1
+stretch 0 5.49 8.64 -
+stretch 0 8.74 12.24 1
+stretch 0 13.74 15.85 1
+stretch 0 15.85 21.25 0
+stretch 1 0.0 1.29 1
+stretch 1 1.29 3.6 0
+stretch 1 3.7 7.17 0
+stretch 1 7.17 8.45 1
+stretch 1 8.95 13.45 1
+stretch 1 13.45 17.09 0
+stretch 1 18.59 22.95 -
+word 1 9.736 theek 0.749 4
+piece 8.950 13.450 1 theek
+case
+stretch 0 0.0 1.3 0
+stretch 0 1.4 5.51 -
+stretch 0 5.51 6.83 0
+stretch 0 8.33 10.26 1
+stretch 0 11.76 14.9 0
+stretch 0 14.9 16.01 1
+stretch 0 16.11 18.66 1
+word 0 3.276 meeting 0.082 1
+word 0 15.936 baje 0.51 5
+word 0 16.665 aana 0.374 6
+stretch 1 0.0 5.36 1
+stretch 1 5.46 9.47 0
+stretch 1 9.97 11.77 1
+stretch 1 11.77 12.82 -
+stretch 1 13.32 19.32 -
+stretch 1 19.32 20.94 1
+word 1 3.355 meeting 0.871 0
+word 1 15.943 baje 0.319 4
+word 1 16.637 meeting 0.748 4
+piece 1.400 5.510 - meeting
+piece 14.900 16.010 1 baje
+piece 16.036 19.320 - meeting
+case
+stretch 0 0.0 1.75 1
+stretch 0 1.75 5.12 0
+stretch 0 5.12 7.49 1
+stretch 0 8.99 11.61 -
+stretch 0 11.61 15.53 0
+stretch 0 15.53 20.1 0
+word 0 0.065 baje 0.954 0
+word 0 3.651 baje 0.057 1
+word 0 3.75 theek 0.868 1
+word 0 6.808 nahi 0.384 2
+word 0 9.231 kal 0.477 3
+word 0 9.692 baje 0.134 3
+word 0 11.991 haan 0.636 4
+word 0 12.121 meeting 0.605 4
+word 0 12.687 theek 0.023 4
+word 0 16.307 do 0.814 5
+word 0 16.471 aana 0.76 5
+word 0 16.6 haan 0.896 5
+word 0 16.936 baje 0.207 5
+word 0 17.287 haan 0.095 5
+word 0 17.419 meeting 0.1 5
+word 0 17.475 meeting 0.197 5
+word 0 17.672 meeting 0.684 5
+word 0 18.293 aana 0.14 5
+word 0 18.413 ji 0.968 5
+stretch 1 0.0 4.92 -
+stretch 1 6.42 12.09 1
+stretch 1 12.59 13.47 0
+stretch 1 13.47 14.65 1
+stretch 1 14.65 16.09 1
+stretch 1 17.59 20.84 1
+word 1 0.042 baje 0.8 0
+word 1 0.874 nahi 0.439 0
+word 1 3.802 theek 0.123 0
+word 1 6.848 nahi 0.984 1
+word 1 7.578 das 0.329 1
+word 1 7.958 theek 0.093 1
+word 1 8.127 baje 0.35 1
+word 1 8.388 nahi 0.11 1
+word 1 9.275 meeting 0.99 1
+word 1 9.663 baje 0.45 1
+word 1 12.04 meeting 0.617 1
+word 1 12.654 theek 0.447 2
+word 1 17.709 meeting 0.808 5
+word 1 18.458 haan 0.39 5
+piece 0.000 0.165 1 baje
+piece 0.165 1.750 - nahi
+piece 1.750 5.120 0 theek
+piece 5.120 9.375 1 nahi meeting
+piece 9.375 11.610 - baje
+piece 11.610 15.530 0 haan meeting theek
+piece 15.530 20.100 0 do aana haan baje haan meeting meeting meeting aana ji
+case
+stretch 0 0.0 5.85 1
+stretch 0 5.85 8.36 1
+stretch 0 8.46 13.55 1
+stretch 0 13.65 15.99 0
+stretch 0 16.49 18.85 1
+stretch 0 18.85 23.98 1
+word 0 1.441 haan 0.916 0
+word 0 1.777 kal 0.409 0
+word 0 5.996 baje 0.579 1
+word 0 6.263 haan 0.461 1
+word 0 7.584 ji 0.255 1
+word 0 10.663 do 0.778 2
+word 0 12.651 meeting 0.147 2
+word 0 18.002 nahi 0.553 4
+word 0 18.542 aana 0.075 4
+stretch 1 0.0 2.81 0
+stretch 1 3.31 7.5 1
+stretch 1 8.0 10.25 0
+stretch 1 10.25 13.87 -
+stretch 1 13.97 14.79 0
+stretch 1 14.89 17.66 1
+stretch 1 17.66 18.47 0
+stretch 1 18.97 20.47 0
+word 1 1.424 haan 0.829 0
+word 1 6.268 haan 0.377 1
+word 1 8.754 das 0.755 2
+word 1 9.185 do 0.628 2
+word 1 10.697 ji 0.391 3
+word 1 12.697 meeting 0.426 3
+word 1 18.019 nahi 0.984 6
+piece 0.000 5.850 1 haan kal
+piece 5.850 8.000 1 baje haan
+piece 8.000 9.285 0 das do
+piece 9.285 13.550 1 do meeting
+piece 16.490 18.850 1 nahi
+case
+stretch 0 0.0 3.31 1
+stretch 0 3.81 7.5 1
+stretch 0 7.5 8.26 -
+stretch 0 8.76 11.0 0
+stretch 0 11.5 17.14 0
+stretch 0 17.14 18.21 -
+stretch 0 18.71 23.03 1
+word 0 0.91 ji 0.19 0
+word 0 2.75 ji 0.84 0
+word 0 3.037 das 0.751 0
+word 0 7.329 theek 0.071 1
+word 0 7.742 haan 0.126 2
+word 0 8.817 das 0.728 3
+word 0 9.237 kal 0.251 3
+word 0 10.936 aana 0.407 3
+word 0 13.768 haan 0.674 4
+stretch 1 0.0 2.36 -
+stretch 1 2.86 5.85 1
+stretch 1 5.85 6.58 0
+stretch 1 6.58 9.34 0
+stretch 1 9.84 12.92 -
+stretch 1 14.42 18.0 1
+stretch 1 18.1 22.41 -
+word 1 0.912 nahi 0.034 0
+word 1 3.034 ji 0.429 1
+word 1 4.012 ji 0.459 1
+word 1 4.483 kal 0.403 1
+word 1 7.349 theek 0.474 3
+word 1 7.764 ji 0.484 3
+word 1 8.832 das 0.369 3
+word 1 12.192 das 0.871 4
+word 1 18.06 haan 0.392 6
+piece 0.000 7.429 1 ji ji das ji kal theek
+piece 7.429 11.000 0 ji das aana
+piece 11.036 12.292 - das
+piece 12.292 17.140 0 haan
+case
+stretch 0 0.0 1.93 1
+stretch 0 2.43 4.51 0
+stretch 0 6.01 9.54 0
+stretch 0 11.04 16.03 1
+stretch 0 16.53 20.06 1
+word 0 2.583 ji 0.448 1
+word 0 2.819 meeting 0.621 1
+word 0 3.967 ji 0.078 1
+word 0 6.422 aana 0.48 2
+word 0 7.685 kal 0.111 2
+word 0 7.843 meeting 0.45 2
+word 0 8.114 das 0.721 2
+word 0 8.902 das 0.567 2
+word 0 8.948 meeting 0.355 2
+word 0 12.022 meeting 0.044 3
+word 0 12.182 ji 0.784 3
+word 0 12.884 ji 0.939 3
+word 0 13.851 theek 0.6 3
+word 0 14.376 ji 0.706 3
+word 0 15.064 aana 0.871 3
+word 0 15.316 haan 0.107 3
+word 0 16.672 ji 0.242 4
+word 0 18.705 kal 0.026 4
+stretch 1 0.0 5.05 1
+stretch 1 6.55 8.8 1
+stretch 1 8.9 9.61 1
+stretch 1 9.71 10.7 1
+stretch 1 10.8 16.35 -
+stretch 1 17.85 21.52 1
+word 1 2.073 baje 0.226 0
+word 1 7.713 kal 0.797 1
+word 1 8.401 theek 0.721 1
+word 1 8.95 meeting 0.982 2
+word 1 9.765 aana 0.123 3
+word 1 10.011 nahi 0.623 3
+word 1 11.953 meeting 0.142 4
+word 1 12.223 ji 0.85 4
+word 1 12.91 ji 0.663 4
+word 1 13.841 theek 0.467 4
+word 1 14.364 aana 0.521 4
+word 1 14.38 ji 0.588 4
+word 1 14.485 ji 0.659 4
+word 1 15.03 aana 0.582 4
+word 1 15.357 haan 0.917 4
+word 1 16.265 baje 0.67 4
+word 1 18.693 kal 0.916 5
+piece 2.430 4.510 0 ji meeting
+piece 6.010 9.540 0 aana kal meeting das das meeting
+piece 11.040 13.951 1 meeting ji ji theek
+piece 13.951 14.376 - aana
+piece 14.376 14.476 1 ji
+piece 14.476 14.585 - ji
+piece 14.585 15.416 1 aana haan
+piece 15.416 16.350 - baje
+piece 16.530 20.060 1 kal
+case
+stretch 0 0.0 3.96 0
+stretch 0 4.46 6.39 0
+stretch 0 6.89 9.09 0
+stretch 0 10.59 14.93 -
+stretch 0 16.43 17.17 1
+stretch 0 18.67 22.59 1
+word 0 1.895 haan 0.126 0
+word 0 3.0 theek 0.288 0
+word 0 4.976 das 0.557 1
+word 0 13.476 ji 0.031 3
+word 0 14.476 baje 0.906 3
+word 0 19.948 haan 0.04 5
+stretch 1 0.0 4.99 1
+stretch 1 6.49 9.05 1
+stretch 1 9.15 12.54 1
+stretch 1 12.64 14.66 -
+stretch 1 14.66 16.33 1
+stretch 1 17.83 20.59 1
+word 1 4.948 theek 0.36 0
+word 1 9.45 kal 0.976 2
+word 1 13.469 ji 0.477 3
+word 1 18.283 das 0.629 5
+word 1 19.979 haan 0.663 5
+piece 4.460 6.390 0 das
+piece 9.150 10.590 1 kal
+piece 10.590 14.930 - ji baje
+piece 17.830 22.590 1 das haan
+case
+stretch 0 0.0 2.02 -
+stretch 0 3.52 6.15 1
+stretch 0 6.25 9.92 0
+stretch 0 11.42 12.88 0
+stretch 0 12.98 17.53 -
+stretch 0 17.63 19.63 1
+word 0 0.411 theek 0.998 0
+word 0 4.603 aana 0.882 1
+word 0 6.783 do 0.797 2
+word 0 8.277 meeting 0.309 2
+word 0 11.643 meeting 0.948 3
+word 0 15.987 kal 0.83 4
+word 0 16.718 kal 0.04 4
+word 0 17.08 meeting 0.318 4
+word 0 18.612 do 0.781 5
+word 0 19.501 ji 0.974 5
+stretch 1 0.0 5.79 1
+stretch 1 6.29 9.45 1
+stretch 1 9.95 10.67 1
+stretch 1 12.17 14.11 1
+stretch 1 15.61 19.94 0
+stretch 1 19.94 25.02 1
+word 1 0.404 theek 0.82 0
+word 1 3.096 baje 0.68 0
+word 1 4.562 aana 0.732 0
+word 1 6.843 do 0.771 1
+word 1 8.262 meeting 0.641 1
+word 1 16.737 kal 0.404 4
+word 1 17.072 meeting 0.271 4
+word 1 18.603 aana 0.41 4
+word 1 19.521 meeting 0.932 4
+piece 0.000 0.511 - theek
+piece 0.511 6.150 1 baje aana
+piece 6.250 9.920 0 do meeting
+piece 11.420 12.880 0 meeting
+piece 12.980 17.530 - kal meeting
+piece 17.630 19.630 1 do ji
+case
+stretch 0 0.0 3.83 1
+stretch 0 3.83 6.22 1
+stretch 0 6.22 10.8 -
+stretch 0 11.3 15.89 -
+stretch 0 16.39 17.93 1
+stretch 0 18.03 21.96 -
+word 0 0.835 aana 0.156 0
+word 0 2.54 meeting 0.221 0
+word 0 2.963 kal 0.462 0
+word 0 3.978 do 0.349 1
+word 0 5.476 nahi 0.819 1
+word 0 6.871 do 0.548 2
+word 0 7.047 aana 0.111 2
+word 0 8.07 das 0.16 2
+word 0 8.338 kal 0.981 2
+word 0 9.937 ji 0.279 2
+word 0 10.475 baje 0.456 2
+word 0 10.715 das 0.905 2
+word 0 11.368 meeting 0.678 3
+word 0 16.89 das 0.992 4
+word 0 17.054 ji 0.211 4
+word 0 19.307 meeting 0.773 5
+stretch 1 0.0 5.3 -
+stretch 1 5.8 11.48 -
+stretch 1 12.98 17.88 1
+stretch 1 17.88 20.26 1
+word 1 0.867 aana 0.858 0
+word 1 2.501 meeting 0.305 0
+word 1 2.926 ji 0.268 0
+word 1 6.839 do 0.468 1
+word 1 8.078 das 0.548 1
+word 1 8.406 kal 0.076 1
+word 1 9.897 ji 0.556 1
+word 1 10.695 das 0.502 1
+word 1 11.306 ji 0.501 1
+word 1 17.05 ji 0.573 2
+piece 0.000 3.830 1 aana meeting kal
+piece 3.830 6.220 1 nahi
+piece 6.220 15.890 - do das kal ji baje das meeting
+piece 16.390 17.930 1 das ji
+piece 18.030 21.960 - meeting
+case
+stretch 0 0.0 1.68 1
+stretch 0 1.68 7.4 1
+stretch 0 7.4 10.91 -
+stretch 0 12.41 13.18 1
+stretch 0 13.68 18.03 -
+stretch 0 18.53 23.21 -
+word 0 0.134 theek 0.685 0
+word 0 0.594 ji 0.327 0
+word 0 2.538 das 0.992 1
+word 0 4.347 meeting 0.194 1
+word 0 7.352 nahi 0.962 1
+word 0 8.748 kal 0.445 2
+word 0 9.971 das 0.518 2
+word 0 10.354 meeting 0.892 2
+word 0 10.898 ji 0.775 2
+word 0 15.557 baje 0.713 4
+word 0 17.394 aana 0.62 4
+word 0 19.289 meeting 0.891 5
+stretch 1 0.0 5.53 1
+stretch 1 5.53 9.82 0
+stretch 1 11.32 11.95 1
+stretch 1 11.95 14.69 1
+stretch 1 14.69 19.37 1
+stretch 1 19.87 23.88 0
+word 1 0.175 theek 0.547 0
+word 1 0.668 ji 0.366 0
+word 1 6.467 meeting 0.887 1
+word 1 7.063 haan 0.063 1
+word 1 7.354 nahi 0.509 1
+word 1 8.681 nahi 0.284 1
+word 1 12.234 aana 0.852 3
+word 1 15.568 baje 0.646 4
+word 1 17.364 das 0.453 4
+word 1 19.302 meeting 0.182 4
+piece 0.000 5.530 1 theek ji das
+piece 5.530 7.163 0 meeting haan
+piece 7.163 7.400 1 nahi
+piece 7.452 10.910 - kal das meeting ji
+piece 11.950 13.680 1 aana
+piece 13.680 23.210 - baje aana meeting
+case
+stretch 0 0.0 2.33 1
+stretch 0 2.83 6.34 1
+stretch 0 6.34 10.12 0
+stretch 0 10.22 12.13 1
+stretch 0 12.23 17.21 0
+stretch 0 18.71 23.19 -
+word 0 0.691 das 0.207 0
+word 0 5.483 ji 0.074 1
+word 0 16.147 baje 0.205 4
+stretch 1 0.0 3.12 -
+stretch 1 3.12 8.74 0
+stretch 1 10.24 12.25 0
+stretch 1 12.75 16.0 1
+stretch 1 17.5 21.97 0
+word 1 0.769 do 0.084 0
+word 1 5.557 ji 0.353 1
+word 1 7.943 do 0.52 1
+word 1 15.943 das 0.732 3
+piece 0.000 2.330 1 das
+piece 2.830 5.583 1 ji
+piece 5.583 8.740 0 do
+piece 12.750 16.000 1 das
+case
+stretch 0 0.0 2.0 1
+stretch 0 2.5 3.97 1
+stretch 0 3.97 7.89 1
+stretch 0 7.89 13.21 1
+stretch 0 13.31 18.24 -
+stretch 0 18.74 24.24 0
+stretch 1 0.0 1.29 1
+stretch 1 1.79 4.2 -
+stretch 1 4.3 8.0 0
+stretch 1 9.5 11.01 1
+stretch 1 11.51 17.42 1
+stretch 1 17.92 23.01 1
+case
+stretch 0 0.0 5.9 1
+stretch 0 7.4 11.0 1
+stretch 0 12.5 17.55 0
+stretch 0 17.55 21.04 1
+word 0 0.866 ji 0.857 0
+word 0 3.7 nahi 0.914 0
+word 0 10.044 aana 0.602 1
+word 0 12.582 do 0.784 2
+word 0 13.229 kal 0.859 2
+word 0 14.107 nahi 0.034 2
+word 0 14.297 aana 0.148 2
+word 0 16.365 aana 0.223 2
+word 0 18.609 das 0.959 3
+word 0 19.133 aana 0.032 3
+word 0 19.173 haan 0.434 3
+stretch 1 0.0 3.8 1
+stretch 1 5.3 9.25 1
+stretch 1 9.35 13.4 1
+stretch 1 13.5 17.15 1
+stretch 1 17.25 18.75 -
+word 1 0.837 ji 0.163 0
+word 1 3.635 kal 0.902 0
+word 1 6.147 aana 0.977 1
+word 1 10.094 aana 0.861 2
+word 1 11.992 baje 0.833 2
+word 1 12.576 ji 0.728 2
+word 1 13.276 kal 0.179 2
+word 1 14.07 nahi 0.957 3
+word 1 14.276 haan 0.04 3
+word 1 16.384 aana 0.806 3
+word 1 18.637 das 0.875 4
+piece 0.000 5.300 1 ji nahi
+piece 5.300 7.400 1 aana
+piece 7.400 12.676 1 aana baje ji
+piece 12.676 17.550 0 kal nahi aana aana
+piece 17.550 21.040 1 das
+case
+stretch 0 0.0 3.94 0
+stretch 0 4.04 9.73 1
+stretch 0 9.83 15.7 1
+stretch 0 15.7 19.18 1
+word 0 0.516 ji 0.324 0
+word 0 0.578 baje 0.503 0
+word 0 1.068 ji 0.657 0
+word 0 1.889 ji 0.761 0
+word 0 2.036 haan 0.635 0
+word 0 5.474 ji 0.829 1
+word 0 5.529 baje 0.091 1
+word 0 8.306 theek 0.445 1
+word 0 9.315 aana 0.963 1
+word 0 10.174 aana 0.59 2
+word 0 10.625 ji 0.104 2
+word 0 11.655 haan 0.489 2
+word 0 11.967 das 0.079 2
+word 0 12.086 baje 0.516 2
+word 0 14.188 aana 0.969 2
+word 0 15.763 do 0.248 3
+stretch 1 0.0 0.67 1
+stretch 1 1.17 4.0 0
+stretch 1 4.0 9.0 0
+stretch 1 9.5 13.87 0
+stretch 1 13.87 19.64 0
+stretch 1 19.74 24.8 -
+word 1 0.444 ji 0.711 0
+word 1 0.521 baje 0.314 0
+word 1 0.619 baje 0.971 0
+word 1 1.852 ji 0.89 1
+word 1 2.12 haan 0.324 1
+word 1 5.486 aana 0.485 2
+word 1 5.51 haan 0.843 2
+word 1 6.233 ji 0.443 2
+word 1 8.294 theek 0.525 2
+word 1 10.146 theek 0.54 3
+word 1 10.652 baje 0.97 3
+word 1 11.705 haan 0.959 3
+word 1 12.038 das 0.657 3
+word 1 14.11 aana 0.468 4
+word 1 15.783 meeting 0.726 4
+piece 0.000 0.619 0 ji baje
+piece 0.619 0.670 1 baje
+piece 0.719 3.940 0 ji haan
+piece 4.040 5.486 1 ji
+piece 5.486 5.610 0 aana haan
+piece 5.610 9.500 1 theek aana
+piece 9.500 10.752 0 theek baje
+piece 10.752 14.288 1 haan das baje aana
+piece 14.288 19.640 0 meeting
+case
+stretch 0 0.0 4.15 1
+stretch 0 4.65 8.38 0
+stretch 0 8.48 12.98 1
+stretch 0 14.48 20.05 0
+stretch 1 0.0 5.38 1
+stretch 1 5.48 11.14 1
+stretch 1 11.14 14.14 1
+stretch 1 14.64 20.36 1
+case
+stretch 0 0.0 5.2 1
+stretch 0 5.3 8.63 1
+stretch 0 10.13 15.72 -
+stretch 0 15.82 18.29 1
+stretch 0 18.79 23.09 -
+word 0 13.473 meeting 0.205 2
+word 0 13.749 theek 0.589 2
+stretch 1 0.0 4.54 1
+stretch 1 6.04 6.91 -
+stretch 1 7.41 9.93 -
+stretch 1 11.43 12.06 0
+stretch 1 12.56 18.04 0
+stretch 1 18.14 19.44 0
+word 1 13.524 meeting 0.71 4
+word 1 13.739 theek 0.431 4
+piece 10.130 15.720 - meeting theek
+case
+stretch 0 0.0 4.67 1
+stretch 0 4.77 6.13 1
+stretch 0 7.63 11.73 1
+stretch 0 13.23 14.04 1
+stretch 0 14.14 19.66 0
+word 0 0.553 baje 0.598 0
+word 0 1.116 theek 0.793 0
+word 0 10.94 meeting 0.325 2
+word 0 15.2 nahi 0.349 4
+word 0 15.796 aana 0.592 4
+word 0 16.81 das 0.508 4
+word 0 16.902 ji 0.793 4
+word 0 17.841 aana 0.634 4
+stretch 1 0.0 4.68 -
+stretch 1 4.68 5.3 1
+stretch 1 5.8 9.35 -
+stretch 1 9.85 15.1 1
+stretch 1 15.1 19.53 -
+stretch 1 19.53 20.78 1
+word 1 0.546 das 0.939 0
+word 1 1.099 ji 0.345 0
+word 1 1.197 das 0.392 0
+word 1 2.974 kal 0.555 0
+word 1 7.3 meeting 0.955 2
+word 1 15.187 nahi 0.021 4
+word 1 15.748 ji 0.381 4
+word 1 16.06 meeting 0.928 4
+word 1 16.964 ji 0.733 4
+word 1 17.876 kal 0.841 4
+piece 0.000 1.216 1 baje theek
+piece 1.216 4.680 - kal
+piece 5.800 9.350 - meeting
+piece 14.140 15.896 0 nahi aana
+piece 15.896 16.160 - meeting
+piece 16.160 16.964 0 das ji
+piece 16.964 19.530 - ji kal
+case
+stretch 0 0.0 1.27 1
+stretch 0 1.37 7.03 0
+stretch 0 7.53 8.49 1
+stretch 0 8.99 10.91 1
+stretch 0 10.91 12.12 1
+stretch 0 12.12 17.8 0
+stretch 0 17.8 18.57 -
+stretch 0 18.67 20.4 1
+word 0 17.99 meeting 0.861 6
+stretch 1 0.0 4.98 -
+stretch 1 6.48 7.09 1
+stretch 1 7.09 10.25 -
+stretch 1 10.25 11.67 0
+stretch 1 11.67 13.43 1
+stretch 1 13.53 16.48 1
+stretch 1 17.98 21.08 0
+word 1 3.227 theek 0.926 0
+piece 0.000 4.980 - theek
+piece 17.800 18.570 - meeting
+case
+stretch 0 0.0 4.67 1
+stretch 0 5.17 8.05 1
+stretch 0 9.55 13.44 1
+stretch 0 13.94 19.83 0
+stretch 0 19.93 25.38 -
+word 0 9.556 ji 0.548 2
+word 0 9.962 theek 0.277 2
+word 0 16.124 das 0.38 3
+word 0 16.256 nahi 0.552 3
+word 0 18.566 ji 0.238 3
+stretch 1 0.0 0.73 1
+stretch 1 0.73 4.59 1
+stretch 1 6.09 10.36 -
+stretch 1 11.86 12.67 1
+stretch 1 13.17 14.78 1
+stretch 1 14.88 15.76 1
+stretch 1 15.76 21.25 0
+word 1 9.586 ji 0.667 2
+word 1 9.922 theek 0.891 2
+word 1 16.092 das 0.213 6
+word 1 18.581 nahi 0.162 6
+piece 9.550 13.440 1 ji theek
+piece 13.940 19.830 0 das nahi ji
+case
+stretch 0 0.0 3.82 1
+stretch 0 3.92 7.09 1
+stretch 0 7.19 12.74 0
+stretch 0 13.24 15.32 1
+stretch 0 15.32 19.59 1
+word 0 0.143 theek 0.75 0
+word 0 0.845 aana 0.949 0
+word 0 1.386 baje 0.232 0
+word 0 1.458 meeting 0.643 0
+word 0 3.609 ji 0.723 0
+word 0 4.038 theek 0.06 1
+word 0 4.639 baje 0.56 1
+word 0 5.231 theek 0.335 1
+word 0 5.506 haan 0.75 1
+word 0 6.487 haan 0.364 1
+word 0 7.356 kal 0.574 2
+word 0 8.652 baje 0.756 2
+word 0 9.495 haan 0.508 2
+word 0 13.766 meeting 0.81 3
+stretch 1 0.0 3.77 1
+stretch 1 4.27 8.44 1
+stretch 1 8.94 12.0 1
+stretch 1 12.5 13.88 0
+stretch 1 15.38 21.19 1
+word 1 0.119 theek 0.084 0
+word 1 0.797 aana 0.677 0
+word 1 1.472 do 0.691 0
+word 1 3.628 ji 0.787 0
+word 1 3.726 meeting 0.173 0
+word 1 4.621 baje 0.557 1
+word 1 5.233 theek 0.723 1
+word 1 5.571 do 0.66 1
+word 1 7.355 kal 0.225 1
+word 1 10.669 nahi 0.302 2
+word 1 13.153 baje 0.157 3
+word 1 13.738 nahi 0.264 3
+word 1 15.481 ji 0.638 4
+piece 0.000 3.820 1 theek aana do ji meeting
+piece 3.920 7.090 1 baje theek haan
+piece 7.190 12.740 0 kal baje haan
+piece 13.240 15.320 1 meeting
+piece 15.380 21.190 1 ji
+case
+stretch 0 0.0 1.6 1
+stretch 0 1.6 7.19 0
+stretch 0 7.69 10.25 0
+stretch 0 10.75 15.65 0
+stretch 0 16.15 19.21 0
+word 0 1.097 do 0.239 0
+word 0 1.326 aana 0.232 0
+word 0 1.939 kal 0.773 1
+word 0 2.888 nahi 0.186 1
+word 0 2.902 do 0.419 1
+word 0 2.951 meeting 0.353 1
+word 0 3.187 do 0.961 1
+word 0 4.798 nahi 0.223 1
+word 0 7.102 ji 0.045 1
+word 0 7.789 baje 0.297 2
+word 0 8.187 nahi 0.415 2
+word 0 9.238 meeting 0.073 2
+word 0 9.343 das 0.157 2
+word 0 11.311 nahi 0.86 3
+word 0 13.722 ji 0.971 3
+word 0 13.847 do 0.312 3
+word 0 15.481 meeting 0.826 3
+word 0 18.483 aana 0.283 4
+stretch 1 0.0 5.18 1
+stretch 1 6.68 11.98 -
+stretch 1 12.48 15.17 1
+stretch 1 15.27 20.71 1
+word 1 1.061 kal 0.099 0
+word 1 1.308 meeting 0.066 0
+word 1 1.949 kal 0.342 0
+word 1 2.357 ji 0.868 0
+word 1 2.877 meeting 0.596 0
+word 1 2.885 nahi 0.569 0
+word 1 3.172 do 0.056 0
+word 1 4.825 nahi 0.424 0
+word 1 7.118 baje 0.364 1
+word 1 7.267 ji 0.055 1
+word 1 7.343 meeting 0.665 1
+word 1 8.113 nahi 0.253 1
+word 1 9.256 meeting 0.712 1
+word 1 11.354 ji 0.48 1
+word 1 12.637 baje 0.675 2
+word 1 13.89 do 0.793 2
+word 1 15.461 meeting 0.824 3
+word 1 15.905 do 0.201 3
+word 1 17.296 theek 0.935 3
+word 1 19.22 nahi 0.521 3
+piece 1.600 1.949 0 kal
+piece 1.949 2.951 1 kal ji meeting nahi
+piece 2.951 7.190 0 meeting do nahi
+piece 7.690 12.480 0 baje nahi meeting nahi
+piece 12.480 12.737 1 baje
+piece 12.737 15.581 0 ji do meeting
+piece 15.581 20.710 1 theek nahi
+case
+stretch 0 0.0 3.13 0
+stretch 0 3.13 6.09 -
+stretch 0 6.59 10.31 1
+stretch 0 10.41 11.2 0
+stretch 0 11.7 17.18 1
+stretch 0 17.18 21.65 0
+word 0 2.786 ji 0.81 0
+word 0 5.242 meeting 0.341 1
+word 0 8.419 baje 0.935 2
+word 0 14.148 ji 0.132 4
+word 0 14.891 kal 0.431 4
+word 0 19.482 meeting 0.992 5
+stretch 1 0.0 0.89 1
+stretch 1 0.89 2.89 -
+stretch 1 4.39 6.99 1
+stretch 1 7.09 8.28 1
+stretch 1 8.28 9.15 0
+stretch 1 9.15 11.65 0
+stretch 1 13.15 17.12 1
+stretch 1 17.12 20.83 1
+word 1 2.864 ji 0.623 1
+word 1 5.23 aana 0.337 2
+word 1 6.464 das 0.466 2
+word 1 8.412 baje 0.77 4
+word 1 11.431 meeting 0.913 5
+word 1 14.157 ji 0.539 6
+word 1 14.875 kal 0.839 6
+piece 0.000 3.130 0 ji
+piece 3.130 5.342 - meeting
+piece 5.342 6.590 1 das
+piece 6.590 9.150 1 baje
+piece 9.150 11.650 0 meeting
+piece 11.700 17.180 1 ji kal
+piece 17.180 21.650 0 meeting
+case
+stretch 0 0.0 3.56 1
+stretch 0 4.06 6.55 -
+stretch 0 6.65 8.69 -
+stretch 0 8.79 10.41 1
+stretch 0 10.91 13.23 1
+stretch 0 13.33 15.77 0
+stretch 0 15.87 18.67 -
+stretch 0 18.67 19.61 0
+word 0 1.27 meeting 0.166 0
+word 0 1.987 baje 0.243 0
+word 0 2.694 das 0.821 0
+word 0 2.922 do 0.035 0
+word 0 4.915 haan 0.825 1
+word 0 5.425 haan 0.096 1
+word 0 7.597 ji 0.325 2
+word 0 7.717 haan 0.593 2
+word 0 8.473 aana 0.926 2
+word 0 8.853 do 0.347 3
+word 0 8.988 baje 0.893 3
+word 0 11.017 aana 0.339 4
+word 0 11.14 do 0.049 4
+word 0 12.617 kal 0.044 4
+word 0 13.301 nahi 0.403 5
+word 0 13.427 meeting 0.421 5
+word 0 15.569 das 0.062 5
+word 0 15.698 haan 0.72 5
+word 0 15.953 kal 0.96 6
+word 0 16.912 theek 0.037 6
+stretch 1 0.0 1.28 1
+stretch 1 1.78 4.38 1
+stretch 1 5.88 7.53 1
+stretch 1 9.03 10.01 -
+stretch 1 10.11 12.2 1
+stretch 1 12.3 14.15 1
+stretch 1 15.65 18.1 1
+stretch 1 18.2 21.81 1
+word 1 0.996 meeting 0.234 0
+word 1 1.997 baje 0.33 1
+word 1 2.951 do 0.642 1
+word 1 7.265 aana 0.913 2
+word 1 10.929 haan 0.983 4
+word 1 11.02 aana 0.19 4
+word 1 11.164 do 0.466 4
+word 1 12.625 kal 0.876 5
+word 1 13.311 nahi 0.051 5
+word 1 13.371 baje 0.619 5
+word 1 15.704 haan 0.061 6
+word 1 15.92 theek 0.751 6
+word 1 16.956 ji 0.275 6
+word 1 19.334 ji 0.314 7
+piece 0.000 3.560 1 meeting baje das do
+piece 4.060 6.550 - haan haan
+piece 6.650 8.690 - ji haan aana
+piece 8.790 10.110 1 do baje
+piece 10.110 13.230 1 haan aana do kal
+piece 13.301 13.371 0 nahi
+piece 13.371 13.471 1 baje
+piece 13.471 15.770 0 haan
+piece 15.870 16.053 - kal
+piece 16.053 18.100 1 ji
+case
+stretch 0 0.0 2.47 1
+stretch 0 2.97 5.38 -
+stretch 0 5.38 9.92 1
+stretch 0 10.42 13.2 1
+stretch 0 14.7 18.34 1
+stretch 0 18.44 20.27 1
+word 0 0.585 das 0.947 0
+word 0 2.04 aana 0.473 0
+word 0 2.985 meeting 0.583 1
+word 0 4.071 nahi 0.924 1
+word 0 4.082 meeting 0.79 1
+word 0 5.608 das 0.023 2
+word 0 5.695 theek 0.474 2
+word 0 6.148 do 0.845 2
+word 0 6.888 aana 0.372 2
+word 0 7.621 ji 0.578 2
+word 0 8.979 haan 0.144 2
+word 0 9.269 theek 0.991 2
+word 0 11.506 do 0.811 3
+word 0 15.676 nahi 0.751 4
+word 0 16.793 kal 0.243 4
+word 0 17.068 haan 0.592 4
+word 0 17.953 do 0.704 4
+word 0 18.302 baje 0.435 4
+word 0 18.719 do 0.338 5
+word 0 18.849 aana 0.596 5
+word 0 19.551 do 0.36 5
+stretch 1 0.0 1.96 -
+stretch 1 1.96 5.17 1
+stretch 1 5.67 7.29 1
+stretch 1 7.29 11.69 1
+stretch 1 11.79 16.37 0
+stretch 1 16.37 18.03 -
+stretch 1 19.53 24.05 1
+word 1 0.636 das 0.963 0
+word 1 2.098 aana 0.253 1
+word 1 2.999 nahi 0.315 1
+word 1 4.028 nahi 0.061 1
+word 1 4.041 meeting 0.996 1
+word 1 6.802 aana 0.719 2
+word 1 7.576 ji 0.809 3
+word 1 8.622 aana 0.772 3
+word 1 8.963 haan 0.429 3
+word 1 12.499 nahi 0.406 4
+word 1 14.616 das 0.633 4
+word 1 16.238 baje 0.981 4
+word 1 17.089 haan 0.647 5
+word 1 17.952 do 0.163 5
+word 1 19.602 do 0.787 6
+piece 0.000 2.470 1 das aana
+piece 2.970 5.380 - meeting nahi meeting
+piece 5.380 11.790 1 das theek do aana ji aana haan theek do
+piece 11.790 16.338 0 nahi das baje
+piece 16.338 18.340 1 haan do baje
+piece 18.440 20.270 1 do aana do
+case
+stretch 0 0.0 4.21 1
+stretch 0 4.31 9.01 1
+stretch 0 9.51 13.63 -
+stretch 0 15.13 17.9 1
+stretch 0 18.0 23.18 1
+word 0 0.255 theek 0.649 0
+word 0 2.32 meeting 0.795 0
+word 0 3.677 kal 0.408 0
+word 0 4.359 meeting 0.797 1
+word 0 5.964 do 0.349 1
+word 0 6.933 kal 0.179 1
+word 0 7.313 baje 0.507 1
+word 0 8.542 haan 0.448 1
+word 0 11.488 do 0.551 2
+word 0 11.955 das 0.725 2
+word 0 12.571 das 0.402 2
+word 0 15.421 baje 0.27 3
+word 0 16.061 das 0.576 3
+word 0 16.334 aana 0.684 3
+word 0 17.614 baje 0.554 3
+word 0 19.834 meeting 0.193 4
+stretch 1 0.0 4.9 1
+stretch 1 5.4 9.26 -
+stretch 1 9.26 13.74 1
+stretch 1 15.24 17.47 1
+stretch 1 18.97 23.89 -
+word 1 0.253 meeting 0.178 0
+word 1 2.348 meeting 0.955 0
+word 1 3.648 kal 0.458 0
+word 1 4.348 meeting 0.289 0
+word 1 5.983 haan 0.811 1
+word 1 6.942 kal 0.157 1
+word 1 8.554 haan 0.594 1
+word 1 8.99 theek 0.07 1
+word 1 11.442 do 0.475 2
+word 1 11.994 meeting 0.634 2
+word 1 12.589 das 0.95 2
+word 1 15.38 baje 0.034 3
+word 1 16.08 theek 0.206 3
+word 1 19.767 ji 0.745 4
+piece 0.000 5.400 1 theek meeting kal meeting
+piece 5.400 6.083 - haan
+piece 6.083 9.010 1 kal baje haan
+piece 9.510 13.630 - do das das
+piece 15.130 17.900 1 baje das aana baje
+piece 18.970 23.890 - ji
+case
+stretch 0 0.0 3.4 1
+stretch 0 4.9 9.97 -
+stretch 0 9.97 10.6 1
+stretch 0 10.7 14.27 -
+stretch 0 15.77 17.12 1
+stretch 0 17.22 21.78 -
+word 0 6.048 theek 0.371 1
+word 0 10.187 das 0.237 2
+word 0 13.017 theek 0.577 3
+word 0 13.434 das 0.257 3
+word 0 16.593 meeting 0.997 4
+word 0 18.153 kal 0.034 5
+word 0 18.461 meeting 0.765 5
+stretch 1 0.0 2.12 -
+stretch 1 2.22 5.85 0
+stretch 1 5.85 10.58 -
+stretch 1 11.08 14.09 -
+stretch 1 14.19 19.72 0
+word 1 6.005 theek 0.274 2
+word 1 10.16 kal 0.42 2
+word 1 11.193 do 0.493 3
+word 1 11.495 theek 0.096 3
+word 1 13.004 theek 0.44 3
+word 1 13.445 das 0.458 3
+word 1 16.592 meeting 0.041 4
+word 1 18.152 kal 0.041 4
+word 1 18.489 meeting 0.148 4
+piece 4.900 10.580 - theek kal
+piece 10.700 14.270 - theek das
+piece 15.770 17.120 1 meeting
+piece 17.220 21.780 - kal meeting
+case
+stretch 0 0.0 2.45 1
+stretch 0 2.45 5.36 -
+stretch 0 5.46 6.9 -
+stretch 0 7.4 13.13 0
+stretch 0 13.63 18.53 1
+stretch 0 18.63 23.66 -
+word 0 0.737 haan 0.566 0
+word 0 0.842 kal 0.573 0
+word 0 1.376 meeting 0.796 0
+word 0 7.955 kal 0.307 3
+word 0 8.214 nahi 0.61 3
+word 0 8.507 do 0.031 3
+word 0 12.743 ji 0.029 3
+word 0 13.67 kal 0.114 4
+word 0 15.694 theek 0.795 4
+word 0 17.155 nahi 0.561 4
+word 0 19.365 nahi 0.086 5
+stretch 1 0.0 1.59 -
+stretch 1 3.09 3.92 0
+stretch 1 4.42 9.64 0
+stretch 1 10.14 11.08 0
+stretch 1 12.58 16.6 -
+stretch 1 16.7 19.3 1
+stretch 1 19.3 21.62 -
+word 1 0.685 haan 0.253 0
+word 1 0.823 kal 0.766 0
+word 1 1.397 meeting 0.023 0
+word 1 3.2 nahi 0.735 1
+word 1 7.939 kal 0.492 2
+word 1 8.279 kal 0.458 2
+word 1 10.702 aana 0.507 3
+word 1 10.713 haan 0.099 3
+word 1 12.726 ji 0.456 4
+word 1 13.638 meeting 0.053 4
+word 1 17.183 nahi 0.033 5
+word 1 17.621 nahi 0.033 5
+word 1 19.324 nahi 0.3 6
+piece 0.000 2.450 1 haan kal meeting
+piece 3.090 3.920 0 nahi
+piece 7.400 13.130 0 kal kal ji
+piece 13.630 18.530 1 kal theek nahi
+piece 18.630 23.660 - nahi
+case
+stretch 0 0.0 2.46 -
+stretch 0 3.96 8.65 1
+stretch 0 8.65 9.48 0
+stretch 0 9.98 15.89 1
+stretch 0 15.89 18.51 -
+stretch 0 18.51 20.77 1
+word 0 0.823 baje 0.572 0
+word 0 1.773 das 0.378 0
+word 0 2.004 kal 0.56 0
+word 0 5.746 ji 0.541 1
+word 0 5.797 ji 0.101 1
+word 0 10.481 theek 0.738 3
+word 0 12.954 kal 0.952 3
+word 0 14.109 theek 0.603 3
+word 0 14.653 meeting 0.052 3
+word 0 14.725 ji 0.483 3
+word 0 15.954 theek 0.927 4
+word 0 16.618 baje 0.049 4
+word 0 18.047 theek 0.206 4
+stretch 1 0.0 1.82 0
+stretch 1 1.92 6.7 1
+stretch 1 6.8 10.04 1
+stretch 1 10.54 15.63 -
+stretch 1 16.13 20.94 1
+word 1 0.831 baje 0.136 0
+word 1 1.826 das 0.099 0
+word 1 1.975 theek 0.105 1
+word 1 1.977 kal 0.798 1
+word 1 2.489 baje 0.965 1
+word 1 3.496 do 0.673 1
+word 1 4.688 baje 0.436 1
+word 1 5.688 ji 0.763 1
+word 1 5.739 ji 0.99 1
+word 1 6.019 meeting 0.77 1
+word 1 9.581 haan 0.666 2
+word 1 12.164 meeting 0.538 3
+word 1 12.933 kal 0.304 3
+word 1 13.259 aana 0.721 3
+word 1 14.123 theek 0.187 3
+word 1 15.536 kal 0.429 3
+word 1 16.633 baje 0.257 4
+word 1 18.136 theek 0.065 4
+piece 0.000 2.104 - baje das kal
+piece 2.104 6.800 1 baje do baje ji ji meeting
+piece 6.800 9.980 1 haan
+piece 9.980 10.581 1 theek
+piece 10.581 12.264 - meeting
+piece 12.264 13.054 1 kal
+piece 13.054 13.359 - aana
+piece 13.359 15.890 1 theek
+piece 15.890 18.510 - theek baje theek
+case
+stretch 0 0.0 3.55 1
+stretch 0 5.05 6.71 1
+stretch 0 7.21 11.39 1
+stretch 0 11.49 16.64 1
+stretch 0 16.64 18.85 0
+stretch 0 19.35 24.32 1
+word 0 0.61 theek 0.742 0
+word 0 0.81 meeting 0.144 0
+word 0 3.514 baje 0.826 0
+word 0 5.437 nahi 0.763 1
+word 0 5.681 aana 0.252 1
+word 0 7.698 meeting 0.944 2
+word 0 8.898 nahi 0.73 2
+word 0 11.462 aana 0.178 3
+word 0 13.222 meeting 0.377 3
+word 0 16.182 theek 0.914 3
+word 0 16.876 ji 0.561 4
+word 0 17.098 meeting 0.086 4
+word 0 17.928 aana 0.205 4
+word 0 19.311 das 0.136 5
+word 0 19.773 theek 0.061 5
+stretch 1 0.0 2.52 1
+stretch 1 4.02 5.02 0
+stretch 1 5.12 6.4 -
+stretch 1 7.9 11.66 1
+stretch 1 11.76 17.34 1
+stretch 1 17.34 22.46 1
+word 1 0.6 theek 0.923 0
+word 1 0.83 meeting 0.709 0
+word 1 1.558 kal 0.224 0
+word 1 4.402 meeting 0.698 1
+word 1 4.681 nahi 0.68 1
+word 1 5.464 nahi 0.126 2
+word 1 8.847 baje 0.253 3
+word 1 11.509 aana 0.618 3
+word 1 13.239 meeting 0.838 4
+word 1 13.983 do 0.616 4
+word 1 14.33 das 0.187 4
+word 1 16.194 theek 0.059 4
+word 1 16.905 ji 0.804 4
+word 1 17.055 do 0.683 4
+word 1 17.944 theek 0.591 5
+word 1 18.701 ji 0.347 5
+word 1 19.348 das 0.403 5
+word 1 19.786 theek 0.111 5
+piece 0.000 3.550 1 theek meeting baje
+piece 4.020 5.020 0 meeting
+piece 5.050 6.710 1 nahi aana
+piece 7.210 11.562 1 meeting nahi aana
+piece 11.562 16.640 1 meeting do das theek
+piece 16.640 16.976 0 ji
+piece 16.976 24.320 1 do theek ji das theek
+case
+stretch 0 0.0 4.3 -
+stretch 0 4.8 6.4 0
+stretch 0 7.9 13.26 -
+stretch 0 13.36 17.62 1
+stretch 0 18.12 22.07 1
+word 0 5.976 nahi 0.313 1
+word 0 9.961 das 0.619 2
+word 0 12.989 theek 0.97 2
+word 0 12.99 haan 0.328 2
+word 0 19.58 do 0.197 4
+stretch 1 0.0 1.33 -
+stretch 1 1.43 2.48 -
+stretch 1 2.98 7.78 -
+stretch 1 7.78 13.43 1
+stretch 1 13.93 15.9 0
+stretch 1 16.4 20.22 1
+word 1 8.681 baje 0.524 3
+word 1 12.984 theek 0.425 3
+word 1 13.049 haan 0.152 3
+word 1 17.804 baje 0.585 5
+word 1 19.596 do 0.196 5
+piece 7.780 8.781 1 baje
+piece 8.781 13.260 - das theek haan
+piece 16.400 22.070 1 baje do
+case
+stretch 0 0.0 1.24 0
+stretch 0 1.34 6.78 -
+stretch 0 6.78 11.2 1
+stretch 0 12.7 16.95 1
+stretch 0 17.45 19.6 1
+stretch 0 19.6 25.56 1
+word 0 0.427 nahi 0.943 0
+word 0 2.346 do 0.206 1
+word 0 3.247 ji 0.933 1
+word 0 3.516 nahi 0.926 1
+word 0 3.548 theek 0.787 1
+word 0 5.662 nahi 0.238 1
+word 0 5.837 baje 0.231 1
+word 0 5.891 nahi 0.031 1
+word 0 6.114 baje 0.168 1
+word 0 6.26 das 0.528 1
+word 0 6.872 ji 0.538 2
+word 0 8.582 theek 0.187 2
+word 0 8.919 baje 0.959 2
+word 0 9.218 ji 0.871 2
+word 0 10.719 haan 0.332 2
+word 0 13.392 do 0.501 3
+word 0 14.592 theek 0.488 3
+word 0 14.983 ji 0.932 3
+word 0 16.071 do 0.684 3
+word 0 16.726 baje 0.881 3
+word 0 18.441 meeting 0.813 4
+word 0 18.718 baje 0.427 4
+stretch 1 0.0 3.94 0
+stretch 1 4.04 7.73 1
+stretch 1 9.23 13.55 0
+stretch 1 13.55 18.44 1
+stretch 1 19.94 25.69 1
+word 1 0.46 nahi 0.792 0
+word 1 2.285 do 0.846 0
+word 1 3.26 ji 0.651 0
+word 1 3.509 nahi 0.668 0
+word 1 3.579 theek 0.314 0
+word 1 5.656 nahi 0.678 1
+word 1 5.888 baje 0.188 1
+word 1 5.91 nahi 0.495 1
+word 1 6.145 baje 0.738 1
+word 1 6.191 das 0.768 1
+word 1 6.833 ji 0.819 1
+word 1 10.687 haan 0.8 2
+word 1 11.761 haan 0.061 2
+word 1 13.427 do 0.193 2
+word 1 14.59 theek 0.877 3
+word 1 14.785 do 0.213 3
+word 1 14.984 ji 0.742 3
+word 1 16.64 baje 0.278 3
+word 1 17.183 aana 0.667 3
+word 1 17.335 aana 0.451 3
+word 1 18.39 theek 0.059 3
+word 1 18.399 theek 0.63 3
+piece 0.000 1.240 0 nahi
+piece 1.340 6.780 - do ji nahi theek nahi baje nahi baje das
+piece 6.780 17.450 1 ji theek baje ji haan do theek ji do baje aana aana
+piece 17.450 19.600 1 meeting baje
+case
+stretch 0 0.0 3.1 1
+stretch 0 3.6 4.69 -
+stretch 0 4.79 6.27 1
+stretch 0 7.77 12.37 1
+stretch 0 12.37 18.29 -
+stretch 0 18.29 21.02 -
+word 0 5.401 do 0.909 2
+word 0 5.458 aana 0.443 2
+word 0 8.248 ji 0.504 3
+word 0 8.611 do 0.248 3
+word 0 9.885 kal 0.356 3
+word 0 9.887 meeting 0.837 3
+word 0 10.474 aana 0.424 3
+word 0 10.75 das 0.567 3
+word 0 13.169 haan 0.225 4
+word 0 13.343 baje 0.981 4
+word 0 17.359 nahi 0.14 4
+word 0 17.458 ji 0.842 4
+stretch 1 0.0 1.84 1
+stretch 1 1.84 5.64 -
+stretch 1 5.64 10.65 1
+stretch 1 10.75 16.16 1
+stretch 1 16.26 22.05 -
+word 1 5.396 do 0.6 1
+word 1 5.477 aana 0.896 1
+word 1 7.386 do 0.251 2
+word 1 8.267 ji 0.704 2
+word 1 9.436 theek 0.251 2
+word 1 9.871 meeting 0.661 2
+word 1 9.886 kal 0.276 2
+word 1 10.245 haan 0.677 2
+word 1 10.778 das 0.796 3
+word 1 11.398 ji 0.512 3
+word 1 12.843 ji 0.925 3
+word 1 13.338 baje 0.663 3
+word 1 17.396 nahi 0.267 4
+word 1 18.76 theek 0.896 4
+piece 4.790 6.270 1 do aana
+piece 7.770 12.943 1 ji kal kal meeting haan das ji ji
+piece 12.943 22.050 - baje nahi ji theek
+case
+stretch 0 0.0 5.84 1
+stretch 0 5.84 6.92 -
+stretch 0 6.92 10.86 0
+stretch 0 11.36 14.15 0
+stretch 0 14.25 20.22 -
+word 0 1.577 baje 0.174 0
+word 0 3.318 haan 0.092 0
+word 0 3.54 haan 0.387 0
+word 0 7.279 das 0.475 2
+word 0 8.313 haan 0.583 2
+word 0 8.978 das 0.316 2
+word 0 9.065 kal 0.463 2
+word 0 12.043 ji 0.506 3
+word 0 15.208 nahi 0.115 4
+word 0 15.786 aana 0.535 4
+word 0 16.003 baje 0.689 4
+word 0 16.79 kal 0.05 4
+word 0 16.975 nahi 0.656 4
+word 0 18.738 baje 0.269 4
+stretch 1 0.0 3.67 0
+stretch 1 3.67 6.23 1
+stretch 1 6.23 9.08 1
+stretch 1 9.58 14.42 1
+stretch 1 15.92 20.36 0
+word 1 0.433 baje 0.456 0
+word 1 1.631 nahi 0.76 0
+word 1 3.305 haan 0.714 0
+word 1 3.569 haan 0.312 0
+word 1 7.253 meeting 0.414 2
+word 1 8.243 nahi 0.038 2
+word 1 8.964 das 0.241 2
+word 1 9.019 kal 0.379 2
+word 1 10.062 kal 0.81 3
+word 1 11.28 aana 0.975 3
+word 1 16.077 baje 0.029 4
+word 1 18.745 baje 0.821 4
+piece 0.000 1.731 0 baje nahi
+piece 1.731 5.840 1 haan haan
+piece 6.920 9.580 0 das haan das kal
+piece 9.580 14.250 1 kal aana
+piece 14.250 20.220 - baje baje
+case
+stretch 0 0.0 3.86 -
+stretch 0 5.36 7.89 0
+stretch 0 9.39 12.24 0
+stretch 0 12.74 14.93 1
+stretch 0 16.43 21.54 0
+word 0 1.603 baje 0.037 0
+word 0 9.971 theek 0.17 2
+word 0 11.475 do 0.107 2
+word 0 11.873 das 0.537 2
+word 0 14.128 meeting 0.609 3
+word 0 17.513 ji 0.39 4
+stretch 1 0.0 5.44 1
+stretch 1 5.94 11.05 1
+stretch 1 11.15 14.55 1
+stretch 1 14.65 18.59 -
+stretch 1 18.69 20.73 0
+word 1 1.571 kal 0.599 0
+word 1 4.224 do 0.541 0
+word 1 10.01 theek 0.069 1
+word 1 11.429 theek 0.031 2
+word 1 11.867 das 0.13 2
+word 1 12.314 nahi 0.937 2
+word 1 13.45 haan 0.516 2
+word 1 16.16 das 0.514 3
+word 1 16.326 meeting 0.809 3
+word 1 17.52 ji 0.852 3
+piece 0.000 5.440 1 kal do
+piece 9.390 11.973 0 theek do das
+piece 11.973 14.650 1 nahi meeting
+piece 14.650 16.430 - das meeting
+piece 16.430 21.540 0 ji
+case
+stretch 0 0.0 5.21 0
+stretch 0 5.71 8.41 1
+stretch 0 8.51 14.0 1
+stretch 0 14.5 18.53 -
+stretch 0 18.53 21.96 1
+word 0 0.312 baje 0.237 0
+word 0 1.932 das 0.418 0
+word 0 2.149 haan 0.133 0
+word 0 2.641 kal 0.396 0
+word 0 3.505 ji 0.092 0
+word 0 4.528 do 0.444 0
+word 0 7.324 ji 0.283 1
+word 0 9.151 meeting 0.72 2
+word 0 11.382 haan 0.142 2
+word 0 11.47 aana 0.993 2
+word 0 13.829 haan 0.777 2
+word 0 15.573 do 0.41 3
+word 0 17.2 nahi 0.163 3
+word 0 17.75 baje 0.544 3
+word 0 18.778 do 0.129 4
+stretch 1 0.0 3.1 1
+stretch 1 3.1 6.8 0
+stretch 1 7.3 9.47 1
+stretch 1 10.97 11.95 1
+stretch 1 12.45 14.57 -
+stretch 1 16.07 21.63 0
+word 1 0.313 kal 0.202 0
+word 1 1.4 do 0.187 0
+word 1 2.151 do 0.692 0
+word 1 2.359 aana 0.338 0
+word 1 2.589 meeting 0.475 0
+word 1 3.481 ji 0.337 1
+word 1 4.474 do 0.307 1
+word 1 9.21 meeting 0.96 2
+word 1 11.362 haan 0.045 3
+word 1 11.399 ji 0.532 3
+word 1 11.814 theek 0.733 3
+word 1 13.765 das 0.559 4
+word 1 16.282 ji 0.629 5
+word 1 18.683 meeting 0.068 5
+piece 0.000 0.412 0 baje
+piece 0.412 2.689 1 do do aana meeting
+piece 2.689 5.210 0 ji do
+piece 8.510 14.000 1 meeting haan aana haan
+piece 16.070 18.530 0 ji
+piece 18.530 21.960 1 do
+case
+stretch 0 0.0 3.43 -
+stretch 0 3.93 6.99 1
+stretch 0 8.49 13.48 -
+stretch 0 13.48 15.5 1
+stretch 0 15.5 21.03 0
+word 0 0.379 das 0.298 0
+word 0 0.708 haan 0.52 0
+word 0 1.3 baje 0.099 0
+word 0 1.643 theek 0.681 0
+word 0 2.415 do 0.59 0
+word 0 6.0 theek 0.214 1
+word 0 8.657 das 0.853 2
+word 0 8.719 nahi 0.229 2
+word 0 8.851 ji 0.313 2
+word 0 11.425 kal 0.823 2
+word 0 16.087 haan 0.593 4
+word 0 16.963 aana 0.649 4
+word 0 17.027 haan 0.03 4
+word 0 17.856 das 0.846 4
+word 0 17.904 das 0.405 4
+word 0 19.296 das 0.03 4
+word 0 19.672 theek 0.197 4
+stretch 1 0.0 4.69 -
+stretch 1 4.69 5.75 1
+stretch 1 5.85 8.17 1
+stretch 1 8.27 13.66 1
+stretch 1 15.16 16.53 1
+stretch 1 18.03 22.76 0
+word 1 0.417 nahi 0.534 0
+word 1 1.366 baje 0.4 0
+word 1 1.607 theek 0.678 0
+word 1 3.677 baje 0.769 0
+word 1 6.025 theek 0.95 2
+word 1 6.55 meeting 0.066 2
+word 1 7.418 meeting 0.403 2
+word 1 8.162 nahi 0.178 2
+word 1 8.314 kal 0.289 3
+word 1 8.648 das 0.793 3
+word 1 15.903 meeting 0.421 4
+word 1 16.109 haan 0.371 4
+word 1 19.284 nahi 0.552 5
+word 1 19.642 theek 0.822 5
+piece 0.000 3.930 - nahi baje theek do baje
+piece 3.930 6.990 1 theek
+piece 8.270 8.657 1 kal das
+piece 8.657 13.480 - das nahi kal
+piece 15.160 16.003 1 meeting
+piece 16.003 22.760 0 haan das das nahi theek
+case
+stretch 0 0.0 4.75 0
+stretch 0 6.25 10.67 0
+stretch 0 12.17 16.78 0
+stretch 0 18.28 23.5 1
+word 0 0.328 do 0.204 0
+word 0 0.374 do 0.193 0
+word 0 1.088 baje 0.582 0
+word 0 3.774 aana 0.923 0
+word 0 7.304 haan 0.273 1
+word 0 8.696 ji 0.851 1
+word 0 9.153 haan 0.217 1
+word 0 9.633 baje 0.822 1
+word 0 14.044 theek 0.378 2
+word 0 15.566 baje 0.409 2
+word 0 16.285 haan 0.429 2
+stretch 1 0.0 4.56 0
+stretch 1 4.66 5.51 1
+stretch 1 5.51 10.62 1
+stretch 1 10.62 16.13 0
+stretch 1 16.63 19.63 1
+word 1 0.391 das 0.268 0
+word 1 0.441 do 0.431 0
+word 1 1.073 baje 0.972 0
+word 1 1.639 ji 0.774 0
+word 1 3.765 aana 0.283 0
+word 1 5.725 kal 0.532 2
+word 1 6.109 baje 0.479 2
+word 1 7.237 nahi 0.42 2
+word 1 8.638 ji 0.029 2
+word 1 9.164 haan 0.217 2
+word 1 9.695 baje 0.845 2
+word 1 9.741 kal 0.302 2
+word 1 11.544 theek 0.088 3
+word 1 11.872 ji 0.641 3
+word 1 12.055 haan 0.59 3
+word 1 14.033 theek 0.747 3
+word 1 15.543 baje 0.12 3
+word 1 17.49 kal 0.685 4
+word 1 18.51 haan 0.884 4
+piece 0.000 4.750 0 do das baje ji aana
+piece 5.510 7.337 1 kal baje nahi
+piece 7.337 10.620 0 ji haan baje
+piece 10.620 16.630 0 theek ji haan theek baje haan
+piece 16.630 19.630 1 kal haan
+case
+stretch 0 0.0 3.25 1
+stretch 0 3.35 8.83 -
+stretch 0 9.33 11.82 -
+stretch 0 12.32 17.26 1
+stretch 0 17.76 19.97 1
+word 0 2.97 nahi 0.403 0
+word 0 15.927 kal 0.801 3
+word 0 18.669 aana 0.665 4
+stretch 1 0.0 5.95 1
+stretch 1 6.45 8.66 1
+stretch 1 8.76 14.11 0
+stretch 1 14.11 16.19 1
+stretch 1 16.29 20.41 0
+word 1 2.955 nahi 0.939 0
+word 1 9.136 das 0.585 2
+word 1 15.945 kal 0.472 3
+word 1 18.634 meeting 0.676 4
+piece 0.000 3.250 1 nahi
+piece 8.760 12.320 0 das
+piece 12.320 16.290 1 kal
+piece 16.290 20.410 0 meeting
+case
+stretch 0 0.0 3.93 -
+stretch 0 3.93 4.82 1
+stretch 0 4.92 10.46 -
+stretch 0 10.46 15.43 0
+stretch 0 15.53 16.82 1
+stretch 0 16.92 20.13 1
+word 0 16.523 das 0.743 4
+stretch 1 0.0 0.99 -
+stretch 1 1.09 6.31 0
+stretch 1 6.81 12.8 1
+stretch 1 13.3 17.09 -
+stretch 1 17.59 19.49 1
+stretch 1 19.59 20.75 -
+word 1 16.535 das 0.994 3
+piece 15.530 16.820 1 das
+case
+stretch 0 0.0 5.34 0
+stretch 0 6.84 8.67 0
+stretch 0 8.67 14.47 1
+stretch 0 14.57 15.39 1
+stretch 0 15.39 19.73 -
+stretch 0 19.73 22.59 1
+word 0 1.599 kal 0.299 0
+word 0 2.212 meeting 0.899 0
+word 0 7.4 theek 0.04 1
+word 0 7.496 do 0.035 1
+word 0 7.762 kal 0.972 1
+word 0 8.699 do 0.693 2
+word 0 9.023 do 0.845 2
+word 0 9.08 kal 0.862 2
+word 0 10.721 ji 0.146 2
+word 0 13.307 aana 0.919 2
+word 0 17.822 nahi 0.449 4
+word 0 19.726 meeting 0.477 4
+stretch 1 0.0 2.29 1
+stretch 1 2.79 6.38 1
+stretch 1 6.88 10.23 -
+stretch 1 10.73 15.71 1
+stretch 1 17.21 21.91 -
+word 1 0.296 aana 0.818 0
+word 1 1.553 kal 0.669 0
+word 1 2.205 meeting 0.649 0
+word 1 3.891 das 0.862 1
+word 1 7.383 theek 0.774 2
+word 1 7.475 ji 0.868 2
+word 1 7.767 do 0.219 2
+word 1 8.688 do 0.218 2
+word 1 9.027 baje 0.946 2
+word 1 9.135 kal 0.837 2
+word 1 10.763 ji 0.713 3
+word 1 13.274 aana 0.743 3
+word 1 19.752 meeting 0.643 4
+piece 0.000 0.396 1 aana
+piece 0.396 2.790 0 kal meeting
+piece 2.790 6.380 1 das
+piece 6.840 7.475 0 theek
+piece 7.475 7.496 - ji
+piece 7.496 8.670 0 do kal
+piece 8.670 8.799 1 do
+piece 8.799 9.080 - baje
+piece 9.080 14.470 1 kal ji aana
+piece 15.390 19.730 - nahi meeting
+case
+stretch 0 0.0 2.2 0
+stretch 0 2.7 8.35 0
+stretch 0 8.35 9.06 1
+stretch 0 9.06 13.32 0
+stretch 0 14.82 16.24 0
+stretch 0 16.74 17.5 -
+stretch 0 19.0 24.27 1
+stretch 1 0.0 4.95 0
+stretch 1 4.95 7.48 0
+stretch 1 7.48 11.89 0
+stretch 1 12.39 15.54 1
+stretch 1 17.04 20.12 0
+case
+stretch 0 0.0 1.61 -
+stretch 0 2.11 7.41 0
+stretch 0 7.51 9.26 1
+stretch 0 9.76 11.42 0
+stretch 0 11.42 15.61 0
+stretch 0 16.11 18.3 1
+stretch 0 18.4 19.23 -
+stretch 0 19.23 23.42 1
+word 0 1.549 das 0.364 0
+word 0 2.528 do 0.131 1
+word 0 2.664 nahi 0.029 1
+word 0 3.57 haan 0.497 1
+word 0 4.632 meeting 0.791 1
+word 0 10.567 theek 0.263 3
+word 0 15.06 nahi 0.382 4
+word 0 16.758 kal 0.497 5
+stretch 1 0.0 1.67 1
+stretch 1 3.17 8.86 -
+stretch 1 9.36 11.92 0
+stretch 1 13.42 18.93 -
+stretch 1 19.03 24.54 0
+word 1 1.504 das 0.6 0
+word 1 3.503 haan 0.831 1
+word 1 4.635 meeting 0.618 1
+word 1 9.431 theek 0.422 2
+word 1 10.537 theek 0.99 2
+word 1 16.761 kal 0.944 3
+piece 0.000 1.610 - das
+piece 2.110 7.410 0 haan meeting
+piece 9.360 11.920 0 theek theek
+piece 16.110 18.300 1 kal
+case
+stretch 0 0.0 2.93 -
+stretch 0 3.43 7.73 1
+stretch 0 7.83 11.79 -
+stretch 0 11.79 12.67 1
+stretch 0 12.77 17.68 1
+stretch 0 19.18 23.53 0
+word 0 1.51 meeting 0.323 0
+word 0 2.246 haan 0.049 0
+word 0 2.555 kal 0.473 0
+word 0 3.785 das 0.43 1
+word 0 4.46 baje 0.493 1
+word 0 4.707 nahi 0.531 1
+word 0 6.139 aana 0.67 1
+word 0 9.824 do 0.551 2
+word 0 10.393 kal 0.538 2
+word 0 10.786 aana 0.581 2
+word 0 12.887 meeting 0.968 4
+word 0 13.585 aana 0.943 4
+word 0 15.56 do 0.91 4
+word 0 19.42 kal 0.943 5
+word 0 19.664 aana 0.825 5
+stretch 1 0.0 5.15 0
+stretch 1 6.65 12.14 1
+stretch 1 12.14 14.34 0
+stretch 1 14.34 15.6 1
+stretch 1 16.1 17.69 1
+stretch 1 18.19 23.27 1
+word 1 2.231 haan 0.362 0
+word 1 3.04 kal 0.786 0
+word 1 3.075 haan 0.983 0
+word 1 3.725 das 0.946 0
+word 1 4.468 baje 0.119 0
+word 1 4.631 nahi 0.64 0
+word 1 9.893 meeting 0.645 1
+word 1 10.583 theek 0.445 1
+word 1 10.744 aana 0.035 1
+word 1 12.938 meeting 0.458 2
+word 1 15.535 do 0.946 3
+word 1 18.748 das 0.448 5
+word 1 19.424 kal 0.712 5
+word 1 19.661 kal 0.682 5
+piece 0.000 2.655 - haan kal
+piece 2.655 3.430 0 haan
+piece 3.430 6.650 1 das baje nahi aana
+piece 6.650 10.683 1 meeting theek
+piece 10.683 11.790 - aana
+piece 12.770 17.680 1 meeting aana do
+piece 18.190 19.180 1 das
+piece 19.180 23.530 0 kal aana
+case
+stretch 0 0.0 5.56 1
+stretch 0 6.06 7.54 1
+stretch 0 9.04 10.34 1
+stretch 0 10.84 14.53 1
+stretch 0 14.63 18.62 -
+word 0 3.38 haan 0.402 0
+word 0 3.438 kal 0.58 0
+word 0 11.771 baje 0.744 3
+word 0 16.542 das 0.82 4
+stretch 1 0.0 3.02 1
+stretch 1 3.02 4.24 -
+stretch 1 4.34 6.44 -
+stretch 1 7.94 13.34 0
+stretch 1 13.44 17.21 1
+stretch 1 18.71 21.13 0
+word 1 1.799 kal 0.095 0
+word 1 3.378 haan 0.059 1
+word 1 3.496 das 0.31 1
+word 1 6.135 nahi 0.339 2
+word 1 16.526 das 0.469 4
+piece 0.000 5.560 1 haan kal
+piece 10.840 14.530 1 baje
+piece 14.630 18.620 - das
+case
+stretch 0 0.0 5.57 -
+stretch 0 7.07 12.62 -
+stretch 0 13.12 16.86 -
+stretch 0 16.86 18.45 -
+stretch 0 18.55 21.82 1
+word 0 1.221 meeting 0.833 0
+word 0 2.338 ji 0.541 0
+word 0 3.701 kal 0.892 0
+word 0 3.954 meeting 0.037 0
+word 0 4.22 theek 0.188 0
+word 0 13.807 do 0.896 2
+word 0 13.99 kal 0.677 2
+word 0 14.898 meeting 0.1 2
+word 0 15.715 nahi 0.552 2
+word 0 17.879 aana 0.438 3
+word 0 19.646 aana 0.054 4
+stretch 1 0.0 3.53 0
+stretch 1 4.03 8.66 1
+stretch 1 10.16 15.24 1
+stretch 1 15.24 16.47 0
+stretch 1 16.47 18.74 1
+stretch 1 18.74 20.91 0
+word 1 1.256 meeting 0.676 0
+word 1 2.34 nahi 0.801 0
+word 1 4.204 kal 0.202 1
+word 1 5.643 haan 0.099 1
+word 1 13.776 do 0.496 2
+word 1 13.913 theek 0.812 2
+word 1 13.996 kal 0.453 2
+word 1 14.857 meeting 0.987 2
+word 1 15.638 nahi 0.257 3
+word 1 19.58 aana 0.174 5
+piece 0.000 1.321 - meeting
+piece 1.321 2.440 0 nahi
+piece 2.440 5.570 - kal
+piece 13.120 13.907 - do
+piece 13.907 13.990 1 theek
+piece 13.990 16.860 - kal meeting nahi
+piece 16.860 18.450 - aana
+piece 18.550 21.820 1 aana
+case
+stretch 0 0.0 3.91 1
+stretch 0 5.41 9.31 0
+stretch 0 9.31 14.87 -
+stretch 0 15.37 19.04 1
+stretch 0 19.54 21.14 0
+word 0 1.414 aana 0.227 0
+word 0 1.452 haan 0.243 0
+word 0 1.874 das 0.52 0
+word 0 3.295 do 0.477 0
+word 0 5.959 aana 0.666 1
+word 0 7.83 do 0.202 1
+word 0 8.132 das 0.291 1
+word 0 8.913 do 0.43 1
+word 0 8.98 meeting 0.322 1
+word 0 9.631 baje 0.197 2
+word 0 11.271 baje 0.76 2
+word 0 11.445 theek 0.576 2
+word 0 11.902 baje 0.367 2
+word 0 12.035 do 0.066 2
+word 0 12.187 haan 0.856 2
+word 0 14.708 kal 0.765 2
+word 0 16.138 theek 0.316 3
+word 0 17.216 aana 0.968 3
+stretch 1 0.0 1.8 0
+stretch 1 2.3 8.0 0
+stretch 1 8.0 9.51 1
+stretch 1 11.01 13.8 1
+stretch 1 14.3 19.66 1
+stretch 1 19.76 20.83 1
+word 1 1.426 das 0.331 0
+word 1 1.478 haan 0.61 0
+word 1 3.266 do 0.159 1
+word 1 4.085 nahi 0.415 1
+word 1 4.425 baje 0.541 1
+word 1 4.64 theek 0.427 1
+word 1 5.154 do 0.835 1
+word 1 5.637 ji 0.494 1
+word 1 5.942 aana 0.03 1
+word 1 8.185 nahi 0.524 2
+word 1 8.907 do 0.707 2
+word 1 9.02 meeting 0.846 2
+word 1 11.435 aana 0.233 3
+word 1 11.924 baje 0.716 3
+word 1 12.053 meeting 0.05 3
+word 1 12.168 haan 0.173 3
+word 1 14.707 kal 0.864 4
+word 1 15.457 haan 0.136 4
+word 1 16.12 theek 0.694 4
+word 1 17.22 aana 0.318 4
+piece 0.000 1.578 0 haan
+piece 1.578 3.395 1 das do
+piece 3.395 8.000 0 nahi baje theek do ji aana
+piece 8.000 8.285 1 nahi
+piece 8.285 9.310 0 do meeting
+piece 9.310 14.870 - baje theek baje do haan kal
+piece 15.370 19.040 1 theek aana
+case
+stretch 0 0.0 1.2 0
+stretch 0 1.7 6.88 1
+stretch 0 6.88 10.37 0
+stretch 0 10.47 15.62 -
+stretch 0 17.12 19.82 0
+stretch 0 19.82 21.59 -
+word 0 0.922 aana 0.453 0
+word 0 2.989 theek 0.198 1
+word 0 7.336 haan 0.504 2
+word 0 15.488 baje 0.827 3
+stretch 1 0.0 4.86 1
+stretch 1 4.96 7.43 1
+stretch 1 8.93 9.53 1
+stretch 1 10.03 10.81 0
+stretch 1 11.31 13.05 1
+stretch 1 13.55 17.22 1
+stretch 1 18.72 21.82 1
+word 1 0.856 haan 0.046 0
+word 1 2.971 theek 0.144 0
+word 1 7.301 theek 0.459 1
+word 1 11.479 do 0.783 4
+word 1 15.479 aana 0.123 5
+piece 0.000 1.200 0 aana
+piece 1.700 6.880 1 theek
+piece 6.880 10.370 0 haan
+piece 11.310 11.579 1 do
+piece 11.579 15.620 - baje
+case
+stretch 0 0.0 4.31 -
+stretch 0 4.81 8.09 1
+stretch 0 8.09 12.26 0
+stretch 0 12.26 13.11 0
+stretch 0 13.11 14.74 -
+stretch 0 16.24 21.4 1
+word 0 0.196 nahi 0.609 0
+word 0 0.59 theek 0.913 0
+word 0 1.473 das 0.578 0
+word 0 1.659 theek 0.779 0
+word 0 1.799 kal 0.154 0
+word 0 3.033 theek 0.888 0
+word 0 5.514 meeting 0.235 1
+word 0 5.67 meeting 0.535 1
+word 0 6.112 baje 0.439 1
+word 0 16.98 haan 0.221 5
+word 0 17.18 kal 0.608 5
+word 0 18.759 theek 0.178 5
+stretch 1 0.0 3.25 1
+stretch 1 4.75 8.77 0
+stretch 1 9.27 11.09 -
+stretch 1 11.59 17.39 1
+stretch 1 17.39 20.82 -
+word 1 0.159 nahi 0.255 0
+word 1 0.648 theek 0.639 0
+word 1 1.525 das 0.313 0
+word 1 1.824 kal 0.948 0
+word 1 3.042 theek 0.732 0
+word 1 4.828 kal 0.983 1
+word 1 5.485 baje 0.49 1
+word 1 6.034 das 0.749 1
+word 1 7.148 theek 0.275 1
+word 1 14.967 haan 0.606 3
+word 1 16.915 haan 0.529 3
+word 1 17.126 kal 0.683 3
+word 1 18.568 do 0.323 4
+piece 0.000 4.310 - nahi theek das theek kal theek
+piece 4.750 6.112 0 kal das
+piece 6.112 8.090 1 baje
+piece 11.590 17.390 1 haan haan kal
+piece 17.390 20.820 - do

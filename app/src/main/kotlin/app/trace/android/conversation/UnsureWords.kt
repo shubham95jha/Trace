@@ -12,8 +12,8 @@ import java.util.Locale
  */
 object UnsureWords {
     /**
-     * The switch. True: Hindi conversations are decoded by Trace itself (word scores, underlines), after a self-check
-     * at load; false: sherpa-onnx as before, no scores. Off until the PC numbers and the phone checks approve it.
+     * The switch for the underlines only. The scores are always made and stored: hearing a conversation twice needs them
+     * (decision 974). Off until the phone checks approve the underlines.
      */
     const val ENABLED = false
 

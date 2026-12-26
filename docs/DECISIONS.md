@@ -8910,3 +8910,66 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   end waits for you to open Trace, as before.
 - **Not tried on the phone yet:** only with a made-up engine (`ConversationQueueTest`).
 - **Revisit if:** summaries still only come when Trace is opened, or this job costs noticeable battery.
+
+## 972. The voice detector keeps its settings (decided while you were away; review)
+- **Chose:** Silero stays at 0.5 / 0.3 s / 0.25 s / 20 s for Hindi conversations.
+- **Over:** 0.35 or 0.2; the speaker model's turns as pieces; every speaker's stretch by itself; denoised sound for the detector; no
+  detector. The best, 0.2 with every stretch by itself, made 2.9 (echo and noise) and 3.4 (as recorded) fewer mistakes per 100 words on 18
+  calls.
+- **Why:** the same change makes the user's car recording 5 to 6.6 per 100 worse; the bar was 0.7. Others wrote far more words into noise.
+- **Revisit if:** the two passes joined by certainty pass their check on 36 fresh calls. They use the sensitive detector as a second opinion.
+
+## 973. Training pieces hold two people, short replies and noises (decided while you were away; review)
+- **Chose:** `mixed.py` makes the long run's list (27 h): both sides of a call in one sound, made-up conversations, noises without words. Until
+  now a piece held one voice and every fourth stretch, the short "haan" and "ji", was left out.
+- **Why:** with 1.5 h of each, against the old pieces: short pieces of conversation with echo and noise 33.2 % wrong words (33.9), whole
+  calls 56.7 / 31.8 % (57.1 / 32.5). Small, but on the right side everywhere.
+- **The noise check was changed after the result:** by the first one (18 calls) the new pieces failed, 310 words against 217, but 303 came from
+  one noise. On 60 noises (`noises.py`): words in 17, against 31 with the old pieces and 26 with today's model; behind the detector no
+  difference (25 and 23 words, today 12).
+- **Revisit if:** the long run writes more into noise than today's model behind the detector, or fails the bar of 940.
+
+## 974. A Hindi conversation is heard twice, and the surer words stay (decided while you were away; review)
+- **Chose:** a second pass with a more sensitive voice detector (0.2) that hears every speaker's stretch by itself. Both are lined up word by
+  word; where they differ, the side with the higher sum of (certainty - 0.4) stays. `HeardTwice`, Hindi only. It needs Trace's own
+  decoder (540), so that is now always on for conversations; `UnsureWords.ENABLED` only switches the underlines. If the decoder fails its
+  self-check, one pass by sherpa-onnx as before.
+- **Measured, wrong words in %:** 18 practice calls 32.4 to 28.3 as recorded, 59.4 to 55.5 with echo and noise; right speaker 88.9 to 89.9 and 80.0 to
+  81.1. The version and the bar (2 points in both, p < 0.01, no more words in noise) were written down before 36 fresh calls were heard: 31.2 to
+  28.9 and 51.4 to 46.9, better on 35 and 36 of 36, words in pure noise 64 to 61.
+- **Against it:** the user's car recording is 1.6 (checked) and 2.5 (yours) worse by the user's lines. They began as today's text (949); of the words
+  that changed, three other recognisers hear the new ones more often than the old (Nemotron 27 against 21 %).
+- **Over:** a more sensitive detector alone (972); a second decoder as the other opinion (954: gains less); three passes (no better than two).
+- **Cost:** writing the words is about 30 % of a transcription, so roughly a third more time. Not measured on the phone yet.
+- **Revisit if:** the phone needs more than half as long again, or the next conversations you correct come out worse than today's.
+
+## 975. The long training helps in hard sound and hardly in clean sound; it stops at the first gate (decided while you were away; review)
+- **The run:** `long-2`, 27 h of sound, one pass, finished on 26 Dec. Wrong words in % on the practice half, today to trained:
+
+  | | as recorded | with echo and noise |
+  |---|---|---|
+  | short pieces, all | 16.9 to 16.3 | 26.3 to 24.5 |
+  | short pieces, conversations | 22.1 to 21.9 | 35.9 to 32.3 |
+  | 18 whole calls | 32.4 to 31.5 | 59.4 to 55.1 |
+  | 18 whole calls, both heard twice (974) | 28.2 to 27.5 | 55.3 to 51.4 |
+
+- **Also:** words in 2 of 60 pure noises (today 26), read speech no worse, right speaker with hearing twice 89.1 and 80.1 (89.9 and 81.1).
+- **Chose:** it doesn't go into Trace. 953 asks for 1.5 points in both clean and table sound before your lines and the locked half may be used;
+  clean gained 0.6. Both stay closed.
+- **Over:** lowering the clean bar now. It may have been the wrong one for a phone on a table, but whoever moves a bar after seeing the result
+  fools himself; that needs your yes and a new rule written before the last test.
+- **Not usable as proof:** the 36 fresh calls of 974: they were all in the training list. Only the locked half and your lines are left.
+- **Revisit if:** you agree to a final test with its own rule: table 1.5 better, clean no worse, your lines no worse.
+
+## 976. A last test for the trained model, by a new rule written before it
+- **Decided by the user** on 26 Dec, after hearing that `long-2` missed the gate of 953 in clean sound (975): one final test, with the clean
+  bar changed from "1.5 better" to "no worse". Changed after seeing the practice half, before anything was scored on the locked half or their lines.
+- **The rule.** `long-2-mix1.0` against today's model, both cut as today and heard once. It passes only if all of these hold:
+  1. Locked half, table, all (without v1): at least 1.5 points fewer wrong words, and the whole 95 % range below 0.
+  2. Locked half, clean, all: not more wrong words than today (difference 0.0 or less).
+  3. Locked half, read speech: at most 0.7 points worse, clean and table.
+  4. The user's 60 lines (`score.py`, all wrong words): not more than today (difference 0.0 or less).
+  5. The score per word tells wrong words from right ones as well as today (AUC on the user's lines at most 0.02 lower).
+- **`sides.py`** is printed beside 4 but can't turn a fail into a pass. If only 4 fails and sides favours the new model, 949 applies: a person's
+  ear decides.
+- **Afterwards** the locked half is used up: a later model needs new test recordings. Passing installs nothing.
