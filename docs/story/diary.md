@@ -81,6 +81,11 @@ and the summaries get their first real test.
 - **You listened to 20 clips** without knowing which model wrote which text (978, 979): 9 for the trained model, 2 for today's, 9 undecided. A clear
   lean, but the rule asked for 12 clear answers and there were 11. You also noticed people talking at once. That was a good hint: nearly half
   of the trained model's "extra" words are there, because a corrected line holds only one person's words.
+- **Background voices make both models invent words** (980). With a quieter second voice mixed underneath, today's model writes 34 extra
+  words per 100 and the trained one 46, because its material taught it that every voice counts.
+- **Three short trainings against that, and no night** (981). In two of them a stranger's voice lay underneath and its words were not to be written;
+  the third had none, to compare. The best wrote 3 % fewer extra words; the rule, written before, asked for 20 %. So no long training
+  follows. A longer one might do more, but these numbers don't promise it.
 
 ### Why this and not that
 - **A bill isn't just turned back by one angle.** That was the obvious repair. But hold the phone a little sideways, and the

@@ -48,6 +48,7 @@ dropped words, mostly small ones in quiet, short turns. Names are only 4 % (245)
 | IndicConformer 600M, Omnilingual, Qwen3-ASR 0.6B, Nemotron 3.5 | all worse than today's model | 350–352, 509, 650 |
 | Gemma cleaning up the text | 18 words fixed, 41 broken | 167 |
 | Boosting the user's names | names are only 4 % of errors | 166, 245 |
+| Training that ignores a stranger's voice | 3 % fewer extra words | 981 |
 | Beam search with the user's own words, or favouring them | 0.05 points better, which is chance | 780 |
 
 **What could still work:** another microphone setting (test ready, 870–873), better microphone placement, unsure words as a correcting aid (506), fine-tuning once there are
