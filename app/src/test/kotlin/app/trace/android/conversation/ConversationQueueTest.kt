@@ -112,11 +112,14 @@ class ConversationQueueTest {
     private val people = FakePeople()
 
     @Volatile private var room = true
+    @Volatile private var roomAtRest = false
+    private val cutOffFile = Kept()
 
     private inner class Summaries(private val available: Boolean) : ConversationSummarizer {
         private var nr = 0
         override fun isAvailable() = available
         override fun hasRoom() = room
+        override fun hasRoomAtRest() = roomAtRest
         override suspend fun summarize(segments: List<ConversationSegment>, onProgress: (Float) -> Unit, names: Map<Int, String>): String? {
             log += "summarising"
             atSummary(++nr)
@@ -124,11 +127,13 @@ class ConversationQueueTest {
         }
     }
 
-    private val redoFile = object : ReminderStore.Storage {
+    private class Kept : ReminderStore.Storage {
         var text: String? = null
         override fun read() = text
         override fun write(text: String) { this.text = text }
     }
+
+    private val redoFile = Kept()
 
     private val notes = Notes()
     private val models by lazy { SpeechModels(File(folder.root, "models")) }
@@ -152,6 +157,7 @@ class ConversationQueueTest {
         roomWaitMs = 300,
         roomCheckMs = 10,
         bookSummaryJob = { log += "job booked" },
+        cutOffStorage = cutOffFile,
     )
 
     private suspend fun Conversations.work() =
@@ -286,6 +292,61 @@ class ConversationQueueTest {
         assertTrue(conversations.summarizeInBackground())
         assertEquals("summary 1", log.last())
         assertEquals(ConversationWork.Phase.IDLE, conversations.work.value.phase)
+    }
+
+    @Test
+    fun `on a phone at rest the job does with less memory, the service doesn't`() = test {
+        notes.waiting(1)
+        room = false
+        roomAtRest = true
+        val conversations = conversations(summaries = true)
+        conversations.work()
+        assertFalse("summarising" in log)
+        assertTrue(conversations.summarizeInBackground())
+        assertEquals("summary 1", log.last())
+    }
+
+    @Test
+    fun `closed by Android in the middle - the summary still waits, and the next job needs the usual memory`() = test {
+        notes.waiting(1)
+        room = false
+        roomAtRest = true
+        val conversations = conversations(summaries = true)
+        conversations.work()
+        var onDisk: String? = null
+        atSummary = { onDisk = cutOffFile.text; error("ends here") }
+        conversations.summarizeInBackground()
+        cutOffFile.text = onDisk // a closed app cleans nothing up
+        atSummary = {}
+        log.clear()
+
+        val next = conversations(summaries = true)
+        assertFalse(next.summarizeInBackground())
+        assertFalse("summarising" in log)
+        room = true
+        assertTrue("with the usual memory it is written", next.summarizeInBackground())
+        assertTrue("summary 1" in log)
+
+        notes.change(1) { it.copy(summary = null) }
+        room = false
+        assertFalse("one that went well doesn't make it forget", next.summarizeInBackground())
+    }
+
+    @Test
+    fun `a summary that fails or stops for a recording is not a cut-off`() = test {
+        summarised(1)
+        notes.change(1) { it.copy(summary = null) }
+        room = false
+        roomAtRest = true
+        val conversations = conversations(summaries = true)
+        atSummary = { conversations.record(true); delay(60_000) }
+        assertFalse(conversations.summarizeInBackground())
+        conversations.record(false)
+        atSummary = { error("Gemma failed") }
+        conversations.summarizeInBackground()
+        atSummary = {}
+        assertTrue(conversations(summaries = true).summarizeInBackground())
+        assertTrue("summary 1" in log)
     }
 
     @Test

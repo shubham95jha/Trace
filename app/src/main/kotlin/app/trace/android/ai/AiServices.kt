@@ -3,7 +3,11 @@ package app.trace.android.ai
 import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
+import android.os.BatteryManager
+import android.os.PowerManager
 import android.util.Log
 import app.trace.ai.AiModelFiles
 import app.trace.ai.AiModels
@@ -107,11 +111,25 @@ class AiServices(
     private fun memoryLow(): Boolean = memory()?.lowMemory == true
 
     /** Asked before work that nobody waits for (summaries, titles, digest, sorting messages) loads Gemma: [GemmaRoom]. */
-    fun roomForGemma(): Boolean {
+    fun roomForGemma(): Boolean = roomForGemma(GemmaRoom.NEEDED_BYTES)
+
+    /** The summary job's own, lower limit, only while the phone is plugged in with its screen off (decision 958). */
+    fun roomForGemmaAtRest(): Boolean = atRest() && roomForGemma(GemmaRoom.NEEDED_AT_REST_BYTES).also {
+        if (it) Log.i(TAG, "Gemma may load at rest: ${(memory()?.availMem ?: 0) / (1024 * 1024)} MB free")
+    }
+
+    private fun roomForGemma(needed: Long): Boolean {
         val m = memory() ?: return true
-        return GemmaRoom.enough(m.availMem, m.lowMemory, visible.value, llm.isLoaded).also {
-            if (!it) Log.i(TAG, "Gemma waits: ${m.availMem / (1024 * 1024)} MB free, low = ${m.lowMemory}")
+        return GemmaRoom.enough(m.availMem, m.lowMemory, visible.value, llm.isLoaded, needed).also {
+            if (!it) Log.i(TAG, "Gemma waits: ${m.availMem / (1024 * 1024)} MB free of ${needed / (1024 * 1024)}, low = ${m.lowMemory}")
         }
+    }
+
+    /** Plugged in, not "charging": a full battery, or one Android holds at 80 %, isn't charging. */
+    private fun atRest(): Boolean {
+        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        return (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0 &&
+            !context.getSystemService(PowerManager::class.java).isInteractive
     }
 
     /** Loads Gemma for a screen that holds it. Not when the screen was left while the load still waited for its turn (decision 899). */

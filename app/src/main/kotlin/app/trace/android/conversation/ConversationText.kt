@@ -129,6 +129,9 @@ interface ConversationSummarizer {
     /** Whether the phone has the memory for the model right now; false = try again later (decision 920). */
     fun hasRoom(): Boolean = true
 
+    /** The background job's second question after a "no" from [hasRoom]: enough for a phone nobody is using? (decision 958) */
+    fun hasRoomAtRest(): Boolean = false
+
     /**
      * An English summary of [segments], or null if none could be made (the model
      * is missing or failed; tried again at the next start). [onProgress] 0..1.

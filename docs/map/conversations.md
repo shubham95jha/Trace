@@ -35,7 +35,7 @@ Transcript quality: `docs/map/transcripts.md`.
 4. Fixes are applied, corrections and names carried over, then the rows and `notes.text` are saved together (`dao.finish`).
 5. Gemma writes an English summary, and from it "Suggested reminders". "Redo summary"
    waits in `SummaryRedos`; the old one stays till then (864). Memory short: `SummaryJob`
-   writes it later; it and the service share one lock (`queue`, 964).
+   writes it later (964), at rest with less memory (958).
 
 A new recording pauses 2 between pieces and stops 5; after 5 minutes the models leave memory (861).
 
