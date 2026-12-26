@@ -4,6 +4,7 @@ import android.app.Application
 import app.trace.android.ai.AiServices
 import app.trace.android.ai.GemmaSummarizer
 import app.trace.android.conversation.Conversations
+import app.trace.android.conversation.SummaryJob
 import app.trace.android.conversation.VoiceprintStore
 import app.trace.android.conversation.speakerDir
 import app.trace.android.data.DamagedDatabase
@@ -125,7 +126,7 @@ class TraceApplication : Application() {
     /** Conversation mode: recording, import, transcription queue, your voiceprint (conversation/). */
     val conversations: Conversations by lazy {
         // GemmaSummarizer: English summaries once the Gemma model is imported (DECISIONS.md #111).
-        Conversations(this, voiceDir, database.conversationDao(), speechModels, VoiceprintStore(speakerDir(filesDir)), GemmaSummarizer(ai), database.correctionDao(), suggestedTodos, database.peopleDao(), appScope)
+        Conversations(this, voiceDir, database.conversationDao(), speechModels, VoiceprintStore(speakerDir(filesDir)), GemmaSummarizer(ai), database.correctionDao(), suggestedTodos, database.peopleDao(), appScope, bookSummaryJob = { SummaryJob.book(this) })
     }
 
     /** Screenshot notes: import, OCR, auto-import (screenshots/). */

@@ -1,6 +1,6 @@
 # Map: recording conversations, voice notes, speakers, people, summaries
 
-Transcript quality and correcting: `docs/map/transcripts.md`.
+Transcript quality: `docs/map/transcripts.md`.
 
 ## Where things are
 - **Hub:** `app/…/conversation/Conversations.kt` (grep it). Record and
@@ -8,8 +8,8 @@ Transcript quality and correcting: `docs/map/transcripts.md`.
   `redoSummary`), correcting (`correctLine`, `splitIfMarked`, `setFixMode`, `applyFixes`), speakers and people
   (`renameSpeaker`, `mergeSpeaker`, `suggestions`), moments (`addBookmark`).
 - **Service:** `ConversationService` (foreground; works with the screen off).
-  `TranscriptNotices`: ready or failed, never words from the talk (863).
-- **Screens:** `ConversationModeActivity` (record, import, enrol your voice), `people/PeopleActivity`, `FixListActivity` ("My
+  `TranscriptNotices`: never words from the talk (863).
+- **Screens:** `ConversationModeActivity` (record, import, enrol), `people/PeopleActivity`, `FixListActivity` ("My
   fixes"), and `ConversationActivity` (read, play, correct). `FindInConversation`
   (852). Opens at a found line: `ui/OpenAt` (851).
 - **Pure rules:** `ui/ShareText.kt` (what Share sends, 210–213), `ConversationText`, `SpeakerNames`, `SpeakerSplit`,
@@ -27,14 +27,15 @@ Transcript quality and correcting: `docs/map/transcripts.md`.
    that can't be saved (802), `recover()` picks up the `.part` file.
 2. `ConversationTranscriber`, in 10-minute windows: who speaks when (pyannote + CAM++) → cut at pauses into pieces of at
    most 20 s → text → speaker per piece → a voiceprint per speaker.
-   Hindi (IndicConformer) recognises the whole piece, then splits its words between speakers by time; "English
+   Hindi (IndicConformer) recognises the whole piece, then splits its words by time; "English
    meeting" (Hinglish Swift) recognises each speaker's stretch by itself.
    Finished windows are kept in `no_backup/transcribing/`; an interrupted run goes on after them (860).
 3. `SpeakerLabels.link` joins speakers across windows and marks the enrolled voice as "Me"; `foldMinor` folds tiny
    speakers into the main ones or shows "?".
 4. Fixes are applied, corrections and names carried over, then the rows and `notes.text` are saved together (`dao.finish`).
 5. Gemma writes an English summary, and from it "Suggested reminders". "Redo summary"
-   waits in `SummaryRedos`; the old one stays until then (864).
+   waits in `SummaryRedos`; the old one stays until then (864). Too little memory: `SummaryJob`
+   writes it later; it and the service share one lock (`queue`, 964).
 
 A new recording pauses 2 between pieces and stops 5; after 5 minutes the models leave memory (861).
 
@@ -47,16 +48,16 @@ Diarization 0.8 (in `ConversationTranscriber`) is the only setting that gets all
 - Installing a build kills a running recording. A transcription goes on after its last finished window.
 - **Changing what a window gives** (cutting, words, its speakers)? Raise `WINDOWS_VERSION`.
 - Kept windows hold words and voices: never in backups, exports or the error log.
-- Summarising a 42-min talk takes about 4 GB (805); the service closes its speech models first.
+- Summarising a 42-min talk takes about 4 GB (805): never beside the speech models.
 - Put every edit a screen can start in `write { }` in `Conversations`, so closing it can't cut it off (830).
 - "Transcribe again" keeps corrections, split lines, stars (`bookmarks`, by time) and names (if half of that voice's talk
   matches). Anything new tied to a line must too.
-- A run that fails or hears nothing keeps the old lines (801).
+- A failed or empty run keeps the old lines (801).
 - `conversation_segments.text` is what the model wrote, never overwritten. Corrections sit beside it.
 - Names are shown through `ConversationText.speakerName`; a rename rewrites "Speaker 2" in stored text.
 
 ## Tests
-`:app`: `conversation/*Test`, `voice/*Test` (`ConversationQueueTest`: the queue with a made-up engine). `:speech`:
+`:app`: `conversation/*Test`, `voice/*Test` (`ConversationQueueTest`: the queue). `:speech`:
 `KeptWindowsTest`, `SpeakerLabelsTest`. `:ai`: `ConversationSummaryWriterTest`, `TodoFinderTest`.
 
 ## Dead ends

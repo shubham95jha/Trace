@@ -8875,3 +8875,38 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   is slower each time. Letting small jobs pass: that's how the big one starved.
 - **Costs:** the first build after a break takes a little longer to get going.
 - **Revisit if:** builds feel slow to start, or the PC still runs out of memory.
+
+## 955. The bar for better conversation summaries, set before trying anything (decided while you were away; review)
+- **Chose:** a new way of summarising is built in only if, on the 18 practice calls in Trace's own transcripts, it gets at least 10 of 100
+  points more than today's, no more wrong statements, and at most half as many wrong amounts, persons and promises. Then it must also
+  be better on the 18 locked calls, looked at once. Today's and the new summaries always lie side by side in front of the same judge
+  (Sonnet, blind), and for the final word two judges score separately and their scores are averaged.
+- **Over:** a small win ("any better score counts"), comparing with scores from an earlier run, or an Opus judge.
+- **Why:** today's summaries get 58 points from one judge and 56 from another, so 10 points is well above the judge's own noise. The judge
+  found all 36 false statements planted in 18 summaries. But two judges count Gemma's own mistakes differently (39 and 23): the clear
+  ones are found by both, the vague ones not. So counts of wrong statements only mean something side by side.
+- **Revisit if:** judges disagree about which version is better, or Trace's transcripts get clearly better.
+
+## 956. The small Gemma keeps today's summary prompt; only E4B goes on to all practice calls (decided while you were away; review)
+- **Chose:** no more prompt attempts with E2B. E4B with today's prompt plus four rules (variant `plus`: how each topic ended, amounts only
+  with their own thing, who wants what, leave out what makes no sense) is measured on all 18 practice calls next.
+- **Over:** a longer prompt that explains how to understand a talk (`understand`), working notes first (`facts`), a second look at the
+  draft (`twice`), the four rules with E2B (`plus`), and Gemma thinking before it answers (`app-think`, `plus-think`).
+- **Why:** six practice calls, always side by side with today's version (58 points, 8 wrong statements, 1 to 2 of them serious).
+  E2B: understand 61 points but 17 wrong; facts 54 and 26; twice 53 and 14; plus 52 and 15; app-think 54 and 15; plus-think 52 and 18.
+  Asking E2B for more only gives more sentences that are wrong. E4B: today's prompt 65 points, 10 wrong; `plus` 72 points, 9 wrong,
+  4 of them serious. So it is 14 points better, but does not make fewer serious mistakes yet. Six calls only show a direction.
+- **Revisit if:** the 18 calls don't confirm it, or a better small model comes.
+
+## 964. Summaries that found too little memory are written in the background, without opening Trace (decided while you were away; review)
+- **Before:** a summary looked for free memory for 5 minutes and then waited until you opened Trace (920).
+- **Chose:** a booked background job (WorkManager) writes it by itself. First try after 15 minutes, then the wait doubles, up to
+  5 hours; 10 tries, about a day and a half, and not while the battery is low. It is booked before the first summary begins, so
+  it is there even if Android closes Trace while Gemma loads.
+- **Never two models at once:** the job and the conversation service share one lock. The job writes summaries only, never a
+  transcript, and stops at once for a recording or for the service; what it was writing is written again.
+- **Over:** starting the service from the background (Android forbids it), and only at night while charging (you would wait a day).
+- **Limit:** Android ends such a job after about 10 minutes. A summary that takes longer starts again at the next try, and in the
+  end waits for you to open Trace, as before.
+- **Not tried on the phone yet:** only with a made-up engine (`ConversationQueueTest`).
+- **Revisit if:** summaries still only come when Trace is opened, or this job costs noticeable battery.
