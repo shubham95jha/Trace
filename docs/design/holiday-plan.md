@@ -13,13 +13,13 @@ You said that transcription has to be right first, then the summary, and that yo
 | # | Work | Needs you? | Starts |
 |---|---|---|---|
 | 12 | **Hindi transcripts: a fair test.** Nearly everything was measured on one 15-minute car recording. Unscripted Hindi conversations from the internet, with transcripts written by people, show how good Trace really is | You said yes to 26 GB | done (940–947) |
-| 13 | **Hindi transcripts: teach the model.** Trace's own speech model learns from such conversations. Your corrected lines are the final exam and are never trained on | One tap: may I fetch the model file? And tonight: laptop open, charger in | trials done (948–953), the long run is tonight |
+| 13 | **Hindi transcripts: teach the model.** Trace's own speech model learns from such conversations. Your corrected lines are the final exam and are never trained on | One tap: may I fetch the model file? And tonight: laptop open, charger in | long run done, better with echo and noise, too little in clean sound (975) |
 | 14 | **Summaries that get what was meant.** Checked on real conversations. New to try: the bigger Gemma, which is on this PC already, and letting Gemma hear the audio | One click on its card | its test is ready, with what Trace itself wrote for the 36 calls; the chat waits for your click |
 | 15 | **The story of Trace,** to read when you have time: [the diary](../story/diary.md), and chapters about how it came to this | no | done, the diary goes on |
 
 - **The second look (9):** two rounds on 25 Dec. The first fixed 20 bugs. In the second, all six suspected bugs were real, and the
   screens that were only skimmed had a few more (922–926). Small points left: its list for the next phone round.
-- **New, belongs to 13:** in noisy whole calls the voice detector throws words away before the speech model hears them. Measured now.
+- **New, belongs to 13:** in noisy whole calls the voice detector throws words away before the speech model hears them. Built: hearing twice (974).
 - **New, small, goes with 14:** a summary that waited for free memory gets a second try by itself, not only when you open Trace.
   First we measure how much memory is free on a normal day.
 - **Moved back:** 7 (Settings), 8 (easier correcting: you won't have time to correct, so it matters less) and 11 (photos).

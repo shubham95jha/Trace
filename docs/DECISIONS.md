@@ -8907,3 +8907,21 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** a more sensitive detector alone (972); a second decoder as the other opinion (954: gains less); three passes (no better than two).
 - **Cost:** writing the words is about 30 % of a transcription, so roughly a third more time. Not measured on the phone yet.
 - **Revisit if:** the phone needs more than half as long again, or the next conversations you correct come out worse than today's.
+
+## 975. The long training helps in hard sound and hardly in clean sound; it stops at the first gate (decided while you were away; review)
+- **The run:** `long-2`, 27 h of sound, one pass, finished on 26 Dec. Wrong words in % on the practice half, today to trained:
+
+  | | as recorded | with echo and noise |
+  |---|---|---|
+  | short pieces, all | 16.9 to 16.3 | 26.3 to 24.5 |
+  | short pieces, conversations | 22.1 to 21.9 | 35.9 to 32.3 |
+  | 18 whole calls | 32.4 to 31.5 | 59.4 to 55.1 |
+  | 18 whole calls, both heard twice (974) | 28.2 to 27.5 | 55.3 to 51.4 |
+
+- **Also:** words in 2 of 60 pure noises (today 26), read speech no worse, right speaker with hearing twice 89.1 and 80.1 (89.9 and 81.1).
+- **Chose:** it doesn't go into Trace. 953 asks for 1.5 points in both clean and table sound before your lines and the locked half may be used;
+  clean gained 0.6. Both stay closed.
+- **Over:** lowering the clean bar now. It may have been the wrong one for a phone on a table, but whoever moves a bar after seeing the result
+  fools himself; that needs your yes and a new rule written before the last test.
+- **Not usable as proof:** the 36 fresh calls of 974: they were all in the training list. Only the locked half and your lines are left.
+- **Revisit if:** you agree to a final test with its own rule: table 1.5 better, clean no worse, your lines no worse.

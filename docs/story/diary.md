@@ -62,6 +62,16 @@ and the summaries get their first real test.
 - **How fast should the speech model learn?** (948, 953) Three speeds were tried, half an hour each. In conversations at a table
   the mistakes fell by 0.8, 1.2 and 2.0 points. The long training is ready to start.
 
+**26 Dec, afternoon**
+- **The long training is done, seven hours late:** the laptop kept going to standby from 05:28 to 13:44. Nothing was lost.
+- **It learned what we wanted, but not enough of everything** (975). On whole calls with echo and noise 59.4 to 55.1 % wrong words, and it writes
+  almost nothing into pure noise. As recorded only 32.4 to 31.5 %. The rule from before the run asked for 1.5 points in both, so it stays
+  out of Trace for now, and the last test stays closed.
+- **Nearly a false proof:** I wanted to try it on the 36 fresh calls of last night. They turned out to be in its own training material. A model
+  that has heard the answers looks better than it is, so that test was dropped before it ran.
+- **The summaries:** no new prompt helped the small Gemma. The large one with four extra rules got 72 instead of 58 points on six calls;
+  the other twelve are running.
+
 ### Why this and not that
 - **A bill isn't just turned back by one angle.** That was the obvious repair. But hold the phone a little sideways, and the
   lines fan out: they climb at the top of the page and fall at the bottom. In 400 made-up photos of a long bill, every price
