@@ -90,6 +90,9 @@ and the summaries get their first real test.
   written down before it started.
 
 **27 Dec, early morning**
+- **Hearing twice is in Trace dev** since 26 Dec, 22:23.
+- **Summaries in the background don't get written yet** (964). The phone starts the job with Trace closed, but Gemma waits for 2.5 GB of free
+  memory, and in three tries at night there were 2.2, 2.0 and 1.6 GB. A slightly lower limit wouldn't have been enough for the third.
 - **The night's training ran through and missed the first check** (983). It writes 9 % fewer extra words with a second voice underneath; 20 % was
   asked. Normal calls came out the same. It also skips more of the speaker's own words when somebody talks underneath. So the final test wasn't
   run, today's model stays, and training on this material ends.
