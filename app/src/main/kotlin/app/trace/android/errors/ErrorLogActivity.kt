@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import app.trace.android.R
 import app.trace.android.lock.setLockedContent
 import app.trace.android.ui.shareText
+import app.trace.android.ui.clockTime
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -194,18 +195,17 @@ private fun EntryCard(entry: ErrorEntry) {
     }
 }
 
-private val TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
-private val DATE = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH)
+private val DATE = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
-/** "Today 14:32", "Yesterday 09:05", "8 Dec, 23:10". */
+/** "Today 2:32 pm", "Yesterday 9:05 am", "8 Dec, 11:10 pm". */
 private fun whenText(millis: Long): String {
     val zone = ZoneId.systemDefault()
     val time = Instant.ofEpochMilli(millis).atZone(zone)
     val today = LocalDate.now(zone)
     return when (time.toLocalDate()) {
-        today -> "Today " + TIME.format(time)
-        today.minusDays(1) -> "Yesterday " + TIME.format(time)
-        else -> DATE.format(time)
+        today -> "Today " + clockTime(time)
+        today.minusDays(1) -> "Yesterday " + clockTime(time)
+        else -> DATE.format(time) + ", " + clockTime(time)
     }
 }
 

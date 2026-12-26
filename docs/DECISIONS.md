@@ -9163,17 +9163,17 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Revisit if:** a kind needs more than on or off.
 
 ## 902. One name for each thing: "Record a conversation" and "Requests from messages" (decided while you were away; review)
-- **Chose:** "Record a conversation" in ⋮, the "+" menu, the shortcut and the Quick Settings tile. A recorded one is a "Conversation". "Requests
+- **Chose:** "Record a conversation" in ⋮, the "+" menu, the shortcut, the Quick Settings tile and as the recording screen's title. A recorded one is a "Conversation". "Requests
   from messages" in ⋮, on its page, in its settings and as the notification kind; the notification says "3 requests from your messages".
 - **Over:** "Conversation mode" (says nothing about what it does), "Requests to review", "Evening review".
-- **Not done:** the recording screen's own title still says "Conversation mode"; `conversation/` belonged to another chat.
+- **Kept:** the ids of the notification channels, so what you chose in Android's settings for them stays.
 - **Revisit if:** the "+" menu's longer name looks crowded on the phone.
 
 ## 903. Times read "9:05 pm" everywhere (decided while you were away; review)
-- **Chose:** one function, `clockTime`, for the timeline, the Requests settings, notes, cards, reminders, tasks and the damaged-database card. The
+- **Chose:** one function, `clockTime`, for the timeline, the Requests settings, notes, cards, reminders, tasks, the error log's list and the damaged-database card. The
   clock dialog of the Requests settings follows the phone's 12 or 24 hours, like the others. Dates on notes always read "4 Dec 2026, 10:15 am"; before,
   the phone's language decided.
-- **Not changed:** files (export, backup names, the shared error log), what Gemma reads, and the error log's list (`errors/`, still 21:05).
+- **Not changed:** files (export, backup names, the error log's shared text) and what Gemma reads.
 - **Revisit if:** you want 24 hours: it is one line now.
 
 ## 904. Reminders: a ⏰ on Home's cards; tapping the ⏰ on a note asks (decided while you were away; review)
