@@ -8971,3 +8971,15 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Counted:** "same" and "can't tell" don't count. The trained model wins if at least 12 clips are decided and so many go to it that chance would do it
   in less than 5 % (12 of 16, 15 of 20). Then part 4 of 976 counts as passed and the model goes into Trace test first. Otherwise it stays out.
 - **Once:** no second round with other clips.
+
+## 979. The blind clips: 9 to 2 for the trained model, but one clear answer short of the rule, so it stays out (decided while you were away; review)
+- **Your answers:** 20 clips, trained better in 9, today's in 2, the same in 6, can't tell in 3. Chance would do 9 of 11 in 3.3 %. But 978 asks for at
+  least 12 decided clips, and there are 11.
+- **Chose:** it stays out for now. The noise check (973) and the clean bar (976) were already changed for this model after a result; a third
+  time would make every bar worthless. Only you can overrule it.
+- **Your remark, checked:** unclear words and people talking at once. The recording is only an exam, no model was trained on it. Of the time with
+  voices, 16 % has two or more. Wrong words by line (`paired.py`), today and trained: 60 lines 27.9 / 36.7 %; lines with nobody else talking 35.3 / 40.3 %; a little,
+  under a quarter of the line, 22.4 / 29.2 %; a quarter or more 33.6 / 47.3 %. Of the trained model's 254 extra words 120 fall where people
+  overlap (today 32 of 76). A line holds one person's words, so the other person's count as extra there.
+- **So:** the next exam scores overlapping lines by themselves. It doesn't explain everything: without overlap the trained model is still 5 points worse.
+- **Revisit if:** you say it may go in, or a second recording is corrected.

@@ -78,6 +78,9 @@ and the summaries get their first real test.
 - **Summaries stay as they are** (957). The large Gemma with four extra rules got 74 instead of 58 points on 18 practice calls, but no fewer
   serious mistakes (17.5 against 14.5; the bar was half). Checking its own draft didn't help: it called nearly every sentence right.
   On six of your own conversations today's version gets only about 30 points. The test calls were too easy to show that.
+- **You listened to 20 clips** without knowing which model wrote which text (978, 979): 9 for the trained model, 2 for today's, 9 undecided. A clear
+  lean, but the rule asked for 12 clear answers and there were 11. You also noticed people talking at once. That was a good hint: nearly half
+  of the trained model's "extra" words are there, because a corrected line holds only one person's words.
 
 ### Why this and not that
 - **A bill isn't just turned back by one angle.** That was the obvious repair. But hold the phone a little sideways, and the
