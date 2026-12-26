@@ -3,9 +3,9 @@
 Transcript quality and correcting: `docs/map/transcripts.md`.
 
 ## Where things are
-- **Hub:** `app/…/conversation/Conversations.kt` (grep it). Record and
+- **Hub:** `app/…/conversation/Conversations.kt`. Record and
   import (`startRecording`, `importAudio`, `finish`, `recover`), queue (`transcribePending`, `retranscribe`,
-  `redoSummary`), correcting (`correctLine`, `splitIfMarked`, `setFixMode`, `applyFixes`), speakers and people
+  `redoSummary`), correct (`correctLine`, `splitIfMarked`, `setFixMode`, `applyFixes`), speakers and people
   (`renameSpeaker`, `mergeSpeaker`, `suggestions`), moments (`addBookmark`).
 - **Service:** `ConversationService` (foreground; works with the screen off).
   `TranscriptNotices`: ready or failed, never words from the talk (863).
@@ -15,7 +15,7 @@ Transcript quality and correcting: `docs/map/transcripts.md`.
 - **Pure rules:** `ui/ShareText.kt` (what Share sends, 210–213), `ConversationText`, `SpeakerNames`, `SpeakerSplit`,
   `PersonMatch`, `Moments`, `PeopleText`.
 - **`:speech` module:** `ConversationTranscriber` (the pipeline; the app sees `ConversationEngine`), `KeptWindows`
-  (finished windows on disk), `TranscriptionProgress`, `SpeakerLabels` (linking, "Me", folding), `Voiceprints` (CAM++),
+  (on disk), `TranscriptionProgress`, `SpeakerLabels` (linking, "Me", folding), `Voiceprints` (CAM++),
   `ModelCatalog`, `Transcriber` (voice notes).
 - **Voice notes:** `voice/`: `VoiceCapture`, `VoiceViewModel`, `VoiceRecorder` (875), `RecordingSpace` (824), `TranscriptionQueue`,
   `Playback`, `Wav`.
@@ -23,7 +23,7 @@ Transcript quality and correcting: `docs/map/transcripts.md`.
   `app/…/ai/GemmaSummarizer.kt`.
 
 ## From microphone to note
-1. The service writes `conv-….wav.part`; `finish` makes it a WAV and a note with `transcriptPending`. After a crash, or a note
+1. The service writes `conv-….wav.part`; `finish` makes a WAV and a note with `transcriptPending`. After a crash, or a note
    that can't be saved (802), `recover()` picks up the `.part` file.
 2. `ConversationTranscriber`, in 10-minute windows: who speaks when (pyannote + CAM++) → cut at pauses into pieces of at
    most 20 s → text → speaker per piece → a voiceprint per speaker.
@@ -34,12 +34,12 @@ Transcript quality and correcting: `docs/map/transcripts.md`.
    speakers into the main ones or shows "?".
 4. Fixes are applied, corrections and names carried over, then the rows and `notes.text` are saved together (`dao.finish`).
 5. Gemma writes an English summary, and from it "Suggested reminders". "Redo summary"
-   waits in `SummaryRedos`; the old one stays until then (864).
+   waits in `SummaryRedos`; the old one stays till then (864).
 
 A new recording pauses 2 between pieces and stops 5; after 5 minutes the models leave memory (861).
 
 ## Speaker thresholds
-Diarization 0.8 (in `ConversationTranscriber`) is the only setting that gets all three labelled recordings right (222). Linking 0.6, "Me" 0.5, folding 0.5, same person inside a window 0.8, "Sounds like Papa?" 0.85 with a 0.05 lead and
+Diarization 0.8 (in `ConversationTranscriber`) alone gets all three labelled recordings right (222). Linking 0.6, "Me" 0.5, folding 0.5, same person inside a window 0.8, "Sounds like Papa?" 0.85 with a 0.05 lead and
 15 s of speech (`PersonMatch`). Main speaker: 20 s, or 10 % of a short recording, or 2 % of a long one (at most 60 s).
 **Don't move one without replaying all three recordings** (`docs/map/benches.md`).
 
@@ -50,7 +50,7 @@ Diarization 0.8 (in `ConversationTranscriber`) is the only setting that gets all
 - Summarising a 42-min talk takes about 4 GB (805); the service closes its speech models first.
 - Put every edit a screen can start in `write { }` in `Conversations`, so closing it can't cut it off (830).
 - "Transcribe again" keeps corrections, split lines, stars (`bookmarks`, by time) and names (if half of that voice's talk
-  matches). Anything new tied to a line must too.
+  matches). So must anything new tied to a line.
 - A run that fails or hears nothing keeps the old lines (801).
 - `conversation_segments.text` is what the model wrote, never overwritten. Corrections sit beside it.
 - Names are shown through `ConversationText.speakerName`; a rename rewrites "Speaker 2" in stored text.
