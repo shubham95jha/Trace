@@ -8925,3 +8925,16 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   fools himself; that needs your yes and a new rule written before the last test.
 - **Not usable as proof:** the 36 fresh calls of 974: they were all in the training list. Only the locked half and your lines are left.
 - **Revisit if:** you agree to a final test with its own rule: table 1.5 better, clean no worse, your lines no worse.
+
+## 976. A last test for the trained model, by a new rule written before it
+- **Decided by the user** on 26 Dec, after hearing that `long-2` missed the gate of 953 in clean sound (975): one final test, with the clean
+  bar changed from "1.5 better" to "no worse". Changed after seeing the practice half, before anything was scored on the locked half or their lines.
+- **The rule.** `long-2-mix1.0` against today's model, both cut as today and heard once. It passes only if all of these hold:
+  1. Locked half, table, all (without v1): at least 1.5 points fewer wrong words, and the whole 95 % range below 0.
+  2. Locked half, clean, all: not more wrong words than today (difference 0.0 or less).
+  3. Locked half, read speech: at most 0.7 points worse, clean and table.
+  4. The user's 60 lines (`score.py`, all wrong words): not more than today (difference 0.0 or less).
+  5. The score per word tells wrong words from right ones as well as today (AUC on the user's lines at most 0.02 lower).
+- **`sides.py`** is printed beside 4 but can't turn a fail into a pass. If only 4 fails and sides favours the new model, 949 applies: a person's
+  ear decides.
+- **Afterwards** the locked half is used up: a later model needs new test recordings. Passing installs nothing.
