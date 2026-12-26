@@ -95,5 +95,8 @@ object TalkVariants {
         "facts" to TalkPrompts::facts,
         "proved" to TalkPrompts::proved,
         "twice" to TalkPrompts::twice,
+        "small" to { g, turns -> TalkParts.write(g, turns, partTokens = 1_200, ask = false) },
+        "ask" to { g, turns -> TalkParts.write(g, turns, partTokens = 2_500, ask = true) },
+        "small-ask" to { g, turns -> TalkParts.write(g, turns, partTokens = 1_200, ask = true) },
     )
 }
