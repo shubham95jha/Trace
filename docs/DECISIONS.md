@@ -8986,3 +8986,23 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **`sides.py`** is printed beside 4 but can't turn a fail into a pass. If only 4 fails and sides favours the new model, 949 applies: a person's
   ear decides.
 - **Afterwards** the locked half is used up: a later model needs new test recordings. Passing installs nothing.
+
+## 977. The trained model's final test: four of five passed, your lines not; your ear would decide (decided while you were away; review)
+- **By the rule of 976**, today's model to `long-2-mix1.0`, wrong words in %:
+
+  | Part | Result | |
+  |---|---|---|
+  | 1. locked half, echo and noise | 29.9 to 27.6 (-2.3, range -3.0 to -1.5) | passed |
+  | 2. locked half, clean | 17.5 to 17.3 | passed |
+  | 3. read speech, clean and table | 12.1 to 11.8, 20.5 to 20.9 | passed |
+  | 4. your 60 lines | 27.2 to 34.3 | **failed** |
+  | 5. sure or unsure, AUC | 0.73 to 0.81 | passed |
+
+- **Why your lines are so much worse:** it skips fewer words (256 to 142) but writes 254 that your lines don't have (76 today).
+- **Were those words said?** Nemotron hears 54 % of the 254 at the same moment (4 % by chance), and 90 % of the words that are surely right. So probably
+  more than half of them were spoken and are missing in the lines, which began as today's text (949). The rest may be made up.
+  `sides.py`: 40 % of the words only the new model writes are heard by Nemotron too, 14 % of those only today's writes.
+- **Chose:** it stays out. The rule says that no such check can turn a fail into a pass; only listening can (949): about 20 short clips, two texts
+  each, without saying which model wrote which. The locked half is used up.
+- **Over:** calling it passed because the other recognisers agree. Two models can mishear the same way.
+- **Revisit if:** you listen to the clips, or correct another conversation, best one from a phone on a table.
