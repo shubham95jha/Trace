@@ -86,6 +86,8 @@ and the summaries get their first real test.
 - **Three short trainings against that, and no night** (981). In two of them a stranger's voice lay underneath and its words were not to be written;
   the third had none, to compare. The best wrote 3 % fewer extra words; the rule, written before, asked for 20 %. So no long training
   follows. A longer one might do more, but these numbers don't promise it.
+- **You chose the longer night all the same** (982). It takes the best of the three trainings to all 27 hours. What counts as a pass was
+  written down before it started.
 
 ### Why this and not that
 - **A bill isn't just turned back by one angle.** That was the obvious repair. But hold the phone a little sideways, and the

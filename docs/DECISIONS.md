@@ -9075,3 +9075,14 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Also found:** the encoder in AI4Bharat's file is today's; a written piece goes back in by its place among the Hindi pieces.
 - **Chose:** the long run trains for today's decoder.
 - **Revisit if:** noise turned into words becomes the main complaint, or a trained encoder makes the skipping go away.
+
+## 982. One night of training against invented words, although the trials didn't pass; the rule before the result
+- **The user chose** a longer trial over 981's "no night". Tonight: `long-3`, going on from `long-2`.
+- **Settings:** the best trial's (a stranger 3-10 dB below, three times as often, words not to be written), on all 27 h instead of 1.5, once,
+  with `long-2`'s speed (lr 1e-4) instead of half of it. Over: new settings nobody has tried, which would leave us guessing what did it.
+- **First gate,** practice material only, heard once: extra words in `two` + `far` at most 64.2 per 100 (a fifth fewer than `long-2`'s 80.2), and
+  the 18 practice calls at most 0.5 points worse than `long-2` (table 55.2, clean 31.3).
+- **Final test, only if the gate is passed, once:** against today's model, both heard twice (974). (a) The 18 locked calls of `split.tsv`: table at least
+  1.5 points better, clean at most 0.5 worse. (b) The user's lines where nobody else speaks at the same time: at most 2 points worse; these lines
+  lean towards today's model (949). Lines with overlap are reported, but don't decide: they hold one person's words only.
+- **If it passes both:** into Trace test first; Trace dev only after that. **If not:** no more training on this material.
