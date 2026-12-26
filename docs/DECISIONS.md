@@ -8898,6 +8898,19 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   4 of them serious. So it is 14 points better, but does not make fewer serious mistakes yet. Six calls only show a direction.
 - **Revisit if:** the 18 calls don't confirm it, or a better small model comes.
 
+## 957. Conversation summaries stay as they are: nothing reached the bar (decided while you were away; review)
+- **Chose:** today's code, with E2B and one call per part, stays. The 18 locked calls were not opened, so they can still test a later idea.
+- **Over:** E4B with four extra rules (`plus`), which was the best, and letting E4B prove each sentence of its draft and removing the
+  sentences it can't prove (`proved`).
+- **Why:** 18 practice calls, average of two blind judges, today against E4B `plus`: points 57.5 against 73.7, wrong statements 35
+  against 28, but wrong amounts, persons and promises 14.5 against 17.5. The bar (955) asks for half, because a wrong promise in a
+  summary does more harm than a missing one. `proved` called 122 of 131 sentences right, changed two of six summaries and took
+  2 to 3 minutes each. On six real conversations, E4B with today's prompt: 33.5 points against 28.4, wrong 27 against 47, serious 14
+  against 15. Mishearing is one big cause: with the true transcripts today's code gets 74 points on the practice calls.
+- **Not measured:** E4B with the four rules on real conversations, `trace-table`, unsure words marked for Gemma, Gemma hearing the audio.
+- **Revisit if:** Trace's transcripts get clearly better, a better model fits the phone, or fewer wrong statements matter more to you than
+  the serious ones: then E4B at night is worth another look. Real conversations, about 30 points, are the ones to work on, not the test calls.
+
 ## 964. Summaries that found too little memory are written in the background, without opening Trace (decided while you were away; review)
 - **Before:** a summary looked for free memory for 5 minutes and then waited until you opened Trace (920).
 - **Chose:** a booked background job (WorkManager) writes it by itself. First try after 15 minutes, then the wait doubles, up to
