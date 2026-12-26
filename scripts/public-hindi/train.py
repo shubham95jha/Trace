@@ -14,7 +14,8 @@ cleanly. Never point it at local-audio/transcript-eval: the user's corrected lin
   sounds=<RIRS folder>     echoes and noises                        save=10     minutes between saves
   device=cpu               or xpu (needs Intel's build of PyTorch)  threads=8
   two=1                    a stranger's quiet voice among the harder sounds, whose words the model must NOT write; 0 for mixed.py's lists,
-                           where every voice counts
+                           where every voice counts; more than 1: that much more often
+  near=3  far=10           how many dB the stranger is below the speaker, from and to
 
 mix (export): 1.0 = the trained weights, 0.5 = halfway between today's and the trained ones, which often keeps read speech
 safe. The file is written by weights.py in the app's own format.
@@ -41,7 +42,7 @@ from weights import Weights, write  # noqa: E402
 ROOT = next(p for p in HERE.parents if (p / "speech-test" / "models").exists())
 TODAY = ROOT / "speech-test" / "models" / "indicconformer-hi"
 DEFAULTS = dict(start=str(TODAY / "model.int8.onnx"), layers=8, lr=2e-5, passes=3, warm=100, seconds=16.0, gather=4, harder=0.5,
-                sounds="", save=10.0, minutes=0.0, device="cpu", threads=8, seed=1, two=1)
+                sounds="", save=10.0, minutes=0.0, device="cpu", threads=8, seed=1, two=1, near=3.0, far=10.0)
 PLACE = {c: i for i, c in enumerate(CLASSES)}
 
 
@@ -111,15 +112,18 @@ def sound(r, sounds, rng):
     return x * min(1.0, 0.99 / max(1e-9, float(np.abs(x).max())))
 
 
-def features(rows, picked, sounds, share, seed, two=1):
+def features(rows, picked, sounds, share, seed, two=1, below=(3, 10)):
     feats, rng = [], np.random.default_rng(seed)
     for i in picked:
         r = rows[i]
         x = sound(r, sounds, rng)
         if rng.random() < share and r["kind"] != "noise":
-            cond = ("echo", "noise", "quiet", "table", "two")[int(rng.integers(5 if two else 4))]
-            o = rows[int(rng.integers(len(rows)))]
-            x = apply(x, cond, f"{seed}-{i}", sounds, other=stretch(o["wav"], o["start"], o["end"]) if cond == "two" else None)
+            cond = ("echo", "noise", "quiet", "table", *["two"] * two)[int(rng.integers(4 + two))]
+            y = None
+            while cond == "two" and (y is None or level(y) < -60):  # one person's stretch, not a silent one
+                o = rows[int(rng.integers(len(rows)))]
+                y = stretch(o["wav"], o["start"], o["end"]) if o["kind"] != "noise" and "parts" not in o and o["speaker"] != r["speaker"] else None
+            x = apply(x, cond, f"{seed}-{i}", sounds, other=y, strength=below if cond == "two" else None)
         f = ctc.normalize(ctc.fbank(x))
         for _ in range(2):  # SpecAugment: a band of pitches and a moment blanked out
             b = int(rng.integers(0, 15))
@@ -177,7 +181,7 @@ def train(path, folder, **kw):
     began = saved = told = time.time()
     losses, heard = [], 0.0
     ahead = ThreadPoolExecutor(3)  # the next batches' sound is made while this one is learned from
-    make = lambda n: ahead.submit(features, rows, plan[n][1], sounds, c["harder"], c["seed"] * 1_000_003 + n, c["two"]) if n < len(plan) else None
+    make = lambda n: ahead.submit(features, rows, plan[n][1], sounds, c["harder"], c["seed"] * 1_000_003 + n, c["two"], (c["near"], c["far"])) if n < len(plan) else None
     ready = [make(n) for n in range(state["batch"], state["batch"] + 6)]
     for n in range(state["batch"], len(plan)):
         feats, lengths = ready.pop(0).result()

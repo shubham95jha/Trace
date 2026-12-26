@@ -104,7 +104,7 @@ def run(folder, cond, cut="base", model=None, part="1/1", split="practice", nois
         x = load(folder / r["wav"])
         if cond != "clean":
             other = next((o for o in rows if o["speaker"] != r["speaker"] and o["id"] > r["id"]), None) or next(o for o in rows if o["speaker"] != r["speaker"])
-            x = apply(x, cond, r["id"], sounds, other=load(folder / other["wav"]) if cond == "two" else None)
+            x = apply(x, cond, r["id"], sounds, other=load(folder / other["wav"]) if cond in ("two", "far") else None)
         last = 0.0
         for s, e in replay.vad_pieces(x, params):
             s, e, last = max(last, s - before), e + after, e + after

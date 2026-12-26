@@ -8983,3 +8983,16 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   overlap (today 32 of 76). A line holds one person's words, so the other person's count as extra there.
 - **So:** the next exam scores overlapping lines by themselves. It doesn't explain everything: without overlap the trained model is still 5 points worse.
 - **Revisit if:** you say it may go in, or a second recording is corrected.
+
+## 980. Where the extra words come from, and three small trials against them; the rule before the result (decided while you were away; review)
+- **Asked by the user:** improve the trained model first, aimed at people talking at once and at words nobody said.
+- **Found:** on your lines 67 % of its 254 extra words have a certainty below 0.4, against 10 % of the right ones. Leaving out unsure words alone gains nothing on
+  the practice calls. With a stranger's voice 3-10 dB below the speaker (`two`) today's model writes 34 extra words per 100, the trained one 46:
+  its lists said that every voice counts, however quiet.
+- **Three trials**, each going on from `long-2` with the same 1.5 h, one pass, lr 5e-5: a stranger 8-18 dB below whose words are not to be written;
+  the same 3-10 dB below; and none, to see what more training does by itself.
+- **The rule for choosing:** only trials that keep the 18 practice calls: wrong words at most 0.5 points worse than `long-2`, table and clean,
+  heard once. Of those the one with the fewest extra words in `two` and `far` (10-20 dB below) together, if that is at least a fifth fewer than
+  `long-2`. If none is, no training night. Your lines are not looked at.
+- **The final test for a full night's model** can't be the locked half (used up, 977). It will be the 18 locked calls of `split.tsv`, which no model was
+  trained on, and your lines with overlapping ones scored by themselves; its rule is written before the night.
