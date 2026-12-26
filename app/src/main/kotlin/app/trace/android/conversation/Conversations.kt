@@ -223,7 +223,6 @@ class Conversations(
         if (_work.value.phase == ConversationWork.Phase.IMPORT_FAILED) _work.value = ConversationWork()
     }
 
-    /** Transcribes waiting conversations. Starts the service (and its notification) even if none wait. */
     private val cutOffs by lazy {
         CutOffs(
             cutOffStorage ?: object : ReminderStore.Storage {
@@ -234,6 +233,7 @@ class Conversations(
         )
     }
 
+    /** Transcribes waiting conversations. Starts the service (and its notification) even if none wait. */
     fun kick() = send(ConversationService.ACTION_PROCESS)
 
     /**

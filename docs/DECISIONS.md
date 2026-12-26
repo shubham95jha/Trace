@@ -9105,5 +9105,8 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   on disk while it writes; a mark still there at the next try means "cut off", and for a week the job needs 2,500 MB again.
 - **Unchanged:** the conversation service, digest, watcher and screenshot titles need 2,500 MB.
 - **Over:** 1,500 MB (all three tries, but nothing has ever been seen to work that low), and no limit at all with only the mark as protection.
+- **How often it helps:** in 93 readings that night (02:24-03:58, one a minute) at least 2,000 MB were free 32 times, 1,750 MB 37 times and
+  1,500 MB 62 times; until 02:58 about 2,300-2,400, then mostly 1,400-1,900, cause unknown. So 1,900 opens about a third of that stretch.
+  A lower number would open more, and is the next step only once a load near 1,900 MB has gone well.
 - **Unproven:** the only load known to work below 2,500 MB began at 1,929 MB with Trace on screen, where Android protects it more.
 - **Revisit if:** Trace is closed during the job (`dumpsys activity exit-info`; raise the number), or two nights pass without a summary (lower it).
