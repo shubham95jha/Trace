@@ -29,7 +29,7 @@ fun DamagedDatabaseCard(damaged: DamagedDatabase, onRestore: () -> Unit) {
     val since by damaged.since.collectAsStateWithLifecycle()
     val at = since ?: return
     var confirm by rememberSaveable { mutableStateOf(false) }
-    val day = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMMM, HH:mm", Locale.ENGLISH))
+    val day = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).let { it.format(DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)) + ", " + clockTime(it) }
     val colors = MaterialTheme.colorScheme
     Surface(
         color = colors.errorContainer,

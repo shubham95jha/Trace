@@ -1,8 +1,5 @@
 package app.trace.android.ui
 
-import android.content.ContentResolver
-import android.net.Uri
-import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -21,10 +18,8 @@ import app.trace.android.ai.SearchSteps
 import app.trace.android.data.DeletedNotes
 import app.trace.android.data.Note
 import app.trace.android.data.NoteRepository
-import app.trace.android.data.NoteType
 import app.trace.android.errors.ErrorLog
 import app.trace.android.errors.attempt
-import app.trace.android.export.MarkdownExport
 import app.trace.android.search.NoteMatcher
 import app.trace.android.search.SearchFilter
 import app.trace.android.search.SearchFlow
@@ -32,7 +27,6 @@ import app.trace.android.search.TaskMatcher
 import app.trace.android.data.Task
 import app.trace.android.ui.components.TodayBanner
 import app.trace.android.ui.components.todayBanner
-import java.io.IOException
 import java.time.ZonedDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -55,7 +49,6 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
-import kotlinx.coroutines.withContext
 
 /**
  * Something the notes screen should tell the user once, as a snackbar.
@@ -77,11 +70,6 @@ sealed interface UserMessage {
 
     /** Something else that didn't work, said as it is. */
     data class Failed(val text: String) : UserMessage
-
-    data class Exported(val count: Int) : UserMessage
-
-    /** `data object` = a singleton (only one instance) with a readable toString(). */
-    data object ExportFailed : UserMessage
 }
 
 /**
@@ -94,17 +82,11 @@ sealed interface UserMessage {
  */
 class NotesViewModel(
     private val repository: NoteRepository,
-    // Android's gateway to other apps' files; needed to write the export file.
-    private val contentResolver: ContentResolver,
     // Keyword + meaning search when the search model is imported (decision 99).
     private val hybrid: HybridSearch? = null,
-    // A conversation's text without your corrections, or null if it has none (decision 175).
-    private val modelText: (suspend (Long) -> String?)? = null,
     // Trace's AI pieces, for the "Today" banner (decision 275); null in tests and without them.
     private val ai: AiServices? = null,
-    // Every task, for the Markdown export's "Tasks" section (decision 673); none in tests.
-    private val allTasks: suspend () -> List<app.trace.android.data.Task> = { emptyList() },
-    // The same tasks as they change, for the search's "Tasks" group (decision 736); none in tests.
+    // Every task as it changes, for the search's "Tasks" group (decision 736); none in tests.
     private val tasks: Flow<List<Task>> = flowOf(emptyList()),
 ) : ViewModel() {
 
@@ -333,45 +315,6 @@ class NotesViewModel(
     }
 
     /**
-     * Writes every note as Markdown into the file the user picked ([uri]).
-     * [corrected] false: conversations as the model heard them, without your
-     * corrections (decision 175).
-     */
-    fun exportMarkdown(uri: Uri, corrected: Boolean = true) {
-        viewModelScope.launch {
-            // `try` is an expression in Kotlin: its value is the last line of
-            // whichever block ran, so _message gets Exported or ExportFailed.
-            _message.value = try {
-                val notes = repository.allOldestFirst().let { all ->
-                    val original = modelText
-                    if (corrected || original == null) all
-                    else all.map { n -> if (n.type == NoteType.CONVERSATION) original(n.id)?.let { n.copy(text = it) } ?: n else n }
-                }
-                val markdown = MarkdownExport.render(notes, ZonedDateTime.now(), repository.allImagesByNote(), allTasks())
-                // File writing blocks its thread, so move it off the UI thread.
-                withContext(Dispatchers.IO) {
-                    // "wt" = write + truncate: if the user picked an existing file,
-                    // replace all of it (plain "w" can leave old text at the end).
-                    val stream = contentResolver.openOutputStream(uri, "wt")
-                        ?: throw IOException("No stream for $uri")
-                    // use { } = Java's try-with-resources: closes the stream afterwards.
-                    stream.use { it.write(markdown.toByteArray(Charsets.UTF_8)) }
-                }
-                UserMessage.Exported(notes.size)
-            } catch (e: IOException) {
-                Log.w(TAG, "Export failed", e)
-                ErrorLog.caught(ErrorLog.Feature.EXPORT, e)
-                UserMessage.ExportFailed
-            } catch (e: SecurityException) {
-                // The app that owns the file took back our access.
-                Log.w(TAG, "Export failed", e)
-                ErrorLog.caught(ErrorLog.Feature.EXPORT, e)
-                UserMessage.ExportFailed
-            }
-        }
-    }
-
-    /**
      * The screen calls this once it has shown [message]. Clears it only if it
      * is still the current one: a newer message must not be lost.
      */
@@ -430,11 +373,8 @@ class NotesViewModel(
                 val app = this[APPLICATION_KEY] as TraceApplication
                 NotesViewModel(
                     app.notes,
-                    app.contentResolver,
                     HybridSearch(app.ai),
-                    modelText = { app.conversations.modelNoteText(it) },
                     ai = app.ai,
-                    allTasks = { app.database.taskDao().all() },
                     tasks = app.database.taskDao().observeAll(),
                 )
             }

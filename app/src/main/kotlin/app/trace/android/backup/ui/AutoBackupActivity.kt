@@ -34,10 +34,7 @@ import app.trace.android.lock.setLockedContent
 
 /**
  * Automatic backups as a screen of its own, opened by the "couldn't back up"
- * notification (decision 307). The ⋮ menu keeps opening the same settings as a
- * dialog over the notes; this screen exists because the notes screen belongs to
- * MainActivity, and a notification can't open a dialog inside it without changing
- * that screen.
+ * notification (decision 307). Settings opens it too (decision 900).
  *
  * Behind the app lock (setLockedContent) like every Trace screen, and
  * exported="false": only Trace itself (its notification) can open it.

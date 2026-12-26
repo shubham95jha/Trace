@@ -22,7 +22,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,19 +58,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The ⋮ menu entry: the review list (which leads to the settings when the watcher is off). */
-@Composable
-fun WatcherMenuItem(closeMenu: () -> Unit) {
-    val context = LocalContext.current
-    DropdownMenuItem(text = { Text("Requests to review") }, onClick = { closeMenu(); openReview(context) })
-}
-
 fun openReview(context: Context) {
     context.startActivity(Intent(context, ReviewActivity::class.java))
 }
 
 /**
- * The evening review: requests caught from your messages, oldest first, each
+ * "Requests from messages": requests caught from your messages, oldest first, each
  * with Make task / Done / Not for me. A handled one stays as one line with Undo until the list closes. With the AI filter on (decisions 680-689): "For you"
  * first, then "Not sorted yet" and "Just conversation", both collapsed. Opened from the evening notification or the
  * ⋮ menu. Behind the app lock like every Trace screen with your data.
@@ -144,7 +136,7 @@ private fun ReviewScreen(
         scope.launch {
             message = when (watcher.filter.sort(SortPower.ANY)) {
                 AiFilter.Outcome.SORTED, AiFilter.Outcome.NOTHING_TO_SORT -> null
-                AiFilter.Outcome.NO_MODEL -> "Gemma isn't imported. Import it in ⋮ → Models first."
+                AiFilter.Outcome.NO_MODEL -> "Gemma isn't imported. Import it in Home's ⋮ → Settings → Models first."
                 AiFilter.Outcome.BUSY -> "Trace is busy (recording, transcribing or answering). Try again when it's done."
                 AiFilter.Outcome.STOPPED -> "Stopped: Trace got busy. The rest is sorted later."
                 AiFilter.Outcome.FAILED -> "Gemma couldn't sort them this time. The list stays as the rules left it."
@@ -209,7 +201,7 @@ private fun ReviewScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TraceTopBar(
-                "Requests",
+                "Requests from messages",
                 onBack = onBack,
                 actions = {
                     TextButton(onClick = onSettings) { Text("Settings") }
@@ -384,7 +376,7 @@ private fun FilterStatus(progress: AiFilter.Progress?, unsorted: Int, gemmaInsta
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             !gemmaInstalled -> Text(
-                "The AI filter needs Gemma: import it in ⋮ → Models. Until then the rules decide.",
+                "The AI filter needs Gemma: import it in Home's ⋮ → Settings → Models. Until then the rules decide.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

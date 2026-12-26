@@ -19,7 +19,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Text
@@ -50,25 +49,13 @@ import app.trace.android.backup.BackupKeyBlock
 import app.trace.android.ui.formatDateTime
 import java.time.LocalDate
 
-/** The backup feature's ViewModel, for the notes screen to hand to BackupHost and BackupMenuItems. */
+/** The backup feature's ViewModel, to hand to [BackupHost]: on Home (the damaged-database card) and in Settings. */
 @Composable
 fun backupViewModel(): BackupViewModel = viewModel(factory = BackupViewModel.Factory)
 
 /**
- * The three ⋮ menu entries. [closeMenu] closes the drop-down menu first, as
- * the existing "Export as Markdown" entry does.
- */
-@Composable
-fun BackupMenuItems(viewModel: BackupViewModel, closeMenu: () -> Unit) {
-    DropdownMenuItem(text = { Text("Back up now") }, onClick = { closeMenu(); viewModel.backUpNow() })
-    DropdownMenuItem(text = { Text("Restore from backup") }, onClick = { closeMenu(); viewModel.restore() })
-    DropdownMenuItem(text = { Text("Automatic backups") }, onClick = { closeMenu(); viewModel.autoBackupSettings() })
-}
-
-/**
  * The file pickers and dialogs of the backup feature. Shows nothing while
- * idle. Lives next to the notes screen, not inside the menu: the menu closes
- * (and leaves the screen) as soon as an entry is tapped.
+ * idle. Call it always, next to the screen that starts it.
  */
 @Composable
 fun BackupHost(viewModel: BackupViewModel) {

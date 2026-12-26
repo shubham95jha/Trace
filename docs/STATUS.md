@@ -25,12 +25,9 @@ Everything in `docs/map/` is built and on main. Numbers worth knowing:
 What was measured and not used: "Dead ends" in each map. Read that before proposing an idea.
 
 ## On branches
-Plan: `docs/design/holiday-plan.md`. Main's app code is on Trace dev, also
-964 (summaries in the background) and 974 (Hindi heard twice, 18 % longer), except 958 (background summaries from
-1,900 MB free; in Trace test first, for two nights) and 910–916 (correcting line by line; not on the phone yet).
-
-Being worked on (no database change):
-- "One Settings screen, shorter menus" (900–909): `ui/`, `reminders/`, `timeline/`, `TasksActivity`, `WatcherSettingsActivity`.
+Plan: `docs/design/holiday-plan.md`. Main's app code is on Trace dev, except:
+- 958 (background summaries from 1,900 MB free): in Trace test first, for two nights.
+- 900–904 (one Settings screen, ⏰ on cards) and 910–916 (correcting line by line): not on the phone yet.
 
 Waiting:
 - `claude/memory-profile-aa991e` (760–768), waits for the user: memories proposed from typed notes, off by default. It found

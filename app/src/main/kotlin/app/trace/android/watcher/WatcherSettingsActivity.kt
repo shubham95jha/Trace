@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
+import android.text.format.DateFormat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
@@ -15,12 +16,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -28,14 +26,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,14 +42,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.trace.android.R
 import app.trace.android.lock.setLockedContent
+import app.trace.android.ui.clockTime
 import java.time.LocalTime
 import kotlinx.coroutines.launch
 
@@ -150,7 +143,7 @@ private fun WatcherSettingsScreen(watcher: Watcher, onBack: () -> Unit) {
             if (enabled && !canNotify) {
                 InfoCard(
                     "Notifications from Trace are off, so the evening reminder can't show. The list still fills up; " +
-                        "open it from ⋮ → Requests to review.",
+                        "open it from Home's ⋮ → Requests from messages.",
                     button = "Allow notifications" to {
                         context.startActivity(
                             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
@@ -176,7 +169,7 @@ private fun WatcherSettingsScreen(watcher: Watcher, onBack: () -> Unit) {
                         TimePickerDialog(context, { _, h, m ->
                             time = LocalTime.of(h, m)
                             watcher.setReviewTime(time)
-                        }, time.hour, time.minute, true).show()
+                        }, time.hour, time.minute, DateFormat.is24HourFormat(context)).show()
                     }
                     .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -189,7 +182,7 @@ private fun WatcherSettingsScreen(watcher: Watcher, onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text("%02d:%02d".format(time.hour, time.minute), style = MaterialTheme.typography.titleMedium)
+                Text(clockTime(time), style = MaterialTheme.typography.titleMedium)
             }
 
             Text("Keep unreviewed requests for", style = MaterialTheme.typography.titleSmall)
@@ -229,7 +222,7 @@ private fun WatcherSettingsScreen(watcher: Watcher, onBack: () -> Unit) {
                 title = "AI filter (Gemma)",
                 detail = "Gemma sorts messages into \"For you\" and \"Just conversation\" right before the evening reminder and while the phone charges. " +
                     "Keeps every message from the apps below for up to 2 days, not only requests." +
-                    if (!watcher.filter.gemmaInstalled()) " Needs Gemma: import it in ⋮ → Models." else "",
+                    if (!watcher.filter.gemmaInstalled()) " Needs Gemma: import it in Settings → Models." else "",
                 checked = aiFilter,
                 onCheckedChange = { on ->
                     if (on) confirmFilter = true else {

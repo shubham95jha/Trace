@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import app.trace.android.R
 import app.trace.android.lock.setLockedContent
 import app.trace.android.ui.shareText
+import app.trace.android.ui.clockTime
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -58,13 +58,6 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/** The ⋮ menu entry that opens the Error log (decision 458). */
-@Composable
-fun ErrorLogMenuItem(closeMenu: () -> Unit) {
-    val context = LocalContext.current
-    DropdownMenuItem(text = { Text("Error log") }, onClick = { closeMenu(); openErrorLog(context) })
-}
 
 fun openErrorLog(context: Context) {
     context.startActivity(Intent(context, ErrorLogActivity::class.java))
@@ -202,18 +195,17 @@ private fun EntryCard(entry: ErrorEntry) {
     }
 }
 
-private val TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
-private val DATE = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH)
+private val DATE = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
-/** "Today 14:32", "Yesterday 09:05", "8 Dec, 23:10". */
+/** "Today 2:32 pm", "Yesterday 9:05 am", "8 Dec, 11:10 pm". */
 private fun whenText(millis: Long): String {
     val zone = ZoneId.systemDefault()
     val time = Instant.ofEpochMilli(millis).atZone(zone)
     val today = LocalDate.now(zone)
     return when (time.toLocalDate()) {
-        today -> "Today " + TIME.format(time)
-        today.minusDays(1) -> "Yesterday " + TIME.format(time)
-        else -> DATE.format(time)
+        today -> "Today " + clockTime(time)
+        today.minusDays(1) -> "Yesterday " + clockTime(time)
+        else -> DATE.format(time) + ", " + clockTime(time)
     }
 }
 

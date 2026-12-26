@@ -378,21 +378,31 @@ def home():
 
 
 def menu_screens():
-    """Every ⋮ item that only opens a screen or a window. The ones that open Android's file picker are left out."""
-    home_page = expect("More options")
-    tap("More options", seen=home_page)
-    menu = nodes()
+    """Every item of ⋮ and of Settings that only opens a screen or a window. The ones that open Android's file picker or need a
+    password are left out."""
     done = []
-    for item in ("Timeline", "Models", "My fixes", "Requests to review", "Colours", "Answer ratings", "Chat with Gemma"):
-        if done:
-            tap("More options", seen=home_page)
-        tap(item, seen=menu)
-        page = expect(item.split(" ")[0])
-        if len(page) < 2:
-            raise Unexpected(f"{item} opened an empty page")
-        back()
-        done.append(item)
+    for item in ("Timeline", "Requests from messages", "Chat with Gemma"):
+        expect("More options")
+        menu(item)
+        done.append(opened(item))
+    menu("Settings")
+    for item in ("Morning & digest", "Auto-import screenshots", "My fixes", "Models", "Colours", "App lock", "Automatic backups",
+                 "Answer ratings", "Error log"):
+        rows_seen = scroll_to(item, times=4)
+        tap(item, seen=rows_seen)
+        done.append(opened(item, rows_seen))
+    scroll_to("Backup problems", times=4)  # the last notification
+    back()
     return ", ".join(done)
+
+
+def opened(item, before=()):
+    """[item]'s own page or window is there, not still the list [before]; closes it again."""
+    page = expect(item.split(" ")[0])
+    if len(page) < 2 or same_place(before, page):
+        raise Unexpected(f"{item} opened nothing, or an empty page")
+    back()
+    return item
 
 
 def people_and_tasks():
@@ -824,6 +834,12 @@ def menu(item):
         time.sleep(0.5)
         seen = nodes()
     tap(item, seen=seen)
+
+
+def setting(item):
+    """A row of Home ⋮ → Settings."""
+    menu("Settings")
+    tap(item, seen=scroll_to(item, times=4))
 
 
 def scroll_to(label, times=10):
@@ -1544,7 +1560,7 @@ def leaving_mid_answer_then_summarizing():
 def good_ratings():
     """How many answers "Answer ratings" says were good. Leaves that page open."""
     home()
-    menu("Answer ratings")
+    setting("Answer ratings")
     seen = nodes()
     count = next((m for n in seen if (m := re.search(r"(\d+) 👍", n[0]))), None)
     must(count or find("No ratings yet", seen), f"no count on the page: {[n[0][:50] for n in seen][:8]}")
@@ -1617,7 +1633,7 @@ def record(seconds):
     """Records a conversation, stopped by its notification's Stop button; (note id, what it sounds like)."""
     before = rows("SELECT IFNULL(MAX(id), 0) FROM notes")[0][0]
     home()
-    menu("Conversation mode")
+    menu("Record a conversation")
     quiet = play_on_pc()
     try:
         tap("Start recording")
@@ -1660,7 +1676,7 @@ def microphone_refused():
     shell(f"pm set-permission-flags {MIC} user-set user-fixed", check=False)  # = refused twice
     try:
         home()
-        menu("Conversation mode")
+        menu("Record a conversation")
         tap("Start recording")
         seen = expect("microphone", "Open settings")
         tap("Open settings", seen=seen)
@@ -1784,7 +1800,7 @@ def fix_reaches_a_voice_note():
     """In an "English meeting", because that uses the same speech model as voice notes: the same word comes out."""
     home()
     if rows("SELECT 1 FROM fixes LIMIT 1"):  # an earlier run's correction would already be in the new transcript
-        menu("My fixes")
+        setting("My fixes")
         on_top("FixListActivity")
         for _ in range(rows("SELECT COUNT(*) FROM fixes")[0][0]):
             seen = expect("Delete")
@@ -1977,7 +1993,7 @@ def only_allowed_apps_are_read():
     time.sleep(3)
     must(not caught(), "a message was kept although no app is allowed")
     home()
-    menu("Requests to review")
+    menu("Requests from messages")
     tap("Settings")
     scroll_to("com.android.shell")
     tap("com.android.shell")
@@ -1989,7 +2005,7 @@ def only_allowed_apps_are_read():
 
 def requests_page():
     home()
-    menu("Requests to review")
+    menu("Requests from messages")
     on_top("ReviewActivity")
 
 

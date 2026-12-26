@@ -67,6 +67,13 @@ class Reminders(private val context: Context) {
         book(reminder)
     }
 
+    /** Another time for the reminder note [noteId] already has; nothing if it rang meanwhile. */
+    fun move(noteId: Long, at: Long) {
+        val reminder = store.get(noteId)?.copy(at = at) ?: return
+        store.put(reminder)
+        book(reminder)
+    }
+
     fun cancel(noteId: Long) {
         store.remove(noteId)
         WorkManager.getInstance(context).cancelUniqueWork(workName(noteId))

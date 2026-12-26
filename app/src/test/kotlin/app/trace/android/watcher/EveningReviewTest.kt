@@ -81,8 +81,8 @@ class EveningReviewTest {
     @Test
     fun theReminderSaysWhatIsStillUnsorted() {
         assertNull(EveningReview.reminderText(0, 0))
-        assertEquals("1 request to review" to "Things people asked you for today", EveningReview.reminderText(1, 0))
-        assertEquals("3 requests to review" to "9 messages not sorted yet", EveningReview.reminderText(3, 9))
+        assertEquals("1 request from your messages" to "Things people asked you for today", EveningReview.reminderText(1, 0))
+        assertEquals("3 requests from your messages" to "9 messages not sorted yet", EveningReview.reminderText(3, 9))
         assertEquals("1 message not sorted yet" to "Tap to look through them", EveningReview.reminderText(0, 1))
     }
 }

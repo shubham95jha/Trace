@@ -141,7 +141,7 @@ private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationMod
     }
 
     Scaffold(
-        topBar = { TraceTopBar("Conversation mode", onBack = onBack) },
+        topBar = { TraceTopBar("Record a conversation", onBack = onBack) },
     ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),

@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,23 +19,9 @@ import app.trace.android.TraceApplication
 import app.trace.android.voice.formatDuration
 
 /*
- * The only Conversation-mode pieces that appear on the notes screen: a ⋮ menu
- * item and a one-line status bar. Kept here so ui/NotesScreen.kt changes by a
- * few lines only.
+ * The only piece of conversations on the notes screen: a one-line status bar. The ⋮
+ * and "+" entries are the notes screen's own.
  */
-
-/** "Conversation mode" in the notes screen's ⋮ menu. */
-@Composable
-fun ConversationMenuItem(closeMenu: () -> Unit) {
-    val context = LocalContext.current
-    DropdownMenuItem(
-        text = { Text("Conversation mode") },
-        onClick = {
-            closeMenu()
-            openConversationMode(context)
-        },
-    )
-}
 
 /**
  * Above the note input: "Recording conversation 12:34" while recording, or

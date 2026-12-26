@@ -22,7 +22,7 @@ import kotlinx.coroutines.withContext
  * Flow of a request (DECISIONS.md #120):
  *   WhatsApp posts a notification → RequestListenerService pulls out the messages →
  *   WatchRules.decide (allowed app? group? a request?) → [record] into inbox.db →
- *   at the time you picked, EveningReviewWorker posts "3 requests to review" →
+ *   at the time you picked, EveningReviewWorker posts "3 requests from your messages" →
  *   ReviewActivity: Make task / Done / Not for me.
  */
 class Watcher private constructor(private val context: Context) {

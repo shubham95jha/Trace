@@ -3,8 +3,6 @@
 package app.trace.android.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +18,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,7 +27,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -45,7 +41,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import android.widget.Toast
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -57,7 +52,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
@@ -67,12 +61,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -83,29 +72,18 @@ import app.trace.android.TraceApplication
 import app.trace.android.ask.openAsk
 import app.trace.android.chat.openChat
 import app.trace.android.backup.ui.BackupHost
-import app.trace.android.digest.DigestDialog
-import app.trace.android.digest.DigestMenuItem
-import app.trace.android.backup.ui.BackupMenuItems
 import app.trace.android.backup.ui.backupViewModel
-import app.trace.android.conversation.ConversationMenuItem
 import app.trace.android.conversation.ConversationStatusLine
 import app.trace.android.conversation.openConversationMode
-import app.trace.android.conversation.openFixList
 import app.trace.android.people.openPeople
 import app.trace.android.data.DeletedNotes
 import app.trace.android.data.Note
-import app.trace.android.data.NoteType
 import app.trace.android.data.Task
-import app.trace.android.lock.LockMenuItem
-import app.trace.android.models.openSpeechModels
 import app.trace.android.screenshots.ScreenshotHost
-import app.trace.android.screenshots.ScreenshotMenuItems
 import app.trace.android.screenshots.ScreenshotStatusLine
-import app.trace.android.screenshots.ScreenshotThumbnail
 import app.trace.android.screenshots.SimilarScreenshots
 import app.trace.android.screenshots.rememberScreenshotController
 import app.trace.android.shortcuts.NewNoteShortcut
-import app.trace.android.ui.components.KindIcon
 import app.trace.android.search.SearchFilter
 import app.trace.android.ask.openAskNotes
 import app.trace.android.ask.openAskTag
@@ -114,12 +92,9 @@ import app.trace.android.ui.components.OnThisDayCard
 import app.trace.android.ui.components.SectionLabel
 import app.trace.android.ui.components.TodayBanner
 import app.trace.android.voice.VoiceCapture
-import app.trace.android.watcher.WatcherMenuItem
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -133,35 +108,29 @@ import androidx.compose.material3.FloatingToolbarExitDirection
 import androidx.compose.material3.FloatingToolbarScrollBehavior
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.ToggleFloatingActionButton
 import androidx.compose.material3.ToggleFloatingActionButtonDefaults
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import app.trace.android.ask.pillFieldColors
 import app.trace.android.ui.theme.AnswerPolygon
-import app.trace.android.ui.theme.ColourSource
-import app.trace.android.ui.theme.GroupedRow
 import app.trace.android.ui.theme.HighlightCard
 import app.trace.android.ui.theme.LookSettings
 import app.trace.android.ui.theme.NoteLayout
 import app.trace.android.ui.theme.ShapedIcon
-import app.trace.android.ui.theme.TraceLoading
-import app.trace.android.ui.theme.WavyProgress
-import app.trace.android.ui.theme.rowColour
+import app.trace.android.reminders.Reminder
+import app.trace.android.settings.openSettings
+import app.trace.android.timeline.openTimeline
+import app.trace.android.watcher.openReview
 import java.time.Instant
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.time.LocalDate
 import java.time.ZonedDateTime
 
 /**
@@ -187,66 +156,22 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
     val listState = rememberLazyStaggeredGridState()
     val conversations = (LocalContext.current.applicationContext as TraceApplication).conversations
 
-    // Android's "Save to…" file picker (Storage Access Framework). The user
-    // chooses a folder and name; we get back a link (Uri) that lets us write
-    // that one file. No storage permission needed, and we can't see anything else.
     val appName = stringResource(R.string.app_name)
     val context = LocalContext.current
     val shareScope = rememberCoroutineScope()
-    // Conversations with your corrections, or as the model heard them (decision 175): asked before the picker.
-    var exportCorrected by rememberSaveable { mutableStateOf(true) }
-    var askExport by rememberSaveable { mutableStateOf(false) }
-    val exportPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/markdown"),
-    ) { uri ->
-        if (uri != null) viewModel.exportMarkdown(uri, exportCorrected) // null = the user backed out
-    }
-    if (askExport) {
-        AlertDialog(
-            onDismissRequest = { askExport = false },
-            title = { Text("Conversations in the export") },
-            // The last sentence (decision 204): unlike a backup, the export is plain text.
-            text = {
-                Text(
-                    "Use the lines you corrected, or what the speech model heard? Notes other than conversations are the same either way.\n\n" +
-                        "The file isn't encrypted: anyone who can open it can read every note.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    askExport = false
-                    exportCorrected = true
-                    exportPicker.launch("$appName notes ${LocalDate.now()}.md")
-                }) { Text("My corrections") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    askExport = false
-                    exportCorrected = false
-                    exportPicker.launch("$appName notes ${LocalDate.now()} (model text).md")
-                }) { Text("What the model heard") }
-            },
-        )
-    }
-
-    // Encrypted backup and restore: its own ViewModel, pickers and dialogs
-    // (backup/ui/BackupUi.kt). Only its three menu entries live on this screen.
+    // Restoring from the damaged-database card; the other backup entries are in Settings.
     val backup = backupViewModel()
     BackupHost(backup)
-    // Screenshot notes: photo picker, auto-import dialog, messages (screenshots/ScreenshotUi.kt).
+    // Screenshot notes: photo picker and messages (screenshots/ScreenshotUi.kt).
     val screenshots = rememberScreenshotController()
-    ScreenshotHost(screenshots)
-    // Daily digest dialog (digest/DigestUi.kt, decision 386): opened from the ⋮ menu, which closes first.
-    var digestOpen by rememberSaveable { mutableStateOf(false) }
-    var feedbackOpen by rememberSaveable { mutableStateOf(false) }
-    DigestDialog(digestOpen, onClose = { digestOpen = false })
-    app.trace.android.feedback.FeedbackDialog(feedbackOpen, onClose = { feedbackOpen = false })
-
+    ScreenshotHost()
     // The conversation Trace is transcribing or summarising right now, if any: its row says
     // "Processing…" (decision 274). Conversations already publish this for their status line, so
     // reading it costs nothing extra.
     val work by conversations.work.collectAsStateWithLifecycle()
     val working = work.noteId?.let { id -> workLabel(work)?.let { label -> NoteWork(id, label, work.progress) } }
+
+    val reminders by remember { (context.applicationContext as TraceApplication).reminders.state }.collectAsStateWithLifecycle()
 
     // A tapped reminder or widget title, the digest and the morning card ask for a note: open it (ui/OpenNoteRequests.kt).
     HandleOpenNoteRequest()
@@ -294,8 +219,6 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
         onAddNote = viewModel::addNote, // function reference, like Java's this::method
         // On top of this screen (decision 854); from a search, at the words found (851).
         onOpenNote = { note -> openNote(context, note, results?.openAt(note.id, viewModel.searchText)) },
-        // Suggested file name, e.g. "Trace notes 2026-12-04.md"; the user can change it.
-        onExport = { askExport = true },
         onUndoDelete = viewModel::undoDelete,
         onUndoDeleteMany = viewModel::undoDeleteMany,
         onMessageShown = viewModel::messageShown,
@@ -329,19 +252,17 @@ fun NotesRoute(viewModel: NotesViewModel = viewModel(factory = NotesViewModel.Fa
             onNewTask = { app.trace.android.tasks.openTasks(context, add = true) },
         ),
         working = working,
+        reminders = reminders.reminders,
         today = today,
-        extraMenuItems = { closeMenu ->
-            ConversationMenuItem(closeMenu)
-            // Chat left the toolbar for Tasks (decision 666).
-            DropdownMenuItem(text = { Text("Chat with Gemma (no notes)") }, onClick = { closeMenu(); openChat(context) })
-            app.trace.android.timeline.TimelineMenuItem(closeMenu) // decision 607
-            ScreenshotMenuItems(screenshots, closeMenu)
-            BackupMenuItems(backup, closeMenu)
-            LockMenuItem(closeMenu)
-            app.trace.android.errors.ErrorLogMenuItem(closeMenu) // decision 458
-            WatcherMenuItem(closeMenu)
-            DigestMenuItem(onOpen = { digestOpen = true }, closeMenu)
-            app.trace.android.feedback.FeedbackMenuItem(onOpen = { feedbackOpen = true }, closeMenu) // decision 584
+        onMenu = { item ->
+            when (item) {
+                HomeMenuItem.RECORD -> openConversationMode(context)
+                HomeMenuItem.TIMELINE -> openTimeline(context)
+                HomeMenuItem.REQUESTS -> openReview(context)
+                HomeMenuItem.IMPORT_IMAGES -> screenshots.pickImages()
+                HomeMenuItem.CHAT -> openChat(context)
+                HomeMenuItem.SETTINGS -> openSettings(context)
+            }
         },
     )
 }
@@ -389,7 +310,7 @@ data class NoteWork(val noteId: Long, val label: String, val progress: Float? = 
  * - the notes: banners, then pinned notes, then notes grouped by day ("Today", "Yesterday", …), as cards in a
  *   two-column grid or as rows, each day one rounded card (decisions 690–692); search results are rows;
  * - floating at the bottom: a toolbar (Search, Ask, Tasks, People) that hides while you scroll down, and the
- *   "+" button whose menu holds Text note, Voice note, Conversation and Screenshot.
+ *   "+" button whose menu holds Text note, Voice note, Task, Record a conversation and Screenshot.
  * While notes are ticked ([selection]), the toolbar turns into the selection actions (decision 336).
  * While searching ([searchQuery] gives text, not null), the search box replaces the top part (SearchBar.kt)
  * and the toolbar and "+" step aside.
@@ -419,7 +340,6 @@ fun NotesScreen(
     onFilterChange: (SearchFilter) -> Unit = {},
     onAskAbout: (List<Note>) -> Unit = {},
     onOpenNote: (Note) -> Unit,
-    onExport: () -> Unit,
     onUndoDelete: (Note) -> Unit,
     onMessageShown: (UserMessage) -> Unit,
     quickActions: QuickActions,
@@ -428,11 +348,12 @@ fun NotesScreen(
     selection: NoteSelection? = null,
     // The conversation being transcribed or summarised now, if any.
     working: NoteWork? = null,
+    // The reminders that are set, by note: a small ⏰ on their cards (decision 904).
+    reminders: Map<Long, Reminder> = emptyMap(),
     // The "Today" banner above the list, if there's one (decision 275).
     today: TodayBanner? = null,
-    // More ⋮ menu entries from other features (a "slot": a piece of UI passed
-    // in as a parameter). It gets a function that closes the menu.
-    extraMenuItems: @Composable (closeMenu: () -> Unit) -> Unit = {},
+    // What each ⋮ entry does.
+    onMenu: (HomeMenuItem) -> Unit = {},
     // A warning above everything in the list (the damaged-database card, decision 825).
     warning: @Composable () -> Unit = {},
     // Where the list is scrolled to; NotesRoute keeps it while a note is open.
@@ -529,10 +450,11 @@ fun NotesScreen(
         val onClick: () -> Unit = { if (selecting) selection?.onToggle(note.id) else onOpenNote(note) }
         val onLongClick = selection?.let { s -> { if (selecting) s.onToggle(note.id) else s.onStart(note.id) } }
         val work = working?.takeIf { it.noteId == note.id }
+        val reminder = remember(reminders, note, now) { reminderMark(reminders[note.id], note, now) }
         if (card) {
-            NoteCard(note, now, work, selecting, note.id in selected, onClick, onLongClick, below = below)
+            NoteCard(note, now, work, reminder, selecting, note.id in selected, onClick, onLongClick, below = below)
         } else {
-            NoteListRow(note, words, now, work, index, count, selecting, note.id in selected, onClick, onLongClick, below)
+            NoteListRow(note, words, now, work, reminder, index, count, selecting, note.id in selected, onClick, onLongClick, below)
         }
     }
     // A note, plus "N similar" under the newest screenshot of a run; opened, the older ones follow it (as
@@ -598,10 +520,8 @@ fun NotesScreen(
                 NotesTop(
                     title = title,
                     subtitle = subtitle,
-                    canExport = !notes.isNullOrEmpty(),
                     onSearch = { onSearchQueryChange("") },
-                    onExport = onExport,
-                    extraMenuItems = extraMenuItems,
+                    onMenu = onMenu,
                 ) {
                     // VoiceCapture swaps the capture box for the recording bar while a voice note is being
                     // recorded, and hands us its mic button to place inside the box.
@@ -872,13 +792,9 @@ private suspend fun SnackbarHostState.show(message: UserMessage, onUndoDelete: (
             val result = showSnackbar(text, actionLabel = "Undo", duration = SnackbarDuration.Long)
             if (result == SnackbarResult.ActionPerformed) onUndoDeleteMany(message.deleted)
         }
-        is UserMessage.Exported ->
-            showSnackbar(if (message.count == 1) "Exported 1 note" else "Exported ${message.count} notes")
         is UserMessage.NoteNotSaved ->
             showSnackbar("Couldn't save your note. It's back in the box.", duration = SnackbarDuration.Long)
         is UserMessage.Failed -> showSnackbar(message.text)
-        UserMessage.ExportFailed ->
-            showSnackbar("Export failed: the file couldn't be written")
     }
 }
 
@@ -891,14 +807,10 @@ private suspend fun SnackbarHostState.show(message: UserMessage, onUndoDelete: (
 private fun NotesTop(
     title: String,
     subtitle: String,
-    canExport: Boolean,
     onSearch: () -> Unit,
-    onExport: () -> Unit,
-    extraMenuItems: @Composable (closeMenu: () -> Unit) -> Unit,
+    onMenu: (HomeMenuItem) -> Unit,
     capture: @Composable () -> Unit,
 ) {
-    var coloursOpen by rememberSaveable { mutableStateOf(false) }
-    if (coloursOpen) ColoursDialog(onClose = { coloursOpen = false })
     Surface {
         Column(modifier = Modifier.fillMaxWidth()) {
             // The large title, moved up into the icons' row (decision 697): the same size and fonts as
@@ -944,39 +856,9 @@ private fun NotesTop(
                             Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More options")
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Export as Markdown") },
-                                onClick = {
-                                    menuOpen = false
-                                    onExport()
-                                },
-                                enabled = canExport, // greyed out when there's nothing to export
-                            )
-                            val context = LocalContext.current
-                            DropdownMenuItem(
-                                text = { Text("Models") },
-                                onClick = {
-                                    menuOpen = false
-                                    openSpeechModels(context)
-                                },
-                            )
-                            // Your fix list, also reachable from any conversation's ⋮ (decision 324).
-                            DropdownMenuItem(
-                                text = { Text("My fixes") },
-                                onClick = {
-                                    menuOpen = false
-                                    openFixList(context)
-                                },
-                            )
-                            extraMenuItems { menuOpen = false }
-                            // Wallpaper colours or Trace ink (decision 611).
-                            DropdownMenuItem(
-                                text = { Text("Colours") },
-                                onClick = {
-                                    menuOpen = false
-                                    coloursOpen = true
-                                },
-                            )
+                            for (item in HomeMenuItem.entries) {
+                                DropdownMenuItem(text = { Text(item.label) }, onClick = { menuOpen = false; onMenu(item) })
+                            }
                         }
                     }
                 }
@@ -996,49 +878,6 @@ private fun NotesTop(
             // The voice recording bar was made for the bottom of the screen and keeps clear of the gesture
             // bar. Up here there's no gesture bar to avoid, so tell it that space is already taken care of.
             Box(modifier = Modifier.consumeWindowInsets(WindowInsets.navigationBars)) { capture() }
-        }
-    }
-}
-
-/**
- * Wallpaper colours or Trace ink (decision 611). The choice takes effect at once, on every screen.
- */
-@Composable
-private fun ColoursDialog(onClose: () -> Unit) {
-    val context = LocalContext.current
-    val look = remember { LookSettings.get(context) }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("Colours") },
-        text = {
-            Column(Modifier.selectableGroup()) {
-                ColourChoice("From your wallpaper", "Follows Android's colours", look.colours == ColourSource.WALLPAPER) {
-                    look.chooseColours(ColourSource.WALLPAPER)
-                }
-                ColourChoice("Trace ink", "Indigo and coral on warm paper", look.colours == ColourSource.INK) {
-                    look.chooseColours(ColourSource.INK)
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
-    )
-}
-
-@Composable
-private fun ColourChoice(label: String, hint: String, selected: Boolean, onSelect: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .selectable(selected = selected, onClick = onSelect, role = Role.RadioButton)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Column(Modifier.padding(start = 12.dp)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge)
-            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -1200,7 +1039,7 @@ private fun CaptureMenu(open: Boolean, onOpenChange: (Boolean) -> Unit, actions:
         )
         FloatingActionButtonMenuItem(
             onClick = pick(actions.onConversation),
-            text = { Text("Conversation") },
+            text = { Text(HomeMenuItem.RECORD.label) },
             icon = { Icon(painterResource(R.drawable.ic_conversation), contentDescription = null) },
         )
         FloatingActionButtonMenuItem(

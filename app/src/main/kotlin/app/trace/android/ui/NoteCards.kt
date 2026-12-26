@@ -65,6 +65,9 @@ import app.trace.android.ui.theme.WavyProgress
 import app.trace.android.ui.theme.kindColours
 import app.trace.android.ui.theme.rowColour
 import app.trace.android.voice.formatDuration
+import app.trace.android.reminders.Reminder
+import app.trace.android.reminders.ReminderTimes
+import java.time.Instant
 import java.time.ZonedDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -89,6 +92,7 @@ internal fun NoteCard(
     note: Note,
     now: ZonedDateTime,
     working: NoteWork?,
+    reminder: String?,
     selecting: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
@@ -156,7 +160,7 @@ internal fun NoteCard(
                         )
                     }
                 }
-                CardFooter(date, note, tags)
+                CardFooter(date, note, tags, reminder)
                 below?.invoke()
             }
         }
@@ -221,7 +225,7 @@ private fun KindChip(note: Note) {
 
 /** The card's last line: the time (or date) and the app a screenshot came from, then the #tags as small chips. */
 @Composable
-private fun CardFooter(date: String, note: Note, tags: List<String>) {
+private fun CardFooter(date: String, note: Note, tags: List<String>, reminder: String?) {
     val c = MaterialTheme.colorScheme
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -237,6 +241,7 @@ private fun CardFooter(date: String, note: Note, tags: List<String>) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (reminder != null) ReminderMark(reminder)
         tags.forEach { tag ->
             Text(
                 "#$tag",
@@ -252,6 +257,17 @@ private fun CardFooter(date: String, note: Note, tags: List<String>) {
         }
     }
 }
+
+/** The small alarm clock on a note with a reminder (decision 904). TalkBack hears when: "Reminder Tomorrow 9:00 am". */
+@Composable
+private fun ReminderMark(text: String, modifier: Modifier = Modifier) {
+    Icon(painterResource(R.drawable.ic_alarm), contentDescription = text, tint = MaterialTheme.colorScheme.primary, modifier = modifier.size(16.dp))
+}
+
+/** What [ReminderMark] says for [note], or null without a mark: no reminder, or one of an older note with the same id. */
+internal fun reminderMark(reminder: Reminder?, note: Note, now: ZonedDateTime): String? =
+    reminder?.takeIf { it.noteCreatedAt == note.createdAt }
+        ?.let { "Reminder " + ReminderTimes.label(Instant.ofEpochMilli(it.at).atZone(now.zone).toLocalDateTime(), now.toLocalDateTime()) }
 
 /**
  * The note's picture across the top of its card, cropped from the top (most screenshots say what they
@@ -299,6 +315,7 @@ internal fun NoteListRow(
     words: List<String>,
     now: ZonedDateTime,
     working: NoteWork?,
+    reminder: String?,
     index: Int,
     count: Int,
     selecting: Boolean,
@@ -345,6 +362,7 @@ internal fun NoteListRow(
                         modifier = Modifier.padding(top = 2.dp, end = 4.dp).size(16.dp),
                     )
                 }
+                if (reminder != null) ReminderMark(reminder, Modifier.padding(top = 2.dp, end = 4.dp))
                 val accent = c.primary
                 val line = buildAnnotatedString {
                     withStyle(SpanStyle(color = c.onSurface, fontWeight = FontWeight.Medium)) { append(date) }

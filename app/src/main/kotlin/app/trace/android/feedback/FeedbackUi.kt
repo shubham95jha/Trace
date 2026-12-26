@@ -16,7 +16,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ToggleButton
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -132,13 +131,7 @@ private fun RightAnswerDialog(start: String, onSave: (String) -> Unit, onSkip: (
 
 private const val MAX_RIGHT_ANSWER = 1000
 
-/** ⋮ → "Answer ratings" (decision 584). */
-@Composable
-fun FeedbackMenuItem(onOpen: () -> Unit, closeMenu: () -> Unit) {
-    DropdownMenuItem(text = { Text("Answer ratings") }, onClick = { closeMenu(); onOpen() })
-}
-
-/** How many ratings are kept, and "Clear all" (decision 584). */
+/** Settings → "Answer ratings" (decision 584): how many are kept, and "Clear all". */
 @Composable
 fun FeedbackDialog(open: Boolean, onClose: () -> Unit) {
     if (!open) return

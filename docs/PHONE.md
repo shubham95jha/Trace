@@ -49,14 +49,14 @@ Trace test may be in use by another chat: ask before installing over it. By hand
 - After a test, read the error log: `python scripts/review-sync.py errors`.
 
 ## Models and downloads
-- The app has no internet. Copy a model over USB to a folder in the phone's Download, then import it: ⋮ → Models → Choose
+- The app has no internet. Copy a model over USB to a folder in the phone's Download, then import it: ⋮ → Settings → Models → Choose
   folder. `scripts/push-speech-models.sh` needs a debug build of Trace dev.
 - Downloads on this PC (with the user's OK): GitHub release files can time out, because the first address GitHub gives
   (185.199.109.133) can't be reached. Fetch the file with `curl` directly, and still check its SHA-256.
 
 ## Upgrading the real Trace
 **Only with the user's explicit OK, given at that moment.** Trace dev isn't involved. Never uninstall or clear either app.
-1. In the real Trace: ⋮ → Back up now, and ⋮ → Export as Markdown. Copy both files to the PC. Note how many notes the backup
+1. In the real Trace: ⋮ → Back up now, and ⋮ → Export as Markdown (from Decision 900 on both are under ⋮ → Settings). Copy both files to the PC. Note how many notes the backup
    message shows. (No "Back up now" in the menu? Then the Markdown file is the only copy, and step 5 is skipped.)
 2. Check that the APK's certificate SHA-256 is `3c7a788c…103765` (Decision 18), with `apksigner.bat verify --print-certs` from
    `C:/Users/Shubham/AppData/Local/Android/Sdk/build-tools/`. Then `adb install -r app-release.apk`: no uninstall, no `-d`.

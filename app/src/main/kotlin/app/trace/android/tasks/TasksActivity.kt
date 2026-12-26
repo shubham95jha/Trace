@@ -82,6 +82,7 @@ import app.trace.android.ui.Drafts
 import app.trace.android.ui.theme.GroupedRow
 import app.trace.android.ui.theme.rowColour
 import app.trace.android.ui.theme.TraceLargeTopBar
+import app.trace.android.ui.clockTime
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -425,7 +426,7 @@ private fun TaskDialog(task: Task, onClose: () -> Unit, onSave: (Task) -> Unit, 
     var title by rememberSaveable(task.id) { mutableStateOf(task.title) }
     var day by rememberSaveable(task.id) { mutableStateOf(task.dueDay) }
     var remindAt by rememberSaveable(task.id) { mutableStateOf(task.remindAt) }
-    var choosingReminder by remember { mutableStateOf(false) }
+    var choosingReminder by rememberSaveable(task.id) { mutableStateOf(false) }
     val zone = remember { ZoneId.systemDefault() }
     val today = LocalDate.now(zone)
     val noteExists by remember(task.noteId) {
@@ -489,7 +490,6 @@ private fun TaskDialog(task: Task, onClose: () -> Unit, onSave: (Task) -> Unit, 
 /** How a task's day and reminder read (pure Kotlin: TaskTextTest). */
 object TaskText {
     private val SHORT = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
-    private val CLOCK = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
 
     fun day(date: LocalDate, today: LocalDate): String = when (date) {
         today -> "Today"
@@ -500,7 +500,7 @@ object TaskText {
 
     fun time(at: Long, today: LocalDate, zone: ZoneId): String {
         val t = Instant.ofEpochMilli(at).atZone(zone)
-        return day(t.toLocalDate(), today) + " " + t.format(CLOCK).lowercase(Locale.ENGLISH)
+        return day(t.toLocalDate(), today) + " " + clockTime(t)
     }
 
     /** "Overdue · Mon 21 Dec · ⏰ Today 6:00 pm · from a note", or "Done Today" for a done task. */

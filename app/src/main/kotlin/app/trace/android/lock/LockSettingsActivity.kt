@@ -22,7 +22,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,13 +45,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.trace.android.R
 import app.trace.android.TraceApplication
-
-/** The ⋮ menu entry that opens App lock settings. */
-@Composable
-fun LockMenuItem(closeMenu: () -> Unit) {
-    val context = LocalContext.current
-    DropdownMenuItem(text = { Text("App lock") }, onClick = { closeMenu(); openLockSettings(context) })
-}
 
 fun openLockSettings(context: Context) {
     context.startActivity(Intent(context, LockSettingsActivity::class.java))

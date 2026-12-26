@@ -29,7 +29,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * The evening reminder (DECISIONS.md #125): once a day, at the time you picked
  * (21:00 by default), clear out old items, let the AI filter sort what is waiting
- * (decision 840) and, if anything is left to look at, post "3 requests to review".
+ * (decision 840) and, if anything is left to look at, post "3 requests from your messages".
  * Tapping it opens the review screen. No reminder for
  * the requests themselves, ever: only this one daily nudge.
  *
@@ -104,7 +104,7 @@ object EveningReview {
     internal fun reminderText(forYou: Int, unsorted: Int): Pair<String, String>? = when {
         forYou == 0 && unsorted == 0 -> null
         forYou == 0 -> "${messages(unsorted)} not sorted yet" to "Tap to look through them"
-        else -> (if (forYou == 1) "1 request to review" else "$forYou requests to review") to
+        else -> (if (forYou == 1) "1 request from your messages" else "$forYou requests from your messages") to
             if (unsorted == 0) "Things people asked you for today" else "${messages(unsorted)} not sorted yet"
     }
 
@@ -132,13 +132,12 @@ object EveningReview {
     internal fun notify(context: Context, title: String, text: String) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = context.getSystemService(NotificationManager::class.java)
-        if (manager.getNotificationChannel(CHANNEL) == null) {
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Evening review", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "Once a day: requests caught from your messages, to look through"
-                },
-            )
-        }
+        // Every time: one that exists only gets its name of today ("Evening review" until decision 902).
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Requests from messages", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Once a day: requests caught from your messages, to look through"
+            },
+        )
         val open = PendingIntent.getActivity(
             context, 0,
             Intent(context, ReviewActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
