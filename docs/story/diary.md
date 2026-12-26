@@ -71,6 +71,10 @@ and the summaries get their first real test.
   that has heard the answers looks better than it is, so that test was dropped before it ran.
 - **The summaries:** no new prompt helped the small Gemma. The large one with four extra rules got 72 instead of 58 points on six calls;
   the other twelve are running.
+- **You allowed the trained model one last test** with a new rule, saved before it ran (976). It passed four of five parts: on public recordings
+  with echo and noise 29.9 to 27.6 % wrong words, clean no worse. It failed on your own lines, 27.2 to 34.3 % (977). Much of that is
+  probably the lines: they lack words that today's model skipped, and another recogniser hears about half of the "extra" words too. But a
+  rule is a rule, so it stays out unless your ear says otherwise.
 
 ### Why this and not that
 - **A bill isn't just turned back by one angle.** That was the obvious repair. But hold the phone a little sideways, and the
