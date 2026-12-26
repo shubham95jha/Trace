@@ -65,5 +65,5 @@ Four other voiceprint models (360), "Me" piece by piece (217), an open-loops lis
 
 ## Decisions
 Voice notes 30–37, 81, 823–824 · conversation mode 57–66, 73–74 · speakers 130–134, 215–224 · English
-meeting 107, 145–149 · summaries 110–119, 955–957 · player and place 230–235 · voiceprints 360–365 · reminders 380–384 ·
+meeting 107, 145–149 · summaries 110–119, 955–960 · player and place 230–235 · voiceprints 360–365 · reminders 380–384 ·
 people, names, moments 390–397 · lines split by speaker 630–638 · interruptions, progress, notices 860–866. Design: `docs/design/conversation-summary.md`.

@@ -61,7 +61,7 @@ Environment variables:
 - This PC has a JDK 25 that Gradle downloaded earlier: `C:/Users/Shubham/.gradle/jdks/eclipse_adoptium-25-amd64-windows.2`.
   Add `--offline` if the network is slow.
 
-## Whole conversations against an answer key (decisions 955-957)
+## Whole conversations against an answer key (decisions 955-960)
 How much of what was said and meant do the summaries hold, and what do they get wrong? Three steps:
 
 1. `--args="talks <gemma.litertlm> <in folder> <out folder> app,plus [02,06|all] [seed]"` writes one summary per file and variant
@@ -75,7 +75,8 @@ How much of what was said and meant do the summaries hold, and what do they get 
 - Compare only versions that lay side by side before the same judge: judges agree on points (within 3) but not on how many small
   mistakes there are. Take two judges for a decision.
 - `judge.py plant` puts false statements into summaries, to test a new judge. Sonnet found 36 of 36.
-- Six calls show a direction, 18 decide. The test calls and keys are private: `local-audio/summary-test-2026-12-25/`.
+- Six calls show a direction, 18 decide. The test calls and keys are private: `local-audio/summary-test-2026-12-25/`. The six real
+  conversations: `local-audio/summary-results-2026-12-27/`; p2, p3 and p5 are the exam half, still unused for new variants (960).
 
 ## Ask on a real test set, and the assistant (decisions 490-499)
 

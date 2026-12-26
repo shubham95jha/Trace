@@ -9124,3 +9124,18 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   statements. First on the practice half, then once on the exam half. The 18 practice calls (955) must not get worse on any of the three.
 - **Stricter than asked:** at most twice today's writing time and 3,000 letters, as the background job has 10 minutes (964) and a longer list isn't a summary.
 - **At most three ideas,** all with E2B: E4B needs about 5 GB on the PC, and the phone had 1.2 to 2.4 GB free at night.
+
+## 960. Summaries of real conversations stay as they are: three more ideas with E2B failed on the practice half (decided while you were away; review)
+- **Tried:** `small` (parts half as long, each beginning with the last lines of the one before, and the notes become the summary without a merge),
+  `ask` (notes asked for tasks, amounts, outcomes and worries, "was discussed" forbidden), both together (`small-ask`), and `example`
+  (`small-ask` with a made-up example of good notes).
+- **Practice half, 3 conversations, average of two blind judges** (points / wrong / serious): today 33.3 / 31 / 13, `small` 25.0 / 15.5 / 8,
+  `ask` 25.9 / 17 / 7, `small-ask` 28.7 / 20 / 9, `example` 23.1 / 18 / 13. Points for each conversation, shortest first: today 72, 39, 17; `small` 56, 25, 15;
+  `ask` 56, 28, 15; `small-ask` 56, 25, 22; `example` 44, 19, 19.
+- **So:** all make fewer wrong statements, but also say less that matters. The bar (959) asks for 10 points more; each has fewer. With three
+  conversations this is a direction, not a measurement, but none points the right way.
+- **Not run:** the exam half (no new summary was made or judged there; the cause count of 959 had already covered it) and the 18 practice calls.
+- **Why it probably fails:** E2B kept writing "there is a discussion about" against the prompt and next to the example. It seems the limit is
+  how much of such a talk this model understands, not how it is asked. That is a guess from reading the outputs.
+- **Revisit if:** a better model fits the phone's memory, or fewer wrong statements become worth more to you than completeness: then `ask` is
+  the one to test, with a bar written for that.
