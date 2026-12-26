@@ -25,10 +25,9 @@ Everything in `docs/map/` is built and on main. Numbers worth knowing:
 What was measured and not used: "Dead ends" in each map. Read that before proposing an idea.
 
 ## On branches
-Being worked on: the holiday plan, `docs/design/holiday-plan.md` (which chat owns which files). All of
-main's app code is on Trace dev, also 964 (summaries in the background) and 974 (Hindi heard twice, 18 % longer).
-
-- The summaries chat owns `GemmaRoom` and `SummaryJob` (964: a lower memory limit at night); nobody else changes them now.
+The holiday plan (`docs/design/holiday-plan.md`) says which chat owns which files. Main's app code is on Trace dev, also
+964 (summaries in the background) and 974 (Hindi heard twice, 18 % longer), except 958 (background summaries from
+1,900 MB free): that is in Trace test first, for two nights.
 
 Waiting:
 - `claude/memory-profile-aa991e` (760–768), waits for the user: memories proposed from typed notes, off by default. It found
@@ -46,8 +45,8 @@ How to test: `docs/PHONE.md`. Steps per feature: decisions 295, 384, 533, 556, 5
   search results, "name:- …" lines split per speaker, morning card, timeline, General chat, ratings, AI filter.
 - [ ] Emoji guard: ask Gemma about a note full of emoji.
 - [ ] The lock-screen note. Never try a full phone or a damaged database on Trace dev.
-- [ ] 964: a summary written while Trace is closed. On 27 Dec Android ran the job, but the first 3 tries found only
-  1.6–2.2 GB free (2.5 needed, Decision 920); Google's own AI holds about 3 GB.
+- [ ] 964, 958: a summary written while Trace is closed, and Trace not closed over it (`dumpsys activity exit-info`). The job
+  runs, but every try on 27 Dec found too little memory; Google's own AI holds about 3 GB.
 - [ ] In the fast build, not tried yet: a long real conversation.
 - [ ] App lock checklist, 16 points, also Ask while locked. **user**
 - [ ] Screenshots: zoom, auto-import. **user**

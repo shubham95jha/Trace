@@ -9110,3 +9110,32 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   A lower number would open more, and is the next step only once a load near 1,900 MB has gone well.
 - **Unproven:** the only load known to work below 2,500 MB began at 1,929 MB with Trace on screen, where Android protects it more.
 - **Revisit if:** Trace is closed during the job (`dumpsys activity exit-info`; raise the number), or two nights pass without a summary (lower it).
+
+## 959. Why summaries of real conversations lose points, and the bar for making them better (decided while you were away; review)
+- **Causes:** six real conversations (no more usable ones in any backup), every lost point and wrong statement looked up in the transcript, by one
+  reader each. Lost weight of 103, today (E2B) / E4B with today's prompt: left out or too vague 54.8 / 42.5, understood wrongly 14.5 / 16,
+  wrong person 3.5 / 1, lost between parts 0 / 9, key unreasonable 1 / 0, transcript not understandable 0 / 0. For 33 of 43 points left out by E2B
+  the space went to something trivial. Wrong statements 52 / 33: understood wrongly 37 / 24, mishearing 11 / 4, wrong person 2 / 5, invented 1 / 0,
+  judge mistaken 1 / 0.
+- **So:** what fails is choosing what to note, in the notes on each part. Better transcripts or a better merge would win little here.
+- **Split,** drawn by chance within pairs of like length: practice 3 (weight 54), exam 3 (weight 49). The causes above were counted on all six, so the
+  exam half isn't unseen; no summary by a new variant is made or looked at there before the end.
+- **Bar, side by side with today's version, average of two blind judges:** at least 10 points more, and neither more wrong nor more serious
+  statements. First on the practice half, then once on the exam half. The 18 practice calls (955) must not get worse on any of the three.
+- **Stricter than asked:** at most twice today's writing time and 3,000 letters, as the background job has 10 minutes (964) and a longer list isn't a summary.
+- **At most three ideas,** all with E2B: E4B needs about 5 GB on the PC, and the phone had 1.2 to 2.4 GB free at night.
+
+## 960. Summaries of real conversations stay as they are: three more ideas with E2B failed on the practice half (decided while you were away; review)
+- **Tried:** `small` (parts half as long, each beginning with the last lines of the one before, and the notes become the summary without a merge),
+  `ask` (notes asked for tasks, amounts, outcomes and worries, "was discussed" forbidden), both together (`small-ask`), and `example`
+  (`small-ask` with a made-up example of good notes).
+- **Practice half, 3 conversations, average of two blind judges** (points / wrong / serious): today 33.3 / 31 / 13, `small` 25.0 / 15.5 / 8,
+  `ask` 25.9 / 17 / 7, `small-ask` 28.7 / 20 / 9, `example` 23.1 / 18 / 13. Points for each conversation, shortest first: today 72, 39, 17; `small` 56, 25, 15;
+  `ask` 56, 28, 15; `small-ask` 56, 25, 22; `example` 44, 19, 19.
+- **So:** all make fewer wrong statements, but also say less that matters. The bar (959) asks for 10 points more; each has fewer. With three
+  conversations this is a direction, not a measurement, but none points the right way.
+- **Not run:** the exam half (no new summary was made or judged there; the cause count of 959 had already covered it) and the 18 practice calls.
+- **Why it probably fails:** E2B kept writing "there is a discussion about" against the prompt and next to the example. It seems the limit is
+  how much of such a talk this model understands, not how it is asked. That is a guess from reading the outputs.
+- **Revisit if:** a better model fits the phone's memory, or fewer wrong statements become worth more to you than completeness: then `ask` is
+  the one to test, with a bar written for that.
