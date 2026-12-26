@@ -8996,3 +8996,12 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   `long-2`. If none is, no training night. Your lines are not looked at.
 - **The final test for a full night's model** can't be the locked half (used up, 977). It will be the 18 locked calls of `split.tsv`, which no model was
   trained on, and your lines with overlapping ones scored by themselves; its rule is written before the night.
+
+## 981. No training night: none of the three trials helps enough (decided while you were away; review)
+- **Chose:** no long run with a stranger's voice underneath. By the rule of 980 a trial had to write a fifth fewer extra words than `long-2`.
+- **Result,** extra words per 100, `two` + `far`: `long-2` 45.8 + 34.4 = 80.2; stranger 8-18 dB below 78.6; 3-10 dB below 77.8; no stranger 80.9.
+  The best is 3 % fewer; 20 % was asked. All three keep the 18 practice calls (table 55.1-55.4 against 55.2, clean 31.5-31.6 against 31.3).
+- **What it shows:** the direction may be right (both trials with a stranger are below the one without), but the step is tiny. The nearer stranger also
+  makes the model leave out more of the calls' own words (table 30.9 to 32.1 % missing).
+- **Not shown:** that a full night would fail too. A trial was 113 steps at a low speed. But nothing here justifies a night.
+- **Revisit if:** there is training material with real overlapping talk, or 2 hours of the user's own corrected audio (508).
