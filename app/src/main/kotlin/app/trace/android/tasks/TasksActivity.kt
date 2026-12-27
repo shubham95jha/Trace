@@ -156,9 +156,12 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int, show: Long? = null) {
     val since = remember { System.currentTimeMillis() - DONE_DAYS * DAY_MS }
     val notesSince = remember { System.currentTimeMillis() - TaskRules.NOTE_LINES_DAYS * DAY_MS }
     val open by remember { tasks.observeOpen() }.collectAsState(initial = null)
-    val done by remember { tasks.observeDoneSince(since) }.collectAsState(initial = emptyList())
-    val all by remember { tasks.observeAll() }.collectAsState(initial = emptyList())
-    val recentNotes by remember { tasks.observeRecentTextNotes(notesSince) }.collectAsState(initial = emptyList())
+    val loadedDone by remember { tasks.observeDoneSince(since) }.collectAsState(initial = null)
+    val done = loadedDone.orEmpty()
+    val loadedAll by remember { tasks.observeAll() }.collectAsState(initial = null)
+    val all = loadedAll.orEmpty()
+    val loadedNotes by remember { tasks.observeRecentTextNotes(notesSince) }.collectAsState(initial = null)
+    val recentNotes = loadedNotes.orEmpty()
     val noteLines = remember(recentNotes, all) {
         TaskRules.openNoteLines(recentNotes.map { Triple(it.id, it.text, it.createdAt) }, all, zone)
     }
@@ -181,7 +184,7 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int, show: Long? = null) {
     LaunchedEffect(show) {
         if (landed || show == null) return@LaunchedEffect
         // The lists arrive one after another; a task deleted meanwhile never does.
-        val task = withTimeoutOrNull(LOAD_MS) { snapshotFlow { if (open == null) null else all.firstOrNull { it.id == show } }.filterNotNull().first() }
+        val task = withTimeoutOrNull(LOAD_MS) { snapshotFlow { if (open == null || loadedDone == null || loadedNotes == null) null else loadedAll?.firstOrNull { it.id == show } }.filterNotNull().first() }
         landed = true
         when {
             task == null -> snackbar.showSnackbar("That task isn't there any more")
@@ -219,6 +222,8 @@ fun TasksScreen(onBack: () -> Unit, focusAdd: Int, show: Long? = null) {
         topBar = { TraceLargeTopBar("Tasks", onBack = onBack, scrollBehavior = topBarScroll) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
+        // Drawn once its rows are there: an empty list first would lose your place after turning (decision 992).
+        if (open == null || loadedDone == null || loadedAll == null || loadedNotes == null) return@Scaffold
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),

@@ -2131,7 +2131,8 @@ def turning_keeps_undo_after_a_merge():
     open_note(note)
     for _ in range(6):
         seen = nodes()
-        if chip := next((n for n in seen if n[0] == "Priya"), None):
+        # Her name on a line, with the time after it: the one above the transcript shows only her lines.
+        if chip := next((n for n, after in zip(seen, seen[1:]) if n[0] == "Priya" and re.fullmatch(r"\d+:\d\d", after[0])), None):
             break
         swipe_up()
     must(chip, "Priya isn't on the page")
@@ -2190,7 +2191,7 @@ def a_tasks_note_is_reachable_sideways():
     return "sideways it scrolls into view"
 
 
-@about("660")
+@about("660, 992")
 def a_long_list_keeps_its_place():
     home()
     tap("Tasks")

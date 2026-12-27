@@ -85,7 +85,8 @@ class FixListActivity : ComponentActivity() {
 @Composable
 private fun FixListScreen(conversations: Conversations, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val fixes by remember { conversations.observeFixes() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val loadedFixes by remember { conversations.observeFixes() }.collectAsStateWithLifecycle(initialValue = null)
+    val fixes = loadedFixes.orEmpty()
     var always by remember { mutableStateOf<AlwaysFixAsk?>(null) }
     always?.let { a ->
         AlwaysFixDialog(a, conversations::previewAlways, onConfirm = { p -> always = null; scope.launch { conversations.setFixMode(p.fixId, p.mode) } }, onDismiss = { always = null })
@@ -97,6 +98,8 @@ private fun FixListScreen(conversations: Conversations, onBack: () -> Unit) {
             TraceTopBar("My fixes", onBack = onBack)
         },
     ) { padding ->
+        // Drawn once its rows are there: an empty list first would lose your place after turning (decision 992).
+        if (loadedFixes == null) return@Scaffold
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 8.dp)) {
             item {
                 Text(

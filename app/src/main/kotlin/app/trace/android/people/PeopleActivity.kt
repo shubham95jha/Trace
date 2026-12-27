@@ -113,8 +113,9 @@ private fun PeopleList(conversations: Conversations, onBack: () -> Unit) {
     val people by remember { conversations.observePeople() }.collectAsStateWithLifecycle(initialValue = null)
     val now = remember { ZonedDateTime.now() }
     Scaffold(topBar = { TraceTopBar("People", onBack = onBack) }) { padding ->
+        // Drawn once its rows are there: an empty list first would lose your place after turning (decision 992).
+        val list = people ?: return@Scaffold
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp)) {
-            val list = people ?: return@LazyColumn
             if (list.isEmpty()) {
                 item {
                     Text(
@@ -150,7 +151,8 @@ private fun PersonPage(conversations: Conversations, personId: Long, onBack: () 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val person by remember(personId) { conversations.observePerson(personId) }.collectAsStateWithLifecycle(initialValue = null)
-    val talks by remember(personId) { conversations.observeConversationsOf(personId) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val loadedTalks by remember(personId) { conversations.observeConversationsOf(personId) }.collectAsStateWithLifecycle(initialValue = null)
+    val talks = loadedTalks.orEmpty()
     val lines by remember(personId) { conversations.observeLinesOf(personId) }.collectAsStateWithLifecycle(initialValue = emptyMap())
     var mentions by remember { mutableStateOf<List<Note>?>(null) }
     val name = person?.name
@@ -177,6 +179,8 @@ private fun PersonPage(conversations: Conversations, personId: Long, onBack: () 
             )
         },
     ) { padding ->
+        // Drawn once its rows are there: an empty list first would lose your place after turning (decision 992).
+        if (loadedTalks == null) return@Scaffold
         LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp)) {
             item {
                 SectionLabel("Conversations", Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp))

@@ -119,7 +119,8 @@ private fun ErrorLogScreen(onBack: () -> Unit) {
             )
         },
     ) { innerPadding ->
-        val list = entries
+        // Drawn once its rows are there: an empty list first would lose your place after turning (decision 992).
+        val list = entries ?: return@Scaffold
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(innerPadding),
             contentPadding = PaddingValues(16.dp),
@@ -136,7 +137,6 @@ private fun ErrorLogScreen(onBack: () -> Unit) {
                 )
             }
             when {
-                list == null -> Unit
                 list.isEmpty() -> item(key = "empty") {
                     Text(
                         "No errors recorded. Trace writes here when something fails or Android closes it.",

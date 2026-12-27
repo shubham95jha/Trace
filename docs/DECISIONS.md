@@ -9245,3 +9245,9 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** letting the fix win, or making you wait on every line until Trace has learned.
 - **Why:** correcting line by line, you're already on the next line while the last one teaches. Its words could change under your tap, and the check was lost too.
 - **Revisit if:** lines you checked quickly turn out to need the fix after all.
+
+## 992. A list is drawn once its rows are there (decided while you were away; review)
+- **Chose:** Tasks, My fixes, People, a person's page, requests from messages and the error log show nothing for the moment their rows are being read, instead of an empty list.
+- **Over:** remembering the place separately and scrolling back to it.
+- **Why:** after turning the phone the list began empty, so Android put it at the top and your place was gone (seen on the phone in Tasks). My fixes also said "Nothing yet" for a moment.
+- **Revisit if:** a page stays blank long enough to notice.

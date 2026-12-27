@@ -211,6 +211,8 @@ private fun ReviewScreen(
             )
         },
     ) { innerPadding ->
+        // Drawn once its rows are there: an empty list first would lose your place after turning (decision 992).
+        val list = items ?: return@Scaffold
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(innerPadding),
             contentPadding = PaddingValues(16.dp),
@@ -242,7 +244,7 @@ private fun ReviewScreen(
                     )
                 }
             }
-            val sections = FilterRules.sections(items.orEmpty())
+            val sections = FilterRules.sections(list)
             if (aiFilter && enabled) {
                 item {
                     if (watcher.settings.ownerName.isBlank()) {
@@ -261,9 +263,8 @@ private fun ReviewScreen(
                     )
                 }
             }
-            val list = items
             val rows = ReviewRow.rows(sections.forYou, handled)
-            if (list != null && rows.isEmpty() && enabled) {
+            if (rows.isEmpty() && enabled) {
                 item {
                     Text(
                         if (list.isEmpty()) "Nothing waiting. Requests from your messages show up here." else "Nothing for you right now.",
