@@ -820,6 +820,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
                     "You wrote speaker names like \"preeti bhabhi:-\" inside ${if (markedCount == 1) "a corrected line" else "corrected lines"}. " +
                         "Trace will cut each into one line per speaker. Text before the first name stays with the line's speaker. " +
                         "A name that isn't a speaker here yet becomes a new speaker. You can undo this.",
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
                 )
             },
             confirmButton = {
@@ -843,6 +844,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
                         "that cover the same part of the recording. A line cut in two gets your words shared out; lines joined into one " +
                         "get them joined. If Trace can't tell where one goes, it shows it so you can put it back. Your fix list is " +
                         "applied to the new transcript.",
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
                 )
             },
             confirmButton = {

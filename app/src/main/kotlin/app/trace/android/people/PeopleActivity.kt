@@ -3,6 +3,8 @@
 package app.trace.android.people
 
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -232,7 +234,7 @@ private fun PersonPage(conversations: Conversations, personId: Long, onBack: () 
             onDismissRequest = { renaming = false },
             title = { Text("Rename ${person!!.name}") },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     OutlinedTextField(value = text, onValueChange = { text = it.take(Person.MAX_NAME); refused = false }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Text(
                         if (refused) "Someone else already has that name. To join two people, rename the speaker in the conversation instead."

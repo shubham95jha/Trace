@@ -5,6 +5,8 @@ import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -13,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import app.trace.android.R
@@ -58,6 +61,7 @@ internal fun ExportHost(open: Boolean, onClose: () -> Unit) {
             Text(
                 "Use the lines you corrected, or what the speech model heard? Notes other than conversations are the same either way.\n\n" +
                     "The file isn't encrypted: anyone who can open it can read every note.",
+                modifier = Modifier.verticalScroll(rememberScrollState()),
             )
         },
         confirmButton = {
