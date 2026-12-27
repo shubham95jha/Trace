@@ -22,7 +22,7 @@ You said that transcription has to be right first, then the summary, and that yo
 - **New, belongs to 13:** in noisy whole calls the voice detector throws words away before the speech model hears them. Built: hearing twice (974).
 - **New, small, goes with 14:** a summary that waited for free memory gets a second try by itself, not only when you open Trace.
   First we measure how much memory is free on a normal day.
-- **Moved back:** 7 (Settings), 8 (easier correcting: you won't have time to correct, so it matters less) and 11 (photos).
+- **Built on 27 Dec, not on your phone yet:** 7 (Settings, 900-904) and 8 (easier correcting, 910-916). **Moved back:** 11 (photos).
 - **Less for you:** the chats try things in Trace test and with public audio. What only you can do is at the top of
   `MY-TASKS.md`; everything else there is optional now.
 
