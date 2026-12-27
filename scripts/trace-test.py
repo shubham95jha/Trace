@@ -2092,6 +2092,118 @@ def turning_with_remind_me_open():
     return "the window and the changed title stayed, sideways and back"
 
 
+# ---- turning: what survives turning the phone (904, 916, 991) ----
+
+def sideways(look):
+    """Turns the phone, runs [look] there, and turns it back whatever happens."""
+    shell("settings put system user_rotation 1")
+    try:
+        time.sleep(2)
+        return look()
+    finally:
+        shell("settings put system user_rotation 0")
+        time.sleep(1.5)
+
+
+@about("852, 991")
+def turning_while_finding():
+    home()
+    open_long_conversation()
+    tap("Find in this conversation")
+    write("Goa")
+    where = lambda: next((n[0] for n in nodes() if re.fullmatch(r"\d+ of \d+", n[0])), None)
+    wait_for(where, 8, "\"1 of N\"", every=0.5)
+    tap("Next match")
+    tap("Next match")
+    before = where()
+    must(before and not before.startswith("1 "), f"it says {before!r} after two steps")
+    there = sideways(where)
+    must(there == before and where() == before, f"{before} -> sideways {there} -> back {where()}")
+    return f"{before}, sideways and back"
+
+
+@about("391, 991")
+def turning_keeps_undo_after_a_merge():
+    note = note_id("Goa trip planning")
+    who = lambda: rows(f"SELECT startMs, speaker, correctedSpeaker FROM conversation_segments WHERE noteId = {note} ORDER BY startMs, id")
+    before = who()
+    home()
+    open_note(note)
+    for _ in range(6):
+        seen = nodes()
+        if chip := next((n for n in seen if n[0] == "Priya"), None):
+            break
+        swipe_up()
+    must(chip, "Priya isn't on the page")
+    press_at(chip[1], chip[2])
+    seen = expect("Merge into", "Cancel")
+    tap("Me", seen=[max((n for n in seen if n[0] == "Me"), key=lambda n: n[2])])
+    wait_for(lambda: who() != before, 8, "the merge", every=1)
+    sideways(lambda: on_top("ConversationActivity"))
+    for _ in range(6):
+        if find("moved to"):
+            break
+        act("input swipe 540 900 540 1700 300")  # the bar is at the top of the page
+        time.sleep(0.5)
+    tap("Undo", seen=expect("moved to", "Undo"))
+    wait_for(lambda: who() == before, 8, "every line's speaker as before", every=1)
+    return "merged, turned, and Undo put every line back"
+
+
+@about("916, 991")
+def turning_after_an_undone_delete():
+    note = note_id("Sprint check-in")
+    home()
+    open_note(note)
+    tap("More options")
+    tap("Delete")
+    tap("Delete", seen=[n for n in expect("Delete this conversation?") if n[0] == "Delete"])
+    tap("Undo", seen=moving_nodes())
+    wait_for(lambda: rows(f"SELECT 1 FROM notes WHERE id = {note}"), 8, "the conversation again", every=1)
+    time.sleep(1.5)
+    for look in (lambda: sideways(nodes), nodes):
+        seen = look()
+        must(find("Find in this conversation", seen), f"the conversation is gone from the screen: {[n[0][:30] for n in seen][:8]}")
+    return "the page stayed, sideways and back"
+
+
+@about("660, 991")
+def a_tasks_note_is_reachable_sideways():
+    found = rows("SELECT title FROM tasks WHERE noteId IS NOT NULL AND done = 0 AND noteId IN (SELECT id FROM notes) ORDER BY id DESC LIMIT 1")
+    must(found, "no open task from a note: run the group features first")
+    title = found[0][0]
+    home()
+    tap("Tasks")
+    tap(title, seen=[n for n in scroll_to(title) if n[0].startswith(title)])
+    expect("Open its note", "Save")
+
+    def look():
+        for _ in range(4):
+            if find("Open its note"):
+                return True
+            w, h = screen_size()
+            act(f"input swipe {h // 2} {int(w * .6)} {h // 2} {int(w * .35)} 500")
+            time.sleep(0.5)
+        return False
+    must(sideways(look), "sideways, \"Open its note\" can't be reached")
+    tap("Cancel")
+    return "sideways it scrolls into view"
+
+
+@about("660")
+def a_long_list_keeps_its_place():
+    home()
+    tap("Tasks")
+    swipe_up(3)
+    top_line = lambda: {n[0][:40] for n in nodes()}
+    before = top_line()
+    must("Add a task" not in before, "the list is too short to scroll")
+    sideways(lambda: None)
+    after = top_line()
+    must("Add a task" not in after and before & after, "it jumped to the top")
+    return "still at the same tasks"
+
+
 # ---- fixes: "Always fix this" also in voice notes (865) ----
 
 @about("865")
@@ -2611,6 +2723,7 @@ GROUPS = {
     "fixes": [fix_reaches_a_voice_note],
     "correct": [line_by_line, half_a_word_survives, plays_by_itself_and_transcribed_again, roman_is_remembered, deleted_on_its_page_and_undone],
     "settings": [settings_pages, a_kind_of_notification, lock_over_settings, reminder_on_a_card_changed_and_removed, turning_with_remind_me_open],
+    "turning": [turning_while_finding, turning_keeps_undo_after_a_merge, turning_after_an_undone_delete, a_tasks_note_is_reachable_sideways, a_long_list_keeps_its_place],
     "images": [text_in_an_attached_image, text_in_a_screenshot, ten_images_on_one_note],
     "widgets": [tasks_widget, note_widget],
     "reminders": [task_reminder, note_reminder_during_an_edit],
