@@ -1119,6 +1119,24 @@ def turning_the_phone():
     return "text and editing stayed, sideways and back"
 
 
+@about("916")
+def turning_a_conversation():
+    home()
+    open_note(note_id("Sprint check-in"))
+    on_top("ConversationActivity")
+    shell("settings put system user_rotation 1")
+    try:
+        time.sleep(2)
+        on_top("ConversationActivity")
+        expect("Find in this conversation")
+    finally:
+        shell("settings put system user_rotation 0")
+    time.sleep(1.5)
+    on_top("ConversationActivity")
+    expect("Find in this conversation")
+    return "the page stayed open, sideways and back"
+
+
 @about("660")
 def turning_with_an_open_task_dialog():
     home()
@@ -1793,6 +1811,287 @@ def summary_while_closed():
     return f"written {(time.time() - closed) / 60:.0f} minutes after Trace was closed, without opening it ({'; '.join(tries())})"
 
 
+# ---- correct: a conversation line by line (910-916) ----
+
+CORRECTING = re.compile("Correct line by line|Go on correcting.*|Every line is checked")
+
+
+def said_right(note):
+    return rows(f"SELECT COUNT(*) FROM correction_events WHERE noteId = {note} AND beforeText = afterText")[0][0]
+
+
+def correcting_button(note):
+    """The conversation's page, scrolled to the button above its lines."""
+    open_note(note)
+    on_top("ConversationActivity")
+    for _ in range(8):
+        seen = nodes()
+        if at := next((n for n in seen if CORRECTING.fullmatch(n[0])), None):
+            return at
+        swipe_up()
+    raise Unexpected(f"no button to correct line by line. On screen: {[n[0][:40] for n in seen][:12]}")
+
+
+def start_correcting(note):
+    at = correcting_button(note)
+    press_at(at[1], at[2])
+    return expect("This line is right", "Skip")
+
+
+def line_shown(note, seen):
+    """The line being corrected: (id, its words in the field, x, y). Found by its time: the made-up talk repeats itself."""
+    clock = next((m for n in seen if (m := re.search(r" · (?:(\d+):)?(\d+):(\d\d)$", n[0]))), None)
+    must(clock, f"no line to correct: {[n[0][:40] for n in seen][:14]}")
+    second = int(clock[1] or 0) * 3600 + int(clock[2]) * 60 + int(clock[3])
+    line = rows(f"SELECT id FROM conversation_segments WHERE noteId = {note} AND startMs / 1000 = {second}")[0][0]
+    hint = next(i for i, n in enumerate(seen) if n[0].startswith("Write what was said"))
+    return line, *seen[hint - 1]  # the field is right above the hint
+
+
+def type_at_the_end(field, words):
+    press_at(field[2], field[3])
+    act("input keyevent MOVE_END")
+    write(words)
+
+
+def corrected(line):
+    return rows(f"SELECT correctedText FROM conversation_segments WHERE id = {line}")[0][0] or ""
+
+
+@about("910, 911")
+def line_by_line():
+    home()
+    note = note_id(LONG)
+    seen, before = start_correcting(note), said_right(note)
+    first = line_shown(note, seen)
+    tap("This line is right", seen=seen)
+    wait_for(lambda: said_right(note) == before + 1, 8, "the line kept as right", every=1)
+    seen = expect("This line is right", "Previous")
+    second = line_shown(note, seen)
+    must(second[0] != first[0], "it stayed on the same line")
+    type_at_the_end(second, " zaroor")
+    seen = expect("Save & next", "Discard")
+    bottom = find("Save & next", seen)[2]
+    tap("Save & next", seen=seen)
+    wait_for(lambda: corrected(second[0]).endswith(" zaroor"), 8, "the corrected line", every=1)
+    third = line_shown(note, expect("This line is right"))
+    must(third[0] not in (first[0], second[0]), "it didn't go on to the next line")
+    must(bottom < .75 * screen_size()[1], f"Save & next was at {bottom}: under the keyboard?")
+    return "one line said right, the next one corrected, each time on to the next; the buttons stay above the keyboard"
+
+
+@about("331, 911")
+def half_a_word_survives():
+    home()
+    note = note_id(LONG)
+    line = line_shown(note, start_correcting(note))
+    type_at_the_end(line, " aadh")
+    words = line[1] + " aadh"
+    shell("settings put system user_rotation 1")
+    try:
+        time.sleep(2)
+        must(find(words) or find(words, moving_nodes()), "sideways, the half word is gone")
+    finally:
+        shell("settings put system user_rotation 0")
+    time.sleep(1.5)
+    helper("lock")
+    try:
+        leave_and_return()
+        must(not find(words, moving_nodes()), "the lock didn't hide the line")
+    finally:
+        helper("notices")
+    time.sleep(1)
+    if "iometric" in shell("dumpsys window | grep mCurrentFocus"):
+        back()
+    expect(words, "Save & next")
+    hide_keyboard()
+    back()
+    must(not find("Save & next"), "Back didn't lead to the transcript")
+    home()  # closes Trace
+    open_note(note)
+    tap("Save", seen=[n for n in expect("Who said this?", words) if n[0] == "Save"])
+    wait_for(lambda: corrected(line[0]) == words, 8, "the half-typed line, saved", every=1)
+    said = correcting_button(note)[0]
+    must(said.startswith("Go on correcting"), f"the button says {said!r}")
+    return f"turned, locked and closed: still there, and saved from the Correct box. The button: {said!r}"
+
+
+@about("911, 912")
+def plays_by_itself_and_transcribed_again():
+    note = int(helper("speech", seconds=30))
+    ready_again = lambda: rows(f"SELECT 1 FROM notes WHERE id = {note} AND transcriptPending = 0")
+    home()
+    wait_for(ready_again, 150, "the clip's transcript")
+    at = correcting_button(note)
+    press_at(at[1], at[2])
+    must(find("Pause", moving_nodes()), "the line doesn't play by itself")
+    lines = rows(f"SELECT COUNT(*) FROM conversation_segments WHERE noteId = {note}")[0][0]
+    seen, before = expect("This line is right"), said_right(note)
+    tap("This line is right", seen=seen)
+    wait_for(lambda: said_right(note) == before + 1, 8, "the line kept as right", every=1)
+    back()
+    tap("More options")
+    tap("Transcribe again", seen=[n for n in expect("Transcribe again") if n[0] == "Transcribe again"])
+    wait_for(lambda: not ready_again(), 20, "a new transcription", every=0.5)
+    wait_for(ready_again, 150, "the new transcript")
+    home()
+    said = correcting_button(note)[0]
+    must(said != "Correct line by line", f"after transcribing again nothing is checked any more: {said!r}")
+    forget_speech()
+    return f"it played by itself; after transcribing again ({lines} lines, 1 said right) the button says {said!r}"
+
+
+@about("914")
+def roman_is_remembered():
+    home()
+    open_note(note_id(LONG))
+    if not find("देवनागरी", expect("Find in this conversation")):
+        tap("Roman")
+        expect("देवनागरी")
+    home()
+    open_note(note_id("Goa trip planning"))
+    expect("देवनागरी")
+    tap("देवनागरी")
+    expect("Roman")
+    home()
+    open_note(note_id(LONG))
+    seen = expect("Roman")
+    must(not find("देवनागरी", seen), "it opened in Roman again")
+    return "Roman, then Devanagari: the other conversation opened the same way"
+
+
+@about("916")
+def deleted_on_its_page_and_undone():
+    note = note_id("Goa trip planning")
+    # Without their ids (the first column): lines, names and history come back under new ones, on purpose (NoteDao).
+    everything = lambda: [[row[1:] for row in rows(f"SELECT * FROM {table} WHERE {key} = {note} ORDER BY id")] for table, key in
+                          (("notes", "id"), ("conversation_segments", "noteId"), ("conversation_speakers", "noteId"), ("correction_events", "noteId"))]
+    home()
+    start_correcting(note)
+    tap("This line is right")
+    time.sleep(1.5)
+    helper("remind-note", note=note, seconds=7200)
+    before = everything()
+    must(before[2] and before[3], "this conversation has no names or no history to lose")
+    home()
+    open_note(note)
+    expect("⏰")
+    tap("More options")
+    tap("Delete")
+    tap("Delete", seen=[n for n in expect("Delete this conversation?") if n[0] == "Delete"])
+    seen = moving_nodes()
+    gone = not rows(f"SELECT 1 FROM notes WHERE id = {note}")
+    tap("Undo", seen=seen)
+    wait_for(lambda: rows(f"SELECT 1 FROM notes WHERE id = {note}"), 8, "the conversation again", every=1)
+    time.sleep(1.5)
+    after = everything()
+    must(gone, "it was never deleted")
+    changed = [(b, a) for old, new in zip(before, after) for b_row, a_row in zip(old, new) for b, a in zip(b_row, a_row) if b != a]
+    must(before == after, f"not everything came back: {[len(b) for b in before]} rows before, {[len(a) for a in after]} after; "
+                          f"different: {[(str(b)[:60], str(a)[:60]) for b, a in changed][:6]}")
+    on_top("ConversationActivity")
+    expect("⏰")
+    return f"lines, names, history and the reminder came back ({[len(b) for b in before]} rows)"
+
+
+# ---- settings: one Settings screen, reminders on cards (900-904) ----
+
+@about("900, 901")
+def settings_pages():
+    home()
+    return menu_screens()
+
+
+@about("901")
+def a_kind_of_notification():
+    home()
+    menu("Settings")
+    tap("Transcripts", seen=scroll_to("Backup problems", times=4))
+    time.sleep(1.5)
+    where = top()  # Android's own page: nothing is tapped there
+    must("settings" in where and "trace" not in where, f"it led to {where}")
+    shell(f"am start -W -f 0x10008000 -n {MAIN}")
+    return "Transcripts leads to Android's page for that kind"
+
+
+@about("900")
+def lock_over_settings():
+    home()
+    menu("Settings")
+    expect("Morning & digest")
+    helper("lock")
+    try:
+        leave_and_return()
+        locked = moving_nodes()
+    finally:
+        helper("notices")
+    must(find("is locked", locked) and not find("Morning & digest", locked), "Settings was readable over the lock")
+    time.sleep(1)
+    if "iometric" in shell("dumpsys window | grep mCurrentFocus"):
+        back()
+    on_top("SettingsActivity")
+    expect("Morning & digest")
+    return "the lock came first, then Settings again"
+
+
+@about("904")
+def reminder_on_a_card_changed_and_removed():
+    home()
+    text = f"Copper lamp {STAMP}"
+    note = new_note(text)
+    helper("remind-note", note=note, seconds=7200)
+    for look in ("Show notes as a list", "Show notes as cards"):
+        seen = expect(text, "Reminder ")
+        if find(look, seen):
+            tap(look, seen=seen)
+            time.sleep(1)
+            expect(text, "Reminder ")
+            tap("Show notes as cards" if look.endswith("list") else "Show notes as a list")
+            time.sleep(1)
+    tap(text)
+    chip = lambda: next((n[0] for n in nodes() if n[0].startswith("⏰")), None)
+    old = wait_for(chip, 6, "the reminder on the note", every=1)
+    tap("⏰")
+    tap("Tomorrow morning", seen=expect("Remove reminder", "Tomorrow morning"))
+    new = wait_for(lambda: (now := chip()) != old and now, 6, "another time", every=1)
+    tap("⏰")
+    tap("Remove reminder")
+    wait_for(lambda: not chip(), 6, "no reminder", every=1)
+    home()
+    must(not find("Reminder ", [n for n in nodes() if "Tomorrow" in n[0]]), "Home still shows it")
+    return f"on the card and in the list; {old!r} changed to {new!r}, then removed"
+
+
+@about("904")
+def turning_with_remind_me_open():
+    home()
+    title = f"Oil hinges {STAMP}"
+    tap("Tasks")
+    tap("Add a task")
+    write(title)
+    tap("Add task")
+    wait_for(lambda: rows(f"SELECT 1 FROM tasks WHERE title = '{title}'"), 6, "the task", every=1)
+    hide_keyboard()
+    tap(title, seen=[n for n in scroll_to(title) if n[0].startswith(title)])
+    seen = expect("Cancel", "Save")
+    tap(title, seen=[max((n for n in seen if n[0].startswith(title)), key=lambda n: n[1])])
+    act("input keyevent MOVE_END")
+    write(" soon")
+    hide_keyboard()
+    tap("Remind me")
+    expect("Pick a time")
+    shell("settings put system user_rotation 1")
+    try:
+        time.sleep(2)
+        expect("Pick a time")
+    finally:
+        shell("settings put system user_rotation 0")
+    time.sleep(1.5)
+    tap("Cancel", seen=expect("Pick a time", "Cancel"))
+    expect(title + " soon", "Save")
+    return "the window and the changed title stayed, sideways and back"
+
+
 # ---- fixes: "Always fix this" also in voice notes (865) ----
 
 @about("865")
@@ -2298,7 +2597,7 @@ GROUPS = {
     "first": [transcript_arrives, percentage_climbs, notice_opens_the_conversation],
     "search": [typing_survives_a_forced_close, far_line_of_a_conversation, far_line_of_a_note, results_keep_their_place,
                words_in_an_image, find_in_a_conversation, searched_note_stays_open, found_task_opens_tasks],
-    "back": [from_tasks, from_the_timeline, from_a_person, from_a_related_note, bin_from_tasks, turning_the_phone, turning_with_an_open_task_dialog,
+    "back": [from_tasks, from_the_timeline, from_a_person, from_a_related_note, bin_from_tasks, turning_the_phone, turning_a_conversation, turning_with_an_open_task_dialog,
              screenshots_are_black, opened_from_outside, app_lock_and_back_to_the_same_screen, note_from_the_lock_screen],
     "ask": [source_opens_at_its_line, answer_goes_on_behind_a_source, bin_from_ask, leaving_mid_answer_then_summarizing, turning_while_it_answers,
             emoji_note, rating_an_answer, tasks_from_ask],
@@ -2310,6 +2609,8 @@ GROUPS = {
     "resume-end": [and_ends_complete],
     "background": [summary_while_closed],
     "fixes": [fix_reaches_a_voice_note],
+    "correct": [line_by_line, half_a_word_survives, plays_by_itself_and_transcribed_again, roman_is_remembered, deleted_on_its_page_and_undone],
+    "settings": [settings_pages, a_kind_of_notification, lock_over_settings, reminder_on_a_card_changed_and_removed, turning_with_remind_me_open],
     "images": [text_in_an_attached_image, text_in_a_screenshot, ten_images_on_one_note],
     "widgets": [tasks_widget, note_widget],
     "reminders": [task_reminder, note_reminder_during_an_edit],

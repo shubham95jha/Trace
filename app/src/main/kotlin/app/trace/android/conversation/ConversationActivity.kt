@@ -57,6 +57,7 @@ import app.trace.android.ui.theme.BackButton
 import app.trace.android.ui.theme.ShapedLetter
 import app.trace.android.ui.theme.WavyProgress
 import app.trace.android.ui.theme.speakerColours
+import app.trace.android.ui.theme.speakerNameColour
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -149,6 +150,7 @@ import java.io.File
 import app.trace.android.errors.ErrorLog
 import app.trace.android.errors.attempt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -183,7 +185,9 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // `remember(noteId)`: the same Flow object across redraws (a new one would restart the query).
-    val note by remember(noteId) { conversations.observeNote(noteId) }.collectAsStateWithLifecycle(initialValue = null)
+    // A list of one or none, so that "not loaded yet" (null) and "there's no such conversation" (empty) stay apart.
+    val loadedNote by remember(noteId) { conversations.observeNote(noteId).map(::listOfNotNull) }.collectAsStateWithLifecycle<List<Note>?>(initialValue = null)
+    val note = loadedNote?.firstOrNull()
     val loadedLines by remember(noteId) { conversations.observeSegments(noteId) }.collectAsStateWithLifecycle<List<ConversationSegment>?>(initialValue = null)
     val segments = loadedLines.orEmpty()
     val work by conversations.work.collectAsStateWithLifecycle()
@@ -281,8 +285,6 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
     // saved through the lock screen like everything rememberSaveable.
     val listState = rememberLazyListState()
     val lineLead = with(LocalDensity.current) { LINE_LEAD.roundToPx() }
-    var seen by rememberSaveable { mutableStateOf(false) }
-    if (current != null) seen = true
     // Opened from a search result, an Ask source or the timeline: at that line, with its words marked (decision 851).
     // Only once: after a rotation or the lock screen the page stays where you left it.
     var landing by remember { mutableStateOf<ConversationLanding?>(null) }
@@ -714,8 +716,10 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
 
     ReminderDialogHost(current, open = remind, onClose = { remind = false })
 
-    // A deleted conversation closes its screen (null before it was ever seen = still loading).
-    LaunchedEffect(current) { if (current == null && seen && !deleting) onBack() }
+    // A conversation deleted elsewhere closes its screen. Never while it's still loading: that is also so for a moment
+    // after the phone was turned.
+    val gone = loadedNote?.isEmpty() == true
+    LaunchedEffect(gone) { if (gone && !deleting) onBack() }
 
     if (showUnplaced) {
         UnplacedDialog(
@@ -1286,7 +1290,7 @@ private fun SpeakerDialog(
                     )
                     Row(Modifier.horizontalScroll(rememberScrollState())) {
                         others.forEach { o ->
-                            TextButton(onClick = { onMerge(o) }) { Text(ConversationText.speakerName(o, names), color = speakerColor(o)) }
+                            TextButton(onClick = { onMerge(o) }) { Text(ConversationText.speakerName(o, names), color = speakerNameColour(o)) }
                         }
                     }
                 }
@@ -1345,10 +1349,6 @@ private fun ModelSpeakerLine(modelSpeaker: Int) {
         modifier = Modifier.padding(top = 2.dp),
     )
 }
-
-/** A speaker's name colour in dialogs: the text colour of their chip (ui/theme/Colours.kt, decision 611). */
-@Composable
-private fun speakerColor(speaker: Int): Color = speakerColours(speaker).content
 
 /**
  * "Moments" (decision 396): the ★ marks you made while listening, in recording order, each with the line

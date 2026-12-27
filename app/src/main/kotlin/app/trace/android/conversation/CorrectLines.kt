@@ -51,7 +51,7 @@ import app.trace.android.correction.LineCorrection
 import app.trace.android.data.ConversationSegment
 import app.trace.android.ui.Drafts
 import app.trace.android.ui.theme.BackButton
-import app.trace.android.ui.theme.speakerColours
+import app.trace.android.ui.theme.speakerNameColour
 import app.trace.android.voice.Playback
 
 /** What you're editing in one line: its boxes of text and who said it. Kept through rotation and the lock screen. */
@@ -130,7 +130,7 @@ internal fun LineFields(edit: LineEdit, speakers: List<Int>, names: Map<Int, Str
                 Text(
                     (if (chosen) "✓ " else "") + ConversationText.speakerName(choice, names),
                     fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
-                    color = speakerColours(choice).content,
+                    color = speakerNameColour(choice),
                 )
             }
         }

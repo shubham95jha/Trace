@@ -434,10 +434,6 @@ private fun TaskDialog(task: Task, onClose: () -> Unit, onSave: (Task) -> Unit, 
             ?: flowOf(false)
     }.collectAsState(initial = false)
 
-    ReminderChoicesDialog(open = choosingReminder, title = "Remind me", onClose = { choosingReminder = false }) { time ->
-        remindAt = time.atZone(zone).toInstant().toEpochMilli()
-        if (day == null) day = time.toLocalDate().toString()
-    }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(if (task.done) "Done task" else "Task") },
@@ -485,6 +481,11 @@ private fun TaskDialog(task: Task, onClose: () -> Unit, onSave: (Task) -> Unit, 
             }
         },
     )
+    // After the task's window: when both come back at once (the phone was turned), the later one lies on top (decision 904).
+    ReminderChoicesDialog(open = choosingReminder, title = "Remind me", onClose = { choosingReminder = false }) { time ->
+        remindAt = time.atZone(zone).toInstant().toEpochMilli()
+        if (day == null) day = time.toLocalDate().toString()
+    }
 }
 
 /** How a task's day and reminder read (pure Kotlin: TaskTextTest). */

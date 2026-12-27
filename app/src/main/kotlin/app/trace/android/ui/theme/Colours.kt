@@ -173,6 +173,22 @@ fun speakerColours(speaker: Int): ChipColours {
     }
 }
 
+/** A speaker's name written straight on the page, without their chip behind it. */
+@Composable
+fun speakerNameColour(speaker: Int): Color = readableOn(MaterialTheme.colorScheme.surface, speakerColours(speaker))
+
+/**
+ * The chip's tone that stands out more on [background]. Its text colour alone isn't enough: some wallpapers give
+ * bright chips with dark text also in dark mode, and that text can't be read on a dark page (decision 990).
+ */
+internal fun readableOn(background: Color, chip: ChipColours): Color {
+    fun contrast(c: Color): Float {
+        val (a, b) = c.luminance() to background.luminance()
+        return (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
+    }
+    return if (contrast(chip.content) >= contrast(chip.container)) chip.content else chip.container
+}
+
 /** In dark mode the two tones swap: a deep container with light text on it. */
 private fun extra(dark: Boolean, light: Long, onLight: Long): ChipColours =
     if (dark) ChipColours(Color(onLight), Color(light)) else ChipColours(Color(light), Color(onLight))

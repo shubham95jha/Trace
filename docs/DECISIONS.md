@@ -9184,6 +9184,8 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 ## 916. A conversation deleted on its own page can be undone there (decided while you were away; review)
 - **Chose:** the page empties and shows "Conversation deleted · Undo" for about 10 seconds, then closes. Undo brings back lines, corrections, names and moments.
 - **Over:** closing at once with Undo on the screen behind: that message only knows how to bring back a note without its lines.
+- **Found on the phone, 27 Dec:** the first version closed every conversation page when the phone was turned: it kept "seen before" through the
+  turn and took "still loading" for "deleted". The page now tells the two apart (`loadedNote`: null or empty).
 - **Revisit if:** waiting on an empty page feels odd; then the message on the other screens must learn to bring back lines.
 
 ## 900. One Settings screen; Home's ⋮ menu has six items (decided while you were away; review)
@@ -9227,6 +9229,13 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   opens the usual times plus "Remove reminder". Before, one tap removed it, with no way back.
 - **Over:** the time written on the card (long next to the date and #tags; the note shows it).
 - **Checked, no fault left:** a half-edited task already survived turning the phone and the app lock (its text, day and reminder are kept). Only the
-  open "Remind me" window over it got lost; it is kept now too.
+  open "Remind me" window over it got lost; it is kept now too. The first try put it behind the task's window after turning
+  (found on the phone, 27 Dec): when both come back at once the later one in the code lies on top, so it now comes second.
 - **Left as it is:** "Remind me" on a conversation's suggestion makes a #todo note, "Make task" a task. Decision 383 chose that on purpose.
 - **Revisit if:** the mark is too small to notice.
+
+## 990. A speaker's name without a chip takes the chip's readable tone (decided while you were away; review)
+- **Chose:** in "Who said this?" and "same person as…" a name is written in whichever of the chip's two colours stands out more on the page.
+- **Over:** always the chip's text colour (before): with the user's wallpaper the chips are bright with dark text, so "Me" and the first two
+  speakers were dark on dark. A plain white name for all: the colour is how you recognise a person in the transcript.
+- **Revisit if:** a name is still hard to read with another wallpaper.
