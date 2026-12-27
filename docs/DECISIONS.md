@@ -9110,6 +9110,8 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
   A lower number would open more, and is the next step only once a load near 1,900 MB has gone well.
 - **Unproven:** the only load known to work below 2,500 MB began at 1,929 MB with Trace on screen, where Android protects it more.
 - **Revisit if:** Trace is closed during the job (`dumpsys activity exit-info`; raise the number), or two nights pass without a summary (lower it).
+- **On the phone, 27 Dec:** in Trace test the job ran from 06:08:29 to 06:13:31 with Trace closed, ended by itself and wasn't booked again; 2,029 MB were
+  free three minutes before. Android didn't close Trace during it (only at 09:30, when it was idle). One load; nothing yet between 1,900 and 2,000 MB.
 
 ## 959. Why summaries of real conversations lose points, and the bar for making them better (decided while you were away; review)
 - **Causes:** six real conversations (no more usable ones in any backup), every lost point and wrong statement looked up in the transcript, by one

@@ -3,7 +3,7 @@
 Only "now" belongs here, in at most 5 KB: at every merge the lead chat replaces lines and removes finished ones, and never
 adds a log. How each part works: `docs/map/`. Merging, night routine, review inbox: `docs/COORDINATOR.md`.
 
-**Last updated:** 27 Dec 2026, 04:50. Database version 15.
+**Last updated:** 27 Dec 2026, 14:00. Database version 15.
 
 **Installed on Trace dev:** the fast "daily" build (829) of main 834e50c, since 26 Dec 22:23, build number 1502 (backup
 `trace-dev-db-backup-2026-12-26-2223`, 37 notes, checks ok). Built with **unsure words on** (one uncommitted line,
@@ -26,8 +26,8 @@ What was measured and not used: "Dead ends" in each map. Read that before propos
 
 ## On branches
 Plan: `docs/design/holiday-plan.md`. Main's app code is on Trace dev, except:
-- 958 (background summaries from 1,900 MB free): in Trace test first, for two nights.
-- 900–904 (one Settings screen, ⏰ on cards) and 910–916 (correcting line by line): not on the phone yet.
+- 958 (background summaries from 1,900 MB free): worked in Trace test on 27 Dec; goes in with the next install.
+- 900–904 (one Settings screen, ⏰ on cards) and 910–916 (correcting line by line): in Trace test, not tried yet.
 
 Waiting:
 - `claude/memory-profile-aa991e` (760–768), waits for the user: memories proposed from typed notes, off by default. It found
@@ -45,8 +45,6 @@ How to test: `docs/PHONE.md`. Steps per feature: decisions 295, 384, 533, 556, 5
   search results, "name:- …" lines split per speaker, morning card, timeline, General chat, ratings, AI filter.
 - [ ] Emoji guard: ask Gemma about a note full of emoji.
 - [ ] The lock-screen note. Never try a full phone or a damaged database on Trace dev.
-- [ ] 964, 958: a summary written while Trace is closed, and Trace not closed over it (`dumpsys activity exit-info`). The job
-  runs, but every try on 27 Dec found too little memory; Google's own AI holds about 3 GB.
 - [ ] App lock checklist, 16 points, also Ask while locked. **user**
 - [ ] Screenshots: zoom, auto-import. **user**
 - [ ] A live recording in Conversation mode, 1–2 min with someone. **user**
