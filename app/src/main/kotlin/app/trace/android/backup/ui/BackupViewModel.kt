@@ -93,8 +93,6 @@ class BackupViewModel(
 
     fun restore() = openPicker(PickerRequest.OPEN_BACKUP_FILE)
 
-    fun autoBackupSettings() = viewModelScope.launch { showAutoSettings() }
-
     // --- Pickers --------------------------------------------------------------
 
     fun pickerOpened() = _state.update { it.copy(picker = null) }

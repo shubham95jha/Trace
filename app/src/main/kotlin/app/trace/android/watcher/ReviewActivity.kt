@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -341,6 +343,7 @@ internal fun AiFilterDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
                     "you turn this off.\n\n" +
                     "Gemma sorts right before the evening reminder (on the charger, or with at least ${FilterRules.MIN_BATTERY} % " +
                     "battery), and while the phone is charging. At other times, tap \"Sort now\". Gemma can be wrong: tap \"Not for me\" or \"For me\" to fix it.",
+                modifier = Modifier.verticalScroll(rememberScrollState()),
             )
         },
         confirmButton = { TextButton(onClick = onConfirm) { Text("Turn on") } },

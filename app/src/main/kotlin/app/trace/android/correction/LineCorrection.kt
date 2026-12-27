@@ -427,8 +427,12 @@ object LineCorrection {
 
     private fun sameStretch(a: ConversationSegment, b: ConversationSegment) = sameStretch(a.startMs, a.endMs, b.startMs, b.endMs)
 
-    /** Whether two parts of a recording are nearly the same one: they share [SAME_STRETCH] of the longer. */
+    /**
+     * Whether two parts of a recording are nearly the same one: they share [SAME_STRETCH] of the longer. A line without
+     * any length (one word at the very moment somebody else's begins) is the same as itself.
+     */
     fun sameStretch(aStart: Long, aEnd: Long, bStart: Long, bEnd: Long): Boolean {
+        if (aStart == bStart && aEnd == bEnd) return true
         val longer = maxOf(aEnd - aStart, bEnd - bStart)
         return longer > 0 && minOf(aEnd, bEnd) - maxOf(aStart, bStart) >= SAME_STRETCH * longer
     }

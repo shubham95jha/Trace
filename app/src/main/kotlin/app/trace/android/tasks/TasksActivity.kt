@@ -2,6 +2,8 @@
 
 package app.trace.android.tasks
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.mutableIntStateOf
 import android.app.DatePickerDialog
@@ -438,7 +440,8 @@ private fun TaskDialog(task: Task, onClose: () -> Unit, onSave: (Task) -> Unit, 
         onDismissRequest = onClose,
         title = { Text(if (task.done) "Done task" else "Task") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Scrolls: with the phone sideways "Remind me" and "Open its note" don't fit.
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Task") }, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = day == today.toString(), onClick = { day = today.toString() }, label = { Text("Today") })

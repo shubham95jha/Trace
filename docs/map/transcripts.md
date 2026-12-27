@@ -28,7 +28,7 @@ Recording, speakers and summaries: `docs/map/conversations.md`.
 ## Don't break
 - Compare words through `WordAlign.key`, not plain equality or `LooseRoman` alone: "hai" and "he", "nhi" and "nahi" are
   one word here. A fix never changes digits, but it can change a number written as a word.
-- A fix must never touch a line you corrected or said is right (912).
+- A fix must never touch a line you corrected or said is right (912), also not one from a moment ago: `updateFixListLines` looks again (991).
 - Turning `UnsureWords.ENABLED` on changes the decoder for real. It is a phone test first, then the user's decision.
 - Family recordings and what's made from them stay in `local-audio/`: no transcript text in commits, tests or chat.
 

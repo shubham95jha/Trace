@@ -46,6 +46,13 @@ class CheckedTest {
         assertEquals(setOf(11L), checked(again, right(lines[1]), right(lines[2])))
     }
 
+    /** Hearing twice can give such a line (HeardTwiceTest). */
+    @Test
+    fun `a line without any length can be checked too`() {
+        val short = line(1, "haan", from = 10_000, to = 10_000)
+        assertEquals(setOf(1L), checked(listOf(short), right(short)))
+    }
+
     @Test
     fun `a check teaches no fix`() {
         val e = right(lines[1])

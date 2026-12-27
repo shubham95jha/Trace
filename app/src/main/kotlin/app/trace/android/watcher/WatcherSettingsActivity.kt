@@ -293,6 +293,7 @@ private fun WatcherSettingsScreen(watcher: Watcher, onBack: () -> Unit) {
                         "seen. Nothing is done automatically: you decide each evening.\n\n" +
                         "Next, Android asks to allow notifications (for the evening reminder) and then shows its " +
                         "Notification access screen: switch Trace on there.",
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
                 )
             },
             confirmButton = {

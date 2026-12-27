@@ -98,7 +98,7 @@ fun BackupHost(viewModel: BackupViewModel) {
         is BackupDialog.Message -> AlertDialog(
             onDismissRequest = viewModel::dismiss,
             title = { Text(d.title) },
-            text = { Text(d.text) },
+            text = { Text(d.text, modifier = Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = { TextButton(onClick = viewModel::dismiss) { Text("OK") } },
         )
         is BackupDialog.AutoSettings -> AutoSettingsDialog(d, viewModel)
@@ -155,7 +155,7 @@ private fun EnterPasswordDialog(d: BackupDialog.EnterPassword, viewModel: Backup
         properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text("Restore from backup") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Type the backup password that was set when this backup was made.")
                 PasswordField(password, "Backup password", visible)
                 ShowPassword(visible) { visible = it }
@@ -185,6 +185,7 @@ private fun ConfirmRestoreDialog(d: BackupDialog.ConfirmRestore, viewModel: Back
                 } else {
                     "$made\n\n$counts\n\nRestoring only adds the missing notes. Nothing already in Trace is deleted or changed."
                 },
+                modifier = Modifier.verticalScroll(rememberScrollState()),
             )
         },
         confirmButton = {

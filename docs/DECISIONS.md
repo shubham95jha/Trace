@@ -9239,3 +9239,9 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** always the chip's text colour (before): with the user's wallpaper the chips are bright with dark text, so "Me" and the first two
   speakers were dark on dark. A plain white name for all: the colour is how you recognise a person in the transcript.
 - **Revisit if:** a name is still hard to read with another wallpaper.
+
+## 991. "This line is right" keeps the words you saw (decided while you were away; review)
+- **Chose:** what you corrected can change other lines a few seconds later. A line you call right in those seconds stays as it was on screen: the fix list looks at the lines and the history once more right before it writes, and if it was first, your words are put back.
+- **Over:** letting the fix win, or making you wait on every line until Trace has learned.
+- **Why:** correcting line by line, you're already on the next line while the last one teaches. Its words could change under your tap, and the check was lost too.
+- **Revisit if:** lines you checked quickly turn out to need the fix after all.

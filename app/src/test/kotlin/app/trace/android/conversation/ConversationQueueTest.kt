@@ -16,8 +16,10 @@ import java.lang.reflect.Proxy
 import java.util.Collections
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -371,6 +373,31 @@ class ConversationQueueTest {
         }
         assertTrue(log.indexOf("Gemma stopped") in 0 until log.indexOf("models loaded"))
         assertTrue("summary 1" in log && "summary 2" in log)
+    }
+
+    /** Before the summary has done anything: the screen said "Writing a summary" for ever, and Trace started no more work. */
+    @Test
+    fun `a summary stopped before its first step leaves no work on the screen`() = test {
+        summarised(1)
+        notes.change(1) { it.copy(summary = null) }
+        val conversations = conversations(summaries = true)
+        atSummary = { delay(1) } // a stopped summary ends here, as Gemma's does
+        coroutineScope {
+            var service: Job? = null
+            // The service comes at the very moment the job says it is writing.
+            val screen = launch(Dispatchers.Unconfined) {
+                conversations.work.collect {
+                    if (it.phase == ConversationWork.Phase.SUMMARIZING && service == null) {
+                        room = false
+                        service = launch(Dispatchers.Unconfined) { conversations.work() }
+                    }
+                }
+            }
+            assertFalse(conversations.summarizeInBackground())
+            service!!.join()
+            assertEquals(ConversationWork.Phase.IDLE, conversations.work.value.phase)
+            screen.cancel()
+        }
     }
 
     @Test
