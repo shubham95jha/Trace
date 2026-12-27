@@ -117,6 +117,10 @@ and the summaries get their first real test.
   phone script now looks for them. Two chats, this one included, had read the line that closed the page and seen nothing wrong. Lesson: a new screen
   isn't finished until it has been turned, locked and reopened on a phone.
 - **The keyboard leaves "kal milte hain" alone** (913), which nobody could know beforehand.
+- **A third bug hunt** went through the code added since 25 December and fixed nine faults (991). The worst: "This line is right" could lose its check mark, and
+  the line its words, while the line before was still being learned. Others: a stopped summary could block all conversation work, and in 12 windows
+  the last choices were cut off with the phone sideways. Two were proven by a test that failed before; most of the others come from
+  reading the code, so they wait for a try on the phone.
 - **The night's training ran through and missed the first check** (983). It writes 9 % fewer extra words with a second voice underneath; 20 % was
   asked. Normal calls came out the same. It also skips more of the speaker's own words when somebody talks underneath. So the final test wasn't
   run, today's model stays, and training on this material ends.
