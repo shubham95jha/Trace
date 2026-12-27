@@ -14,7 +14,7 @@ You said that transcription has to be right first, then the summary, and that yo
 |---|---|---|---|
 | 12 | **Hindi transcripts: a fair test.** Nearly everything was measured on one 15-minute car recording. Unscripted Hindi conversations from the internet, with transcripts written by people, show how good Trace really is | You said yes to 26 GB | done (940–947) |
 | 13 | **Hindi transcripts: teach the model.** Trace's own speech model learns from such conversations. Your corrected lines are the final exam and are never trained on | One tap: may I fetch the model file? And tonight: laptop open, charger in | long run done: better on public calls, worse on your lines, so it stays out (977). Three short trials against invented words helped too little (981); the longer night you chose helped more, but not enough, so training on this material ends (983) |
-| 14 | **Summaries that get what was meant.** Checked on real conversations. New to try: the bigger Gemma, which is on this PC already, and letting Gemma hear the audio | no | done: neither the test calls (957) nor your real conversations (960) gave a version that beats today's. Background summaries may now start with less free memory (958), still to be tried in Trace test |
+| 14 | **Summaries that get what was meant.** Checked on real conversations. New to try: the bigger Gemma, which is on this PC already, and letting Gemma hear the audio | no | done: neither the test calls (957) nor your real conversations (960) gave a version that beats today's. Background summaries may now start with less free memory (958, in Trace dev since 27 Dec) |
 | 15 | **The story of Trace,** to read when you have time: [the diary](../story/diary.md), and chapters about how it came to this | no | done, the diary goes on |
 
 - **The second look (9):** two rounds on 25 Dec. The first fixed 20 bugs. In the second, all six suspected bugs were real, and the
@@ -22,7 +22,7 @@ You said that transcription has to be right first, then the summary, and that yo
 - **New, belongs to 13:** in noisy whole calls the voice detector throws words away before the speech model hears them. Built: hearing twice (974).
 - **New, small, goes with 14:** a summary that waited for free memory gets a second try by itself, not only when you open Trace.
   First we measure how much memory is free on a normal day.
-- **Built on 27 Dec, not on your phone yet:** 7 (Settings, 900-904) and 8 (easier correcting, 910-916). **Moved back:** 11 (photos).
+- **Done, in Trace dev since 27 Dec:** 7 (Settings, 900-904) and 8 (easier correcting, 910-916). **Moved back:** 11 (photos).
 - **Less for you:** the chats try things in Trace test and with public audio. What only you can do is at the top of
   `MY-TASKS.md`; everything else there is optional now.
 
