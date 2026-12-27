@@ -121,6 +121,9 @@ and the summaries get their first real test.
   the line its words, while the line before was still being learned. Others: a stopped summary could block all conversation work, and in 12 windows
   the last choices were cut off with the phone sideways. Two were proven by a test that failed before; most of the others come from
   reading the code, so they wait for a try on the phone.
+- **Those fixes are in Trace dev since 20:15,** with two more that the phone turn led to: long lists jumped to the top when the phone was turned (992, a mere suspicion
+  until then), and with a long line the Save button lay under the keyboard (993). Not tried on the phone: the check mark that got lost, and
+  the microphone question.
 - **The night's training ran through and missed the first check** (983). It writes 9 % fewer extra words with a second voice underneath; 20 % was
   asked. Normal calls came out the same. It also skips more of the speaker's own words when somebody talks underneath. So the final test wasn't
   run, today's model stays, and training on this material ends.
