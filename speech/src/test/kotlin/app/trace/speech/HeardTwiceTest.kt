@@ -62,6 +62,14 @@ class HeardTwiceTest {
         for ((x, y) in pieces.zipWithNext()) assert(x.end <= y.start) { "${x.end} reaches into ${y.start}" }
     }
 
+    /** The app must be able to check such a line off (CheckedTest). */
+    @Test
+    fun `words of two speakers at the same moment can leave a piece without length`() {
+        val first = listOf(Stretch(0.0, 2.0, me), Stretch(2.0, 3.0, other))
+        val row = words(Triple(2.0, "kal", 0.9), from = first[0]) + words(Triple(2.0, "haan", 0.9), from = first[1]) + words(Triple(2.0, "theek", 0.9), from = first[0])
+        assert(HeardTwice.pieces(row, first, first).any { it.start == it.end })
+    }
+
     @Test
     fun `a pause both passes cut at stays a cut`() {
         val first = listOf(Stretch(0.0, 2.0, me), Stretch(3.0, 5.0, me))

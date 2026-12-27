@@ -56,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,6 +92,9 @@ class ConversationModeActivity : ComponentActivity() {
     }
 }
 
+/** What needs the microphone, and goes on once you allowed it. */
+private enum class NeedsMic { RECORD, ENROLL }
+
 @Composable
 private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationModeViewModel = viewModel(factory = ConversationModeViewModel.Factory)) {
     val context = LocalContext.current
@@ -115,21 +119,26 @@ private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationMod
     // Refused, now or earlier: after two refusals Android no longer asks and answers "no" by itself, so without
     // a word from Trace the button would seem dead (decision 866).
     var micRefused by remember { mutableStateOf(false) }
-    var afterPermission by remember { mutableStateOf<(() -> Unit)?>(null) }
+    // Saved: with the phone turned while Android asks, the answer comes to a new screen.
+    var afterPermission by rememberSaveable { mutableStateOf<NeedsMic?>(null) }
+    fun go(action: NeedsMic) = when (action) {
+        NeedsMic.RECORD -> viewModel.startRecording()
+        NeedsMic.ENROLL -> @Suppress("MissingPermission") viewModel.enroll() // only called with it
+    }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         // Notifications are optional (the recording still works, its Stop button
         // just isn't in the shade); the microphone isn't.
-        if (result[Manifest.permission.RECORD_AUDIO] == true || hasMic()) afterPermission?.invoke() else micRefused = true
+        if (result[Manifest.permission.RECORD_AUDIO] == true || hasMic()) afterPermission?.let(::go) else micRefused = true
     }
     if (micRefused) MicRefusedDialog(onDismiss = { micRefused = false })
-    fun withMic(action: () -> Unit) {
+    fun withMic(action: NeedsMic) {
         val needed = buildList {
             if (!hasMic()) add(Manifest.permission.RECORD_AUDIO)
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 add(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
-        if (needed.isEmpty()) action() else {
+        if (needed.isEmpty()) go(action) else {
             afterPermission = action
             permissions.launch(needed.toTypedArray())
         }
@@ -220,7 +229,7 @@ private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationMod
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             Button(
-                                onClick = { withMic(viewModel::startRecording) },
+                                onClick = { withMic(NeedsMic.RECORD) },
                                 enabled = enrollment !is Enrollment.Recording,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                                 shapes = ButtonDefaults.shapes(),
@@ -276,7 +285,7 @@ private fun ConversationModeRoute(onBack: () -> Unit, viewModel: ConversationMod
                             } else {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(
-                                        onClick = { withMic { @Suppress("MissingPermission") viewModel.enroll() } },
+                                        onClick = { withMic(NeedsMic.ENROLL) },
                                         enabled = recording is ConversationRecording.Idle,
                                     ) { Text(if (enrolled) "Enroll again" else "Enroll my voice") }
                                     if (enrolled) TextButton(onClick = viewModel::forgetVoice) { Text("Forget my voice") }

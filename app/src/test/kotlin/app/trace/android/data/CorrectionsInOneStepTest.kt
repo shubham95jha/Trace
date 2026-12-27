@@ -7,6 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.SQLiteStatement
+import app.trace.android.correction.Checked
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -89,7 +90,7 @@ class CorrectionsInOneStepTest {
         val line = conversation()
         dao.updateLines(line.noteId, listOf(Triple(line.id, "ek phone", ConversationSegment.BY_YOU))) { it.single().correctedText!! }
         // Worked out from the line as it was before that.
-        dao.updateFixListLines(line.noteId, listOf(Triple(line.id, "ek mobile", ConversationSegment.BY_FIX_LIST))) { it.single().correctedText!! }
+        dao.updateFixListLines(line.noteId, listOf(Triple(line.id, "ek mobile", ConversationSegment.BY_FIX_LIST)), { lines, events -> Checked.of(lines, events) { it.text } }) { it.single().correctedText!! }
         assertEquals("ek phone", dao.segment(line.id)?.correctedText)
         assertEquals("ek phone", noteText())
     }

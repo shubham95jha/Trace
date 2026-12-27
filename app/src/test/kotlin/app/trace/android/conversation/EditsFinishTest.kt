@@ -83,8 +83,17 @@ class EditsFinishTest {
             this.noteText[noteId] = noteText(segments(noteId))
             step("updateSpeaker")
         }
-        override suspend fun updateFixListLines(noteId: Long, changes: List<Triple<Long, String?, Int?>>, noteText: (List<ConversationSegment>) -> String) =
-            updateLines(noteId, changes, noteText)
+        override suspend fun segment(id: Long) = lines[id]
+        override suspend fun setCorrected(id: Long, text: String?, by: Int?) {
+            lines[id] = lines.getValue(id).copy(correctedText = text, correctedBy = by)
+        }
+        override suspend fun setNoteText(id: Long, text: String) { noteText[id] = text }
+        // The real one, which looks at the lines again.
+        override suspend fun updateFixListLines(noteId: Long, changes: List<Triple<Long, String?, Int?>>, yours: (List<ConversationSegment>, List<CorrectionEvent>) -> Set<Long>, noteText: (List<ConversationSegment>) -> String) {
+            step("updateFixListLines")
+            super<CorrectionDao>.updateFixListLines(noteId, changes, yours, noteText)
+            step("updateLines")
+        }
         override suspend fun updateLines(noteId: Long, changes: List<Triple<Long, String?, Int?>>, noteText: (List<ConversationSegment>) -> String) {
             for ((id, text, by) in changes) lines[id] = lines.getValue(id).copy(correctedText = text, correctedBy = by)
             step("updateLines")
@@ -216,6 +225,35 @@ class EditsFinishTest {
         assertNull("you said it's right", tables.lines.getValue(2).correctedText)
         assertEquals("purana mobile.", tables.lines.getValue(3).correctedText)
         assertEquals(setOf(1L, 2L), c.checkedLines(1, tables.segments(1)))
+    }
+
+    /** Correcting line by line, the next line is on screen while the last one is still teaching the fix list. */
+    @Test
+    fun `a line said to be right while a fix is being worked out keeps its words`() = runBlocking {
+        val tables = Tables(line(1, "ek mobaail"), line(2, "naya mobaail"))
+        tables.stopAt = "updateFixListLines"
+        val c = conversations(tables)
+        val teaching = launch(Dispatchers.Default) { c.correctLine(tables.lines.getValue(1), "ek mobile") }
+        tables.reached.await()
+        val two = tables.lines.getValue(2)
+        c.correctLine(two, ConversationText.romanLine(two))
+        tables.goOn.complete(Unit)
+        teaching.join()
+        assertEquals("naya mobaail.", ConversationText.romanLine(tables.lines.getValue(2)))
+        assertEquals(setOf(1L, 2L), c.checkedLines(1, tables.segments(1)))
+    }
+
+    @Test
+    fun `a line said to be right gets the words you saw, if a fix changed it a moment before`() = runBlocking {
+        val tables = Tables(line(1, "ek mobaail"), line(2, "naya mobaail"))
+        val c = conversations(tables)
+        val onScreen = tables.lines.getValue(2)
+        c.correctLine(tables.lines.getValue(1), "ek mobile")
+        assertEquals("naya mobile.", tables.lines.getValue(2).correctedText)
+        c.correctLine(onScreen, ConversationText.romanLine(onScreen))
+        assertEquals("naya mobaail.", ConversationText.romanLine(tables.lines.getValue(2)))
+        assertEquals(setOf(1L, 2L), c.checkedLines(1, tables.segments(1)))
+        assertTrue(tables.noteText.getValue(1), "naya mobaail" in tables.noteText.getValue(1))
     }
 
     @Test

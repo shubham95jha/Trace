@@ -560,7 +560,6 @@ class Conversations(
         // Keep a failure message (speech models missing) on screen once the summary is done.
         val before = _work.value.takeIf { it.phase == ConversationWork.Phase.MODELS_MISSING || it.phase == ConversationWork.Phase.MODEL_FAILED }
         if (_recording.value is ConversationRecording.Active) return true // started meanwhile
-        _work.value = ConversationWork(ConversationWork.Phase.SUMMARIZING, 0f, note.id)
         // A job of its own: a new recording stops this summary, not the whole queue.
         coroutineScope {
             summarizing = launch { writeSummary(note, segments, names, before, askedAt) }
@@ -586,6 +585,8 @@ class Conversations(
     private suspend fun writeSummary(note: Note, segments: List<ConversationSegment>, names: Map<Int, String>, before: ConversationWork?, askedAt: Long?) {
         val job = inBackground
         try {
+            // Here, not before the launch: a job stopped before its first step never gets to the finally below.
+            _work.value = ConversationWork(ConversationWork.Phase.SUMMARIZING, 0f, note.id)
             if (job) cutOffs.begin()
             // holding: Gemma stays loaded from the summary through the to-do pass (one load, not two).
             summarizer.holding {
@@ -790,14 +791,17 @@ class Conversations(
         val before = ConversationText.romanLine(segment)
         val after = newText.trim().replace(WHITESPACE, " ")
         if (after.isEmpty()) return@write emptyList()
+        val change = if (after == modelRoman(segment)) Triple(segment.id, null, null) else Triple(segment.id, after, ConversationSegment.BY_YOU)
         if (after == before) {
             if (segment.id !in checkedLines(segment.noteId, listOf(segment))) dao.insertEvent(checkOf(segment, before))
+            // What the line before taught may have changed this one just before you tapped: the words you saw are right.
+            val stored = dao.segment(segment.id)
+            if (stored != null && ConversationText.romanLine(stored) != before) dao.updateLines(segment.noteId, listOf(change), textOf(segment.noteId))
             onSaved()
             return@write emptyList()
         }
         val now = System.currentTimeMillis()
         dao.insertEvent(CorrectionEvent(noteId = segment.noteId, startMs = segment.startMs, endMs = segment.endMs, modelText = segment.text, beforeText = before, afterText = after, createdAt = now))
-        val change = if (after == modelRoman(segment)) Triple(segment.id, null, null) else Triple(segment.id, after, ConversationSegment.BY_YOU)
         // Back to the model's words: no correction is left on the line, but you did say it's right.
         if (change.second == null) dao.insertEvent(checkOf(segment, after))
         dao.updateLines(segment.noteId, listOf(change), textOf(segment.noteId))
@@ -1131,7 +1135,7 @@ class Conversations(
         val checked = checkedLines(noteId, segments)
         // Off the main thread: a long conversation made its page stutter on opening and after each correction.
         val changes = withContext(Dispatchers.Default) { LineCorrection.fixListChanges(segments, fixes, known, checked, ::modelRoman) }
-        if (changes.isNotEmpty()) dao.updateFixListLines(noteId, changes, textOf(noteId))
+        if (changes.isNotEmpty()) dao.updateFixListLines(noteId, changes, { lines, events -> Checked.of(lines, events, ConversationText::romanLine) }, textOf(noteId))
     }
 
     /** A new transcript's lines with the fix list applied. */

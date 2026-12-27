@@ -104,7 +104,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import app.trace.android.ask.openAskAbout
 import app.trace.android.R
 import app.trace.android.correction.Checked
@@ -180,6 +182,12 @@ class ConversationActivity : ComponentActivity() {
     }
 }
 
+/** The Undo bar's edits. In a ViewModel: turning the phone or the lock screen doesn't take the Undo away. */
+private class PageUndo : ViewModel() {
+    var speaker by mutableStateOf<Conversations.SpeakerUndo?>(null)
+    var split by mutableStateOf<Conversations.SplitUndo?>(null)
+}
+
 @Composable
 private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt: OpenAt?, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -241,17 +249,16 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
     var showUnplaced by rememberSaveable { mutableStateOf(false) }
     // Speakers' names (decision 390): shown instead of "Speaker 2" everywhere on this page.
     val names by remember(noteId) { conversations.observeNames(noteId) }.collectAsStateWithLifecycle(initialValue = emptyMap())
-    // The speaker whose Rename / Merge box is open (decision 391), and what Undo puts back after an edit.
+    // The speaker whose Rename / Merge box is open (decision 391).
     var speakerBox by rememberSaveable { mutableStateOf<Int?>(null) }
-    var speakerUndo by remember { mutableStateOf<Conversations.SpeakerUndo?>(null) }
-    // Lines split at "name:-" (decision 630): what Undo puts back; and lines corrected with markers before
-    // splitting existed, offered as "Split N lines you marked" (decision 636).
-    var splitUndo by remember { mutableStateOf<Conversations.SplitUndo?>(null) }
+    // What Undo puts back after such an edit, or after lines were split at "name:-" (decision 630).
+    val undos = viewModel { PageUndo() }
     // Only the newest of the two can be undone: each puts back every speaker as it was, so the older one took the newer edit along.
     fun undoable(speaker: Conversations.SpeakerUndo? = null, split: Conversations.SplitUndo? = null) {
-        speakerUndo = speaker
-        splitUndo = split
+        undos.speaker = speaker
+        undos.split = split
     }
+    // Lines corrected with markers before splitting existed, offered as "Split N lines you marked" (decision 636).
     var markedCount by remember { mutableStateOf(0) }
     LaunchedEffect(noteId, segments, names) { markedCount = conversations.markedLines(noteId).size }
     var hideMarked by rememberSaveable { mutableStateOf(false) }
@@ -322,6 +329,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
     }
     LaunchedEffect(finder, find) {
         val query = find ?: return@LaunchedEffect
+        if (segments.isEmpty()) return@LaunchedEffect // still loading after a rotation: the line shown isn't gone
         val lines = withContext(Dispatchers.Default) { finder?.matches(query).orEmpty() }
         matches = lines
         // Still on a line that matches (another letter typed, a rotation): stay there.
@@ -415,8 +423,10 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
         return
     }
 
-    if (deleting && current == null) {
-        DeletedPage(onUndo = { conversations.undoDelete(); undone = true }, onTimeUp = { conversations.forgetDeleted(); onBack() })
+    // Not while it's still loading: after an Undo and a turned phone, the page would say "deleted" for a moment.
+    if (deleting && loadedNote?.isEmpty() == true) {
+        // Undone is said first: the conversation is back on screen, and this page gone, before the call returns.
+        DeletedPage(onUndo = { undone = true; conversations.undoDelete() }, onTimeUp = { conversations.forgetDeleted(); onBack() })
         return
     }
 
@@ -557,8 +567,8 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     val offerSplit = markedCount > 0 && !hideMarked && !current.transcriptPending
-                    val banners = (unplaced.isNotEmpty() && !current.transcriptPending) || speakerUndo != null || learned.isNotEmpty() ||
-                        splitUndo != null || offerSplit
+                    val banners = (unplaced.isNotEmpty() && !current.transcriptPending) || undos.speaker != null || learned.isNotEmpty() ||
+                        undos.split != null || offerSplit
                     if (banners) Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.extraLarge) {
                     Column(Modifier.padding(vertical = 4.dp)) {
                         if (unplaced.isNotEmpty() && !current.transcriptPending) {
@@ -571,7 +581,7 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
                                 TextButton(onClick = { showUnplaced = true }) { Text("See") }
                             }
                         }
-                        if (offerSplit && splitUndo == null) {
+                        if (offerSplit && undos.split == null) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     "$markedCount line${if (markedCount == 1) " is" else "s are"} marked with name:-",
@@ -582,18 +592,18 @@ private fun ConversationRoute(conversations: Conversations, noteId: Long, openAt
                                 TextButton(onClick = { hideMarked = true }) { Text("Not now") }
                             }
                         }
-                        splitUndo?.let { u ->
+                        undos.split?.let { u ->
                             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(u.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                                TextButton(onClick = { splitUndo = null; scope.launch { conversations.undoSplit(u) } }) { Text("Undo") }
-                                TextButton(onClick = { splitUndo = null }) { Text("OK") }
+                                TextButton(onClick = { undos.split = null; scope.launch { conversations.undoSplit(u) } }) { Text("Undo") }
+                                TextButton(onClick = { undos.split = null }) { Text("OK") }
                             }
                         }
-                        speakerUndo?.let { u ->
+                        undos.speaker?.let { u ->
                             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(u.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                                TextButton(onClick = { speakerUndo = null; scope.launch { conversations.undoSpeakerEdit(u) } }) { Text("Undo") }
-                                TextButton(onClick = { speakerUndo = null }) { Text("OK") }
+                                TextButton(onClick = { undos.speaker = null; scope.launch { conversations.undoSpeakerEdit(u) } }) { Text("Undo") }
+                                TextButton(onClick = { undos.speaker = null }) { Text("OK") }
                             }
                         }
                         if (learned.isNotEmpty()) {

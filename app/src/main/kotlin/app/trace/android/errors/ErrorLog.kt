@@ -83,7 +83,7 @@ object ErrorLog {
         SCREENSHOT_IMPORT("Screenshot import failed"),
         SCREENSHOT_SCAN("Background screenshot scan failed"),
         REMINDER("Reminder failed"),
-        EVENING_REVIEW("Evening review job failed"),
+        EVENING_REVIEW("The evening look at requests from messages failed"),
         WATCHER("Reading a notification for requests failed"),
         WATCHER_AI("Sorting requests with Gemma failed"),
         RECORDING("Voice note recording failed"),
