@@ -45,6 +45,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import app.trace.android.R
 import app.trace.android.correction.Checked
 import app.trace.android.correction.LineCorrection
@@ -189,6 +190,9 @@ internal fun CorrectDialog(
     val edit = rememberLineEdit(segment, startText, draft, onDraft)
     AlertDialog(
         onDismissRequest = onDismiss,
+        // Shrinks above the keyboard: with a long line Save was under it (decision 993).
+        properties = DialogProperties(decorFitsSystemWindows = false),
+        modifier = Modifier.imePadding(),
         title = { Text("Correct ${ConversationText.speakerName(ConversationText.speakerOf(segment), names)} · ${ConversationText.clock(segment.startMs)}") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) { LineFields(edit, speakers, names, player, hindi) } },
         confirmButton = { TextButton(onClick = { onSave(edit.text, edit.speaker) }, enabled = edit.text.isNotBlank()) { Text("Save") } },

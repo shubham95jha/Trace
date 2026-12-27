@@ -9251,3 +9251,9 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** remembering the place separately and scrolling back to it.
 - **Why:** after turning the phone the list began empty, so Android put it at the top and your place was gone (seen on the phone in Tasks). My fixes also said "Nothing yet" for a moment.
 - **Revisit if:** a page stays blank long enough to notice.
+
+## 993. The Correct box shrinks above the keyboard (decided while you were away; review)
+- **Chose:** the box you get from holding a line ends where the keyboard begins, and its text scrolls inside it.
+- **Over:** leaving it: with a long line, Save and Cancel lay under the keyboard until you closed it.
+- **Why:** correcting long lines is what you do most there. Correcting line by line already worked this way (911).
+- **Revisit if:** the box feels cramped with the phone sideways.
