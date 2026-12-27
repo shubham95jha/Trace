@@ -26,7 +26,8 @@ What was measured and not used: "Dead ends" in each map. Read that before propos
 
 ## On branches
 Plan: `docs/design/holiday-plan.md`. Main's app code is on Trace dev, except:
-- "Remind me" scrolls when the phone is sideways ("Pick a time" didn't fit): built, not tried on the phone.
+- "Remind me" scrolls when the phone is sideways ("Pick a time" didn't fit), and the third look's nine fixes (991: checked
+  lines keep their words, Undo/Find/microphone question survive turning, more dialogs scroll): not tried on the phone.
 900–904, 910–916 and 958 were tried in Trace test on 27 Dec (`trace-test.py correct`, `settings`). Not tried: a line split into
 several boxes with the keyboard open; an actual backup, restore or export from the new Settings.
 
@@ -36,7 +37,7 @@ Waiting:
 
 Whoever merges one adds its lines to the maps. Old, don't build on them: `ask-note-answer`, `fix-keys`.
 
-**Next free decision numbers: 991–999** (809: lead chat; 840–989: the holiday plan). To see if a branch took them:
+**Next free decision numbers: 992–999** (809: lead chat; 840–989: the holiday plan). To see if a branch took them:
 `git grep -hE '^## 99[0-9]' $(git for-each-ref --format='%(refname)' refs/heads) -- docs/DECISIONS.md`
 
 ## Needs testing on the phone
