@@ -3,10 +3,10 @@
 Only "now" belongs here, in at most 5 KB: at every merge the lead chat replaces lines and removes finished ones, and never
 adds a log. How each part works: `docs/map/`. Merging, night routine, review inbox: `docs/COORDINATOR.md`.
 
-**Last updated:** 27 Dec 2026, 14:00. Database version 15.
+**Last updated:** 27 Dec 2026, 20:15. Database version 15.
 
-**Installed on Trace dev:** the fast "daily" build (829) of main 4a161b2, since 27 Dec 14:49, build number 1502 (backup
-`trace-dev-db-backup-2026-12-27-1449`, 37 notes, checks ok). Built with **unsure words on** (one uncommitted line,
+**Installed on Trace dev:** the fast "daily" build (829) of main 3a45eb9, since 27 Dec 20:15, build number 1502 (backup
+`trace-dev-db-backup-2026-12-27-2014`, 37 notes, checks ok). Built with **unsure words on** (one uncommitted line,
 `UnsureWords.ENABLED = true`); main has it off. Every new build for Trace dev needs both.
 **Trace test** (`app.trace.android.trial`, made-up notes) is on the phone too: try new versions there first (826).
 **Real Trace:** still its build of 5 Dec (database version 3), until the user says go.
@@ -25,11 +25,9 @@ Everything in `docs/map/` is built and on main. Numbers worth knowing:
 What was measured and not used: "Dead ends" in each map. Read that before proposing an idea.
 
 ## On branches
-Plan: `docs/design/holiday-plan.md`. Main's app code is on Trace dev, except:
-- "Remind me" scrolls sideways, the third look's nine fixes (991) and lists that keep their place after turning (992): tried in
-  Trace test on 27 Dec, all fine; Trace dev gets them with the next install.
-Not tried on the phone: a line split into several boxes with the keyboard open; the restore box sideways; turning during
-Android's microphone question; an actual backup, restore or export from the new Settings.
+Plan: `docs/design/holiday-plan.md`. All of main's app code is on Trace dev.
+Not tried on the phone: the restore box sideways; turning during
+Android's microphone question; "This line is right" within seconds of a saved correction (991); an actual backup, restore or export from the new Settings.
 
 Waiting:
 - `claude/memory-profile-aa991e` (760–768), waits for the user: memories proposed from typed notes, off by default. It found
