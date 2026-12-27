@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -149,7 +151,7 @@ fun ReminderChoicesDialog(
         onDismissRequest = onClose,
         title = { Text(title) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) { // with the phone sideways not all of them fit
                 ReminderChoice.entries.forEach { choice ->
                     val due = ReminderTimes.at(choice, now)
                     ChoiceRow(ReminderTimes.title(choice, now), ReminderTimes.label(due, now)) { onClose(); set(due) }

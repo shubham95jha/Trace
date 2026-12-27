@@ -9230,7 +9230,7 @@ All three run in sherpa-onnx, the same library the Android app will use, so PC r
 - **Over:** the time written on the card (long next to the date and #tags; the note shows it).
 - **Checked, no fault left:** a half-edited task already survived turning the phone and the app lock (its text, day and reminder are kept). Only the
   open "Remind me" window over it got lost; it is kept now too. The first try put it behind the task's window after turning
-  (found on the phone, 27 Dec): when both come back at once the later one in the code lies on top, so it now comes second.
+  (found on the phone, 27 Dec): when both come back at once the later one in the code lies on top, so it now comes second. Its choices scroll now: sideways, "Pick a time" didn't fit.
 - **Left as it is:** "Remind me" on a conversation's suggestion makes a #todo note, "Make task" a task. Decision 383 chose that on purpose.
 - **Revisit if:** the mark is too small to notice.
 

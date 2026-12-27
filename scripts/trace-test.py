@@ -2083,7 +2083,7 @@ def turning_with_remind_me_open():
     shell("settings put system user_rotation 1")
     try:
         time.sleep(2)
-        expect("Pick a time")
+        expect("in 3 hours", "Cancel")  # on top of the task's window, where nothing says that
     finally:
         shell("settings put system user_rotation 0")
     time.sleep(1.5)

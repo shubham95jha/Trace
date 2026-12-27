@@ -5,8 +5,8 @@ adds a log. How each part works: `docs/map/`. Merging, night routine, review inb
 
 **Last updated:** 27 Dec 2026, 14:00. Database version 15.
 
-**Installed on Trace dev:** the fast "daily" build (829) of main 834e50c, since 26 Dec 22:23, build number 1502 (backup
-`trace-dev-db-backup-2026-12-26-2223`, 37 notes, checks ok). Built with **unsure words on** (one uncommitted line,
+**Installed on Trace dev:** the fast "daily" build (829) of main 4a161b2, since 27 Dec 14:49, build number 1502 (backup
+`trace-dev-db-backup-2026-12-27-1449`, 37 notes, checks ok). Built with **unsure words on** (one uncommitted line,
 `UnsureWords.ENABLED = true`); main has it off. Every new build for Trace dev needs both.
 **Trace test** (`app.trace.android.trial`, made-up notes) is on the phone too: try new versions there first (826).
 **Real Trace:** still its build of 5 Dec (database version 3), until the user says go.
@@ -26,8 +26,9 @@ What was measured and not used: "Dead ends" in each map. Read that before propos
 
 ## On branches
 Plan: `docs/design/holiday-plan.md`. Main's app code is on Trace dev, except:
-- 958 (background summaries from 1,900 MB free): worked in Trace test on 27 Dec; goes in with the next install.
-- 900–904 (one Settings screen, ⏰ on cards) and 910–916 (correcting line by line): in Trace test, not tried yet.
+- "Remind me" scrolls when the phone is sideways ("Pick a time" didn't fit): built, not tried on the phone.
+900–904, 910–916 and 958 were tried in Trace test on 27 Dec (`trace-test.py correct`, `settings`). Not tried: a line split into
+several boxes with the keyboard open; an actual backup, restore or export from the new Settings.
 
 Waiting:
 - `claude/memory-profile-aa991e` (760–768), waits for the user: memories proposed from typed notes, off by default. It found
