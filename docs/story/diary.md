@@ -106,6 +106,17 @@ and the summaries get their first real test.
 - **Two smaller jobs, built side by side:** a Settings screen, so that ⋮ has 6 items instead of 17 (900-904), and correcting a conversation line by
   line, going on where you stopped (910-916). "This line is right" is kept in the correction history as a change that changed nothing, so the
   database stays as it is. Both go into Trace test together.
+
+**27 Dec, day**
+- **The background summary job ran** (958): on the phone, locked and charging, for 5 minutes, with about 2 GB free shortly before. Android left Trace alone. A
+  before-and-after look at the summary itself is still to come, because there was an older one.
+- **All three are in Trace dev** since 14:49: the Settings screen, correcting line by line and the lower memory limit. Every note, line and correction is
+  still there.
+- **The phone found three faults that no test and no reading had found.** Turning the phone closed every conversation page (916), the "Remind me"
+  window lay behind its task after turning (904), and some speaker names were dark on dark (990, an older fault). All are fixed, and the
+  phone script now looks for them. Two chats, this one included, had read the line that closed the page and seen nothing wrong. Lesson: a new screen
+  isn't finished until it has been turned, locked and reopened on a phone.
+- **The keyboard leaves "kal milte hain" alone** (913), which nobody could know beforehand.
 - **The night's training ran through and missed the first check** (983). It writes 9 % fewer extra words with a second voice underneath; 20 % was
   asked. Normal calls came out the same. It also skips more of the speaker's own words when somebody talks underneath. So the final test wasn't
   run, today's model stays, and training on this material ends.
