@@ -134,6 +134,8 @@ and the summaries get their first real test.
   changes were right (996). Why: it sees only the text, and the evidence is in the sound.
 - **Next try: choices from the sound.** What else the speech model heard, up to three options under an unsure word, and the user taps. Such second opinions failed
   before because they had to replace the text by themselves; as an option, a wrong one costs only a glance.
+- **You sent eight points** (29 Dec, 00:40): transcripts first, then Ask and summaries, pictures, the upgrade, better notifications, speakers by context, tasks from
+  talks, images between paragraphs. They are rows 16 to 24 of the plan. Ask and notifications start tonight.
 - **The night's training ran through and missed the first check** (983). It writes 9 % fewer extra words with a second voice underneath; 20 % was
   asked. Normal calls came out the same. It also skips more of the speaker's own words when somebody talks underneath. So the final test wasn't
   run, today's model stays, and training on this material ends.
