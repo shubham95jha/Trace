@@ -136,6 +136,10 @@ and the summaries get their first real test.
   before because they had to replace the text by themselves; as an option, a wrong one costs only a glance.
 - **You sent eight points** (29 Dec, 00:40): transcripts first, then Ask and summaries, pictures, the upgrade, better notifications, speakers by context, tasks from
   talks, images between paragraphs. They are rows 16 to 24 of the plan. Ask and notifications start tonight.
+- **Choices from the sound failed too** (998): the right word was among the three at 28 % of the wrong places, and we wanted half. Tapping would even have cost more time than typing.
+  The reason matters: at more than half of the wrong places the speech model never considered the right word at all.
+- **What the test did find:** a fix learned on "laait" also changed "let". If a fix only fires on exactly the word it was learned on, 6 broken words become 1 and
+  3 of 171 right fixes are lost (984). That gets built. Next question: can Gemma, which is on the phone anyway, hear the recording itself?
 - **The night's training ran through and missed the first check** (983). It writes 9 % fewer extra words with a second voice underneath; 20 % was
   asked. Normal calls came out the same. It also skips more of the speaker's own words when somebody talks underneath. So the final test wasn't
   run, today's model stays, and training on this material ends.
