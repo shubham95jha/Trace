@@ -40,6 +40,10 @@ You said that transcription has to be right first, then the summary, and that yo
 | 23 | **Images anywhere in a note,** between the paragraphs, in one editor | Images in their own section | when a place is free |
 | 24 | **The real Trace gets the newest version,** with all your notes | Real Trace is of 5 Dec. You decided on 29 Dec: Trace for daily use with everything in it, Trace dev for building and testing, Trace test goes once the move is checked | rehearsed on the PC and in Trace test first (lead chat) |
 
+**Before 24, a new row 25: the backup carries everything.** Today it leaves out settings, reminders on notes, answer ratings, drafts and your own voiceprint,
+and a note that is in both apps keeps only one side's corrections. The real Trace also needs a button that hands your corrections to the PC: without them
+the Hindi work can't be measured any more. This row takes the next free place.
+
 At most four chats work at once, so 20 to 23 follow as places get free. During a recording there is no text yet (Trace writes it
 afterwards), so 21 suggests right after the transcript. Suggesting while you still talk needs live transcription: a later step.
 Only one chat may change the database at a time: 16 and 23 may both need it.
