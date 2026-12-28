@@ -121,6 +121,21 @@ and the summaries get their first real test.
   the line its words, while the line before was still being learned. Others: a stopped summary could block all conversation work, and in 12 windows
   the last choices were cut off with the phone sideways. Two were proven by a test that failed before; most of the others come from
   reading the code, so they wait for a try on the phone.
+- **Those fixes are in Trace dev since 20:15,** with two more that the phone turn led to: long lists jumped to the top when the phone was turned (992, a mere suspicion
+  until then), and with a long line the Save button lay under the keyboard (993). Not tried on the phone: the check mark that got lost, and
+  the microphone question.
+
+**28 Dec**
+- **Your idea: the AI should read the context before a fix changes a word,** and suggest a sentence where the transcript makes no sense. Your own example
+  showed a real gap: today's rule looks only at the word before and after, and "bhaiya" stands before both the right and the wrong place. First a
+  test on the PC against your corrections. The second idea failed on 7 Dec (at most 19 % of suggestions right, 167), so it
+  is tried differently: only on unsure words.
+- **29 Dec, night: both failed.** Gemma as judge of a fix broke 4 correct words where today's rule breaks 3 (994), and 4 of its 70 suggested
+  changes were right (996). Why: it sees only the text, and the evidence is in the sound.
+- **Next try: choices from the sound.** What else the speech model heard, up to three options under an unsure word, and the user taps. Such second opinions failed
+  before because they had to replace the text by themselves; as an option, a wrong one costs only a glance.
+- **You sent eight points** (29 Dec, 00:40): transcripts first, then Ask and summaries, pictures, the upgrade, better notifications, speakers by context, tasks from
+  talks, images between paragraphs. They are rows 16 to 24 of the plan. Ask and notifications start tonight.
 - **The night's training ran through and missed the first check** (983). It writes 9 % fewer extra words with a second voice underneath; 20 % was
   asked. Normal calls came out the same. It also skips more of the speaker's own words when somebody talks underneath. So the final test wasn't
   run, today's model stays, and training on this material ends.

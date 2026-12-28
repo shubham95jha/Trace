@@ -26,6 +26,24 @@ You said that transcription has to be right first, then the summary, and that yo
 - **Less for you:** the chats try things in Trace test and with public audio. What only you can do is at the top of
   `MY-TASKS.md`; everything else there is optional now.
 
+## Your list of 29 Dec: eight points
+
+| # | Work | What exists already | Order |
+|---|---|---|---|
+| 16 | **Hindi transcripts, top priority.** Word choices from the sound, and the sound decides about doubtful fixes | Underlines on unsure words | running |
+| 17 | **Ask that thinks along.** First your real questions that went wrong, then more context | 29 of 45 right | now |
+| 18 | **Summaries** that use names, tasks and what was agreed | Six ways tried without gain (955-960); goes with 20 and 21 | after 17 |
+| 19 | **Notifications:** only what is meant for you and needs doing | Rules plus Gemma, measured on made-up messages only | now |
+| 20 | **Who is speaking, from what is said** ("Rahul, tum batao"): proposed as a name, you confirm | Voices known by sound, "Sounds like Papa?" | when a place is free |
+| 21 | **Tasks from a conversation:** a real promise, not talk; you confirm or dismiss | "Suggested reminders" under the summary, with "Make task" | with 20 |
+| 22 | **Gemma looks at pictures** (was row 11) | Reads the text in a picture | when a place is free |
+| 23 | **Images anywhere in a note,** between the paragraphs, in one editor | Images in their own section | when a place is free |
+| 24 | **The real Trace gets the newest version,** with all your notes | Real Trace is of 5 Dec. You decided on 29 Dec: Trace for daily use with everything in it, Trace dev for building and testing, Trace test goes once the move is checked | rehearsed on the PC and in Trace test first (lead chat) |
+
+At most four chats work at once, so 20 to 23 follow as places get free. During a recording there is no text yet (Trace writes it
+afterwards), so 21 suggests right after the transcript. Suggesting while you still talk needs live transcription: a later step.
+Only one chat may change the database at a time: 16 and 23 may both need it.
+
 ## In short
 
 1. **You get two full budgets:** one when you use your free reset today, and a fresh one on Tue 29 Dec. This plan needs
