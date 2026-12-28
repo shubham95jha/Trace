@@ -130,6 +130,10 @@ and the summaries get their first real test.
   showed a real gap: today's rule looks only at the word before and after, and "bhaiya" stands before both the right and the wrong place. First a
   test on the PC against your corrections. The second idea failed on 7 Dec (at most 19 % of suggestions right, 167), so it
   is tried differently: only on unsure words.
+- **29 Dec, night: both failed.** Gemma as judge of a fix broke 4 correct words where today's rule breaks 3 (994), and 4 of its 70 suggested
+  changes were right (996). Why: it sees only the text, and the evidence is in the sound.
+- **Next try: choices from the sound.** What else the speech model heard, up to three options under an unsure word, and the user taps. Such second opinions failed
+  before because they had to replace the text by themselves; as an option, a wrong one costs only a glance.
 - **The night's training ran through and missed the first check** (983). It writes 9 % fewer extra words with a second voice underneath; 20 % was
   asked. Normal calls came out the same. It also skips more of the speaker's own words when somebody talks underneath. So the final test wasn't
   run, today's model stays, and training on this material ends.
