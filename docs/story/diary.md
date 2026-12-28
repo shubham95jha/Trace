@@ -124,6 +124,12 @@ and the summaries get their first real test.
 - **Those fixes are in Trace dev since 20:15,** with two more that the phone turn led to: long lists jumped to the top when the phone was turned (992, a mere suspicion
   until then), and with a long line the Save button lay under the keyboard (993). Not tried on the phone: the check mark that got lost, and
   the microphone question.
+
+**28 Dec**
+- **Your idea: the AI should read the context before a fix changes a word,** and suggest a sentence where the transcript makes no sense. Your own example
+  showed a real gap: today's rule looks only at the word before and after, and "bhaiya" stands before both the right and the wrong place. First a
+  test on the PC against your corrections. The second idea failed on 7 Dec (at most 19 % of suggestions right, 167), so it
+  is tried differently: only on unsure words.
 - **The night's training ran through and missed the first check** (983). It writes 9 % fewer extra words with a second voice underneath; 20 % was
   asked. Normal calls came out the same. It also skips more of the speaker's own words when somebody talks underneath. So the final test wasn't
   run, today's model stays, and training on this material ends.
