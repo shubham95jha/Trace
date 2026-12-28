@@ -38,7 +38,7 @@ You said that transcription has to be right first, then the summary, and that yo
 | 21 | **Tasks from a conversation:** a real promise, not talk; you confirm or dismiss | "Suggested reminders" under the summary, with "Make task" | with 20 |
 | 22 | **Gemma looks at pictures** (was row 11) | Reads the text in a picture | when a place is free |
 | 23 | **Images anywhere in a note,** between the paragraphs, in one editor | Images in their own section | when a place is free |
-| 24 | **The real Trace gets the newest version,** with all your notes | Real Trace is of 5 Dec | your answer first, then the lead chat |
+| 24 | **The real Trace gets the newest version,** with all your notes | Real Trace is of 5 Dec. You decided on 29 Dec: Trace for daily use with everything in it, Trace dev for building and testing, Trace test goes once the move is checked | rehearsed on the PC and in Trace test first (lead chat) |
 
 At most four chats work at once, so 20 to 23 follow as places get free. During a recording there is no text yet (Trace writes it
 afterwards), so 21 suggests right after the transcript. Suggesting while you still talk needs live transcription: a later step.
