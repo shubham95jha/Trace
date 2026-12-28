@@ -140,6 +140,9 @@ and the summaries get their first real test.
   The reason matters: at more than half of the wrong places the speech model never considered the right word at all.
 - **What the test did find:** a fix learned on "laait" also changed "let". If a fix only fires on exactly the word it was learned on, 6 broken words become 1 and
   3 of 171 right fixes are lost (984). That gets built. Next question: can Gemma, which is on the phone anyway, hear the recording itself?
+- **Which new speech model to try?** You left the choice to me. Tara has the best public numbers of those I could compare, but at 1.5 billion parameters it doesn't fit the phone. I chose
+  Nemotron, taught by Zencastr on 15,000 hours of real Hindi conversations: small enough for the phone, and it learned not to skip short replies, which is
+  one of our main faults. Its older sister lost against our model in December (509), so this is a real test, not a sure thing.
 - **The night's training ran through and missed the first check** (983). It writes 9 % fewer extra words with a second voice underneath; 20 % was
   asked. Normal calls came out the same. It also skips more of the speaker's own words when somebody talks underneath. So the final test wasn't
   run, today's model stays, and training on this material ends.
